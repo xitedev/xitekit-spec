@@ -90,7 +90,7 @@ const CASE_FILES = new Map([
   ["request.json", "case-request"],
 ]);
 
-const EXPECTED = /^expected\.([A-Za-z_][A-Za-z0-9_]*)\.(protocol|schema|rows)\.json$/;
+const EXPECTED = /^expected\.([A-Za-z_][A-Za-z0-9_]*)(?:\.[a-z][a-z0-9-]*)?\.(protocol|schema|rows)\.json$/;
 
 /**
  * Decides which schema validates a fixture file and whether it must pass.
