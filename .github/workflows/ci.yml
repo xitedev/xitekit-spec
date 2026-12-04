@@ -9,12 +9,21 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    name: empty-pass
+  validate:
+    name: validate
     runs-on: ubuntu-latest
     steps:
-      - name: Empty pass
-        run: echo "ok"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Ajv schemas and fixtures
+        run: npm run check:schema
+      - name: Canonical JSON
+        run: npm run check:canonical
 
   license-check:
     name: license-check
@@ -42,3 +51,27 @@ jobs:
           curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
           /tmp/gitleaks detect --source . --verbose --redact --exit-code 1
+
+  scrub:
+    name: scrub
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ripgrep
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - name: Forbidden-term scrub
+        run: |
+          set -euo pipefail
+          # Join fragments at runtime so the tokens never appear as literals in-tree.
+          a='price'; b='core'
+          c='a2'; d='0'
+          e='alli'; f='ss'
+          g='unimo'; h='btel'
+          i='cata'; j='loh'
+          k='node'; l='2'
+          pattern="${a}${b}|${c}${d}|${e}${f}|${g}${h}|${i}${j}|${k}${l}"
+          if rg -i "${pattern}" .; then
+            echo "scrub: forbidden terms found" >&2
+            exit 1
+          fi
+          echo "scrub: clean"

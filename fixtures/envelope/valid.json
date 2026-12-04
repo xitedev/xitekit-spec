@@ -1,0 +1,12 @@
+{
+  "component": "Example/Show",
+  "props": {
+    "errors": {},
+    "item": {
+      "id": 1,
+      "label": "Sample widget"
+    }
+  },
+  "url": "/example/1",
+  "version": "spec-0.1.0-alpha.0"
+}
