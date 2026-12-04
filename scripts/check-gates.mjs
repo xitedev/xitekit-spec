@@ -137,6 +137,41 @@ mustFail("S2 reorder-policy directory deleted", "cases", ["fixtures/access/reord
   rmSync(at("fixtures/access/reorder-policy"), { recursive: true });
 }, "required access case is missing");
 
+// should 8: dashboard access case. A widget the actor may not see is absent, stats count
+// inside the scope, widget tables have their own id (D17), the lazy URL re-checks access.
+const DW = "fixtures/access/dashboard-widgets";
+mustFail("dashboard-widgets: manager receives the revenue stat", "cases", [`${DW}/expected.manager.schema.json`], () =>
+  editJson(`${DW}/expected.manager.schema.json`, (page) => {
+    page.widgets.splice(1, 0, { id: "revenue", label: "Revenue (USD)", span: 4, type: "stat", value: { amount: "117.74", currency: "USD" } });
+  }), "widget revenue needs dashboard.revenue.view, which manager lacks, but is present");
+mustFail("dashboard-widgets: manager stat counts rows outside the scope", "cases", [`${DW}/expected.manager.schema.json`], () =>
+  editJson(`${DW}/expected.manager.schema.json`, (page) => {
+    page.widgets[0].value = 6;
+  }), "stat items-total must count 3 rows inside the scope of manager");
+mustFail("dashboard-widgets: admin revenue off by a cent", "cases", [`${DW}/expected.admin.schema.json`], () =>
+  editJson(`${DW}/expected.admin.schema.json`, (page) => {
+    page.widgets[1].value.amount = "117.75";
+  }), "stat revenue must be 117.74 USD inside the scope of admin");
+mustFail("dashboard-widgets: readonly lazy widget answered 200", "cases", [`${DW}/expected.readonly.protocol.json`], () =>
+  editJson(`${DW}/expected.readonly.protocol.json`, (protocol) => {
+    protocol.steps.find((step) => step.id === "widget").status = 200;
+  }), "step widget on widget recent-items must be 403 for readonly");
+mustFail("dashboard-widgets: widget request without X-Xitekit answered 200", "cases", [`${DW}/expected.admin.protocol.json`], () =>
+  editJson(`${DW}/expected.admin.protocol.json`, (protocol) => {
+    protocol.steps.find((step) => step.id === "widget-no-header").status = 200;
+  }), "step widget-no-header on widget recent-items must be 400 for admin");
+mustFail("dashboard-widgets: widget table reuses the full-page table id (D17)", "cases", [`${DW}/input.json`], () =>
+  editJson(`${DW}/input.json`, (input) => {
+    input.dashboard.widgets.find((w) => w.type === "table").tableId = input.table.id;
+  }), "is the full-page table id");
+mustFail("dashboard-widgets: manager widget rows leak another team", "cases", [`${DW}/expected.manager.protocol.json`], () =>
+  editJson(`${DW}/expected.manager.protocol.json`, (protocol) => {
+    protocol.steps.find((step) => step.id === "widget").body.data.rows[0].cells.name.v = "Zeta Set";
+  }), "leak for manager");
+mustFail("S2 dashboard-widgets directory deleted", "cases", [DW], () => {
+  rmSync(at(DW), { recursive: true });
+}, "required access case is missing");
+
 // S5, S6, S7 and N2: the oracle rejects a wrong expectation.
 for (const [id, ids] of [
   ["strict-relation-key", [3, 7, 8]],
