@@ -329,6 +329,20 @@ mustFail("lib: span rule dropped", "schema", ["scripts/lib.mjs"], () => {
 mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   page.widgets[1].id = page.widgets[0].id;
 }), "is not unique");
+// v2 S2: money stats and money deltas are at the ISO 4217 minor unit (D19, S4).
+for (const [name, edit] of [
+  ["amount with one decimal", (w) => { w.value.amount = "10250.5"; }],
+  ["amount with three decimals", (w) => { w.value.amount = "10250.000"; }],
+  ["delta without decimals", (w) => { w.delta.value = "430"; }],
+]) {
+  mustFail(`dashboard: money stat ${name} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    edit(page.widgets.find((w) => w.id === "revenue"));
+  }), "decimal place(s) for USD");
+}
+mustFail("lib: money scale rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("return scale === minor ? [] :", "return true ? [] :"));
+}, "expected invalid, but passed: dashboard/invalid/delta-money-scale.json");
 // nit 2: each masking negative changes one thing, so a future `masked` key or mask-string value is caught on its own.
 mustFail("dashboard: masked flag on a stat with a valid value", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   statWidget(page).masked = true;
@@ -391,6 +405,33 @@ for (const kind of ["app", "guest"]) {
     page.props.xk.layout = { kind };
   }), "expected valid, but failed: page/valid/auth-login.json");
 }
+// v2 S4: an auth.* page MUST carry xk.layout (kind auth); the client fallback is not valid server output.
+mustFail("page: auth.login preset without xk.layout (D18)", "schema", [PAGE_LOGIN], () => editJson(PAGE_LOGIN, (page) => {
+  delete page.props.xk.layout;
+}), "expected valid, but failed: page/valid/auth-login.json");
+// v2 S6: partial reloads carry data and/or errors only.
+const PAGE_PARTIAL = "fixtures/page/valid/partial-data.json";
+mustFail("page: partial reload with an unknown prop", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
+  page.props.flash = { message: "Saved." };
+}), "expected valid, but failed: page/valid/partial-data.json");
+mustFail("page: partial reload with empty props", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
+  page.props = {};
+}), "expected valid, but failed: page/valid/partial-data.json");
+mustFail("page: partial reload with xk but no schema", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
+  page.props.xk = { i18n: {}, locale: "en" };
+}), "expected valid, but failed: page/valid/partial-data.json");
+// v2 S1: the payload rules apply inside a Xitekit page.
+mustFail("page: dashboard span wider than grid.cols inside a valid page", "schema", [PAGE_DASH], () => editJson(PAGE_DASH, (page) => {
+  page.props.schema.grid.cols = 2;
+}), "exceeds grid.cols 2");
+mustFail("validate: page payload rules dropped", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "dashboard") return dashboardProblems(payload);', ""));
+}, "expected invalid, but passed: page/invalid/dashboard-span-exceeds-cols.json");
+mustFail("validate: page table SearchSpec rule dropped", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "table") return searchSpecProblems(payload.search);', ""));
+}, "expected invalid, but passed: page/invalid/table-search-allowlist-undeclared.json");
 mustFail("page fixture deleted", "schema", ["fixtures/page"], () => {
   unlinkSync(at(PAGE_DASH));
 }, "required fixture is missing: fixtures/page/valid/dashboard.json");

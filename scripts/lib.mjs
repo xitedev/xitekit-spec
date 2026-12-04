@@ -193,11 +193,39 @@ export function searchSpecProblems(spec) {
   return problems;
 }
 
+// ISO 4217 List One (published 2026-09-17): every code with a numeric minor unit. Funds,
+// metals and test codes with minor unit "N.A." (XAU, XDR, XTS, XXX, ...) are not money here.
+// The canonical scale is this ISO minor unit, as in brick/money; CLDR digits (Intl) differ
+// for AFN, ALL, COP, HUF, IDR, IQD, IRR, KPW, LAK, LBP, MGA, MMK, PKR, SOS, SYP and YER
+// and are used only to format.
+export const ISO_4217_EDITION = "2026-09-17";
+export const ISO_4217_MINOR = new Map([
+  ..."BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF".split(" ").map((c) => [c, 0]),
+  ...(
+    "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF " +
+    "CHW CNY COP COU CRC CUP CVE CZK DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL " +
+    "HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU " +
+    "MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR " +
+    "SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN UYU UZS VED " +
+    "VES WST XAD XCD XCG YER ZAR ZMW ZWG"
+  ).split(" ").map((c) => [c, 2]),
+  ..."BHD IQD JOD KWD LYD OMR TND".split(" ").map((c) => [c, 3]),
+  ..."CLF UYW".split(" ").map((c) => [c, 4]),
+]);
+/** Scale problems of a money amount string: it must have exactly the ISO 4217 minor unit of its currency (S4, D19). */
+function moneyScaleProblems(where, amount, currency) {
+  const minor = ISO_4217_MINOR.get(currency);
+  if (minor === undefined) return [`${where}: ${currency} has no ISO 4217 minor unit, so it is not money`];
+  const scale = typeof amount === "string" && amount.includes(".") ? amount.split(".")[1].length : 0;
+  return scale === minor ? [] : [`${where}: amount ${amount} must have exactly ${minor} decimal place(s) for ${currency} (ISO 4217 minor unit)`];
+}
+
 /**
  * Cross-item rules of a dashboard that JSON Schema cannot express: widget ids are unique
  * within the page, and so are the `table.id` values of embedded table widgets (selection
  * state is keyed by table id and actor). Every `span` is measured in `grid.cols` (12 when
- * `grid` is absent) and may not exceed it. Embedded tables also follow the SearchSpec rules.
+ * `grid` is absent) and may not exceed it. Embedded tables also follow the SearchSpec rules. A money
+ * stat amount, and its delta when it has no `unit`, has exactly the ISO 4217 minor unit as scale.
  * Returns a list of problems; empty means consistent.
  */
 export const DEFAULT_GRID_COLS = 12;
@@ -218,6 +246,14 @@ export function dashboardProblems(page) {
       if (tableIds.has(tableId)) problems.push(`embedded table id ${tableId} is not unique`);
       tableIds.add(tableId);
       problems.push(...searchSpecProblems(widget.table.search).map((p) => `widget ${widget.id}: ${p}`));
+    }
+    // D19 money: the stat amount and a money delta (no `unit`) are at the canonical currency scale.
+    const money = widget?.type === "stat" && widget.value && typeof widget.value === "object" ? widget.value : undefined;
+    if (money) {
+      problems.push(...moneyScaleProblems(`widget ${widget.id}`, money.amount, money.currency));
+      if (widget.delta && widget.delta.unit === undefined && typeof widget.delta.value === "string") {
+        problems.push(...moneyScaleProblems(`widget ${widget.id} delta`, widget.delta.value, money.currency));
+      }
     }
   }
   return problems;

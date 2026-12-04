@@ -75,7 +75,14 @@ function semanticProblems(ref, value) {
   if (ref === "dashboard") return dashboardProblems(value);
   // D20: password inputs are never pre-filled, on any form a client can receive.
   if (ref === "form" || ref === "auth" || ref === "form#/$defs/resolveResponse") return passwordValueProblems(value);
-  if (ref === "page" && value?.props?.schema?.kind === "form") return passwordValueProblems(value.props.schema);
+  // The Xitekit page carries the payload in props.schema; the payload's own rules apply there too.
+  if (ref === "page") {
+    const payload = value?.props?.schema;
+    if (payload?.kind === "form") return passwordValueProblems(payload);
+    if (payload?.kind === "dashboard") return dashboardProblems(payload);
+    if (payload?.kind === "table") return searchSpecProblems(payload.search);
+    return [];
+  }
   if (ref === "dashboard#/$defs/tableWidgetResponse") return searchSpecProblems(value?.table?.search);
   const spec =
     ref === "search" ? value
