@@ -223,14 +223,34 @@ mustFail("auth preset fixture deleted", "schema", ["fixtures/auth"], () => {
 mustFail("dashboard: non-canonical fixture", "canonical", [OVERVIEW], () => {
   writeFileSync(at(OVERVIEW), JSON.stringify(readJson(OVERVIEW)));
 }, `${OVERVIEW}: not canonical JSON`);
-for (const href of ["javascript:alert(1)", "//evil.example/x", "data:text/html,x"]) {
+for (const href of ["javascript:alert(1)", "//evil.example/x", "data:text/html,x", "/\t/evil.example/x", "/\n/evil.example", "/admin/a b", "/admin/a\u00a0b", "/\u2028/evil.example"]) {
   mustFail(`dashboard: stat href ${JSON.stringify(href)} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
     statWidget(page).href = href;
   }), "expected valid, but failed: dashboard/valid/overview.json");
 }
-mustFail("dashboard: lazy table url off /_xk/", "schema", [LAZY], () => editJson(LAZY, (page) => {
-  page.widgets.find((w) => w.type === "table").url = "https://evil.example/_xk/widgets/x";
-}), "expected valid, but failed: dashboard/valid/lazy-table.json");
+// `/admin/x` passes the generic endpoint rule, so only the `/_xk/` prefix rule rejects it.
+for (const url of [
+  "/admin/x",
+  "/_xk/a/../../logout",
+  "/_xk/a/./b",
+  "/_xk/a/..",
+  "/_xk/a\\..\\..\\logout",
+  "/_xk/a/%2e%2e/%2e%2e/logout",
+  "/_xk/a/%5c..%5clogout",
+  "/_xk/a/%2F..%2Flogout",
+  "/_xk/a/b\u0000",
+  "/_xk/a/\tb",
+  "/_xk/a//b",
+]) {
+  mustFail(`dashboard: lazy table url ${JSON.stringify(url)} in a valid fixture`, "schema", [LAZY], () => editJson(LAZY, (page) => {
+    page.widgets.find((w) => w.type === "table").url = url;
+  }), "expected valid, but failed: dashboard/valid/lazy-table.json");
+}
+for (const endpoint of ["/_xk/table/../auth/logout", "/_xk/table/%2e%2e", "/_xk//table"]) {
+  mustFail(`endpoint ${JSON.stringify(endpoint)} on the embedded table of a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    page.widgets.find((w) => w.type === "table").table.endpoint = endpoint;
+  }), "expected valid, but failed: dashboard/valid/overview.json");
+}
 mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   page.widgets[1].id = page.widgets[0].id;
 }), "is not unique");
