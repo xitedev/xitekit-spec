@@ -289,3 +289,34 @@ export function passwordValueProblems(form) {
   }
   return problems;
 }
+
+/**
+ * D25: the URL the client computes for `{endpoint}/{param}`: the endpoint, exactly one `/`, then
+ * `encodeURIComponent(String(param))`. No slash is stripped, added or normalized.
+ */
+export function computedTarget(endpoint, param) {
+  return `${endpoint}/${encodeURIComponent(String(param))}`;
+}
+
+let localHrefValidator;
+/** Validates against `common.schema.json#/$defs/localHref` as declared in the schema file (pattern and length). */
+export function isLocalHref(url) {
+  if (!localHrefValidator) {
+    const common = JSON.parse(readFileSync(join(schemaDir, "common.schema.json"), "utf8"));
+    localHrefValidator = createAjv().compile(common.$defs.localHref);
+  }
+  return localHrefValidator(url);
+}
+
+/**
+ * D25: the update target of a form with a `model`, `endpoint + "/" + encodeURIComponent(String(model.key))`,
+ * MUST be a `localHref`. Returns a list of problems; empty means consistent.
+ */
+export function modelTargetProblems(form) {
+  if (!form || typeof form !== "object" || typeof form.endpoint !== "string") return [];
+  if (!form.model || typeof form.model !== "object" || form.model.key === undefined) return [];
+  const target = computedTarget(form.endpoint, form.model.key);
+  return isLocalHref(target)
+    ? []
+    : [`update target ${JSON.stringify(target)} (endpoint + "/" + encodeURIComponent(String(model.key))) is not a localHref (D25)`];
+}

@@ -7,6 +7,7 @@ import {
   loadJson,
   loadSchemas,
   dashboardProblems,
+  modelTargetProblems,
   passwordValueProblems,
   rel,
   resolveRef,
@@ -74,11 +75,13 @@ for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".sch
 function semanticProblems(ref, value) {
   if (ref === "dashboard") return dashboardProblems(value);
   // D20: password inputs are never pre-filled, on any form a client can receive.
-  if (ref === "form" || ref === "auth" || ref === "form#/$defs/resolveResponse") return passwordValueProblems(value);
+  // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
+  if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value)];
+  if (ref === "form#/$defs/resolveResponse") return passwordValueProblems(value);
   // The Xitekit page carries the payload in props.schema; the payload's own rules apply there too.
   if (ref === "page") {
     const payload = value?.props?.schema;
-    if (payload?.kind === "form") return passwordValueProblems(payload);
+    if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload)];
     if (payload?.kind === "dashboard") return dashboardProblems(payload);
     if (payload?.kind === "table") return searchSpecProblems(payload.search);
     return [];

@@ -497,6 +497,51 @@ mustFail("key: row key with a slash", "schema", ["fixtures/table-data/valid/full
   editJson("fixtures/table-data/valid/full.json", (data) => {
     data.rows[0].key = "files/report";
   }), "expected valid, but failed: table-data/valid/full.json");
+// D25 (fix 4): the update target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))`
+// and MUST be a localHref. The endpoint pattern rejects `/` and a trailing `/`; the semantic check in
+// validate.mjs (lib.mjs modelTargetProblems) holds even if that pattern is loosened.
+const WITH_MODEL = "fixtures/form/valid/with-model.json";
+const COMMON = "schema/common.schema.json";
+const allowRootEndpoint = () => editJson(COMMON, (schema) => {
+  schema.$defs.endpoint.pattern = "^(?:/|(/(?!\\.\\.?(/|$))[A-Za-z0-9._~-]+)+)$";
+});
+const dropModelTargetRule = () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("return isLocalHref(target)", "return true"));
+};
+for (const endpoint of ["/", "/_xk/form/admin.items.edit-form/"]) {
+  mustFail(`D25: endpoint ${JSON.stringify(endpoint)} on a form with a model`, "schema", [WITH_MODEL], () => editJson(WITH_MODEL, (form) => {
+    form.endpoint = endpoint;
+  }), "expected valid, but failed: form/valid/with-model.json");
+}
+mustFail("D25: endpoint pattern loosened to allow `/`, and endpoint `/` on a form with a model (target `//12`)", "schema", [WITH_MODEL, COMMON], () => {
+  allowRootEndpoint();
+  editJson(WITH_MODEL, (form) => {
+    form.endpoint = "/";
+  });
+}, "is not a localHref (D25)");
+mustFail("D25: endpoint pattern loosened to allow `/`, fixtures unchanged", "schema", [COMMON], allowRootEndpoint,
+  "expected invalid, but passed: common/defs/endpoint/invalid/root.json");
+mustFail("D25: endpoint pattern loosened and the semantic check dropped", "schema", [COMMON, "scripts/lib.mjs"], () => {
+  allowRootEndpoint();
+  dropModelTargetRule();
+}, "expected invalid, but passed: form/invalid/model-endpoint-root.json");
+// Only the length rule of localHref is not implied by the endpoint and key patterns: an endpoint at its
+// 2048-character limit plus `/12` is too long, so the semantic check alone rejects these two fixtures.
+mustFail("lib: D25 update-target rule dropped", "schema", ["scripts/lib.mjs"], dropModelTargetRule,
+  "expected invalid, but passed: form/invalid/model-target-too-long.json");
+mustFail("validate: D25 update-target rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
+}, "expected invalid, but passed: page/invalid/form-model-target-too-long.json");
+// Expected to pass: without the two length fixtures, every other D25 fixture is also rejected by the
+// endpoint pattern, so dropping the semantic check alone changes no verdict.
+mustPass("D25: semantic check dropped and the length fixtures removed (the endpoint pattern covers the rest)", "schema",
+  ["scripts/lib.mjs", "fixtures/form/invalid/model-target-too-long.json", "fixtures/page/invalid/form-model-target-too-long.json"], () => {
+    dropModelTargetRule();
+    rmSync(at("fixtures/form/invalid/model-target-too-long.json"));
+    rmSync(at("fixtures/page/invalid/form-model-target-too-long.json"));
+  });
 
 // D20: page-form errors come back by 303 and the next visit; password values never come back.
 const PROFILE_PASSWORD = "fixtures/auth/valid/profile-password.json";
