@@ -4,6 +4,8 @@
 
 Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open; they are listed at the end with the questions this release adds.
 
+`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout). They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`.
+
 ## Wire shapes
 
 ### Q1. Auth and profile pages are `kind: "form"` with a `preset`
@@ -147,13 +149,44 @@ A protocol step without `body` and `bodyFile` expects no body: empty for 204 and
 
 Only the `phone` mask is defined (`•••• •• ` plus the last `keep` digits, constant prefix). `email`, `partial` and `full` were described in alpha.1 without vectors and are removed until they come with vectors (new open question 4). Breaking against alpha.1.
 
+## Pages and layouts (0.3.0-alpha.0)
+
+### D14. Dashboard page kind
+
+`kind: "dashboard"` is a page payload like `table` and `form`: `{$v, kind, id, title?, description?, grid?: {cols}, widgets}` (`schema/dashboard.schema.json`, `docs/dashboard.md`). Two widget types, discriminated by `type`; an unknown type is invalid.
+
+- **`stat`**: `value` is a JSON number, a plain decimal string or money `{amount, currency}`. The client formats it with the display locale; there is no `formatted`, so fixtures pin values only. `delta` is `{value, direction, tone?, unit?}`: `value` is a non-negative decimal string (the magnitude, never a number, so it is byte-stable and float-free), `direction` is `up | down | flat` and carries the sign, `tone` (`success | danger | warning | neutral | info`, default `neutral`) says good or bad independently of the direction, and `unit: "percent"` marks a percentage (otherwise the unit of the stat value). The contract had no tone enum (`color` is an open token), so `$defs/tone` is new.
+- **`table`**: exactly one of `table` + `data` (embedded schema and first page) or `url` (lazy `GET` under `/_xk/`, answering `{table, data}` or 403/404 with the S3 bodies). `data` is required with `table` because a table schema alone has no rows; the brief listed only `table`. Every table rule applies unchanged, including selection scope by `table.id` + actor. Embedded table ids and widget ids are unique per page (`check:schema`); across lazy tables it is a backend requirement.
+- **Access**: no access key on widgets. A widget the actor may not see is absent, as for columns, fields and menu entries (§6a.2, §8.4); the server enforces it. No second vocabulary (`ability`, `can`, `visible`) is introduced.
+- **Masking**: stats are hidden, never masked. A stat whose figure the actor would only see masked is absent; `masked` and mask strings are invalid on a stat.
+- **Texts**: `title` and `label` are server-localized plain text, the convention of every other title in the contract. The common schema has no "text or i18n key" definition, and adding one only for dashboards would give the renderer two rules for the same kind of key. Without `title` the client shows `ui.dashboard.title`.
+- **`widgets` may be empty** (`minItems` 0): an actor who may see no widget gets an empty dashboard and the renderer's empty state (`ui.state.empty`), not a 403.
+
+### D15. `auth` layout, and dictionary labels for preset forms
+
+`layout.kind` is `app | guest | auth`. The open question from the Vue renderer ("which layout does an auth page use?") is answered:
+
+1. When `shared.xk.layout` is present, its `kind` wins.
+2. When it is absent, a form whose `preset` starts with `auth.` renders in `auth`.
+3. Servers should send `auth` for `auth.*` presets and `app` for `profile.*` presets; `guest` stays for public pages that are not auth pages.
+
+A preset form without `title` or `submit.label` takes them from fixed dictionary keys (`auth.<preset>.title` / `auth.<preset>.submit`, `profile.edit` → `auth.profile.title` / `auth.profile.save`, `profile.password` → `auth.profile.password` / `auth.profile.update_password`; table in `docs/dashboard.md`). Wire texts stay plain text: a preset form that wants the dictionary label omits `submit.label`; it never sends a key string in a text field. Missing keys were added in all four locales; their uk, ru and ka wording is part of Q21.
+
 ## Still open
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 15 keys added in 0.3.0-alpha.0).
 
-New in this release:
+New in 0.2.0-alpha.0:
 
 1. **Non-geographic phone numbers.** Rejected for now. Should a later version accept them, and with which `country`: libphonenumber's `001`, or `null`?
 2. **Optimistic lock precision.** `updatedAt` has second precision, so two saves in the same second do not conflict. An opaque `version` or ETag would not have that gap.
 3. **Reorder request shape.** `{op: "up"|"down", key}` and `{op: "order", keys}` with "reassign the existing order values" semantics, defined here to pin §8.3.2. Owner review needed before backends build on it.
 4. **Mask kinds beyond phone** (email, partial, full): format and vectors.
+
+New in 0.3.0-alpha.0:
+
+5. **Widget refresh.** No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs.
+6. **More widget types.** Charts, lists, progress, and lazy stats (`url` on a stat) are not defined. Charts need a data shape that stays value-only on the wire.
+7. **Interaction in table widgets.** Paging, sorting, filtering and search inside a widget are not defined, because the query string belongs to the page and a dashboard may hold several tables.
+8. **Delta comparison period.** The delta carries no "vs last month" text; today the stat `label` has to say it. A `delta.label` or `period` key is possible later.
+9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?

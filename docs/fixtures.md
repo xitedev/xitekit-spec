@@ -12,7 +12,9 @@ There are two kinds of fixtures: **unit fixtures** that pin one schema, and **ca
 | `fixtures/<schema>/invalid/*.json` | same | fail |
 | `fixtures/<schema>/defs/<def>/{valid,invalid}/*.json` | `<schema>.schema.json#/$defs/<def>` | pass / fail |
 
-`valid*.json` and `invalid*.json` directly under `fixtures/<schema>/` work too. Every schema needs at least one valid and one invalid fixture (`npm run check:schema` fails otherwise). Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
+`valid*.json` and `invalid*.json` directly under `fixtures/<schema>/` work too. Every schema needs at least one valid and one invalid fixture (`npm run check:schema` fails otherwise). Some fixtures are pinned by name because the renderer and backends test against them (`REQUIRED_FIXTURES` in `scripts/validate.mjs`: the dashboard pages, every auth preset, the auth layout); deleting or renaming one fails `check:schema`.
+
+Rules JSON Schema cannot express are checked in `check:schema` too, and a fixture that breaks one counts as invalid: SearchSpec keys must be declared (wherever a SearchSpec appears, including tables inside dashboards), and a dashboard's widget ids and embedded `table.id` values are unique. Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
 
 ## Cases
 
@@ -30,7 +32,7 @@ A case is a directory with a `case.json` manifest (`schema/case.schema.json`). I
 | `actor.json` | `case-actors` | actors by name with roles, abilities and attributes |
 | `request.json` | `case-request` | ordered steps: method, URL, body |
 | `expected.<actor>.protocol.json` | `case-protocol` | per step: status, body or body file, schema of the body; side effects |
-| `expected.<actor>.schema.json` | `table` / `form` (by `kind`; auth and profile pages are `kind: "form"` with a `preset`) | the schema this actor receives |
+| `expected.<actor>.schema.json` | `table` / `form` / `dashboard` (by `kind`; auth and profile pages are `kind: "form"` with a `preset`) | the schema this actor receives |
 | `expected.<actor>[.<step>].rows.json` | `table-data` | `rows` + `meta` for a table step |
 
 A runner builds the table or form from `input.json` against `seed.sql`, sends every step of `request.json` as each actor listed in `case.json`, and compares each response with the step in `expected.<actor>.protocol.json`. Bodies are compared as canonical JSON, byte for byte, after removing the JSON pointers listed in the step's `ignore` (used for generated values such as `runId`).
