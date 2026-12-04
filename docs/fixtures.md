@@ -56,7 +56,7 @@ The DSL is a draft. It only describes what the access cases need:
 - `form.url`: the page URL that shows a `mode: "page"` form; required for page forms (D20).
 - `dashboard`: page `id`, `title`, page `url`, optional `grid`, and `widgets` in order. Every widget may have `see`. A `stat` has a `value` aggregate over the resource rows inside the actor scope: `{fn: "count", where?}` (a JSON integer) or `{fn: "sum", column, currency, where?}` (money, exact decimal sum at the canonical scale of `currency`); `where` reuses the row conditions of commands. A `table` widget is lazy: its `url` serves the case `table` under the widget's own `tableId` and `endpoint` (D17) and its optional `features`.
 
-Request steps may carry `headers` (name → value) that the runner sends in addition to the session cookie; lazy widget steps send `Accept: application/json` and `X-Xitekit: 1`, and a step without `X-Xitekit` expects 400.
+Request steps may carry `headers` (name → value; names compare case-insensitively). A runner MUST send `Accept: application/json` and `X-Xitekit: 1` on every step whose `url` is under `/_xk/` and that has no `headers`: every plain-JSON call carries the header (D24), so existing steps need no change. A step that sets `headers` gets exactly those plus the session cookie: Inertia visits set `X-Inertia: true` and get no `X-Xitekit`, and a step under `/_xk/` that sets headers without `X-Xitekit: 1` tests the rejection and expects 400. Steps outside `/_xk/` (page URLs) get no extra header.
 
 Page visits (the page of a page form, and its submits) send `X-Inertia: true`; the answer is the whole Xitekit page, written inline as `body` with `schema: "page.schema.json"` and compared as canonical JSON (an unversioned page has `version: ""`). Bodies of steps that name a schema are also checked against the rules JSON Schema cannot express (SearchSpec keys, dashboard ids, password inputs without a value).
 
@@ -83,9 +83,16 @@ These keep expected files byte-stable across backends:
 
 `check:cases` also fails when one of the required access cases is missing (`action-per-row-policy`, `column-hidden`, `dashboard-widgets`, `fill-ignores-masked`, `filter-invalid-422`, `form-readonly`, `hidden-not-saved`, `locked-selection`, `masked-sort-blocked`, `page-form-errors`, `reorder-policy`, `reveal-audit`, `scoping`; the list is `REQUIRED_ACCESS_CASES` in `scripts/check-cases.mjs`) and when a directory under `fixtures/access/` has no `case.json`.
 
-For `subject: "dashboard"` it also checks, per actor: the received widgets are exactly the declared widgets whose `see` ability the actor holds, in declared order; `count` and `sum` stats equal the values recomputed from `seed.sql` inside the actor scope; a lazy widget step answers 400 without `X-Xitekit: 1`, 403 without `see`, and otherwise 200 with `{table, data}` whose `table.id` and `endpoint` are the widget's and whose table passes the same lint as table cases; and a widget `tableId` differs from the full-page table id.
+For `subject: "dashboard"` it also checks, per actor: the received widgets are exactly the declared widgets whose `see` ability the actor holds, in declared order; `count` and `sum` stats equal the values recomputed from `seed.sql` inside the actor scope; a lazy widget step answers 400 when the runner sends no `X-Xitekit: 1`, 403 without `see`, and otherwise 200 with `{table, data}` whose `table.id` and `endpoint` are the widget's and whose table passes the same lint as table cases; and a widget `tableId` differs from the full-page table id.
 
-For `subject: "form"` with a page form (D20) it checks, per actor: a submit (`POST {endpoint}`, `PUT {endpoint}/{key}`) is an Inertia visit with `X-Inertia: true`; it is never answered 422; a 303 has `location` equal to `form.url`; and the next step is the Inertia visit `GET {form.url}`, answered 200 with a non-empty `props.errors`. For every form case, no non-empty password value submitted in a step (`inputType: "password"` fields of `input.json`) occurs in anything the actor receives.
+For `subject: "form"` with a page form (D20, D22) it checks, per actor and per submit (`POST {endpoint}`, `PUT {endpoint}/{key}`):
+
+- an Inertia submit (`X-Inertia: true`) is never answered 302 or 422. A 303 whose `location` equals `form.url` (query included) is a failed submit: the next step must be the Inertia visit `GET` of exactly that `location`, answered 200 with a non-empty `props.errors`. A 303 elsewhere is a successful save and is not checked further, except that it never points at the endpoint.
+- a JSON client (no `X-Inertia`) is answered 422 with `schema: "validation-error.schema.json"` for a failed submit, never 302 or 303.
+
+For every form case, no non-empty password value submitted in a step (`inputType: "password"` fields of `input.json`, and `<name>_confirmation` for a field with `confirmation: true`) occurs in anything the actor receives, `location` included; the `leaks` scan covers `location` too.
+
+For every case, a step under `/_xk/` that sets `headers` without `X-Xitekit: 1` and without `X-Inertia` must expect 400 (D24).
 
 ### Search cases (`kind: "search"`)
 
