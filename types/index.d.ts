@@ -1233,7 +1233,21 @@ export type WidgetUrl = Endpoint;
  */
 export type ZeroMagnitude = 0 | string;
 /**
- * This interface was referenced by `Layout`'s JSON-Schema
+ * `shared.xk.layout` (§8.5). `kind` picks the page chrome: `app` (signed-in shell with sidebar and topbar), `guest` (public pages that are not auth pages) and `auth` (sign-in, registration, password reset, email verification and two-factor pages: a centered card without app navigation). `auth` allows only `brand`, `showLocaleSwitcher` and `showThemeToggle`; `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with it. A form with an `auth.*` preset is always rendered with `kind: "auth"`: the server must send it for those pages, overriding any global layout (docs/decisions.md, D18); without `shared.xk.layout` the client falls back to `auth` for them. Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
+ */
+export type Layout = {
+  [k: string]: unknown | undefined;
+} & {
+  kind: "app" | "guest" | "auth";
+  showLocaleSwitcher?: boolean;
+  showNotifications?: boolean;
+  showThemeToggle?: boolean;
+  collapsibleSidebar?: boolean;
+  brand?: LayoutBrand;
+  topbar?: TopbarItem[];
+};
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "slot".
  */
 export type LayoutSlot =
@@ -2443,19 +2457,7 @@ export interface I18NDictionary {
   [k: string]: string | undefined;
 }
 /**
- * `shared.xk.layout` (§8.5). `kind` picks the page chrome: `app` (signed-in shell with sidebar and topbar), `guest` (public pages that are not auth pages) and `auth` (sign-in, registration, password reset, email verification and two-factor pages: a centered card without app navigation). A form with an `auth.*` preset renders in `auth` when `shared.xk.layout` is absent; when it is present, its `kind` wins. Servers should send `auth` for `auth.*` presets and `app` for `profile.*` presets (docs/decisions.md, D15). Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
- */
-export interface Layout {
-  kind: "app" | "guest" | "auth";
-  showLocaleSwitcher?: boolean;
-  showNotifications?: boolean;
-  showThemeToggle?: boolean;
-  collapsibleSidebar?: boolean;
-  brand?: LayoutBrand;
-  topbar?: TopbarItem[];
-}
-/**
- * This interface was referenced by `Layout`'s JSON-Schema
+ * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "brand".
  */
 export interface LayoutBrand {
@@ -2464,7 +2466,7 @@ export interface LayoutBrand {
   href?: Href;
 }
 /**
- * This interface was referenced by `Layout`'s JSON-Schema
+ * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "topbarItem".
  */
 export interface TopbarItem {
@@ -2477,7 +2479,7 @@ export interface TopbarItem {
 /**
  * Per-page breadcrumbs and an explicit back link (`null` means none; there is no automatic back).
  *
- * This interface was referenced by `Layout`'s JSON-Schema
+ * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "page".
  */
 export interface PageChrome {
