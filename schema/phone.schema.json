@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.1.0-alpha.1/schema/phone.schema.json",
+  "title": "Phone",
+  "description": "Phone wire value (§8.13). `number` is E.164; `country` is ISO 3166-1 alpha-2, used as the default region for input and for display. Display strings are computed from these two keys (libphonenumber metadata).",
+  "type": "object",
+  "required": [
+    "number",
+    "country"
+  ],
+  "properties": {
+    "number": {
+      "title": "E164",
+      "type": "string",
+      "pattern": "^\\+[1-9][0-9]{6,14}$"
+    },
+    "country": {
+      "title": "CountryCode",
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    }
+  },
+  "additionalProperties": false
+}
