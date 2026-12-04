@@ -2136,17 +2136,15 @@ export interface OptionsResponse {
   cursor?: string | null;
 }
 /**
- * Query parameters of the options endpoint. `search`/`limit`/`cursor` follow §8.14; `q`/`page` are the §3/§5 spelling and are accepted as aliases until the owner picks one.
+ * Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract.
  *
  * This interface was referenced by `OptionsResponse`'s JSON-Schema
  * via the `definition` "request".
  */
 export interface OptionsRequest {
   search?: string;
-  q?: string;
   limit?: number;
   cursor?: string;
-  page?: number;
   /**
    * Current form values or filter state the options depend on (`filterBy`).
    */
