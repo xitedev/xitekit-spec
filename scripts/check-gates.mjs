@@ -282,6 +282,21 @@ for (const [key, value] of [["topbar", []], ["showNotifications", true], ["colla
       layout[key] = value;
     }), "expected valid, but failed: layout/valid/auth.json");
 }
+// should 6: auth links use the shared href rule, have a closed key set, and exist only on auth.* presets.
+const LOGIN = "fixtures/auth/valid/login.json";
+for (const [name, links] of [
+  ["unsafe forgot href", { forgot: "javascript:alert(1)", register: "/register" }],
+  ["tab in register href", { forgot: "/forgot-password", register: "/\t/evil.example" }],
+  ["unknown link key", { forgot: "/forgot-password", login: "/login" }],
+]) {
+  mustFail(`auth links: ${name} in a valid fixture`, "schema", [LOGIN], () => editJson(LOGIN, (form) => {
+    form.links = links;
+  }), "expected valid, but failed: auth/valid/login.json");
+}
+mustFail("auth links on a profile.edit preset", "schema", ["fixtures/auth/valid/profile-edit.json"], () =>
+  editJson("fixtures/auth/valid/profile-edit.json", (form) => {
+    form.links = { forgot: "/forgot-password" };
+  }), "expected valid, but failed: auth/valid/profile-edit.json");
 mustFail("layout: unknown-kind fixture set to a kind that exists", "schema", ["fixtures/layout/invalid/unknown-kind.json"], () =>
   editJson("fixtures/layout/invalid/unknown-kind.json", (layout) => {
     layout.kind = "auth";
