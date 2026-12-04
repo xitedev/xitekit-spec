@@ -250,8 +250,7 @@
           },
           "then": {
             "required": [
-              "v",
-              "formatted"
+              "v"
             ],
             "properties": {
               "v": {
@@ -265,6 +264,26 @@
                 ]
               }
             }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "v"
+            ],
+            "properties": {
+              "v": {
+                "type": "object",
+                "required": [
+                  "amount"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "formatted"
+            ]
           }
         },
         {
@@ -296,7 +315,7 @@
     },
     "ignored": {
       "title": "IgnoredParam",
-      "description": "A query parameter the server dropped instead of failing. `unknown`: not a column, filter or search key; `masked`: refers to a masked column; `not_allowed`: not in `sort.allowed`, filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`).",
+      "description": "A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`).",
       "type": "object",
       "required": [
         "param",
@@ -304,8 +323,13 @@
       ],
       "properties": {
         "param": {
+          "description": "Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`.",
           "type": "string",
           "minLength": 1
+        },
+        "value": {
+          "description": "For `sort`: the dropped sort key, e.g. `-phone`.",
+          "type": "string"
         },
         "reason": {
           "enum": [
@@ -329,7 +353,8 @@
         "lastPage",
         "sort",
         "search",
-        "filters"
+        "filters",
+        "ignored"
       ],
       "properties": {
         "page": {

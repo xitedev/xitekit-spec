@@ -133,10 +133,12 @@
     },
     "state": {
       "title": "SearchState",
-      "description": "Effective search state echoed in table `meta`.",
+      "description": "Effective search state echoed in table `meta`. All keys are always present so the JSON is byte-stable.",
       "type": "object",
       "required": [
-        "term"
+        "term",
+        "fields",
+        "strict"
       ],
       "properties": {
         "term": {

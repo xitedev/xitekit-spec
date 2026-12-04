@@ -7,8 +7,9 @@
         "reason": "unknown"
       },
       {
-        "param": "sort=phone",
-        "reason": "masked"
+        "param": "sort",
+        "reason": "masked",
+        "value": "-phone"
       }
     ],
     "lastPage": 1,
