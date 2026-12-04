@@ -11,8 +11,9 @@
     }
   ],
   "id": "auth.twofactor",
-  "kind": "auth.twofactor",
+  "kind": "form",
   "mode": "page",
+  "preset": "auth.twofactor",
   "values": {
     "code": ""
   }

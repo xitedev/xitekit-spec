@@ -24,8 +24,9 @@
     }
   ],
   "id": "auth.login",
-  "kind": "auth.magic",
+  "kind": "form",
   "mode": "page",
+  "preset": "auth.magic",
   "submit": {
     "label": "Sign in",
     "method": "post"

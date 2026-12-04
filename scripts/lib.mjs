@@ -118,8 +118,8 @@ export function classifyFixture(path, value) {
       return { schemaId: "table-data", ref: "table-data", expectValid: true, conformance: true };
     }
     const kind = value && typeof value === "object" ? value.kind : undefined;
-    const schemaId =
-      kind === "table" ? "table" : kind === "form" ? "form" : /^(auth|profile)\./.test(kind ?? "") ? "auth" : null;
+    // Auth and profile pages are `kind: "form"` with a `preset`; there is no auth kind on the wire.
+    const schemaId = kind === "table" ? "table" : kind === "form" ? "form" : null;
     if (!schemaId) {
       return { error: `cannot pick a schema for ${name}: unknown kind ${JSON.stringify(kind)}` };
     }

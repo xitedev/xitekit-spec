@@ -2,23 +2,36 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xitedev.github.io/xitekit-spec/0.1.0-alpha.1/schema/form.schema.json",
   "title": "Form",
-  "description": "Form schema (§4, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
+  "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
   "allOf": [
     {
       "$ref": "#/$defs/body"
+    },
+    {
+      "if": {
+        "required": [
+          "preset"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/presetRules"
+      }
     }
   ],
   "properties": {
     "kind": {
       "const": "form"
+    },
+    "preset": {
+      "$ref": "#/$defs/preset"
     }
   },
   "unevaluatedProperties": false,
   "$defs": {
     "body": {
       "title": "FormBody",
-      "description": "Keys shared by `kind: form` and the auth/profile presets.",
+      "description": "Keys shared by every form, with or without a preset.",
       "type": "object",
       "required": [
         "$v",
@@ -102,6 +115,63 @@
         "i18n": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_-]*$"
+        }
+      }
+    },
+    "preset": {
+      "title": "FormPreset",
+      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`.",
+      "enum": [
+        "auth.login",
+        "auth.register",
+        "auth.forgot",
+        "auth.reset",
+        "auth.verify",
+        "auth.twofactor",
+        "profile.edit",
+        "profile.password"
+      ]
+    },
+    "presetRules": {
+      "title": "FormPresetRules",
+      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*` (answers are 422 or a redirect, `auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "const": "page"
+        },
+        "model": false,
+        "endpoint": {
+          "type": "string",
+          "pattern": "^/_xk/(auth|profile)(/[a-z0-9-]+)*$"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "if": {
+              "required": [
+                "type",
+                "inputType"
+              ],
+              "properties": {
+                "type": {
+                  "const": "text"
+                },
+                "inputType": {
+                  "enum": [
+                    "password",
+                    "email"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "autocomplete"
+              ]
+            }
+          }
         }
       }
     },

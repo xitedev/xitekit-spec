@@ -24,11 +24,12 @@
     }
   ],
   "id": "auth.login",
-  "kind": "auth.login",
+  "kind": "form",
   "mode": "page",
   "model": {
     "key": 1
   },
+  "preset": "auth.login",
   "submit": {
     "label": "Sign in",
     "method": "post"

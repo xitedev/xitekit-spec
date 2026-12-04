@@ -30,7 +30,7 @@ A case is a directory with a `case.json` manifest (`schema/case.schema.json`). I
 | `actor.json` | `case-actors` | actors by name with roles, abilities and attributes |
 | `request.json` | `case-request` | ordered steps: method, URL, body |
 | `expected.<actor>.protocol.json` | `case-protocol` | per step: status, body or body file, schema of the body; side effects |
-| `expected.<actor>.schema.json` | `table` / `form` / `auth` (by `kind`) | the schema this actor receives |
+| `expected.<actor>.schema.json` | `table` / `form` (by `kind`; auth and profile pages are `kind: "form"` with a `preset`) | the schema this actor receives |
 | `expected.<actor>[.<step>].rows.json` | `table-data` | `rows` + `meta` for a table step |
 
 A runner builds the table or form from `input.json` against `seed.sql`, sends every step of `request.json` as each actor listed in `case.json`, and compares each response with the step in `expected.<actor>.protocol.json`. Bodies are compared as canonical JSON, byte for byte, after removing the JSON pointers listed in the step's `ignore` (used for generated values such as `runId`).

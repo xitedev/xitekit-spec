@@ -1,22 +1,15 @@
 /* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.1.0-alpha.1. Do not edit. */
 
 /**
- * Auth and profile pages (§8.6): a page form without a model, built from the same field primitives. The preset kind sets the default fields, titles and buttons; the server may add or replace fields. Endpoints live under `/_xk/auth/*` and answer with 422 (validation-error.schema.json) or a redirect. Password and email inputs must declare `autocomplete`.
+ * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
  */
-export type AuthForm = FormBody & {
-  kind?:
-    | "auth.login"
-    | "auth.register"
-    | "auth.forgot"
-    | "auth.reset"
-    | "auth.verify"
-    | "auth.twofactor"
-    | "profile.edit"
-    | "profile.password";
-  mode?: "page";
-  model?: never;
-  endpoint?: string;
-  fields?: {}[];
+export type AuthForm = Form;
+/**
+ * Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: "form"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).
+ */
+export type Form = FormBody & {
+  kind?: "form";
+  preset?: FormPreset;
 };
 /**
  * Contract generation marker `$v`. Breaking wire changes move to `$v: 2` with a new fixture branch.
@@ -436,6 +429,21 @@ export type ComponentName = string;
  * via the `definition` "instant".
  */
 export type Instant1 = string;
+/**
+ * Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: "form"`.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "preset".
+ */
+export type FormPreset =
+  | "auth.login"
+  | "auth.register"
+  | "auth.forgot"
+  | "auth.reset"
+  | "auth.verify"
+  | "auth.twofactor"
+  | "profile.edit"
+  | "profile.password";
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "ability".
@@ -970,12 +978,6 @@ export type FilterValue =
   | [string | number | number | boolean, ...(string | number | number | boolean)[]]
   | FilterRange;
 /**
- * Form schema (§4, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).
- */
-export type Form = FormBody & {
-  kind?: "form";
-};
-/**
  * This interface was referenced by `Layout`'s JSON-Schema
  * via the `definition` "slot".
  */
@@ -1101,7 +1103,7 @@ export interface XitekitSpec {
   "validation-error"?: ValidationError;
 }
 /**
- * Keys shared by `kind: form` and the auth/profile presets.
+ * Keys shared by every form, with or without a preset.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "body".
@@ -1371,14 +1373,101 @@ export interface LockedState {
   expiresAt?: Instant1;
 }
 /**
- * Successful auth step: where to go next.
+ * Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*` (answers are 422 or a redirect, `auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "response".
+ * via the `definition` "presetRules".
  */
-export interface AuthResponse {
-  redirect: Href;
+export interface FormPresetRules {
+  mode?: "page";
+  model?: never;
+  endpoint?: string;
+  fields?: {}[];
+}
+/**
+ * `POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "saveRequest".
+ */
+export interface FormSaveRequest {
+  values: {};
+  updatedAt?: Instant1;
+  locked?: LockedState;
+}
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "saveResponse".
+ */
+export interface FormSaveResponse {
+  status: "created" | "updated" | "submitted";
   message?: PlainText;
+  model?: {
+    key: Key;
+    label: PlainText;
+    updatedAt?: Instant1;
+  };
+  redirect?: Href;
+}
+/**
+ * 409: `updatedAt` did not match the stored model.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "conflictResponse".
+ */
+export interface FormConflictResponse {
+  conflict: true;
+  message?: PlainText;
+  updatedAt?: Instant1;
+}
+/**
+ * `POST {endpoint}/resolve` after a field with dependents changed.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "resolveRequest".
+ */
+export interface FormResolveRequest {
+  values: {};
+  changed: Name;
+}
+/**
+ * Only fields that changed, as full field specs, and value patches (dependent fields cleared).
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "resolveResponse".
+ */
+export interface FormResolveResponse {
+  fields: Field[];
+  values: {};
+}
+/**
+ * `POST {endpoint}/validate` for live validation of one field.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "validateRequest".
+ */
+export interface FormValidateRequest {
+  values: {};
+  field: Name;
+}
+/**
+ * Live validation result; an empty object means the field is valid.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "validateResponse".
+ */
+export interface FormValidateResponse {
+  errors: ErrorBag | {};
+}
+/**
+ * This interface was referenced by `ValidationError`'s JSON-Schema
+ * via the `definition` "errors".
+ */
+export interface ErrorBag {
+  /**
+   * @minItems 1
+   */
+  [k: string]: [string, ...string[]] | undefined;
 }
 /**
  * `actor.json` of a conformance case: the users a case runs as, keyed by actor name (`admin`, `manager`, `readonly`, ...). Synthetic data only.
@@ -1929,91 +2018,6 @@ export interface InertiaPageEnvelope {
 export interface FilterRange {
   from?: string | number;
   to?: string | number;
-}
-/**
- * `POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server.
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "saveRequest".
- */
-export interface FormSaveRequest {
-  values: {};
-  updatedAt?: Instant1;
-  locked?: LockedState;
-}
-/**
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "saveResponse".
- */
-export interface FormSaveResponse {
-  status: "created" | "updated" | "submitted";
-  message?: PlainText;
-  model?: {
-    key: Key;
-    label: PlainText;
-    updatedAt?: Instant1;
-  };
-  redirect?: Href;
-}
-/**
- * 409: `updatedAt` did not match the stored model.
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "conflictResponse".
- */
-export interface FormConflictResponse {
-  conflict: true;
-  message?: PlainText;
-  updatedAt?: Instant1;
-}
-/**
- * `POST {endpoint}/resolve` after a field with dependents changed.
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "resolveRequest".
- */
-export interface FormResolveRequest {
-  values: {};
-  changed: Name;
-}
-/**
- * Only fields that changed, as full field specs, and value patches (dependent fields cleared).
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "resolveResponse".
- */
-export interface FormResolveResponse {
-  fields: Field[];
-  values: {};
-}
-/**
- * `POST {endpoint}/validate` for live validation of one field.
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "validateRequest".
- */
-export interface FormValidateRequest {
-  values: {};
-  field: Name;
-}
-/**
- * Live validation result; an empty object means the field is valid.
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "validateResponse".
- */
-export interface FormValidateResponse {
-  errors: ErrorBag | {};
-}
-/**
- * This interface was referenced by `ValidationError`'s JSON-Schema
- * via the `definition` "errors".
- */
-export interface ErrorBag {
-  /**
-   * @minItems 1
-   */
-  [k: string]: [string, ...string[]] | undefined;
 }
 /**
  * `shared.xk.i18n` and the shared dictionaries in `i18n/<locale>.json` (§8.10). Flat dotted keys in the `ui`, `table`, `form` and `auth` namespaces. Placeholders are `{name}`; every locale must use the same keys and placeholders as `i18n/en.json`.
