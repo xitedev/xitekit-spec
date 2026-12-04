@@ -1007,10 +1007,6 @@ export type ClientAction =
  */
 export type Identifier1 = string;
 /**
- * Text rendered escaped by the client. Never interpreted as HTML.
- */
-export type PlainText1 = string;
-/**
  * One widget, discriminated by `type`. An unknown `type` is invalid.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
@@ -1028,17 +1024,16 @@ export type StatWidget = {
 } & {
   type: "stat";
   id: Identifier;
-  label: PlainText2;
+  /**
+   * Server-localized label, not empty.
+   */
+  label: PlainText;
   value: StatValue;
   delta?: StatDelta;
   icon?: Icon;
   href?: Href2;
   span?: GridSize1;
 };
-/**
- * Text rendered escaped by the client. Never interpreted as HTML.
- */
-export type PlainText2 = string;
 /**
  * The figure, in exactly one encoding (docs/decisions.md, D19): an integer is a JSON number within the safe range (`common.schema.json#/$defs/safeInteger`); a non-integral figure is a canonical decimal string (`common.schema.json#/$defs/decimal`: `"3.75"`; `"128"`, `"128.0"` and `"3.750"` are invalid); money is `{amount, currency}` with the amount at the canonical currency scale (ISO 4217 minor unit, decision S4; a stat has no `precision`). A fractional JSON number, an integer above 2^53-1 and exponent forms are invalid.
  *
@@ -2346,7 +2341,10 @@ export interface Dashboard {
   $v: SchemaVersion;
   kind: "dashboard";
   id: Identifier1;
-  title?: PlainText1;
+  /**
+   * Server-localized title, not empty. Without it the client shows `ui.dashboard.title`.
+   */
+  title?: PlainText;
   description?: PlainText;
   grid?: DashboardGrid;
   /**
@@ -2363,6 +2361,9 @@ export interface Dashboard {
 export interface EmbeddedTableWidget {
   type: "table";
   id: Identifier;
+  /**
+   * Server-localized widget title, not empty.
+   */
   title?: PlainText;
   span?: GridSize2;
   /**
@@ -2530,6 +2531,9 @@ export interface SelectionRequest {
 export interface LazyTableWidget {
   type: "table";
   id: Identifier;
+  /**
+   * Server-localized widget title, not empty.
+   */
   title?: PlainText;
   span?: GridSize3;
   features?: TableWidgetFeatures;

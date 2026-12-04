@@ -22,8 +22,16 @@
       "$ref": "common.schema.json#/$defs/identifier"
     },
     "title": {
-      "description": "Server-localized title. Without it the client shows `ui.dashboard.title`.",
-      "$ref": "common.schema.json#/$defs/plainText"
+      "description": "Server-localized title, not empty. Without it the client shows `ui.dashboard.title`.",
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
     },
     "description": {
       "$ref": "common.schema.json#/$defs/plainText"
@@ -88,8 +96,16 @@
           "$ref": "common.schema.json#/$defs/identifier"
         },
         "label": {
-          "description": "Server-localized label.",
-          "$ref": "common.schema.json#/$defs/plainText"
+          "description": "Server-localized label, not empty.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
         },
         "value": {
           "$ref": "#/$defs/statValue"
@@ -332,7 +348,16 @@
           "$ref": "common.schema.json#/$defs/identifier"
         },
         "title": {
-          "$ref": "common.schema.json#/$defs/plainText"
+          "description": "Server-localized widget title, not empty.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
         },
         "span": {
           "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
@@ -390,7 +415,16 @@
           "$ref": "common.schema.json#/$defs/identifier"
         },
         "title": {
-          "$ref": "common.schema.json#/$defs/plainText"
+          "description": "Server-localized widget title, not empty.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
         },
         "span": {
           "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
