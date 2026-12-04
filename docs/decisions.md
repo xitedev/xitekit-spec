@@ -1,0 +1,159 @@
+# Resolved decisions
+
+`docs/02-schema-contract.md` is a draft written before the schemas. Where it disagrees with `schema/` and `fixtures/`, the decisions below are what the machine contract implements. The sections of `docs/02` are not rewritten to match (except §8.13, see Q11); this file is the record.
+
+Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open; they are listed at the end with the questions this release adds.
+
+## Wire shapes
+
+### Q1. Auth and profile pages are `kind: "form"` with a `preset`
+
+§8.6 says auth pages are ordinary forms and `auth.*` are presets; §8.6's own list of `kind: "auth.login|…"` values is read as the list of presets. The wire is `kind: "form"` plus an optional `preset` (`auth.login`, `auth.register`, `auth.forgot`, `auth.reset`, `auth.verify`, `auth.twofactor`, `profile.edit`, `profile.password`). There is no `auth.*` or `profile.*` kind.
+
+A form with a `preset` must be `mode: "page"`, without `model`, posting to `/_xk/auth/*` or `/_xk/profile/*`, and every `password` or `email` text input declares `autocomplete` (`form.schema.json#/$defs/presetRules`). `auth.schema.json` is the form schema with `preset` required. Breaking against alpha.1.
+
+### Q2. Columns are primitives on the wire
+
+Only the ten primitives of §2.2 travel. The preset names of §2 and §2.1 (`id`, `belongs_to`, `has_many`, `datetime`, …) are server-side DSL; `docs/columns.md` maps each preset to its primitive. Confirmed as implemented.
+
+### Q3. A masked cell is `{v: mask, masked: true}`
+
+Not the bare string of the §6a.3 example, so every cell has the same shape. Confirmed, together with B1: a masked cell carries only `v`, `masked`, `class`, `color` and `icon`; every other cell key (`formatted`, `text`, `format`, `href`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `more`, `media`, `props`, `id`) is rejected. A masked column must not declare the `copy`, `link` or `quick_filter` decorations.
+
+### Q4. `meta.search` is `{term, fields, strict}`
+
+Not the string of §2.1. All three keys are always present, so the state is lossless (`search[key]=` and `strict=1` included) and byte-stable. Confirmed.
+
+### Q5. Only UTC `Z` instants on the wire
+
+The `+02:00` offsets in the `docs/02` examples are illustrations. Instants are RFC 3339 UTC with second precision and uppercase `T`/`Z` (`docs/canonical-json.md`). Local time is shown through server `text`/`formatted` or formatted by the client. Confirmed. A related question about the optimistic-lock token is new open question 2 below.
+
+### Q6. Options requests use `search`, `limit` and `cursor`
+
+`GET {endpoint}/options/{name}?search=&limit=&cursor=` as in §8.14 (decision D13, the same `search` parameter as the table). The `q=` and `page=` spelling of §3 and §5 is removed from `options.schema.json#/$defs/request`; invalid fixtures pin the removal. Breaking against alpha.1. The command palette (`GET /_xk/palette?q=`) and notifications (`?page=`) are separate endpoints and are not affected.
+
+### Q7. 422 is `{message?, errors: {"a.b": [string]}}`
+
+Keys are dotted paths, never brackets; each value is a non-empty list of messages. Confirmed, with the path rules completed:
+
+| Error on | Key |
+| --- | --- |
+| a field | `name` |
+| one locale of a translatable value | `name.uk` |
+| an element of a list | `items.0.name` (0-based index, then the element key) |
+| a table filter | `filter.status` |
+| one bound of a range filter | `filter.createdAt.from`, `filter.createdAt.to` |
+| a range filter as a whole (`from` after `to`) | `filter.createdAt` |
+
+Fixtures: `validation-error/valid/{list-item,range-filter}.json`, `validation-error/invalid/bracket-*.json`, and the `access/filter-invalid-422` case.
+
+### Q8. camelCase for every wire key
+
+One casing rule for the whole contract: `created_at` → `createdAt` in notifications (`pollMs` was already camelCase). Breaking against alpha.1. `check:schema` now fails on any schema property name that is not camelCase.
+
+Where the rule stops:
+
+- **Covered:** every object key that a schema in `schema/` defines and that travels over HTTP or Inertia props, plus the keys of the conformance formats that describe wire data (`case-input`, `case-protocol`, `case-request`, `case-actors`).
+- **`$v`** is the contract generation marker and keeps its spelling.
+- **Harness keys** `expected_ids` and `expected_ignored` in search case manifests are test-harness format, never sent by a server; renaming them would only churn every runner. They are the only listed exceptions in the lint.
+- **Application names are data, not contract keys.** Column, field, filter and relation names, keys of `values`, `old`, `properties`, actor `attributes`, database columns in `seed.sql` and in the DSL (`foreignKey: "brand_id"`), and i18n message keys (`ui.table.select_all`) are chosen by the application; the contract does not constrain their case. Fixtures keep a few snake_case examples (`internal_code`, `team_id`, `password_confirmation`) on purpose.
+- **Enum values are values, not keys.** `drag_handle`, `quick_filter`, `not_allowed`, `full_text`, `alnum_upper`, `belongs_to` keep the spelling of `docs/02`.
+
+Invalid fixtures: `notifications/invalid/snake-created-at.json`, `notifications/defs/settings/invalid/snake-poll-ms.json`, `table-data/invalid/snake-per-page.json`.
+
+### Q11. Phone `country` is the region of the number
+
+`{number, country}`: `number` is E.164; `country` is the region the number itself belongs to, derived from the number with libphonenumber metadata. `+1 202 555 0143` typed into a form whose default region is UA is `US`. The default region for national input is a field option, `field.schema.json#/$defs/phone` `country`; it is not copied into the value. §8.13 is corrected accordingly. Breaking against alpha.1 (semantics, plus the validation below).
+
+Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, +888, +979) have no region. They are rejected: `phone.schema.json` refuses them, and parsing returns `non_geographic` (`fixtures/phone/parse`, `fixtures/phone/invalid/non-geographic-*.json`). Whether a later version should accept them is new open question 1.
+
+### Q13. `meta.ignored`
+
+`{param, value?, reason}` with `reason` one of `unknown`, `masked`, `not_allowed`, `disabled`, in query-string order; `value` is echoed only for unbracketed parameters (`sort`, `strict`, `search`, the legacy `filter` string). A hidden column is reported as `unknown`, exactly like a column that does not exist, so the response is not an oracle for hidden columns (§6a.2). `masked` reveals nothing new, because a masked column is in the schema. Confirmed.
+
+### Q17. Selection scope is table id + actor
+
+§8.3.1 wins over the "id + base URL" of §3: the Referer and the base URL are client-controlled. Locked state (selection, running action and its parameters) is keyed by table id and actor. Consequence: one table shown on two pages with different base filters shares one selection per actor. If that becomes a problem, the fix is a server-side `context` in the key, never the URL. Confirmed.
+
+### Q19. Column decorations
+
+`copy`, `tooltip`, `popover`, `link`, `icon`, `quick_filter`, `prefix`, `suffix` as designed in `column.schema.json`; per-row content travels in the cell. On a masked column `copy`, `link` and `quick_filter` are forbidden (B1). Confirmed.
+
+### Q22. 409 carries `updatedAt`, not values
+
+`{conflict: true, updatedAt}`, where `updatedAt` is the current lock token of the record. Current `values` are **not** added to a 409: they would have to pass exactly the same visibility and masking as the form (§6a.6), or a 409 would become a way around them. Any future proposal to send values in a 409 must come with that rule and fixtures. Confirmed.
+
+### Reveal value, notifications, SearchSpec, dictionaries (★ in the review)
+
+- §6a.5 and §8.16 show `{value}` as a string. The reveal body is `{value}` where `value` has the wire shape of the column type: `{number, country}` for a phone, `{amount, currency}` for money, a string or number otherwise.
+- §8.9 `poll_ms` is `pollMs` (Q8).
+- §8.14 `SearchSpec` has two keys the draft lacks: `allowlist` (without it there is no `search[key]=` at all) and `driver` (`"sql"`, reserved for external engines).
+- §8.10 says about 80 `ui.*` keys; the dictionaries have 110. The dictionaries in `i18n/` are the source.
+- §7 `expected.protocol.http` is a JSON file per actor, `expected.<actor>.protocol.json` (`docs/fixtures.md`).
+
+## Search (§8.14)
+
+### Q9. Case folding is Unicode default case mapping
+
+Case-insensitive matching folds every letter with the Unicode default case mapping, independent of locale (no Turkish dotless i rules, no locale tailoring). Both sides are lowered: `LOWER(column)` and the lowered term. What each backend needs:
+
+- **SQLite:** `lower()` folds ASCII only. Register a function that applies Unicode lowercase and use it on both sides: PDO `sqliteCreateFunction`, rusqlite `create_scalar_function` (the oracle uses `xk_lower`). The ICU extension also works if it is loaded everywhere.
+- **PostgreSQL:** `lower()` follows the collation's ctype. Under the `C` collation it leaves Cyrillic unchanged. Use a database or column with an ICU or `C.UTF-8` (builtin `pg_c_utf8`) collation, or write `lower(col COLLATE "und-x-icu")` explicitly.
+- **MySQL / MariaDB:** `LIKE` compares with the column collation. The `_ai_ci` collations (MySQL 8's default `utf8mb4_0900_ai_ci`) are also accent-insensitive, so `é` matches `e` and the `cyrillic` and diacritic fixtures diverge. Use an explicit accent-sensitive collation (`utf8mb4_0900_as_ci` or `utf8mb4_bin` with `LOWER()` on both sides).
+
+### Q14 with S5, S6, S7
+
+Confirmed with these rules, each pinned by a search case:
+
+- `exact` mode compares the whole term, untokenized, with `=` on every field and relation field.
+- Hybrid escapes `%`, `_` and `\` in the term; strict keeps the caller's wildcards.
+- **S7.** Every LIKE in every mode is `LIKE ? ESCAPE '\'`, on every database. SQLite has no default escape character and MySQL/PostgreSQL use `\`, so without the clause `spare\_part` matches on one and not the other (`search/strict-escape`).
+- **S5.** Strict searches root `fields` only. `search[relation.field]=` in strict mode is ignored and reported with reason `disabled` (it is in the allowlist, so not `unknown`); a root key is a LIKE pattern on that key (`search/strict-relation-key`).
+- **S6.** `search[key]=` runs the global pipeline on one key: LIKE when the key is a field or relation field, `=` when it is in `exact` (`search/field-exact-no-partial`, `search/field-exact-equal`). `allowlist`, `normalize` and `strategy` keys must be declared in `fields`, `exact` or a relation's `fields`; `check:schema` rejects a SearchSpec that breaks this wherever it appears (`search/invalid/*-undeclared.json`).
+- Relation keys are one level deep (`brand.name`).
+
+### Search details from the review nits
+
+- **N1.** `keyExact` reads a digits-only fragment as an unsigned decimal integer without loss: leading zeros are ignored (`007` is key 7), and a value above 2^63−1 matches no key instead of failing. Never through a float.
+- **N2.** With `enabled: false`, `search=`, `search[key]=` and `strict=` are all ignored with reason `disabled`.
+- **N3.** Terms are trimmed of Unicode White_Space and split on runs of it (U+00A0 separates, U+FEFF does not); `minLength` counts code points.
+- A column the actor cannot see drops out of `fields`, `exact` and `allowlist`; `search[hidden]=` is `unknown`.
+
+## Money (§8.13)
+
+### Q10. `v` always, `formatted` only on the same CLDR
+
+Runners compare values (`v`, amounts, ids, E.164 numbers, errors) byte for byte, always. They compare `formatted` byte for byte only when their CLDR (and ICU) version equals the one recorded in the case manifest (`data.cldr`, `data.icu`); otherwise they skip `formatted` and print a warning with both versions. `check:vectors` does the same, and fails instead when `XK_STRICT_DATA=1`, which CI sets while pinning Node.js 22.23.5 (ICU 78.3, CLDR 48.0). Phone display strings follow the same rule with `data.libphonenumber`.
+
+PHP `NumberFormatter` rounds HALF_EVEN by default. Display rounding is HALF_UP: set `NumberFormatter::ROUNDING_MODE` to `NumberFormatter::ROUND_HALFUP`.
+
+### S4. Canonical scale is the ISO 4217 minor unit
+
+The canonical scale of an amount is the ISO 4217 minor unit (List One, edition recorded in `data.iso4217`), as in `brick/money`, not the CLDR currency digits. They differ for AFN, ALL, COP, HUF, IDR, IQD, IRR, KPW, LAK, LBP, MGA, MMK, PKR, SOS, SYP and YER: `12.5 HUF` is `12.50`, `1.5 IQD` is `1.500`. CLDR digits only set the default display scale. Codes whose minor unit is "N.A." (XAU, XDR, XTS, XXX, …) are not money (`invalid_currency`).
+
+## Access and protocol
+
+### S3. Steps without a body
+
+A protocol step without `body` and `bodyFile` expects no body: empty for 204 and 302; for 403 and 404 either empty or exactly `{message}` (`common.schema.json#/$defs/errorBody`), whose text is not compared. A 409 from a form save has its own body (`form.schema.json#/$defs/conflictResponse`) and is written out in full. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
+
+### S9. Invalid filters, the legacy filter string, reorder
+
+- Invalid filter values are 422 with the Q7 keys (`access/filter-invalid-422`).
+- The legacy `filter=a:1;b:2` string is **ignored, not 422**: it is an unknown parameter like any other (§8.1), reported as `{param: "filter", value: "a:1;b:2", reason: "unknown"}`, and the page is the unfiltered list inside the scope. A 422 would turn every old bookmark into an error page; a converter for old bookmarks stays outside the core.
+- Reorder, moveUp and moveDown are `POST {endpoint}/reorder` (`table.schema.json#/$defs/reorderRequest`), checked on every call: every key through the actor scope (404, nothing changes), then the reorder ability (403); success is 204 (`access/reorder-policy`). The request shape is new in this release; see new open question 3.
+
+### N8. Mask kinds
+
+Only the `phone` mask is defined (`•••• •• ` plus the last `keep` digits, constant prefix). `email`, `partial` and `full` were described in alpha.1 without vectors and are removed until they come with vectors (new open question 4). Breaking against alpha.1.
+
+## Still open
+
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe).
+
+New in this release:
+
+1. **Non-geographic phone numbers.** Rejected for now. Should a later version accept them, and with which `country`: libphonenumber's `001`, or `null`?
+2. **Optimistic lock precision.** `updatedAt` has second precision, so two saves in the same second do not conflict. An opaque `version` or ETag would not have that gap.
+3. **Reorder request shape.** `{op: "up"|"down", key}` and `{op: "order", keys}` with "reassign the existing order values" semantics, defined here to pin §8.3.2. Owner review needed before backends build on it.
+4. **Mask kinds beyond phone** (email, partial, full): format and vectors.

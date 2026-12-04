@@ -35,7 +35,7 @@ A case is a directory with a `case.json` manifest (`schema/case.schema.json`). I
 
 A runner builds the table or form from `input.json` against `seed.sql`, sends every step of `request.json` as each actor listed in `case.json`, and compares each response with the step in `expected.<actor>.protocol.json`. Bodies are compared as canonical JSON, byte for byte, after removing the JSON pointers listed in the step's `ignore` (used for generated values such as `runId`).
 
-A step without `body` and `bodyFile` expects no body. For 204 and 302 the body is empty. For 403, 404 and 409 the body is either empty or exactly the error shape `{message}` (`common.schema.json#/$defs/errorBody`); the message text is not compared, but nothing else may be in the body. A 403 that answers `{"value": …}` fails the step.
+A step without `body` and `bodyFile` expects no body. For 204 and 302 the body is empty. For 403 and 404 the body is either empty or exactly the error shape `{message}` (`common.schema.json#/$defs/errorBody`); the message text is not compared, but nothing else may be in the body. A 403 that answers `{"value": …}` fails the step.
 
 Runners must apply the case `leaks` to the **actual** responses of every step, error bodies included, not only to the expected files. `check:cases` can only scan the expected files.
 
@@ -80,7 +80,10 @@ These keep expected files byte-stable across backends:
 Rules the search cases pin (see `schema/search.schema.json`):
 
 - Tokens split on Unicode White_Space (U+00A0 yes, U+FEFF no); `minLength` counts code points. PHP needs `preg_split('/\p{White_Space}+/u', …)` and `mb_strlen`; Rust `split_whitespace` and `chars().count()` already agree.
-- Case folding is Unicode default case mapping, independent of locale. See `docs/decisions.md` (Q9) for what SQLite, PostgreSQL and MySQL need.
+- Case folding is Unicode default case mapping, independent of locale, on both sides of the comparison (`docs/decisions.md`, Q9):
+  - SQLite: `lower()` folds ASCII only; register a Unicode lowercase function (PDO `sqliteCreateFunction`, rusqlite `create_scalar_function`).
+  - PostgreSQL: use an ICU or `C.UTF-8` collation, or an explicit `COLLATE`; under `C`, `lower()` leaves Cyrillic unchanged.
+  - MySQL / MariaDB: use an explicit accent-sensitive collation; `_ai_ci` collations (the MySQL 8 default) also make LIKE ignore diacritics, so `é` matches `e`.
 - Every LIKE is `LIKE ? ESCAPE '\'`, in every mode and on every database. SQLite has no default escape character, so without the clause `spare\_part` matches nothing there (`strict-escape`).
 - `search[key]=` runs the global pipeline on one key: LIKE for a field or relation field, `=` for an `exact` key (`field-exact-*`).
 - Strict mode searches root fields only; `search[relation.field]=` is ignored with reason `disabled` (`strict-relation-key`).
