@@ -1,120 +1,183 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
-import Ajv2020 from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
-
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const schemaDir = join(root, "schema");
-const fixturesDir = join(root, "fixtures");
-
-function listFiles(dir, predicate) {
-  const out = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) {
-      continue;
-    }
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...listFiles(path, predicate));
-    } else if (predicate(entry.name, path)) {
-      out.push(path);
-    }
-  }
-  return out.sort();
-}
-
-function loadJson(path) {
-  try {
-    return { ok: true, value: JSON.parse(readFileSync(path, "utf8")) };
-  } catch (error) {
-    return { ok: false, error };
-  }
-}
-
-function schemaIdFromFile(path) {
-  return relative(schemaDir, path).replace(/\.schema\.json$/, "");
-}
-
-function expectInvalid(path) {
-  const rel = relative(fixturesDir, path).replaceAll("\\", "/");
-  const base = rel.split("/").pop() ?? rel;
-  return rel.includes("/invalid/") || base.startsWith("invalid");
-}
-
-const ajv = new Ajv2020({ allErrors: true, strict: true });
-addFormats(ajv);
+import { existsSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import {
+  classifyFixture,
+  fixturesDir,
+  listFiles,
+  loadJson,
+  loadSchemas,
+  rel,
+  resolveRef,
+  root,
+  searchSpecProblems,
+} from "./lib.mjs";
 
 let failed = 0;
+function fail(message, details) {
+  failed += 1;
+  console.error(message);
+  if (details) {
+    console.error(JSON.stringify(details, null, 2));
+  }
+}
 
-const schemaFiles = listFiles(schemaDir, (name) => name.endsWith(".schema.json"));
-if (schemaFiles.length === 0) {
-  console.error("no schemas found");
+const { ajv, ids, errors } = loadSchemas();
+for (const message of errors) {
+  fail(message);
+}
+if (ids.size === 0) {
+  fail("no schemas found");
   process.exit(1);
 }
 
-const validators = new Map();
-
-for (const file of schemaFiles) {
-  const rel = relative(root, file);
-  const loaded = loadJson(file);
-  if (!loaded.ok) {
-    failed += 1;
-    console.error(`${rel}: not JSON (${loaded.error.message})`);
-    continue;
-  }
-  const schema = loaded.value;
-  if (schema.$schema !== "https://json-schema.org/draft/2020-12/schema") {
-    failed += 1;
-    console.error(`${rel}: $schema must be JSON Schema 2020-12`);
-    continue;
-  }
+for (const [schemaId, id] of ids) {
   try {
-    validators.set(schemaIdFromFile(file), ajv.compile(schema));
-    console.log(`schema ok: ${rel}`);
+    ajv.getSchema(id);
+    console.log(`schema ok: schema/${schemaId}.schema.json`);
   } catch (error) {
-    failed += 1;
-    console.error(`${rel}: schema failed meta-validation`);
+    fail(`schema/${schemaId}.schema.json: schema failed meta-validation or compilation`);
     console.error(error);
   }
 }
 
-const fixtureFiles = listFiles(fixturesDir, (name) => name.endsWith(".json"));
-if (fixtureFiles.length === 0) {
-  failed += 1;
-  console.error("no fixture JSON files found");
+// Wire keys defined by the contract are camelCase (docs/decisions.md, Q8). `$v` is the
+// version marker; the listed keys belong to the conformance harness, not to the wire.
+const WIRE_KEY = /^[a-z][A-Za-z0-9]*$/;
+const KEY_EXCEPTIONS = new Set(["$v", "case.schema.json:expected_ids", "case.schema.json:expected_ignored"]);
+const SUBSCHEMA_MAPS = ["properties", "patternProperties", "$defs", "dependentSchemas"];
+const SUBSCHEMA_LISTS = ["allOf", "anyOf", "oneOf", "prefixItems"];
+const SUBSCHEMA_ONE = ["items", "not", "if", "then", "else", "additionalProperties", "unevaluatedProperties", "propertyNames", "contains", "unevaluatedItems"];
+function lintKeys(file, schema, at) {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return;
+  const names = [...Object.keys(schema.properties ?? {}), ...(Array.isArray(schema.required) ? schema.required : [])];
+  for (const name of names) {
+    if (!WIRE_KEY.test(name) && !KEY_EXCEPTIONS.has(name) && !KEY_EXCEPTIONS.has(`${file}:${name}`)) {
+      fail(`schema/${file}${at}: key ${JSON.stringify(name)} is not camelCase`);
+    }
+  }
+  for (const keyword of SUBSCHEMA_MAPS) {
+    for (const [name, sub] of Object.entries(schema[keyword] ?? {})) lintKeys(file, sub, `${at}/${keyword}/${name}`);
+  }
+  for (const keyword of SUBSCHEMA_LISTS) {
+    (schema[keyword] ?? []).forEach((sub, i) => lintKeys(file, sub, `${at}/${keyword}/${i}`));
+  }
+  for (const keyword of SUBSCHEMA_ONE) lintKeys(file, schema[keyword], `${at}/${keyword}`);
+}
+for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".schema.json"))) {
+  const loaded = loadJson(file);
+  if (loaded.ok) lintKeys(basename(file), loaded.value, "");
 }
 
-for (const file of fixtureFiles) {
-  const rel = relative(fixturesDir, file).replaceAll("\\", "/");
-  const schemaId = rel.split("/")[0];
-  const validate = validators.get(schemaId);
-  if (!validate) {
-    failed += 1;
-    console.error(`no schema for fixture ${rel} (expected schema/${schemaId}.schema.json)`);
+// Rules JSON Schema cannot express. A fixture that breaks one counts as invalid.
+function semanticProblems(ref, value) {
+  const spec =
+    ref === "search" ? value
+    : ref === "table" ? value?.search
+    : ref === "case-input" ? value?.table?.search
+    : ref === "case" && value?.kind === "search" ? value.spec
+    : undefined;
+  return spec ? searchSpecProblems(spec) : [];
+}
+
+const coverage = new Map([...ids.keys()].map((schemaId) => [schemaId, { valid: 0, invalid: 0 }]));
+const validatorCache = new Map();
+function validatorFor(ref) {
+  if (!validatorCache.has(ref)) {
+    const uri = resolveRef(ids, ref);
+    validatorCache.set(ref, uri ? ajv.getSchema(uri) ?? null : null);
+  }
+  return validatorCache.get(ref);
+}
+
+const files = listFiles(fixturesDir);
+if (files.length === 0) {
+  fail("no fixture files found");
+}
+
+for (const file of files) {
+  const relPath = rel(fixturesDir, file);
+  const name = basename(file);
+  if (!name.endsWith(".json")) {
+    if (name === "seed.sql") {
+      continue;
+    }
+    fail(`${relPath}: unexpected non-JSON fixture (only seed.sql is allowed)`);
     continue;
   }
 
   const loaded = loadJson(file);
   if (!loaded.ok) {
-    failed += 1;
-    console.error(`${rel}: not JSON (${loaded.error.message})`);
+    fail(`${relPath}: not JSON (${loaded.error.message})`);
     continue;
   }
 
-  const ok = validate(loaded.value);
-  const wantInvalid = expectInvalid(file);
+  const target = classifyFixture(file, loaded.value);
+  if (target.error) {
+    fail(`${relPath}: ${target.error}`);
+    continue;
+  }
+  const validate = validatorFor(target.ref);
+  if (!validate) {
+    fail(`${relPath}: no schema for ${target.ref}`);
+    continue;
+  }
 
-  if (wantInvalid && ok) {
-    failed += 1;
-    console.error(`expected invalid, but passed: ${rel}`);
-  } else if (!wantInvalid && !ok) {
-    failed += 1;
-    console.error(`expected valid, but failed: ${rel}`);
-    console.error(validate.errors);
-  } else {
-    console.log(`fixture ok: ${rel} (${wantInvalid ? "invalid" : "valid"})`);
+  const schemaOk = validate(loaded.value);
+  const problems = schemaOk ? semanticProblems(target.ref, loaded.value) : [];
+  const ok = schemaOk && problems.length === 0;
+  if (target.expectValid && !ok) {
+    fail(`expected valid, but failed: ${relPath} (${target.ref})`, schemaOk ? problems : validate.errors);
+    continue;
+  }
+  if (!target.expectValid && ok) {
+    fail(`expected invalid, but passed: ${relPath} (${target.ref})`);
+    continue;
+  }
+  coverage.get(target.schemaId)[target.expectValid ? "valid" : "invalid"] += 1;
+  console.log(`fixture ok: ${relPath} (${target.ref}, ${target.expectValid ? "valid" : "invalid"})`);
+
+  if (target.schemaId === "case-protocol" && target.expectValid) {
+    checkProtocolBodies(file, loaded.value);
   }
 }
 
+function checkProtocolBodies(file, protocol) {
+  const relPath = rel(fixturesDir, file);
+  for (const step of protocol.steps) {
+    let body = step.body;
+    if (step.bodyFile) {
+      const sibling = join(dirname(file), step.bodyFile);
+      if (!existsSync(sibling)) {
+        fail(`${relPath}: step ${step.id} bodyFile ${step.bodyFile} does not exist`);
+        continue;
+      }
+      body = loadJson(sibling).value;
+    }
+    if (!step.schema) {
+      continue;
+    }
+    if (body === undefined) {
+      fail(`${relPath}: step ${step.id} names a schema but has no body`);
+      continue;
+    }
+    const validate = validatorFor(step.schema.replace(".schema.json", ""));
+    if (!validate) {
+      fail(`${relPath}: step ${step.id} schema ${step.schema} not found`);
+      continue;
+    }
+    if (!validate(body)) {
+      fail(`${relPath}: step ${step.id} body does not match ${step.schema}`, validate.errors);
+    }
+  }
+}
+
+for (const [schemaId, counts] of coverage) {
+  if (counts.valid === 0 || counts.invalid === 0) {
+    fail(
+      `schema/${schemaId}.schema.json needs at least one valid and one invalid fixture (has ${counts.valid} valid, ${counts.invalid} invalid)`,
+    );
+  }
+}
+
+console.log(`checked ${files.length} fixture files against ${ids.size} schemas in ${rel(root, fixturesDir)}/`);
 process.exit(failed === 0 ? 0 : 1);

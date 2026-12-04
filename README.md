@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables and forms: JSON Schema and shared fixtures.
 
-Status: pre-alpha (`SPEC_VERSION` is `0.1.0-alpha.0`). The specification is not stable.
+Status: pre-alpha (`SPEC_VERSION` is `0.2.0-alpha.0`). The specification is not stable.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
@@ -14,8 +14,15 @@ Related repositories:
 
 ## Layout
 
-- `schema/` — JSON Schema 2020-12 (`*.schema.json`)
-- `fixtures/<schema-id>/` — shared fixtures; `valid.json` must pass, `invalid.json` must fail
+- `schema/` — JSON Schema 2020-12 (`*.schema.json`): envelope and shared props, table, columns, filters, commands, table data, selection, reveal, field, form, auth, validation errors, options, search, money, phone, menu, layout, notifications, diff, i18n, and the conformance case formats
+- `fixtures/<schema>/{valid,invalid}/` — unit fixtures per schema (and `defs/<def>/` per definition)
+- `fixtures/access/<case>/` — access scenarios per actor (admin, manager, readonly)
+- `fixtures/search/`, `fixtures/money/`, `fixtures/phone/` — search, money and phone cases
+- `i18n/<locale>.json` — shared dictionaries (en, uk, ru, ka)
+- `types/index.d.ts` — TypeScript types generated from `schema/`
+- `docs/fixtures.md` — fixture layout and conventions for expected output
+- `docs/columns.md` — column primitives and the legacy presets they replace
+- `docs/decisions.md` — resolved decisions where the schemas differ from `docs/02-schema-contract.md`, and the questions still open
 - `docs/versioning.md` — semver rules for the contract
 - `docs/canonical-json.md` — byte-stable JSON rules for fixtures
 - `SPEC_VERSION` — current contract version
@@ -25,11 +32,24 @@ Related repositories:
 
 ## Checks
 
+Requires Node.js 22.13 or later (`node:sqlite`).
+
 ```sh
 npm ci
 npm run check
 ```
 
-`npm run check:schema` validates schemas with Ajv (draft 2020-12) and checks fixtures. `npm run check:canonical` asserts fixtures match the canonical JSON form. `npm run check:version` checks `SPEC_VERSION`, `package.json`, `CHANGELOG.md`, and schema `$id` stay in sync.
+| Script | Checks |
+| --- | --- |
+| `check:schema` | Ajv (draft 2020-12): every schema compiles, every fixture passes or fails as its path says, every schema has valid and invalid fixtures |
+| `check:canonical` | fixtures and `i18n/` are canonical JSON |
+| `check:version` | `SPEC_VERSION`, `package.json`, `CHANGELOG.md` and schema `$id` agree |
+| `check:cases` | scenario cases are complete, consistent and free of leaks; seeds run on SQLite |
+| `check:vectors` | reference oracle for search, money and phone cases; skips CLDR/libphonenumber-dependent strings with a warning when the recorded data versions differ (`XK_STRICT_DATA=1` fails instead, as in CI) |
+| `check:i18n` | every locale has the keys and placeholders of `en.json` |
+| `check:types` | `types/` is up to date and compiles |
+| `check:gates` | negative tests for the gates: breaks a temporary copy of the repo (masked cells, formatted leaks, missing access cases, wrong search ids, CLDR drift, snake_case keys, non-canonical JSON) and expects each gate to fail |
+
+`npm run gen:types` regenerates `types/`; `npm run fix:canonical` rewrites fixtures into canonical form.
 
 License: MIT.

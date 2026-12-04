@@ -1,21 +1,32 @@
 {
   "name": "xitekit-spec",
-  "version": "0.1.0-alpha.0",
+  "version": "0.2.0-alpha.0",
   "private": true,
   "description": "Language-neutral JSON Schema contract and fixtures for xitekit.",
   "license": "MIT",
   "type": "module",
+  "types": "types/index.d.ts",
   "scripts": {
-    "check": "npm run check:schema && npm run check:canonical && npm run check:version",
+    "check": "npm run check:schema && npm run check:canonical && npm run check:version && npm run check:cases && npm run check:vectors && npm run check:i18n && npm run check:types && npm run check:gates",
     "check:schema": "node scripts/validate.mjs",
     "check:canonical": "node scripts/check-canonical.mjs",
-    "check:version": "node scripts/check-version.mjs"
+    "check:version": "node scripts/check-version.mjs",
+    "check:cases": "node --disable-warning=ExperimentalWarning scripts/check-cases.mjs",
+    "check:vectors": "node --disable-warning=ExperimentalWarning scripts/check-vectors.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:types": "node scripts/gen-types.mjs --check && tsc -p tsconfig.json",
+    "check:gates": "node --disable-warning=ExperimentalWarning scripts/check-gates.mjs",
+    "gen:types": "node scripts/gen-types.mjs",
+    "fix:canonical": "node scripts/check-canonical.mjs --write"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "devDependencies": {
     "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1"
+    "ajv-formats": "^3.0.1",
+    "json-schema-to-typescript": "^16.0.0",
+    "libphonenumber-js": "^1.13.18",
+    "typescript": "^5.9.3"
   }
 }

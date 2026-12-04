@@ -1,10 +1,12 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const fixturesDir = join(root, "fixtures");
+const canonicalDirs = [join(root, "fixtures"), join(root, "i18n")];
 const rejectDir = join(root, "tests", "canonical", "reject");
+// `--write` rewrites files into canonical form; it never touches the reject set.
+const write = process.argv.includes("--write");
 
 // Loose detector for instant-shaped strings, including the forms the strict
 // rule rejects (lowercase T/Z, missing colon in the offset, space separator,
@@ -139,17 +141,38 @@ function inspect(file) {
   }
   const canonical = canonicalString(parsed);
   const timeErrors = [];
-  collectTimeErrors(parsed, "$", timeErrors);
+  // Unit fixtures that must fail schema validation may carry non-canonical instants on purpose.
+  if (!/(^|\/)invalid(\/|[^/]*\.json$)/.test(relative(join(root, "fixtures"), file).replaceAll("\\", "/"))) {
+    collectTimeErrors(parsed, "$", timeErrors);
+  }
   const messages = [];
   if (raw !== canonical) {
     messages.push(`${rel}: not canonical JSON`);
+  }
+  return { rel, ok: messages.length === 0 && timeErrors.length === 0, messages, timeErrors, canonical, raw };
+}
+
+function report(file) {
+  const result = inspect(file);
+  if (result.canonical === undefined) {
+    return result;
+  }
+  const { rel, timeErrors, canonical, raw } = result;
+  const messages = [];
+  if (raw !== canonical) {
+    if (write) {
+      writeFileSync(file, canonical);
+      console.log(`rewritten: ${rel}`);
+    } else {
+      messages.push(`${rel}: not canonical JSON`);
+    }
   }
   messages.push(...timeErrors.map((message) => `${rel}: ${message}`));
   return { rel, ok: messages.length === 0, messages };
 }
 
 let failed = 0;
-const fixtureFiles = listJsonFiles(fixturesDir);
+const fixtureFiles = canonicalDirs.flatMap(listJsonFiles);
 
 if (fixtureFiles.length === 0) {
   console.error("no fixture JSON files found");
@@ -157,7 +180,7 @@ if (fixtureFiles.length === 0) {
 }
 
 for (const file of fixtureFiles) {
-  const result = inspect(file);
+  const result = report(file);
   if (result.ok) {
     console.log(`canonical ok: ${result.rel}`);
   } else {

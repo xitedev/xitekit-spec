@@ -1,0 +1,116 @@
+# Fixtures
+
+Everything under `fixtures/` is synthetic and generic. All JSON is canonical (`docs/canonical-json.md`); run `npm run fix:canonical` after editing. The only non-JSON file allowed is `seed.sql`.
+
+There are two kinds of fixtures: **unit fixtures** that pin one schema, and **cases** that pin behaviour across requests and actors.
+
+## Unit fixtures
+
+| Path | Validated against | Must |
+| --- | --- | --- |
+| `fixtures/<schema>/valid/*.json` | `schema/<schema>.schema.json` | pass |
+| `fixtures/<schema>/invalid/*.json` | same | fail |
+| `fixtures/<schema>/defs/<def>/{valid,invalid}/*.json` | `<schema>.schema.json#/$defs/<def>` | pass / fail |
+
+`valid*.json` and `invalid*.json` directly under `fixtures/<schema>/` work too. Every schema needs at least one valid and one invalid fixture (`npm run check:schema` fails otherwise). Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
+
+## Cases
+
+A case is a directory with a `case.json` manifest (`schema/case.schema.json`). Its `id` is the directory path under `fixtures/`. `contract` lists the sections of `docs/02-schema-contract.md` it pins.
+
+### Scenario cases (`kind: "scenario"`)
+
+`fixtures/access/<case>/` holds the access rules of §6a and §8.3. Each case uses the same files:
+
+| File | Schema | Content |
+| --- | --- | --- |
+| `case.json` | `case` | subject (`table` or `form`), actors, frozen `clock`, `leaks` |
+| `input.json` | `case-input` | language-neutral DSL: resource, scope, table or form declaration |
+| `seed.sql` | SQLite | dataset; must run on `node:sqlite` |
+| `actor.json` | `case-actors` | actors by name with roles, abilities and attributes |
+| `request.json` | `case-request` | ordered steps: method, URL, body |
+| `expected.<actor>.protocol.json` | `case-protocol` | per step: status, body or body file, schema of the body; side effects |
+| `expected.<actor>.schema.json` | `table` / `form` (by `kind`; auth and profile pages are `kind: "form"` with a `preset`) | the schema this actor receives |
+| `expected.<actor>[.<step>].rows.json` | `table-data` | `rows` + `meta` for a table step |
+
+A runner builds the table or form from `input.json` against `seed.sql`, sends every step of `request.json` as each actor listed in `case.json`, and compares each response with the step in `expected.<actor>.protocol.json`. Bodies are compared as canonical JSON, byte for byte, after removing the JSON pointers listed in the step's `ignore` (used for generated values such as `runId`).
+
+A step without `body` and `bodyFile` expects no body. For 204 and 302 the body is empty. For 403 and 404 the body is either empty or exactly the error shape `{message}` (`common.schema.json#/$defs/errorBody`); the message text is not compared, but nothing else may be in the body. A 403 that answers `{"value": …}` fails the step.
+
+Runners must apply the case `leaks` to the **actual** responses of every step, error bodies included, not only to the expected files. `check:cases` can only scan the expected files.
+
+`effects.db` lists rows (matched by `id`, only the listed columns) as they must be after the last step; `effects.audit` lists the audit entries the steps must have written, in order.
+
+#### DSL (`input.json`)
+
+The DSL is a draft. It only describes what the access cases need:
+
+- `resource`: table, key, label column, optimistic-lock column, relations.
+- `scope`: an ability that bypasses the scope, otherwise `column = actor.attributes[...]` conditions.
+- Columns and fields: `see` (ability needed to receive the column or field at all), `update` (ability needed to change a field; without it the field is `readonly`), `sensitive` (`mask`, `unmask` ability for raw values, `reveal` ability for `POST …/reveal`), `visibleWhen`.
+- Commands: `ability` plus per-row conditions (`rows`), and the `effect` used by the runner.
+- Filters: `name`, `type`, `strategy`, the database `column` and an optional `title`.
+- `table.reorder`: the integer order `column` and the `ability` checked on every reorder call.
+
+#### Conventions for expected output
+
+These keep expected files byte-stable across backends:
+
+- Optional keys are emitted only when they carry information. Tables always emit `filters`, `buttons.global`, `buttons.row`, `actions` and `selectable`; `search` only when declared; `can` is not emitted by the access cases.
+- `meta` always has `search: {term, fields, strict}` and `ignored`. `meta.selection` is present exactly when the table is selectable.
+- Rows carry `buttons` exactly when the actor sees row commands, and `selectable` exactly when the table is selectable.
+- Cells by column: `id` and `plain` → `{v}`; `badge` → `{v, text, color}`; `money` → `{v, format, formatted}`; `phone` → `{v: {number, country}, format, formatted}` with the international format; `null` values → `{v: null}` plus `format` when unmasked. `actions`, `checkbox` and `drag_handle` columns have no cell.
+- A masked value is `•••• •• ` followed by the last `keep` digits. The prefix is constant so the mask does not leak the length. Masked cells are `{v: mask, masked: true}`.
+- `meta.ignored` lists rejected query parameters in query-string order. A parameter on a hidden column is reported as `unknown`, the same as a column that does not exist; masked columns are reported as `masked`. `value` is only echoed for unbracketed parameters (`sort`, `strict`, `search`, and the legacy `filter=a:1;b:2` string).
+- Order of checks for row-level calls: scope (404) → column or command applies to the row (404 or 403) → ability (403). A call that names several rows (reorder `order`) is 404 as a whole when any of them is outside the scope, and changes nothing.
+- Invalid filter values are 422 with `validation-error.schema.json` and the `table.filter.invalid` message (`{filter}` is the filter title). Keys are dotted: `filter.status`, `filter.updatedAt.from` for one bound, `filter.updatedAt` for the range as a whole (`from` after `to`).
+- The legacy `filter=a:1;b:2` string is not parsed and not an error: it is ignored like any unknown parameter (`{param: "filter", value: "a:1;b:2", reason: "unknown"}`) and the page is the unfiltered list inside the scope.
+- Reorder (`POST {endpoint}/reorder`, `table.schema.json#/$defs/reorderRequest`): `up`/`down` swap with the neighbour among the rows the actor can see; `order` reassigns the order values the named rows already hold. Success is 204.
+- Field `visible` is emitted only when `false`.
+- Validation messages come from `i18n/en.json` (`form.validation.required` is `{attribute} is required.`).
+
+`check:cases` enforces the file set, step alignment with `request.json`, the conventions above that can be linted, and the `leaks` list: none of those strings may appear in what the listed actors receive (`meta.ignored` is excluded because it echoes client input). A leak value is matched as a substring and, when it has at least 7 digits (more than any mask `keep` in the case), also on digits only: any 7 consecutive digits of the leak inside the digits of a received string count. That catches formatted forms of a phone number (`+380 50 123 4567`, `050 123 4567`) without matching the mask `•••• •• 4567` itself.
+
+`check:cases` also fails when one of the required access cases is missing (`action-per-row-policy`, `column-hidden`, `fill-ignores-masked`, `filter-invalid-422`, `form-readonly`, `hidden-not-saved`, `locked-selection`, `masked-sort-blocked`, `reorder-policy`, `reveal-audit`, `scoping`; the list is `REQUIRED_ACCESS_CASES` in `scripts/check-cases.mjs`) and when a directory under `fixtures/access/` has no `case.json`.
+
+### Search cases (`kind: "search"`)
+
+`fixtures/search/<case>/case.json` shares `seed.sql`, `input.json` and `actor.json` from `fixtures/search/`. Each case gives a `SearchSpec`, a page URL and the expected matching keys as a set (`expected_ids`, ascending), plus `expected_ignored`. Search runs in the same `SELECT` as scope and filters.
+
+Rules the search cases pin (see `schema/search.schema.json`):
+
+- Tokens split on Unicode White_Space (U+00A0 yes, U+FEFF no); `minLength` counts code points. PHP needs `preg_split('/\p{White_Space}+/u', …)` and `mb_strlen`; Rust `split_whitespace` and `chars().count()` already agree.
+- Case folding is Unicode default case mapping, independent of locale, on both sides of the comparison (`docs/decisions.md`, Q9):
+  - SQLite: `lower()` folds ASCII only; register a Unicode lowercase function (PDO `sqliteCreateFunction`, rusqlite `create_scalar_function`).
+  - PostgreSQL: use an ICU or `C.UTF-8` collation, or an explicit `COLLATE`; under `C`, `lower()` leaves Cyrillic unchanged.
+  - MySQL / MariaDB: use an explicit accent-sensitive collation; `_ai_ci` collations (the MySQL 8 default) also make LIKE ignore diacritics, so `é` matches `e`.
+- Every LIKE is `LIKE ? ESCAPE '\'`, in every mode and on every database. SQLite has no default escape character, so without the clause `spare\_part` matches nothing there (`strict-escape`).
+- `search[key]=` runs the global pipeline on one key: LIKE for a field or relation field, `=` for an `exact` key (`field-exact-*`).
+- Strict mode searches root fields only; `search[relation.field]=` is ignored with reason `disabled` (`strict-relation-key`).
+- `enabled: false` ignores `search=`, `search[key]=` and `strict=` with reason `disabled` (`search-disabled`).
+- A column the actor cannot see (`see` in `input.json`) drops out of `fields`, `exact` and `allowlist`; `search[hidden]=` is `unknown` (`hidden-column-key`).
+- `keyExact` reads a digits-only fragment as an integer without loss: `007` is key 7, a value above 2^63−1 matches no key.
+- `allowlist`, `normalize` and `strategy` keys must be declared in `fields`, `exact` or a relation; `check:schema` rejects a SearchSpec that breaks this, wherever it appears.
+
+### Codec cases (`kind: "money"`, `kind: "phone"`)
+
+`fixtures/money/{canonicalize,divide,convert,format}/` and `fixtures/phone/parse/` hold input → output vectors. Money arithmetic is exact decimal: HALF_EVEN for division and conversion, HALF_UP for display.
+
+- **Canonical scale = ISO 4217 minor unit**, from ISO 4217 List One (edition in `data.iso4217`). It is not the CLDR currency digits: CLDR displays HUF, IQD, IDR, COP and others with 0 digits, but `12.5 HUF` is `12.50` and `1.5 IQD` is `1.500` on the wire. Codes whose ISO minor unit is "N.A." (XAU, XDR, XTS, XXX, ...) are not money.
+- **Display scale = CLDR currency digits** unless the vector gives `scale`. PHP `NumberFormatter` rounds HALF_EVEN by default; set `NumberFormatter::ROUNDING_MODE` to `ROUND_HALFUP` to match the vectors.
+
+#### Data versions (`data` in the manifest)
+
+Display strings depend on external data. The manifest records the versions the expected strings were produced with: `data.cldr` and `data.icu` for money `formatted`, `data.libphonenumber` for phone display strings and validity, `data.iso4217` for minor units. Scenario cases that contain money or phone display strings record them too.
+
+A runner compares values (`v`, amounts, E.164 numbers, ids, errors) always, byte for byte. It compares data-dependent strings (`formatted`, `international`, `national`, `uri`) byte for byte only when its own versions match the recorded ones; otherwise it skips them and prints a visible warning naming both versions. `check:vectors` behaves the same way; with `XK_STRICT_DATA=1` (set in CI, which pins Node.js 22.23.5 with ICU 78.3 and CLDR 48.0) a mismatch fails instead.
+
+## Reference oracle
+
+`npm run check:vectors` recomputes every search, money and phone expectation:
+
+- Search runs on `node:sqlite` with user functions for Unicode lowercase and the normalizers, because SQLite's own `lower()` folds ASCII only.
+- Money uses BigInt arithmetic, an ISO 4217 minor-unit table for the canonical scale, and `Intl.NumberFormat` with string input for display only, so no value goes through a float.
+- Phone uses `libphonenumber-js` (max metadata).
+
+The oracle documents semantics. It is not a backend and does not run the scenario cases.
