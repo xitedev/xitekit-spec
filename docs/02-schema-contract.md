@@ -1,0 +1,355 @@
+# 02 · JSON-контракт схеми і протокол Inertia (v1, чернетка; доповнення v1.1 — розд. 8)
+
+Мета: **одна** мова опису таблиць і форм між будь-яким бекендом (PHP, Rust) і **одним** Vue-рендерером.
+Джерело правди: репозиторій **`xitekit-spec`** (`schema/*.schema.json`, JSON Schema 2020-12, версіонується semver). Конформність перевіряють фікстури `xitekit-spec/fixtures/**`; **`xitekit-rs`, `xitekit-php` і `xitekit-vue` пінять версію spec (`spec.lock`) і проганяють усі фікстури** (`cargo test`, Pest, Vitest). Шляхи `spec/…` нижче читати як шляхи в `xitekit-spec`.
+
+## 1. Принципи
+
+1. **Сервер вирішує, клієнт малює.**
+   - Колбеки на зразок `displayUsing`, `displayIf`, `styleUsing`, `canSee`, `isRequiredWhen`, `routeUsing` і `popover(fn)` виконуються на сервері.
+   - У схему потрапляють уже обчислені значення, на рівні колонки або на рівні рядка.
+2. **Схема ≠ дані.**
+   - `schema` (структура) кешується, бо змінюється рідко.
+   - `rows` і `meta` (дані) перевантажуються через Inertia partial reload (`only: ['table.rows', 'table.meta']`).
+3. **Тип = компонент.** Кожна колонка, фільтр і поле має `type` (`text`, `belongs_to`, `money` …). Йому відповідає зареєстрований Vue-компонент. Кастомні типи реєструються через `registerColumn('my-type', Comp)`.
+4. **Версіонування.** Поле `$v: 1`; несумісні зміни → `$v: 2` і нова гілка фікстур.
+5. **Без секретів у схемі.** Policies виконуються на сервері; в схему йдуть лише булеві `can.*`.
+
+## 2. Таблиця
+
+```jsonc
+{
+  "$v": 1,
+  "kind": "table",
+  "id": "admin.cars.brands",               // стабільний ключ (scope для стану вибору)
+  "title": "Бренди",
+  "endpoint": "/_xk/table/admin.cars.brands", // дії, вибір, options
+  "can": { "create": true, "update": true, "delete": false, "restore": false },
+  "createForm": { "form": "admin.cars.brand-modal-form", "mode": "modal" },
+  "editForm":   { "form": "admin.cars.brand-modal-form", "mode": "modal" },
+  "columns": [
+    { "type": "id", "name": "id", "title": "ID", "sortable": true, "width": 1, "showRoute": null },
+    { "type": "image", "name": "brand_logo", "thumbnail": "thumb" },
+    { "type": "text", "name": "name", "title": "Назва", "sortable": "name", "class": "font-bold" },
+    { "type": "belongs_to", "name": "sparePartBrand", "title": "Бренд запчастин",
+      "sortable": "spare_part_brand_id", "filterable": "spare_part_brand_id", "icon": null },
+    { "type": "has_many", "name": "models", "title": "Моделі", "limit": 5,
+      "route": { "name": "admin.cars.models.index", "key": "brand_id" }, "sortable": "models_count" },
+    { "type": "datetime", "name": "created_at", "title": "Створено", "format": "d.m.Y H:i", "sortable": true }
+  ],
+  "filters": [
+    { "type": "async_select", "name": "spare_part_brand_id", "strategy": "exact",
+      "placeholder": "Бренди запчастин", "searchable": true, "fillOnCreate": true,
+      "source": { "options": "spare_part_brand_id" }, "size": 2, "resetOnChange": [] }
+  ],
+  "search": { "enabled": true, "mode": "hybrid", "strictToggle": true, "placeholder": "Пошук",
+    "fields": ["name"], "exact": [], "relations": [] },
+  "sort":   { "default": "-id", "allowed": ["id","name","spare_part_brand_id","models_count","created_at"] },
+  "pagination": { "perPage": 25, "perPageOptions": [25,50,100], "mode": "numbered" },
+  "buttons": { "global": [ /* Button */ ], "row": [ /* Button */ ] },
+  "actions": [ /* Action */ ],
+  "sortableRows": false,
+  "i18n": "xitekit"
+}
+```
+
+### 2.1 Дані (окремий prop, partial reload)
+
+```jsonc
+{
+  "rows": [
+    { "key": 12,
+      "cells": {
+        "id": { "v": 12, "href": null },
+        "name": { "v": "Audi", "highlight": ["Au"] },
+        "sparePartBrand": { "v": "VAG", "id": 3, "href": "/admin/...?filter[spare_part_brand_id]=3" },
+        "models": { "items": [{ "label": "A4", "href": "...", "color": "gray" }], "more": 7 },
+        "created_at": { "v": "2026-11-02T10:11:00+02:00", "text": "02.11.2026 10:11" }
+      },
+      "class": "",                  // styleUsing рядка
+      "buttons": ["edit","delete"], // ключі видимих рядкових кнопок (displayIf уже обчислено)
+      "selectable": true            // selectableIf
+    }
+  ],
+  "meta": { "page": 1, "perPage": 25, "total": 1234, "lastPage": 50,
+            "sort": "-id", "search": "", "filters": { "spare_part_brand_id": "3" },
+            "selection": { "count": 0, "showSelected": false } }
+}
+```
+
+Кожна клітинка — **структурований JSON** `{ v, text?, format?, href?, class?, popover?, tooltip?, copy?, color?, icon?, filter?, items?, more? }`; **сирого HTML у комірках немає** (розд. 8.2). Форматування обчислює сервер (текст, enum, state) або клієнт за `format` (дати, гроші, телефон через `Intl`/libphonenumber); обидва шляхи покриті спільними фікстурами.
+
+### 2.2 Колонки: мапінг типів
+
+> З v1.1 «справжніх» примітивів 10 (`text`, `badge`, `relation`, `media`, `link`, `stack`, `actions`, `checkbox`, `drag_handle`, `component`) + реєстр форматів `text` + композовані декорації; таблиця нижче — **пресети** старих імен для міграції та зворотної сумісності (`06-backlog.md`, блок C).
+
+| PHP-клас | `type` | Додаткові ключі |
+|---|---|---|
+| ActionColumn | `actions` | — (кнопки з `buttons.row`) |
+| BadgeColumn | `badge` | `small` |
+| BatchUuidColumn | `batch_uuid` | `showValue`, `icon`, `filterable` |
+| BelongsToColumn | `belongs_to` | `filterable`, `icon`, `modal`, `copy` |
+| BooleanColumn | `boolean` | — |
+| ButtonColumn | `button` | `style`, `outline`, `modal` |
+| CheckboxColumn | `checkbox` | — |
+| DateTimeColumn | `datetime` | `format` |
+| EnumColumn | `enum` | — |
+| FileDownloadColumn | `file_download` | `collection` |
+| GalleryColumn | `gallery` | `collection[]`, `thumbnail`, `count` |
+| HasManyColumn | `has_many` | `limit`, `filterable`, `route` |
+| HasManyCountColumn | `has_many_count` | `route` |
+| IdColumn | `id` | `showRoute` |
+| ImageColumn | `image` | `thumbnail`, `innerClass` |
+| LinkColumn | `link` | `target` |
+| MoneyColumn | `money` | `hideSymbol`, `hideZero`, `showSign` |
+| PhoneColumn | `phone` | `asLink`, `copy` |
+| SortableColumn | `drag_handle` | — |
+| StackColumn | `stack` | `columns[]`, `asRow`, `center` |
+| StateColumn | `state` | `paintOverText`, `hideText`, `filterable` |
+| TextColumn | `text` | — |
+| ViewColumn | `component` | `component` (ім'я Vue-компонента), `props` |
+
+Спільні ключі колонки: `name`, `title`, `titleIcon`, `sortable` (bool або поле), `width`, `class`, `center`, `noWrap`, `bold`, `small`.
+
+### 2.3 Button / Action
+
+```jsonc
+// Button
+{ "key": "edit", "kind": "modal|link|action", "title": "Редагувати", "icon": "heroicon-o-pencil",
+  "global": false, "class": "", "target": "_self",
+  "modal": { "form": "admin.cars.brand-modal-form" },          // kind=modal
+  "action": { "method": "inviteSelected", "confirm": "Точно?" } // kind=action → POST endpoint
+}
+// Action (bulk)
+{ "key": "publish", "title": "Опублікувати", "icon": "...", "description": "...", "size": 6,
+  "fields": [ /* Field */ ], "backgroundOnly": false, "realtime": true }
+```
+
+Рядкові `href` для `link` обчислюються на сервері для кожного рядка. Вони йдуть у `rows[].links[key]`, якщо кнопка залежить від рядка.
+
+## 3. Протокол таблиці (Inertia)
+
+| Дія користувача | Запит | Відповідь |
+|---|---|---|
+| Сторінка, сорт, пошук, фільтр, perPage | `router.get(url, {page, sort, search, filter:{…}, perPage}, {only:['table.rows','table.meta'], preserveState:true, preserveScroll:true, replace:true})` | Inertia partial props |
+| Quick-filter з клітинки | те саме з `filter[x]=id` | |
+| `resetTable` | GET без параметрів | |
+| Вибір рядків | `POST {endpoint}/selection` `{op: add\|remove\|all\|clear\|toggleShowSelected, keys[]}` (стан у сесії, scope = id + base URL) | `{count, showSelected}` |
+| Запуск дії | `POST {endpoint}/actions/{key}` `{fields, background:bool}` → `{runId}` | |
+| Прогрес realtime-дії | `GET {endpoint}/actions/runs/{runId}` (polling 1 с) або Reverb-канал `private-xk.run.{runId}` | `{done, total, failed, finished}` |
+| Рядкова action-кнопка | `POST {endpoint}/buttons/{key}` `{rowKey}` | redirect/flash/notify |
+| Drag-сорт | `POST {endpoint}/reorder` `{key, toIndex}` або `moveUp/moveDown` | |
+| Async options фільтра | `GET {endpoint}/options/{filter}?q=&page=&filterBy…` | `{items:[{value,label,depth?}], hasMore}` |
+
+Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `perPage`, `search`, `search[field]=`, `strict`; legacy-формат `filter=a:1;b:2` **не підтримується** (розд. 8.1, 8.14).
+
+## 4. Форма
+
+```jsonc
+{
+  "$v": 1, "kind": "form", "id": "admin.cars.brand-modal-form", "mode": "modal|page",
+  "title": "Бренд", "endpoint": "/_xk/form/admin.cars.brand-modal-form",
+  "model": { "key": 12, "updatedAt": "2026-11-02T10:11:00+02:00" },
+  "modal": { "maxWidth": "2xl", "closeOnEscape": true, "confirmDirtyClose": true },
+  "page":  { "redirectAfterSave": "/admin/cars/brands" },
+  "values": { "name": "Audi", "spare_part_brand_id": 3 },
+  "fields": [
+    { "type": "text", "name": "name", "label": "Назва", "required": true, "size": 6,
+      "placeholder": null, "help": null, "disabled": false, "readonly": false, "visible": true,
+      "dependsOn": [], "attrs": {}, "class": "", "translatable": null, "prepend": null },
+    { "type": "async_select", "name": "spare_part_brand_id", "label": "Бренд запчастин",
+      "required": true, "searchable": true, "nullable": false, "multiple": false, "tree": false,
+      "minInputLength": 0, "limit": 20,
+      "selected": [{ "value": 3, "label": "VAG" }],
+      "source": { "options": "spare_part_brand_id" },
+      "create": { "form": "admin.product.spare-part-brand-modal-form", "fill": { "name": "$q" } },
+      "edit": null }
+  ],
+  "rulesClient": { "name": ["required"] },   // лише підказки для UX; істина — сервер
+  "can": { "save": true }
+}
+```
+
+### 4.1 Типи полів
+
+| `type` | PHP | Ключі |
+|---|---|---|
+| `text` (`inputType`) | TextField, NumberField, PasswordField, HiddenField | `prepend`, `min`, `max`, `step`, `generator` |
+| `textarea` | TextareaField | `rows` |
+| `boolean` | BooleanField | — |
+| `select` | SelectField, MultiSelectField | `options[]`, `multiple`, `searchable`, `nullable` |
+| `async_select` | WireSelect, WireMultiSelect, NestedSetSelect, BelongsToManyField | `multiple`, `tree`, `source`, `create`, `edit`, `selected` |
+| `datetime` | DateTimeField | `time`, `format`, `timeFormat`, `mode`, `allowClear` |
+| `time` | TimeField | `allowClear` |
+| `money` | MoneyField | `currency`, `precision`, `min`, `max`, `step`, `lazy`; значення `{amount, currency}` (8.13) |
+| `phone` | PhoneField | `country`; значення `{number, country}` (8.13) |
+| `checkbox` | CheckboxField (нове) | `options[]`, `multiple` (8.12) |
+| `radio` | RadioField (нове) | `options[]`, `inline` (8.12) |
+| `rich_text` | RichTextField | `toolbar`, `minHeight` |
+| `markdown` | ToastUiField | `initialEditType`, `previewStyle`, `height`, `toolbarItems`, … |
+| `key_value` | KeyValueField | плейсхолдери і підписи |
+| `file` | FileUploadField | `existing` (media) |
+| `media_gallery` | MediaGalleryField | `collection`, `sortable`, `endpoint` |
+| `tags` | TagsField | ⚠ |
+| `text_list` | TextListField | ⚠ |
+| `component` | CustomLivewireField → CustomVueField | `component`, `props` |
+
+`translatable: ["uk","en"]` → значення `{uk: "...", en: "..."}`, помилки `name.uk`.
+
+## 5. Протокол форми
+
+| Подія | Запит | Відповідь |
+|---|---|---|
+| Відкрити модалку | `GET {endpoint}?key=12&fill[x]=…&parent=…` (JSON, не Inertia-візит) | Form schema + values |
+| Зміна поля з залежними (`dependsOn`, `isRequiredWhen`, `displayIf`, `options` від іншого поля) | `POST {endpoint}/resolve` `{values, changed:"brand_id"}` (debounce 250 мс) | `{fields: [patch…], values: {patch}}`: лише змінені поля, з очищенням залежних |
+| Live-валідація поля | `POST {endpoint}/validate` `{values, field}` | `{errors}` |
+| Збереження | `POST {endpoint}` (create) / `PUT {endpoint}/{key}` `{values, updatedAt}` | 200 `{status, message, model:{key,label}, redirect?}` · 422 `{errors}` · 409 `{conflict:true}` (updated_at) |
+| Async options поля | `GET {endpoint}/options/{field}?q=&page=&values…` | `{items, hasMore}` |
+| Створити пов'язане (createNewModel) | відкрити вкладену модалку `create.form` з `fill`; по `saved` повернути `{value,label}` у батьківське поле (аналог `fillParent.<id>`) | |
+| Upload | `POST {endpoint}/upload/{field}` (multipart) → тимчасовий токен; при save токени переводяться в media | |
+| Dirty close | клієнт порівнює `values` з початковими → confirm | |
+
+Для `PageForm` той самий протокол. Сторінка Inertia отримує form schema як prop, а save іде через `router.post/put` (Inertia-форма з `errors` у props).
+
+## 6. Модалки, нотифікації, меню, i18n
+
+- **Модальний стек** — клієнтський (`useModalStack()`): форма відкривається за `form id`, дані підтягуються через `GET`. Аналог `wirekit.modal` без серверного стану.
+- **Нотифікації:**
+  - flash `notify` у shared props Inertia (`xk.notify: [{type,message}]`);
+  - toast у клієнті;
+  - DB-нотифікації через `/_xk/notifications` (+ Reverb або polling `poll_ms`).
+- **Меню:** `shared.xk.menu`. Сервер віддає дерево вже з виконаними `canSee` і `canSeeWhen`, з бейджами.
+- **Command palette:** `GET /_xk/palette?q=&module=` → результати модулів `{id,title,subtitle,icon,action:{url|event}}`.
+- **i18n:** `shared.xk.i18n` — словники `xitekit::table.*`, `xitekit::form.*` для поточної локалі. Locale switch = `POST /_xk/locale` + full reload.
+
+## 6a. Доступ і чутливість у контракті (сервер вирішує, клієнт лише показує)
+
+Вихідні правила (обов'язкові для PHP і Rust, перевіряються фікстурами):
+
+1. **Row scoping невидимий для клієнта.** Схема й `meta` не містять умов скоупу. Запит клієнта не може його зняти чи змінити. `meta.total` рахується вже в скоупі.
+2. **Невидима колонка/поле відсутні в схемі, у `rows`, у `sort.allowed`, у `filters`, у `search`.** Це не `hidden: true`, а повна відсутність. Сервер не вибирає її з БД, якщо від неї не залежить дозволена обчислювана колонка.
+3. **Замаскована колонка** лишається в схемі з `masked: true` і `mask: {"kind":"phone"}`. У `rows` приходить **вже замаскований** рядок (сирого значення в JSON нема). Для неї `sortable`/`filterable`/`searchable` = `false` (інакше можна відновити значення сортуванням і фільтрами).
+4. **Обчислювана колонка**, що залежить від чутливого поля, або явно оголошує `dependsOnSensitive: ["phone"]` і успадковує його маску, або має власне право. Інакше це витік; перевіряється в тесті.
+5. **Reveal:** `POST {endpoint}/reveal` `{key, column}` → `{value}` лише при наявності права `revealable`; кожен виклик пишеться в аудит на сервері. Клієнт ніколи не отримує сиру чутливу величину інакше.
+6. **Форми:** поле без права `canSee` відсутнє; з правом лише на перегляд — `readonly: true`; замасковане поле приходить у `values` маскою, а надіслане клієнтом значення для нього **ігнорується** (не перезаписує). Усе, чого немає в схемі, ігнорується при `fill` (allowlist).
+7. **Дії:** `can.*` у схемі — лише підказка UI. Сервер повторно перевіряє policy і скоуп на кожен виклик, у тому числі для вибору «усі сторінки» (`selection.all`).
+
+```jsonc
+{ "type": "text", "name": "phone", "title": "Телефон",
+  "sortable": false, "filterable": false, "masked": true, "mask": { "kind": "phone", "keep": 4 },
+  "revealable": true }
+// rows[0].cells.phone = "•••• •• 4821"   (сирого значення в JSON немає)
+```
+
+## 7. Conformance-набір
+
+> Фікстури живуть у `xitekit-spec/fixtures/`; шляхи `spec/fixtures/…` нижче — відносно цього репо. Rust-бекенд (`xitekit-rs`) — перший реалізатор; PHP-бекенд (`xitekit-php`, Pest) приєднується після G2, але проганяє **ті самі** фікстури.
+
+Один набір на всі бекенди. Фікстура = детермінований сценарій: **seed + актор (права) + запит → очікувана відповідь**.
+
+```
+spec/fixtures/<case>/
+  input.json        # абстрактний опис DSL (мова-нейтральний): колонки, фільтри, scope, mask, hooks-флаги
+  seed.sql          # мінімальний датасет (SQLite)
+  actor.json        # користувач і його права/ролі (кілька акторів на кейс: admin, manager, readonly)
+  request.json      # query-параметри / тіло (filter, sort, page; для форм values)
+  expected.schema.json
+  expected.rows.json     # для кожного актора окремо: expected.<actor>.rows.json
+  expected.protocol.http # статуси: 200/403/404/409/422
+spec/fixtures/access/    # обов'язкові кейси: scoping, column-hidden, masked-sort-blocked, reveal-audit, form-readonly, fill-ignores-masked
+```
+
+Порядок перевірки:
+- PHP (Pest) будує таблицю/форму з DSL, звіряє схему й `rows` по **кожному актору**.
+- Rust (`cargo test`) робить те саме на тих самих файлах; **побайтово однаковий канонічний JSON** (сортовані ключі) — вимога приймання.
+- Vue (Vitest) рендерить фікстури без бекенду + візуальні снапшоти.
+- Підказка: CI має job «conformance-matrix» (php × rust × vue); дрейф між бекендами = червоний CI.
+
+## 8. Доповнення v1.1 (рішення Олександра 04.12.2026; закривають прогалини з `analysis/*.md`)
+
+### 8.1 URL-контракт таблиці
+`GET ?page=2&perPage=25&sort=-created_at,name&search=audi&search[sku]=AB-12&strict=1&filter[status]=active&filter[created_at][from]=2026-01-01&filter[created_at][to]=2026-01-31&filter[tag][]=1&filter[tag][]=2`.
+Стан фільтра типізований: `scalar | list | range`. Значення валідуються за типом фільтра: некоректна дата/число → `422 {errors:{"filter.created_at":…}}`, не 500. Невідомий ключ `filter[...]`/`sort`/`search[...]` (поза allowlist видимих і не замаскованих колонок / `SearchSpec`) → ігнорується з записом у `meta.ignored`. Legacy `a:1;b:2` не підтримується; конвертер для старих закладок — поза ядром.
+Параметри пошуку: `search=` (глобальний рядок), `search[field]=` (AND, лише allowlist `SearchSpec`), `strict=1` (режим strict). Порожній `search` — без обмеження. Семантика — розд. 8.14.
+
+### 8.2 Комірки без HTML
+Рядок завжди екранується клієнтом. Довільна розмітка — лише тип `component`: `{ "type": "component", "component": "OrderStatusCell", "props": {…JSON…} }`; компонент зареєстрований у Vue (`registerColumn`), props — тільки JSON. Тип `html` **вилучено**. Поля `description`/`help` форм — plain text або обмежений inline-набір (`b`, `i`, `a[href]`), серверно санітизований.
+
+### 8.3 Вимоги безпеки (P0 із `analysis/wiretables.md` §5.1, обов'язкові для всіх бекендів)
+1. **Locked state:** вибір рядків, діючий action і параметри дії зберігаються на сервері й підписані; клієнтські значення не довіряються (S2, S6, S7). Scope вибору — id таблиці + актор, **не** `Referer`.
+2. **Авторизація на кожну дію й сорт:** `ability` перевіряється сервером **для кожного рядка** (S3); `reorder`/`moveUp/moveDown` — policy на модель + scope (S4). Таблиця без явного `authorize`/`scope` не реєструється (S8).
+3. **Видимість per user:** кеші умов (`displayIf`) ключуються актором; статичних кешів без користувача немає (S5). Totals пагінації кешуються за `state + scope + actor`, не віддаються клієнту.
+4. Невалідні значення фільтрів → 422 (S9); комірки/описи без сирого HTML (S1).
+Кожен пункт має фікстуру в `fixtures/access/` (разом із `scoping`, `column-hidden`, `masked-sort-blocked`, `reveal-audit`, `form-readonly`, `fill-ignores-masked`, `hidden-not-saved`, `locked-selection`, `action-per-row-policy`).
+
+### 8.4 Елемент меню (`shared.xk.menu`)
+```jsonc
+{ "type": "item|group|divider", "id": "cars.brands", "title": "Бренди", "icon": "i-heroicons-tag",
+  "href": "/admin/brands", "external": false, "method": "get", "target": null,
+  "badge": { "text": "3", "color": "primary" }, "active": true, "collapsed": false, "children": [] }
+```
+Сервер виконує `canSee`/`canSeeWhen`/`badge`; `href` може бути URL або іменований маршрут, вирішений на сервері; відхилена видимість = елемента немає.
+
+### 8.5 Layouts (`shared.xk.layout`)
+`{ "kind": "app|guest", "showLocaleSwitcher": true, "showNotifications": true, "showThemeToggle": true, "collapsibleSidebar": false, "brand": {…}, "topbar": [{"id","icon","badge","action"}] }` + сторінкові `breadcrumbs: [{title, href?}]` і явний `back: {href}|null` (авто-back вилучено). Слоти — іменовані зони: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
+
+### 8.6 Auth і профіль
+Сторінки — звичайні `kind:"form"`, `mode:"page"` **без моделі** (поля — ті самі примітиви). Пресети `kind: "auth.login|auth.register|auth.forgot|auth.reset|auth.verify|auth.twofactor|profile.edit|profile.password"` задають набір полів, заголовки й кнопки; сервер може доповнити/замінити поля. Ендпоінти `/_xk/auth/*` віддають стандартні відповіді 422/redirect. Правила: `password` без trim; `confirmation` і `current_password` — опції поля; `autocomplete` явний. Модуль auth бекенду підключається до auth фреймворку (`laravel-rust`: один session guard на тип користувача, ролі — policies).
+
+### 8.7 Drawer
+`modal.mode: "modal|slideover"` + `modal.side: "right|left"`; ключі модалки: `maxWidth`, `closeOnEscape`, `closeOnClickAway`, `destroyOnClose`, `skipPrevious`, `confirmDirtyClose`. Окремого `kind:"drawer"` немає.
+
+### 8.8 Diff (audit/print)
+`{ "kind": "diff", "properties": {…new}, "old": {…}, "labels": {"field":"Назва"}, "resolvers": {"brand_id": {"label":"Бренд"}} }` — сервер вирішує зв'язки й маски; клієнт показує old → new без HTML.
+
+### 8.9 Notifications API
+`GET /_xk/notifications?page=` → `{items:[{id,title,message,url,read,created_at}], unreadCount}`; `POST /_xk/notifications/{id}/read`; `POST /_xk/notifications/read-all`; поллінг `poll_ms` або Reverb. Toast: `shared.xk.notify[] = {id, type, message, description?, timeout?}` (id від сервера, `timeout` з даних).
+
+### 8.10 i18n
+`shared.xk.i18n` має простори `ui.*` (≈ 80 ключів: кнопки, стани, a11y, пагінація, password/phone), `table.*`, `form.*`, `auth.*`. Локалі: en, uk, ru, ka (розширюється). Словники — з `xitekit-spec/i18n/*.json` (спільне джерело, не копіюється вручну в бекенди).
+
+### 8.11 Locale
+`POST /_xk/locale {locale}` → `204` + cookie/session; **middleware в ядрі кожного бекенду** застосовує збережену локаль до кожного запиту (не залежить від змонтованого switcher). `shared.xk.locales = [{code,label}]`, `shared.xk.locale`.
+
+### 8.12 Поля `checkbox`, `radio`
+`checkbox` — `{type:"checkbox", options?:[{value,label}], multiple?}` (одиночний = `boolean` variant `checkbox`); `radio` — `{type:"radio", options:[{value,label,disabled?}], inline?}`. `text.inputType` ∈ `text|email|url|tel|number|password|hidden|search`.
+
+### 8.13 Phone і Money (wire-форми; **D3 прийнято 04.12.2026**)
+- **Phone:** `{ "number": "+380501234567", "country": "UA" }` — `number` E.164, `country` ISO 3166-1 alpha-2 (регіон за замовчуванням і відображення).
+- **Money:** `{ "amount": "12.50", "currency": "UAH" }`.
+  - `amount` — **десятковий рядок** у основних одиницях (не число, не мінорні цілі): без втрат у JS/JSON, однаково для PHP/Rust/TS.
+  - `currency` — ISO 4217, три великі літери, завжди присутній (навіть якщо UI ховає символ).
+  - **Канонічний масштаб:** кількість знаків дорівнює exponent’у валюти (`"12.50"` для UAH, `"1200"` для JPY); більший масштаб дозволений лише якщо колонка/поле задає `precision`.
+  - **Зберігання в БД** (decimal, мінорні цілі тощо) — деталь пакета/хоста, не контракт.
+  - **Відображення:** поле `formatted` (готовий рядок, напр. `"12,50 ₴"`). Клієнт може переформатувати з `{amount,currency}` через `Intl`, але сервер завжди віддає `formatted`.
+  - Округлення за замовчуванням — `HALF_EVEN` (банківське) при діленні/конвертації та `HALF_UP` для відображення; правила й крайні випадки — у фікстурах `fixtures/money/*`.
+  - Реалізації: PHP — `brick/money`; Rust — `rust_decimal` + тонкий `Money`. **Окремого money-пакета немає**; колонка й поле `money` — звичайні примітиви.
+  - Комірка: `{ "v": { "amount": "12.50", "currency": "UAH" }, "format": "money", "formatted": "12,50 ₴" }`.
+  - Адаптер для `xitedev/money` (мінорні цілі) — поза ядром.
+
+### 8.14 Пошук: `SqlSearchDriver` (D13 прийнято 04.12.2026)
+
+Вбудований драйвер v1 — **звичайний SQL** (LIKE/ILIKE, `EXISTS`/`has_where`, за бажанням FULLTEXT). Семантика взята з `xitedev/deepsearch` (коміт `cdf563a`): пошук по полях, по оголошених залежностях, режими hybrid/exact/strict. Окремий пакет і Meilisearch/Typesense у v1 не потрібні. Інтерфейс `SearchDriver` лишається, щоб зовнішній рушій можна було підключити пізніше (typo-tolerance, дуже великі таблиці).
+
+**URL** (доповнює 8.1):
+- `search=` — глобальний рядок по всіх `SearchSpec.fields` і `relations`.
+- `search[field]=` — лише ключі з allowlist; той самий пайплайн, що й глобальний, але лише це поле/шлях; кілька ключів і `search=` з'єднуються **AND**. Невідомий ключ → `meta.ignored`.
+- `strict=1` — режим `strict`. Без параметра діє `SearchSpec.mode` (дефолт `hybrid`).
+- Порожній / відсутній пошук — обмеження не додається (лишаються фільтри).
+
+**Режими.** `hybrid`: кожне слово (пробіл) має десь знайтись (AND між токенами, OR між полями/relations); поля з `exact[]` додатково порівнюються через `=`. `exact`: `=` по всіх полях, без partial. `strict`: `LIKE` без автоматичних `%` лише по кореневих `fields` (relations і `keyExact` не беруть участі; викликач сам ставить вайлдкарди).
+
+**Інші правила hybrid:** опційно `splitByComma` (дефолт false) — кома = OR-фрагменти; `keyExact` (дефолт false) — числовий фрагмент також шукає `id = n`; `normalize.digits` / `alnum_upper` застосовується і до терміну, і до колонки (SQL `REGEXP_REPLACE`), бо сама нормалізація запиту не влучає в збережене `012-3456`; `strategy` per field: `like` (дефолт), `prefix`, `full_text` (mysql/mariadb/pgsql; sqlite → like). Регістр: `LOWER(CAST(col AS text))` — індекс btree на колонку не використовується (навмисно). Сортування результатів — `sort=` таблиці, не релевантність.
+
+**`SearchSpec`** (таблиця / async-select): `{ enabled, mode, strictToggle, placeholder, fields[], exact[], relations:[{path,fields[]}], keyExact, splitByComma, minLength, normalize, strategy }`. Замасковані поля не входять. Драйвер **не обходить scope і маски** (ядро застосовує scope до того самого SELECT; шлях `keys()` + `id IN` заборонений).
+
+**Фікстури** `fixtures/search/*`: корпус + `{url, spec, expected_ids}` як множина. Кейси: одне слово; токени на різних полях/relations; `search[name]=`; `search=` AND `search[sku]=`; `strict=1`; exact; `keyExact` + кома; нормалізатори phone/sku; кирилиця; порожній пошук; невідомий `search[nope]`. Options-ендпоїнт: `GET …/options?search=&limit=&cursor=`.
+
+### 8.15 Поле як примітив і форма без моделі
+`FieldSpec { type, name, label, help, placeholder, required, disabled, readonly, visible, size, attrs, rules, dependsOn, can, sensitive, mask }` + codec `encode/decode`. Форма: `{ kind:"form", fields[], values, submit, model? }` — `model` необов'язковий. `visible:false` (результат `displayIf`) → поле не валідується й не зберігається (`hidden-not-saved`); `disabled` залежного поля лише за явним `disableUntilDependenciesSet:true`; `password` значення не обрізається. Усі значення складних типів — структурований JSON.
+
+### 8.16 Reveal (v1)
+`POST {endpoint}/reveal {key, column}` → `{value}` лише з правом `revealable`; кожен виклик аудитується сервером (актор, ресурс, колонка, час); маска й audit — у фікстурі `reveal-audit`.
+
+### 8.17 Версіонування spec
+Semver: patch — виправлення схем/фікстур без зміни поведінки; minor — нові типи/ключі зі зворотною сумісністю; major — breaking. Кожен PR зі зміною контракту оновлює `CHANGELOG.md` spec. Ворота G2: 4 тижні без breaking у spec.
