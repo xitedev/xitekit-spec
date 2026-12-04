@@ -188,8 +188,8 @@ function scopedRows(db, input, actor, conditions = []) {
 /**
  * Dashboard cases: the widgets an actor receives are exactly the DSL widgets whose `see`
  * ability the actor holds, in order; stats count only rows inside the actor scope; a widget
- * table never reuses the full-page table id (D17); lazy widget steps answer 400 without
- * `X-Xitekit: 1`, 403 without `see`, and otherwise 200 with a table that passes the table lint.
+ * table never reuses the full-page table id (D17); lazy widget steps answer 400 when the runner
+ * sends no `X-Xitekit: 1` (D24), 403 without `see`, and otherwise 200 with a table that passes the table lint.
  */
 function lintDashboard(where, dir, input, request, actorName, actor, schema, protocol) {
   const dashboard = input.dashboard;
@@ -248,7 +248,7 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
       if (step.url.split("?")[0] !== widget.url) continue;
       const answer = statuses.get(step.id);
       if (!answer) continue;
-      const status = step.headers?.["X-Xitekit"] !== "1" ? 400 : visible(widget) ? 200 : 403;
+      const status = !sendsXitekit(step) ? 400 : visible(widget) ? 200 : 403;
       if (answer.status !== status) fail(where, `step ${step.id} on widget ${widget.id} must be ${status} for ${actorName}, is ${answer.status}`);
       if (answer.status !== 200) continue;
       const body = answer.body;
@@ -271,35 +271,77 @@ const headerOf = (step, name) => {
 const pathOf = (url) => url.split(/[?#]/)[0];
 
 /**
- * D20, page-mode forms: a submit is an Inertia visit (`X-Inertia: true`). A failed submit is
- * answered 303 See Other to the form page (`form.url`), never 422; the next step visits that
- * page and receives the errors in `props.errors`.
+ * D20, D22, page-mode forms. How a submit (`POST {endpoint}`, `PUT {endpoint}/{key}`) is
+ * answered depends on how it was sent:
+ * - an Inertia visit (`X-Inertia: true`) is never answered 302 or 422. A failed submit is 303
+ *   See Other to the form page (`form.url`), and the next step is the Inertia visit of exactly
+ *   that `Location`, whose `props.errors` is not empty. A 303 elsewhere is a successful save
+ *   and gets no errors check; a 303 to the endpoint itself is never right.
+ * - a JSON client (no `X-Inertia`) gets 422 with a `validation-error.schema.json` body for a
+ *   failed submit, never a 302 or 303 redirect.
  */
 function lintPageForm(where, form, request, actorName, protocol) {
   if (form?.mode !== "page") return;
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const onEndpoint = (path) => path === form.endpoint || path.startsWith(`${form.endpoint}/`);
   request.steps.forEach((step, i) => {
     const path = pathOf(step.url);
     const submit = (step.method === "POST" && path === form.endpoint) || (step.method === "PUT" && path.startsWith(`${form.endpoint}/`));
     if (!submit) return;
-    if (headerOf(step, "X-Inertia") !== "true") fail(where, `step ${step.id}: a page form submits with an Inertia visit (X-Inertia: true), D20`);
     const answer = answers.get(step.id);
     if (!answer) return;
+    if (headerOf(step, "X-Inertia") !== "true") {
+      if (answer.status === 302 || answer.status === 303) {
+        fail(where, `step ${step.id}: a JSON client (no X-Inertia) of a page form is answered 422 with validation-error.schema.json, never a ${answer.status} redirect, for ${actorName} (D20, D22)`);
+      } else if (answer.status === 422 && answer.schema !== "validation-error.schema.json") {
+        fail(where, `step ${step.id}: the 422 to a JSON client carries a validation-error.schema.json body (D20)`);
+      }
+      return;
+    }
     if (answer.status === 422) {
-      fail(where, `step ${step.id}: page form answered 422 for ${actorName}; D20: 303 to ${form.url} with the errors in the next visit`);
+      fail(where, `step ${step.id}: page form answered 422 for ${actorName}; D20: an Inertia submit that fails is 303 to ${form.url} with the errors in the next visit`);
+      return;
+    }
+    if (answer.status === 302) {
+      fail(where, `step ${step.id}: page form answered 302 for ${actorName}; D20: an Inertia submit is answered 303 See Other, never 302`);
       return;
     }
     if (answer.status !== 303) return;
-    if (answer.location !== form.url) fail(where, `step ${step.id}: 303 must redirect to the form page ${form.url}, not ${answer.location} (D20)`);
+    if (onEndpoint(pathOf(answer.location))) {
+      fail(where, `step ${step.id}: 303 must redirect to the form page ${form.url}, never to the endpoint ${answer.location} (D20)`);
+      return;
+    }
+    // A 303 anywhere but the form page is a successful save (redirectAfterSave and the like).
+    if (answer.location !== form.url) return;
     const next = request.steps[i + 1];
     const visit = next && answers.get(next.id);
-    if (!next || next.method !== "GET" || pathOf(next.url) !== form.url || headerOf(next, "X-Inertia") !== "true") {
-      fail(where, `step ${step.id}: the next step must be the Inertia visit GET ${form.url} that shows the errors (D20)`);
+    if (!next || next.method !== "GET" || next.url !== answer.location || headerOf(next, "X-Inertia") !== "true") {
+      fail(where, `step ${step.id}: the next step must be the Inertia visit GET ${answer.location} that shows the errors (D20)`);
     } else if (visit?.status !== 200 || Object.keys(visit.body?.props?.errors ?? {}).length === 0) {
       fail(where, `step ${next.id}: the visit after a failed submit must carry the errors in props.errors for ${actorName} (D20)`);
     }
   });
 }
+
+/**
+ * D24: every plain-JSON call under `/_xk/` carries `X-Xitekit: 1`. Runners add it to a step
+ * under `/_xk/` that has no `headers`; a step that sets `headers` sends exactly those. So a
+ * step under `/_xk/` that sets headers without `X-Xitekit: 1` (names compared
+ * case-insensitively) and without `X-Inertia` tests the rejection and must expect 400.
+ */
+function lintXitekitHeader(where, request, actorName, protocol) {
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    if (!pathOf(step.url).startsWith("/_xk/") || step.headers === undefined) continue;
+    if (headerOf(step, "X-Inertia") !== undefined || headerOf(step, "X-Xitekit") === "1") continue;
+    const answer = answers.get(step.id);
+    if (answer && answer.status !== 400) {
+      fail(where, `step ${step.id}: a JSON call under /_xk/ without X-Xitekit: 1 must be answered 400 for ${actorName}, is ${answer.status} (D24)`);
+    }
+  }
+}
+/** Whether the runner sends `X-Xitekit: 1` on a step (D24): explicitly, or by default on a step without headers. */
+const sendsXitekit = (step) => step.headers === undefined || headerOf(step, "X-Xitekit") === "1";
 
 /** Non-empty password values a form case submits, as [step id, field name, value]. */
 function submittedPasswords(form, request) {
@@ -421,13 +463,15 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     if (manifest.subject === "form") {
       lintPageForm(`${where}/expected.${actor}.protocol.json`, (load(join(dir, "input.json")) ?? {}).form, request, actor, protocol);
     }
+    lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }
 
     // effects describe server state, so only response bodies and body files are client-visible.
     const visible = [...files].filter(([name]) => !name.endsWith(".protocol.json")).map(([, value]) => value);
-    const haystack = [...visible, ...protocol.steps.map((s) => s.body ?? null)].flatMap((v) => strings(v));
+    // A Location header is client-visible too (a 302/303 to `?token=…` would leak).
+    const haystack = [...visible, ...protocol.steps.map((s) => s.body ?? null), ...protocol.steps.map((s) => s.location ?? null)].flatMap((v) => strings(v));
     // D20: a submitted password never comes back, in values, errors or anywhere else.
     for (const [stepId, name, value] of submittedPasswords((load(join(dir, "input.json")) ?? {}).form, request)) {
       const hit = haystack.find((s) => s.includes(value));

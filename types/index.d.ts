@@ -2035,6 +2035,10 @@ export interface CaseFormField {
   type: string;
   label?: string;
   inputType?: string;
+  /**
+   * A password field with a `<name>_confirmation` twin, as on the wire (`field.schema.json` text `confirmation`). Both inputs count as password inputs for the echo check (D20).
+   */
+  confirmation?: boolean;
   required?: boolean;
   options?: Option[];
   see?: Ability3;
@@ -2186,7 +2190,7 @@ export interface CaseRequestStep {
    */
   url: string;
   /**
-   * Request headers the runner sends in addition to the session cookie, by name. Lazy dashboard widgets need `Accept: application/json` and `X-Xitekit: 1` (docs/dashboard.md); a step without a header tests the rejection.
+   * Request headers, by name (compared case-insensitively). Without `headers`, a runner sends the session cookie plus, on a step whose `url` is under `/_xk/` (a plain-JSON call), `Accept: application/json` and `X-Xitekit: 1` (D24); page URLs get no extra header. With `headers`, the runner sends exactly these (plus the session cookie): Inertia visits set `X-Inertia: true` (and never get `X-Xitekit` added), and a step under `/_xk/` that sets headers without `X-Xitekit: 1` tests the rejection and expects 400 (`check:cases` enforces this).
    */
   headers?: {
     [k: string]: string | undefined;

@@ -77,6 +77,17 @@ function mustFail(name, gate, touched, mutate, expect, env) {
   }
 }
 
+/** Changes the copy in a way the contract allows, runs the gate, expects exit 0. */
+function mustPass(name, gate, touched, mutate) {
+  try {
+    mutate();
+    const { status, output } = runGate(gate);
+    report(status === 0, `${name} → check:${gate} passes`, `  exit ${status}\n${output.trim().split("\n").slice(-6).join("\n")}`);
+  } finally {
+    restore(touched);
+  }
+}
+
 /** The untouched copy must pass every gate, or the failures below would prove nothing. */
 for (const gate of Object.keys(GATES)) {
   const { status, output } = runGate(gate);
@@ -543,9 +554,67 @@ mustFail("D20 case: 303 to the endpoint instead of the form page", "cases", [PFE
 mustFail("D20 case: the visit after a failed submit has no errors", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
   pfeStep(protocol, "after-without-new").body.props.errors = {};
 }), "must carry the errors in props.errors for member");
-mustFail("D20 case: submit without the Inertia header", "cases", [`${PFE}/request.json`], () => editJson(`${PFE}/request.json`, (request) => {
+mustFail("D20 case: submit without the Inertia header is a JSON client and gets no 303", "cases", [`${PFE}/request.json`], () => editJson(`${PFE}/request.json`, (request) => {
   delete request.steps.find((step) => step.id === "save-without-new").headers;
-}), "a page form submits with an Inertia visit");
+}), "step save-without-new: a JSON client (no X-Inertia) of a page form is answered 422");
+// fix 3 (v3 S1): the page-form lint follows D20 in both directions.
+const PFE_REQUEST = `${PFE}/request.json`;
+mustFail("D20 case: Inertia submit answered 302 instead of 303", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-without-new").status = 302;
+}), "page form answered 302 for member");
+mustFail("D20 case: JSON client answered 303", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  step.status = 303;
+  step.location = "/profile/password";
+  delete step.body;
+  delete step.schema;
+}), "step save-json-client: a JSON client (no X-Inertia) of a page form is answered 422 with validation-error.schema.json, never a 303 redirect");
+mustFail("D20 case: JSON client 422 without a validation-error body", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  delete step.body;
+  delete step.schema;
+}), "the 422 to a JSON client carries a validation-error.schema.json body");
+mustPass("D20 case: JSON client 422 with lower-case header names is accepted", "cases", [PFE_REQUEST], () => editJson(PFE_REQUEST, (request) => {
+  request.steps.find((step) => step.id === "save-json-client").headers = { accept: "application/json", "x-xitekit": "1" };
+}));
+mustPass("D20 case: a successful Inertia submit answers 303 elsewhere without an errors visit", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-without-current").location = "/profile";
+}));
+mustPass("D20 case: form page url with a query", "cases", [PFE], () => {
+  const url = "/profile/password?tab=security";
+  editJson(`${PFE}/input.json`, (input) => {
+    input.form.url = url;
+  });
+  editJson(PFE_REQUEST, (request) => {
+    for (const step of request.steps) if (step.method === "GET") step.url = url;
+  });
+  editJson(PFE_PROTOCOL, (protocol) => {
+    for (const step of protocol.steps) {
+      if (step.location) step.location = url;
+      if (step.body?.component) step.body.url = url;
+    }
+  });
+});
+mustFail("D20 case: a Location carries the submitted password", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-without-current").location = "/profile?token=Synthetic-New-9135";
+}), "password value of password submitted in step save-without-current is echoed back to member in \"/profile?token=Synthetic-New-9135\"");
+mustFail("D20 case: an echoed confirmation value", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "after-without-current").body.props.errors.password_confirmation = "Synthetic-New-9135 does not match.";
+}), "submitted in step save-without-current is echoed back to member");
+// D24: X-Xitekit: 1 on every JSON call under /_xk/. Steps without headers get it from the runner.
+mustFail("D24: a JSON call under /_xk/ that sets headers without X-Xitekit and expects 200", "cases", ["fixtures/access/reveal-audit/request.json"], () =>
+  editJson("fixtures/access/reveal-audit/request.json", (request) => {
+    request.steps.find((step) => step.id === "own-row").headers = { Accept: "application/json" };
+  }), "step own-row: a JSON call under /_xk/ without X-Xitekit: 1 must be answered 400 for admin");
+mustFail("D24: page-form JSON client without X-Xitekit expects 422", "cases", [PFE_REQUEST], () => editJson(PFE_REQUEST, (request) => {
+  request.steps.find((step) => step.id === "save-json-client").headers = { Accept: "application/json" };
+}), "step save-json-client: a JSON call under /_xk/ without X-Xitekit: 1 must be answered 400 for member");
+mustPass("D24: lower-case x-xitekit on a lazy widget step", "cases", [`${DW}/request.json`], () => editJson(`${DW}/request.json`, (request) => {
+  request.steps.find((step) => step.id === "widget").headers = { accept: "application/json", "x-xitekit": "1" };
+}));
+mustPass("D24: a widget step without headers gets X-Xitekit from the runner", "cases", [`${DW}/request.json`], () => editJson(`${DW}/request.json`, (request) => {
+  delete request.steps.find((step) => step.id === "widget").headers;
+}));
 mustFail("S2 page-form-errors directory deleted", "cases", [PFE], () => {
   rmSync(at(PFE), { recursive: true });
 }, "required access case is missing");
