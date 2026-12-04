@@ -3,7 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fixturesDir, listFiles, loadJson, readText, rel, root } from "./lib.mjs";
+import { fixturesDir, listFiles, loadJson, passwordFieldNames, readText, rel, root } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
@@ -16,6 +16,7 @@ const REQUIRED_ACCESS_CASES = [
   "hidden-not-saved",
   "locked-selection",
   "masked-sort-blocked",
+  "page-form-errors",
   "reorder-policy",
   "reveal-audit",
   "scoping",
@@ -262,6 +263,56 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
   }
 }
 
+/** Header value of a request step, by case-insensitive name. */
+const headerOf = (step, name) => {
+  const entry = Object.entries(step.headers ?? {}).find(([key]) => key.toLowerCase() === name.toLowerCase());
+  return entry?.[1];
+};
+const pathOf = (url) => url.split(/[?#]/)[0];
+
+/**
+ * D20, page-mode forms: a submit is an Inertia visit (`X-Inertia: true`). A failed submit is
+ * answered 303 See Other to the form page (`form.url`), never 422; the next step visits that
+ * page and receives the errors in `props.errors`.
+ */
+function lintPageForm(where, form, request, actorName, protocol) {
+  if (form?.mode !== "page") return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  request.steps.forEach((step, i) => {
+    const path = pathOf(step.url);
+    const submit = (step.method === "POST" && path === form.endpoint) || (step.method === "PUT" && path.startsWith(`${form.endpoint}/`));
+    if (!submit) return;
+    if (headerOf(step, "X-Inertia") !== "true") fail(where, `step ${step.id}: a page form submits with an Inertia visit (X-Inertia: true), D20`);
+    const answer = answers.get(step.id);
+    if (!answer) return;
+    if (answer.status === 422) {
+      fail(where, `step ${step.id}: page form answered 422 for ${actorName}; D20: 303 to ${form.url} with the errors in the next visit`);
+      return;
+    }
+    if (answer.status !== 303) return;
+    if (answer.location !== form.url) fail(where, `step ${step.id}: 303 must redirect to the form page ${form.url}, not ${answer.location} (D20)`);
+    const next = request.steps[i + 1];
+    const visit = next && answers.get(next.id);
+    if (!next || next.method !== "GET" || pathOf(next.url) !== form.url || headerOf(next, "X-Inertia") !== "true") {
+      fail(where, `step ${step.id}: the next step must be the Inertia visit GET ${form.url} that shows the errors (D20)`);
+    } else if (visit?.status !== 200 || Object.keys(visit.body?.props?.errors ?? {}).length === 0) {
+      fail(where, `step ${next.id}: the visit after a failed submit must carry the errors in props.errors for ${actorName} (D20)`);
+    }
+  });
+}
+
+/** Non-empty password values a form case submits, as [step id, field name, value]. */
+function submittedPasswords(form, request) {
+  const names = new Set(passwordFieldNames(form?.fields));
+  const out = [];
+  for (const step of request.steps) {
+    for (const [name, value] of Object.entries(step.body?.values ?? {})) {
+      if (names.has(name) && typeof value === "string" && value !== "") out.push([step.id, name, value]);
+    }
+  }
+  return out;
+}
+
 function checkSeed(where, path) {
   const db = new DatabaseSync(":memory:");
   try {
@@ -367,6 +418,9 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     if (manifest.subject === "table" && schema && schema.kind !== "table") {
       fail(where, `${schemaFile} must be a table schema`);
     }
+    if (manifest.subject === "form") {
+      lintPageForm(`${where}/expected.${actor}.protocol.json`, (load(join(dir, "input.json")) ?? {}).form, request, actor, protocol);
+    }
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }
@@ -374,6 +428,11 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     // effects describe server state, so only response bodies and body files are client-visible.
     const visible = [...files].filter(([name]) => !name.endsWith(".protocol.json")).map(([, value]) => value);
     const haystack = [...visible, ...protocol.steps.map((s) => s.body ?? null)].flatMap((v) => strings(v));
+    // D20: a submitted password never comes back, in values, errors or anywhere else.
+    for (const [stepId, name, value] of submittedPasswords((load(join(dir, "input.json")) ?? {}).form, request)) {
+      const hit = haystack.find((s) => s.includes(value));
+      if (hit !== undefined) fail(where, `password value of ${name} submitted in step ${stepId} is echoed back to ${actor} in ${JSON.stringify(hit)} (D20)`);
+    }
     for (const leak of manifest.leaks ?? []) {
       if (!leak.actors.includes(actor)) continue;
       for (const value of leak.values) {
