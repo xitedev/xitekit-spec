@@ -419,5 +419,63 @@ mustFail("same-origin: model key `..` would be a dot segment in PUT {endpoint}/{
     form.model.key = "..";
   }), "expected valid, but failed: form/valid/with-model.json");
 
+// D20: page-form errors come back by 303 and the next visit; password values never come back.
+const PROFILE_PASSWORD = "fixtures/auth/valid/profile-password.json";
+const PAGE_ERRORS = "fixtures/page/valid/auth-login-errors.json";
+mustFail("D20: login form pre-fills the password", "schema", [LOGIN], () => editJson(LOGIN, (form) => {
+  form.values.password = "Synthetic-Pass-7781";
+}), "password input password carries a value");
+mustFail("D20: profile.password pre-fills the confirmation", "schema", [PROFILE_PASSWORD], () => editJson(PROFILE_PASSWORD, (form) => {
+  form.values.password_confirmation = "Synthetic-New-9135";
+}), "password input password_confirmation carries a value");
+mustFail("D20: page with errors echoes the password as old input", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
+  page.props.schema.values.password = "Synthetic-Pass-7781";
+}), "password input password carries a value");
+for (const prop of ["old", "values"]) {
+  mustFail(`D20: page with errors carries an \`${prop}\` prop`, "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
+    page.props[prop] = { email: "user@example.com" };
+  }), "expected valid, but failed: page/valid/auth-login-errors.json");
+}
+mustFail("D20: password field with a default", "schema", ["fixtures/field/valid/password.json"], () =>
+  editJson("fixtures/field/valid/password.json", (field) => {
+    field.default = "Synthetic-Pass-7781";
+  }), "expected valid, but failed: field/valid/password.json");
+mustFail("lib: password value rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('if (value !== undefined && value !== null && value !== "")', "if (false)"));
+}, "expected invalid, but passed: auth/invalid/login-password-value.json");
+const PFE = "fixtures/access/page-form-errors";
+const PFE_PROTOCOL = `${PFE}/expected.member.protocol.json`;
+const pfeStep = (protocol, id) => protocol.steps.find((step) => step.id === id);
+mustFail("D20 case: a 303 without its Location", "schema", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  delete pfeStep(protocol, "save-without-new").location;
+}), "expected valid, but failed: access/page-form-errors/expected.member.protocol.json");
+mustFail("D20 case: page form in the DSL without its page url", "schema", [`${PFE}/input.json`], () => editJson(`${PFE}/input.json`, (input) => {
+  delete input.form.url;
+}), "expected valid, but failed: access/page-form-errors/input.json");
+mustFail("D20 case: the follow-up page echoes the new password as old input", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "after-without-current").body.props.schema.values.password = "Synthetic-New-9135";
+}), "password value of password submitted in step save-without-current is echoed back to member");
+mustFail("D20 case: an error message quotes the submitted current password", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "after-without-new").body.props.errors.password = ["Must differ from Synthetic-Old-4821."];
+}), "password value of current_password submitted in step save-without-new is echoed back to member");
+mustFail("D20 case: page form answered 422", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-without-new");
+  step.status = 422;
+  delete step.location;
+}), "page form answered 422 for member");
+mustFail("D20 case: 303 to the endpoint instead of the form page", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-without-current").location = "/_xk/profile/password";
+}), "303 must redirect to the form page /profile/password");
+mustFail("D20 case: the visit after a failed submit has no errors", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "after-without-new").body.props.errors = {};
+}), "must carry the errors in props.errors for member");
+mustFail("D20 case: submit without the Inertia header", "cases", [`${PFE}/request.json`], () => editJson(`${PFE}/request.json`, (request) => {
+  delete request.steps.find((step) => step.id === "save-without-new").headers;
+}), "a page form submits with an Inertia visit");
+mustFail("S2 page-form-errors directory deleted", "cases", [PFE], () => {
+  rmSync(at(PFE), { recursive: true });
+}, "required access case is missing");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
