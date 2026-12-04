@@ -3,6 +3,9 @@
   "contract": [
     "8.13"
   ],
+  "data": {
+    "libphonenumber": "1.13.18"
+  },
   "description": "number is E.164 and country is the region the number belongs to, not the default region. Display strings use libphonenumber metadata (libphonenumber-js max); they are display only.",
   "id": "phone/parse",
   "kind": "phone",

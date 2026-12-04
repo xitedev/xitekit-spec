@@ -3,6 +3,9 @@
   "contract": [
     "8.13"
   ],
+  "data": {
+    "iso4217": "2026-09-17"
+  },
   "description": "Exact decimal arithmetic; the result is rounded once, half to even, and negative zero becomes zero.",
   "id": "money/divide",
   "kind": "money",
@@ -122,6 +125,36 @@
           "currency": "BHD"
         }
       },
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "3.33",
+        "currency": "HUF"
+      },
+      "input": {
+        "by": 3,
+        "money": {
+          "amount": "10.00",
+          "currency": "HUF"
+        }
+      },
+      "note": "ISO scale 2, not CLDR 0",
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "0.333",
+        "currency": "IQD"
+      },
+      "input": {
+        "by": 3,
+        "money": {
+          "amount": "1.000",
+          "currency": "IQD"
+        }
+      },
+      "note": "ISO scale 3, not CLDR 0",
       "op": "divide"
     }
   ]

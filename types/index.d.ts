@@ -549,6 +549,10 @@ export type ScenarioCase = CaseHead & {
   }[];
 };
 /**
+ * Publication date of the ISO 4217 List One the minor units come from.
+ */
+export type Date = string;
+/**
  * UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).
  */
 export type Instant2 = string;
@@ -585,7 +589,7 @@ export type MoneyCase = CaseHead & {
   vectors: [MoneyVector, ...MoneyVector[]];
 };
 /**
- * `canonicalize`: rewrite an amount to the canonical scale (currency exponent, or `precision` when given) without rounding; trailing zeros beyond the scale are dropped, digits beyond it are an error. `divide` and `convert`: HALF_EVEN to the target scale. `format`: display string, HALF_UP (away from zero) to the display scale.
+ * `canonicalize`: rewrite an amount to the canonical scale (ISO 4217 minor unit of the currency, or `precision` when given) without rounding; trailing zeros beyond the scale are dropped, digits beyond it are an error. Codes without a numeric ISO minor unit (XAU, XDR, XTS, XXX, ...) are `invalid_currency`. `divide` and `convert`: HALF_EVEN to the ISO scale of the target. `format`: display string, HALF_UP (away from zero) to the display scale, which defaults to the CLDR currency digits (not the ISO minor unit: HUF and IQD display 0 digits).
  */
 export type MoneyVector =
   | ((
@@ -925,7 +929,7 @@ export type Confirm =
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "date".
  */
-export type Date = string;
+export type Date1 = string;
 /**
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "scalar".
@@ -1842,6 +1846,25 @@ export interface CaseHead {
    * @minItems 1
    */
   contract: [string, ...string[]];
+  data?: CaseData;
+}
+/**
+ * Versions of the external data sets the expected output depends on. Runners compare data-dependent strings (money `formatted`, phone display strings) byte for byte only when their own versions match the recorded ones; otherwise they skip those strings with a visible warning. Values (`v`, amounts, E.164 numbers, ids, errors) are always compared.
+ */
+export interface CaseData {
+  /**
+   * Unicode CLDR version used for money display strings, e.g. `48.0`.
+   */
+  cldr?: string;
+  /**
+   * ICU version that shipped that CLDR, e.g. `78.3`.
+   */
+  icu?: string;
+  /**
+   * libphonenumber-js release; its metadata decides validity, region and phone display strings.
+   */
+  libphonenumber?: string;
+  iso4217?: Date;
 }
 /**
  * A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`).

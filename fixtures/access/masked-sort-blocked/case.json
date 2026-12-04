@@ -11,6 +11,11 @@
     "8.1",
     "8.14"
   ],
+  "data": {
+    "cldr": "48.0",
+    "icu": "78.3",
+    "libphonenumber": "1.13.18"
+  },
   "description": "Admin holds items.phone.unmask and sees raw phones. For manager and readonly the column stays with masked: true, cells arrive already masked, and sort/filter/search on phone are ignored with reason masked, so ordering cannot leak the value.",
   "id": "access/masked-sort-blocked",
   "kind": "scenario",

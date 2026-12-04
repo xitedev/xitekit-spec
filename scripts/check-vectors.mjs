@@ -1,12 +1,21 @@
 // Reference oracle for the codec and search cases: recomputes every expected value and
 // fails on any difference. It documents the semantics, it is not a backend.
 import { DatabaseSync } from "node:sqlite";
-import { dirname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { fixturesDir, listFiles, loadJson, readText, rel, root } from "./lib.mjs";
 
 let failed = 0;
 let checked = 0;
+let skipped = 0;
+// XK_STRICT_DATA=1 (set in CI) turns a data-version mismatch into a failure instead of a skip.
+const strictData = process.env.XK_STRICT_DATA === "1";
+const runtimeData = {
+  cldr: process.versions.cldr,
+  icu: process.versions.icu,
+  libphonenumber: JSON.parse(readFileSync(join(root, "node_modules", "libphonenumber-js", "package.json"), "utf8")).version,
+};
 const sortedKeys = (value) =>
   Array.isArray(value)
     ? value.map(sortedKeys)
@@ -25,10 +34,34 @@ function expectEqual(where, actual, expected) {
 
 // ---------------------------------------------------------------- money
 
-const ISO_4217 = new Set(Intl.supportedValuesOf("currency"));
+// ISO 4217 List One (published 2026-09-17): every code with a numeric minor unit. Funds,
+// metals and test codes with minor unit "N.A." (XAU, XDR, XTS, XXX, ...) are not money here.
+// The canonical scale is this ISO minor unit, as in brick/money; CLDR digits (Intl) differ
+// for AFN, ALL, COP, HUF, IDR, IQD, IRR, KPW, LAK, LBP, MGA, MMK, PKR, SOS, SYP and YER
+// and are used only to format.
+const ISO_4217_EDITION = "2026-09-17";
+const ISO_4217_MINOR = new Map([
+  ..."BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF".split(" ").map((c) => [c, 0]),
+  ...(
+    "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF " +
+    "CHW CNY COP COU CRC CUP CVE CZK DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL " +
+    "HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU " +
+    "MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR " +
+    "SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN UYU UZS VED " +
+    "VES WST XAD XCD XCG YER ZAR ZMW ZWG"
+  ).split(" ").map((c) => [c, 2]),
+  ..."BHD IQD JOD KWD LYD OMR TND".split(" ").map((c) => [c, 3]),
+  ..."CLF UYW".split(" ").map((c) => [c, 4]),
+]);
 const AMOUNT_INPUT = /^(-)?([0-9]+)(?:\.([0-9]+))?$/;
 
+/** ISO 4217 minor unit: the canonical scale of an amount. */
 function exponent(currency) {
+  return ISO_4217_MINOR.get(currency);
+}
+
+/** CLDR currency digits: the default display scale only. */
+function displayDigits(currency) {
   return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
 }
 
@@ -68,7 +101,7 @@ function canonicalize({ amount, currency, precision }) {
   if (!AMOUNT_INPUT.test(amount)) {
     return { error: "invalid_amount" };
   }
-  if (!/^[A-Z]{3}$/.test(currency) || !ISO_4217.has(currency)) {
+  if (!/^[A-Z]{3}$/.test(currency) || !ISO_4217_MINOR.has(currency)) {
     return { error: "invalid_currency" };
   }
   const scale = precision ?? exponent(currency);
@@ -96,7 +129,7 @@ function convert({ money, rate, to }) {
 }
 
 function format({ money, locale, scale }) {
-  const digits = scale ?? exponent(money.currency);
+  const digits = scale ?? displayDigits(money.currency);
   const formatter = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: money.currency,
@@ -108,7 +141,24 @@ function format({ money, locale, scale }) {
   return { formatted: formatter.format(money.amount) };
 }
 
-function checkMoney(where, vector) {
+/**
+ * Compares the outputs that depend on a data set (CLDR, libphonenumber) only when the
+ * manifest records the same version the oracle runs with; otherwise warns and skips them.
+ */
+function dataMatches(where, manifest, keys) {
+  const recorded = manifest.data ?? {};
+  const differ = keys.filter((key) => recorded[key] !== runtimeData[key]);
+  if (differ.length === 0) return true;
+  const detail = differ.map((key) => `${key} ${recorded[key] ?? "(not recorded)"} in the manifest, ${runtimeData[key]} here`).join("; ");
+  if (strictData) {
+    fail(`${where}: data version mismatch: ${detail}`);
+  } else {
+    console.warn(`warning: ${where}: data version mismatch (${detail}); data-dependent outputs are not compared`);
+  }
+  return false;
+}
+
+function checkMoney(where, vector, compareFormatted) {
   switch (vector.op) {
     case "canonicalize": {
       const result = canonicalize(vector.input);
@@ -122,7 +172,12 @@ function checkMoney(where, vector) {
       expectEqual(where, convert(vector.input), vector.expected);
       return;
     case "format":
-      expectEqual(where, format(vector.input), vector.expected);
+      // The only output of `format` is the display string; amounts are compared by the other ops.
+      if (compareFormatted) {
+        expectEqual(where, format(vector.input), vector.expected);
+      } else {
+        skipped += 1;
+      }
       return;
     default:
       fail(`${where}: unknown money op ${vector.op}`);
@@ -364,15 +419,32 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     case "search":
       runSearchCase(where, dirname(file), manifest);
       break;
-    case "money":
-      manifest.vectors.forEach((vector, i) => checkMoney(`${where} vectors[${i}]`, vector));
+    case "money": {
+      const formats = manifest.vectors.some((vector) => vector.op === "format");
+      if (formats && !manifest.data?.cldr) fail(`${where}: format vectors need data.cldr and data.icu in the manifest`);
+      if (manifest.vectors.some((v) => v.op !== "format") && manifest.data?.iso4217 !== ISO_4217_EDITION) {
+        fail(`${where}: data.iso4217 must be ${ISO_4217_EDITION}, the ISO 4217 edition of the oracle table`);
+      }
+      const compareFormatted = formats ? dataMatches(where, manifest, ["cldr", "icu"]) : true;
+      manifest.vectors.forEach((vector, i) => checkMoney(`${where} vectors[${i}]`, vector, compareFormatted));
       break;
-    case "phone":
+    }
+    case "phone": {
+      if (!manifest.data?.libphonenumber) fail(`${where}: phone vectors need data.libphonenumber in the manifest`);
+      const compareDisplay = dataMatches(where, manifest, ["libphonenumber"]);
       manifest.vectors.forEach((vector, i) => {
         const result = parsePhone(vector.input);
-        expectEqual(`${where} vectors[${i}]`, result, vector.error ? { error: vector.error } : { expected: vector.expected });
+        const expected = vector.error ? { error: vector.error } : { expected: vector.expected };
+        if (!compareDisplay && result.expected && expected.expected) {
+          // Display strings follow the metadata; the wire value is still compared.
+          skipped += 1;
+          expectEqual(`${where} vectors[${i}] value`, result.expected.value, expected.expected.value);
+        } else {
+          expectEqual(`${where} vectors[${i}]`, result, expected);
+        }
       });
       break;
+    }
     default:
       fail(`${where}: unknown case kind ${manifest.kind}`);
   }
@@ -382,4 +454,7 @@ if (failed > 0) {
   console.error(`check-vectors: ${failed} failure(s)`);
   process.exit(1);
 }
-console.log(`check-vectors: ${checked} expectation(s) hold (Node ${process.versions.node}, ICU ${process.versions.icu}, CLDR ${process.versions.cldr})`);
+const skippedNote = skipped > 0 ? `, ${skipped} data-dependent output(s) skipped` : "";
+console.log(
+  `check-vectors: ${checked} expectation(s) hold${skippedNote} (Node ${process.versions.node}, ICU ${runtimeData.icu}, CLDR ${runtimeData.cldr}, libphonenumber-js ${runtimeData.libphonenumber}, ISO 4217 ${ISO_4217_EDITION})`,
+);

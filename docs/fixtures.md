@@ -74,14 +74,23 @@ These keep expected files byte-stable across backends:
 
 ### Codec cases (`kind: "money"`, `kind: "phone"`)
 
-`fixtures/money/{canonicalize,divide,convert,format}/` and `fixtures/phone/parse/` hold input → output vectors. Money arithmetic is exact decimal: HALF_EVEN for division and conversion, HALF_UP for display. Display strings depend on CLDR and libphonenumber data versions; the manifest says which.
+`fixtures/money/{canonicalize,divide,convert,format}/` and `fixtures/phone/parse/` hold input → output vectors. Money arithmetic is exact decimal: HALF_EVEN for division and conversion, HALF_UP for display.
+
+- **Canonical scale = ISO 4217 minor unit**, from ISO 4217 List One (edition in `data.iso4217`). It is not the CLDR currency digits: CLDR displays HUF, IQD, IDR, COP and others with 0 digits, but `12.5 HUF` is `12.50` and `1.5 IQD` is `1.500` on the wire. Codes whose ISO minor unit is "N.A." (XAU, XDR, XTS, XXX, ...) are not money.
+- **Display scale = CLDR currency digits** unless the vector gives `scale`. PHP `NumberFormatter` rounds HALF_EVEN by default; set `NumberFormatter::ROUNDING_MODE` to `ROUND_HALFUP` to match the vectors.
+
+#### Data versions (`data` in the manifest)
+
+Display strings depend on external data. The manifest records the versions the expected strings were produced with: `data.cldr` and `data.icu` for money `formatted`, `data.libphonenumber` for phone display strings and validity, `data.iso4217` for minor units. Scenario cases that contain money or phone display strings record them too.
+
+A runner compares values (`v`, amounts, E.164 numbers, ids, errors) always, byte for byte. It compares data-dependent strings (`formatted`, `international`, `national`, `uri`) byte for byte only when its own versions match the recorded ones; otherwise it skips them and prints a visible warning naming both versions. `check:vectors` behaves the same way; with `XK_STRICT_DATA=1` (set in CI, which pins Node.js 22.23.5 with ICU 78.3 and CLDR 48.0) a mismatch fails instead.
 
 ## Reference oracle
 
 `npm run check:vectors` recomputes every search, money and phone expectation:
 
 - Search runs on `node:sqlite` with user functions for Unicode lowercase and the normalizers, because SQLite's own `lower()` folds ASCII only.
-- Money uses BigInt arithmetic and `Intl.NumberFormat` with string input, so no value goes through a float.
+- Money uses BigInt arithmetic, an ISO 4217 minor-unit table for the canonical scale, and `Intl.NumberFormat` with string input for display only, so no value goes through a float.
 - Phone uses `libphonenumber-js` (max metadata).
 
 The oracle documents semantics. It is not a backend and does not run the scenario cases.

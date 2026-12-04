@@ -3,6 +3,9 @@
   "contract": [
     "8.13"
   ],
+  "data": {
+    "iso4217": "2026-09-17"
+  },
   "description": "The result has the target currency scale.",
   "id": "money/convert",
   "kind": "money",
@@ -83,6 +86,22 @@
         "rate": "0.376",
         "to": "BHD"
       },
+      "op": "convert"
+    },
+    {
+      "expected": {
+        "amount": "1234.57",
+        "currency": "HUF"
+      },
+      "input": {
+        "money": {
+          "amount": "3.25",
+          "currency": "EUR"
+        },
+        "rate": "379.867",
+        "to": "HUF"
+      },
+      "note": "target scale is the ISO minor unit (2), not CLDR (0)",
       "op": "convert"
     }
   ]
