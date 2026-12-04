@@ -262,6 +262,13 @@ for (const [id, value] of [["open-tickets", "2"], ["open-tickets", 0], ["open-ti
     page.widgets.find((w) => w.id === id).delta.value = value;
   }), "expected valid, but failed: dashboard/valid/overview.json");
 }
+// span counts in grid.cols (12 without grid) and may not exceed it.
+mustFail("dashboard: span wider than grid.cols in a valid fixture", "schema", [LAZY], () => editJson(LAZY, (page) => {
+  page.widgets.find((w) => w.type === "stat").span = 3;
+}), "span 3 exceeds grid.cols 2");
+mustFail("dashboard: grid.cols lowered below a span in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  page.grid.cols = 4;
+}), "exceeds grid.cols 4");
 mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   page.widgets[1].id = page.widgets[0].id;
 }), "is not unique");
