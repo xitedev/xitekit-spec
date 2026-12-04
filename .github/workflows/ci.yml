@@ -28,14 +28,33 @@ jobs:
         run: npm run check:canonical
       - name: Version records
         run: npm run check:version
+      - name: Conformance cases
+        run: npm run check:cases
+      - name: Reference oracle (search, money, phone)
+        run: npm run check:vectors
+      - name: i18n parity
+        run: npm run check:i18n
+      - name: Generated types
+        run: npm run check:types
+      - name: Dependency licenses
+        run: |
+          set -euo pipefail
+          node -e '
+            const lock = require("./package-lock.json");
+            const allowed = new Set(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "Python-2.0", "PSF-2.0", "BlueOak-1.0.0"]);
+            const bad = Object.entries(lock.packages).filter(([path, p]) => path && !allowed.has(p.license));
+            for (const [path, p] of bad) console.error(`${path}: ${p.license ?? "no license field"}`);
+            if (bad.length) process.exit(1);
+            console.log(`licenses ok: ${Object.keys(lock.packages).length - 1} packages`);
+          '
       - name: Changelog follows contract
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
           changed=$(git diff --name-only origin/main...HEAD)
-          if printf '%s\n' "${changed}" | grep -Eq '^(schema/|fixtures/|SPEC_VERSION)'; then
+          if printf '%s\n' "${changed}" | grep -Eq '^(schema/|fixtures/|i18n/|types/|SPEC_VERSION)'; then
             if ! printf '%s\n' "${changed}" | grep -qx 'CHANGELOG.md'; then
-              echo "schema/, fixtures/, or SPEC_VERSION changed without CHANGELOG.md" >&2
+              echo "schema/, fixtures/, i18n/, types/, or SPEC_VERSION changed without CHANGELOG.md" >&2
               exit 1
             fi
           fi
