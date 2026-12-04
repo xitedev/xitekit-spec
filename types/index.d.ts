@@ -2355,7 +2355,7 @@ export interface TablePagination {
   mode?: "numbered" | "simple";
 }
 /**
- * Body of a 422 response for forms, filters and auth (§5, §8.1). Keys are dotted paths: `name`, `name.uk` for translatable values, `items.0.qty` for lists, `filter.createdAt` for table filters. Each key has at least one message.
+ * Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message.
  */
 export interface ValidationError {
   message?: PlainText;
