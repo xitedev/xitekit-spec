@@ -2,7 +2,7 @@
 // temporary directory, runs one gate there and expects it to fail for the stated reason.
 // The working tree is never touched; the copy is deleted at the end, even on failure.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { root } from "./lib.mjs";
@@ -36,11 +36,11 @@ const editJson = (path, edit) => {
   edit(value);
   writeJson(path, value);
 };
-/** Puts back every path a test touched, from the real repository. */
+/** Puts back every path a test touched, from the real repository; paths a test added are removed. */
 function restore(paths) {
   for (const path of paths) {
     rmSync(at(path), { recursive: true, force: true });
-    cpSync(join(root, path), at(path), { recursive: true });
+    if (existsSync(join(root, path))) cpSync(join(root, path), at(path), { recursive: true });
   }
 }
 
@@ -72,6 +72,17 @@ function mustFail(name, gate, touched, mutate, expect, env) {
     const { status, output } = runGate(gate, env);
     const tail = output.trim().split("\n").slice(-6).join("\n");
     report(status !== 0 && output.includes(expect), `${name} → check:${gate} fails`, `  exit ${status}, expected output to contain ${JSON.stringify(expect)}\n${tail}`);
+  } finally {
+    restore(touched);
+  }
+}
+
+/** Changes the copy in a way the contract allows, runs the gate, expects exit 0. */
+function mustPass(name, gate, touched, mutate) {
+  try {
+    mutate();
+    const { status, output } = runGate(gate);
+    report(status === 0, `${name} → check:${gate} passes`, `  exit ${status}\n${output.trim().split("\n").slice(-6).join("\n")}`);
   } finally {
     restore(touched);
   }
@@ -137,6 +148,41 @@ mustFail("S2 reorder-policy directory deleted", "cases", ["fixtures/access/reord
   rmSync(at("fixtures/access/reorder-policy"), { recursive: true });
 }, "required access case is missing");
 
+// should 8: dashboard access case. A widget the actor may not see is absent, stats count
+// inside the scope, widget tables have their own id (D17), the lazy URL re-checks access.
+const DW = "fixtures/access/dashboard-widgets";
+mustFail("dashboard-widgets: manager receives the revenue stat", "cases", [`${DW}/expected.manager.schema.json`], () =>
+  editJson(`${DW}/expected.manager.schema.json`, (page) => {
+    page.widgets.splice(1, 0, { id: "revenue", label: "Revenue (USD)", span: 4, type: "stat", value: { amount: "117.74", currency: "USD" } });
+  }), "widget revenue needs dashboard.revenue.view, which manager lacks, but is present");
+mustFail("dashboard-widgets: manager stat counts rows outside the scope", "cases", [`${DW}/expected.manager.schema.json`], () =>
+  editJson(`${DW}/expected.manager.schema.json`, (page) => {
+    page.widgets[0].value = 6;
+  }), "stat items-total must count 3 rows inside the scope of manager");
+mustFail("dashboard-widgets: admin revenue off by a cent", "cases", [`${DW}/expected.admin.schema.json`], () =>
+  editJson(`${DW}/expected.admin.schema.json`, (page) => {
+    page.widgets[1].value.amount = "117.75";
+  }), "stat revenue must be 117.74 USD inside the scope of admin");
+mustFail("dashboard-widgets: readonly lazy widget answered 200", "cases", [`${DW}/expected.readonly.protocol.json`], () =>
+  editJson(`${DW}/expected.readonly.protocol.json`, (protocol) => {
+    protocol.steps.find((step) => step.id === "widget").status = 200;
+  }), "step widget on widget recent-items must be 403 for readonly");
+mustFail("dashboard-widgets: widget request without X-Xitekit answered 200", "cases", [`${DW}/expected.admin.protocol.json`], () =>
+  editJson(`${DW}/expected.admin.protocol.json`, (protocol) => {
+    protocol.steps.find((step) => step.id === "widget-no-header").status = 200;
+  }), "step widget-no-header on widget recent-items must be 400 for admin");
+mustFail("dashboard-widgets: widget table reuses the full-page table id (D17)", "cases", [`${DW}/input.json`], () =>
+  editJson(`${DW}/input.json`, (input) => {
+    input.dashboard.widgets.find((w) => w.type === "table").tableId = input.table.id;
+  }), "is the full-page table id");
+mustFail("dashboard-widgets: manager widget rows leak another team", "cases", [`${DW}/expected.manager.protocol.json`], () =>
+  editJson(`${DW}/expected.manager.protocol.json`, (protocol) => {
+    protocol.steps.find((step) => step.id === "widget").body.data.rows[0].cells.name.v = "Zeta Set";
+  }), "leak for manager");
+mustFail("S2 dashboard-widgets directory deleted", "cases", [DW], () => {
+  rmSync(at(DW), { recursive: true });
+}, "required access case is missing");
+
 // S5, S6, S7 and N2: the oracle rejects a wrong expectation.
 for (const [id, ids] of [
   ["strict-relation-key", [3, 7, 8]],
@@ -191,6 +237,436 @@ mustFail("canonical: 1.0 instead of 1", "canonical", ["fixtures/access/scoping/e
   const file = at("fixtures/access/scoping/expected.admin.rows.json");
   writeFileSync(file, readFileSync(file, "utf8").replace('"page": 1,', '"page": 1.0,'));
 }, "expected.admin.rows.json: not canonical JSON");
+
+// Dashboard (0.3.0): negatives stay negative, positives stay positive, names stay put.
+const DASH = "fixtures/dashboard";
+const OVERVIEW = `${DASH}/valid/overview.json`;
+const LAZY = `${DASH}/valid/lazy-table.json`;
+const statWidget = (page) => page.widgets.find((widget) => widget.type === "stat");
+mustFail("dashboard invalid fixture moved to valid/", "schema", [DASH], () => {
+  cpSync(at(`${DASH}/invalid/javascript-href.json`), at(`${DASH}/valid/javascript-href.json`));
+}, "expected valid, but failed: dashboard/valid/javascript-href.json");
+mustFail("dashboard invalid fixture repaired (table-and-url without table)", "schema", [`${DASH}/invalid/table-and-url.json`], () =>
+  editJson(`${DASH}/invalid/table-and-url.json`, (page) => {
+    const widget = page.widgets.find((w) => w.type === "table");
+    delete widget.table;
+    delete widget.data;
+  }), "expected invalid, but passed: dashboard/invalid/table-and-url.json");
+mustFail("dashboard fixtures directory deleted", "schema", [DASH], () => {
+  rmSync(at(DASH), { recursive: true });
+}, "schema/dashboard.schema.json needs at least one valid and one invalid fixture");
+mustFail("dashboard fixtures directory renamed", "schema", [DASH, "fixtures/dashboards"], () => {
+  cpSync(at(DASH), at("fixtures/dashboards"), { recursive: true });
+  rmSync(at(DASH), { recursive: true });
+}, "required fixture is missing: fixtures/dashboard/valid/overview.json");
+mustFail("dashboard valid fixture renamed", "schema", [DASH], () => {
+  cpSync(at(OVERVIEW), at(`${DASH}/valid/main.json`));
+  unlinkSync(at(OVERVIEW));
+}, "required fixture is missing: fixtures/dashboard/valid/overview.json");
+mustFail("auth preset fixture deleted", "schema", ["fixtures/auth"], () => {
+  unlinkSync(at("fixtures/auth/valid/register.json"));
+}, "required fixture is missing: fixtures/auth/valid/register.json");
+mustFail("dashboard: non-canonical fixture", "canonical", [OVERVIEW], () => {
+  writeFileSync(at(OVERVIEW), JSON.stringify(readJson(OVERVIEW)));
+}, `${OVERVIEW}: not canonical JSON`);
+for (const href of ["javascript:alert(1)", "//evil.example/x", "data:text/html,x", "/\t/evil.example/x", "/\n/evil.example", "/admin/a b", "/admin/a\u00a0b", "/\u2028/evil.example"]) {
+  mustFail(`dashboard: stat href ${JSON.stringify(href)} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    statWidget(page).href = href;
+  }), "expected valid, but failed: dashboard/valid/overview.json");
+}
+// `/admin/x` passes the generic endpoint rule, so only the `/_xk/` prefix rule rejects it.
+for (const url of [
+  "/admin/x",
+  "/_xk/a/../../logout",
+  "/_xk/a/./b",
+  "/_xk/a/..",
+  "/_xk/a\\..\\..\\logout",
+  "/_xk/a/%2e%2e/%2e%2e/logout",
+  "/_xk/a/%5c..%5clogout",
+  "/_xk/a/%2F..%2Flogout",
+  "/_xk/a/b\u0000",
+  "/_xk/a/\tb",
+  "/_xk/a//b",
+]) {
+  mustFail(`dashboard: lazy table url ${JSON.stringify(url)} in a valid fixture`, "schema", [LAZY], () => editJson(LAZY, (page) => {
+    page.widgets.find((w) => w.type === "table").url = url;
+  }), "expected valid, but failed: dashboard/valid/lazy-table.json");
+}
+for (const endpoint of ["/_xk/table/../auth/logout", "/_xk/table/%2e%2e", "/_xk//table"]) {
+  mustFail(`endpoint ${JSON.stringify(endpoint)} on the embedded table of a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    page.widgets.find((w) => w.type === "table").table.endpoint = endpoint;
+  }), "expected valid, but failed: dashboard/valid/overview.json");
+}
+// D19: one encoding per figure; JSON numbers are safe integers only.
+for (const value of [3.75, 9007199254740992, 1e21, "128", "128.0", "3.750", "1.5e3"]) {
+  mustFail(`dashboard: stat value ${JSON.stringify(value)} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    page.widgets.find((w) => w.id === "orders-today").value = value;
+  }), "expected valid, but failed: dashboard/valid/overview.json");
+}
+for (const [id, value] of [["open-tickets", "2"], ["open-tickets", 0], ["open-tickets", 2.5], ["revenue", 430], ["conversion", "12.50"]]) {
+  mustFail(`dashboard: delta value ${JSON.stringify(value)} on ${id} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    page.widgets.find((w) => w.id === id).delta.value = value;
+  }), "expected valid, but failed: dashboard/valid/overview.json");
+}
+// span counts in grid.cols (12 without grid) and may not exceed it.
+mustFail("dashboard: span wider than grid.cols in a valid fixture", "schema", [LAZY], () => editJson(LAZY, (page) => {
+  page.widgets.find((w) => w.type === "stat").span = 3;
+}), "span 3 exceeds grid.cols 2");
+mustFail("dashboard: grid.cols lowered below a span in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  page.grid.cols = 4;
+}), "exceeds grid.cols 4");
+// should 7: table widget features are a closed set of booleans; query features need a lazy url.
+for (const [name, features] of [["unknown flag", { export: true }], ["non-boolean flag", { pagination: "yes" }]]) {
+  mustFail(`dashboard: table widget features with ${name} in a valid fixture`, "schema", [LAZY], () => editJson(LAZY, (page) => {
+    page.widgets.find((w) => w.type === "table").features = features;
+  }), "expected valid, but failed: dashboard/valid/lazy-table.json");
+}
+mustFail("dashboard: embedded table widget with pagination", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  page.widgets.find((w) => w.type === "table").features = { pagination: true };
+}), "expected valid, but failed: dashboard/valid/overview.json");
+// nit 3 and should 4: the dashboard rules in lib.mjs are exercised by fixtures, so dropping one fails.
+mustFail("lib: SearchSpec rule dropped for embedded tables", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("problems.push(...searchSpecProblems(widget.table.search)", "void (0, searchSpecProblems(widget.table.search)"));
+}, "expected invalid, but passed: dashboard/invalid/embedded-table-search-allowlist.json");
+mustFail("validate: SearchSpec rule dropped for lazy table responses", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (ref === "dashboard#/$defs/tableWidgetResponse") return searchSpecProblems(value?.table?.search);', ""));
+}, "expected invalid, but passed: dashboard/defs/tableWidgetResponse/invalid/search-normalize-undeclared.json");
+mustFail("lib: span rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("widget.span > cols", "false"));
+}, "expected invalid, but passed: dashboard/invalid/span-exceeds-cols.json");
+mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  page.widgets[1].id = page.widgets[0].id;
+}), "is not unique");
+// v2 S2: money stats and money deltas are at the ISO 4217 minor unit (D19, S4).
+for (const [name, edit] of [
+  ["amount with one decimal", (w) => { w.value.amount = "10250.5"; }],
+  ["amount with three decimals", (w) => { w.value.amount = "10250.000"; }],
+  ["delta without decimals", (w) => { w.delta.value = "430"; }],
+]) {
+  mustFail(`dashboard: money stat ${name} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    edit(page.widgets.find((w) => w.id === "revenue"));
+  }), "decimal place(s) for USD");
+}
+mustFail("dashboard-widgets: admin revenue at scale 3 (117.740)", "schema", [`${DW}/expected.admin.schema.json`], () =>
+  editJson(`${DW}/expected.admin.schema.json`, (page) => {
+    page.widgets[1].value.amount = "117.740";
+  }), "amount 117.740 must have exactly 2 decimal place(s) for USD");
+mustFail("lib: money scale rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("return scale === minor ? [] :", "return true ? [] :"));
+}, "expected invalid, but passed: dashboard/invalid/delta-money-scale.json");
+// nit 2: each masking negative changes one thing, so a future `masked` key or mask-string value is caught on its own.
+mustFail("dashboard: masked flag on a stat with a valid value", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  statWidget(page).masked = true;
+}), "expected valid, but failed: dashboard/valid/overview.json");
+mustFail("dashboard: mask string as a stat value without masked", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  statWidget(page).value = "•••• •• 4567";
+}), "expected valid, but failed: dashboard/valid/overview.json");
+mustFail("dashboard: empty stat label", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  statWidget(page).label = "";
+}), "expected valid, but failed: dashboard/valid/overview.json");
+// D18 / should 5: the auth layout carries no app navigation.
+for (const [key, value] of [["topbar", []], ["showNotifications", true], ["collapsibleSidebar", false]]) {
+  mustFail(`layout: auth with ${key} in a valid fixture`, "schema", ["fixtures/layout/valid/auth.json"], () =>
+    editJson("fixtures/layout/valid/auth.json", (layout) => {
+      layout[key] = value;
+    }), "expected valid, but failed: layout/valid/auth.json");
+}
+// should 6: auth links use the shared href rule, have a closed key set, and exist only on auth.* presets.
+const LOGIN = "fixtures/auth/valid/login.json";
+for (const [name, links] of [
+  ["unsafe forgot href", { forgot: "javascript:alert(1)", register: "/register" }],
+  ["tab in register href", { forgot: "/forgot-password", register: "/\t/evil.example" }],
+  ["unknown link key", { forgot: "/forgot-password", login: "/login" }],
+  // D21: navHref is a localHref or an https URL without userinfo.
+  ["http register href", { forgot: "/forgot-password", register: "http://id.example.com/register" }],
+  ["userinfo in register href", { forgot: "/forgot-password", register: "https://user@evil.example/register" }],
+  ["protocol-relative forgot href", { forgot: "//evil.example/forgot", register: "/register" }],
+  ["data forgot href", { forgot: "data:text/html,x", register: "/register" }],
+]) {
+  mustFail(`auth links: ${name} in a valid fixture`, "schema", [LOGIN], () => editJson(LOGIN, (form) => {
+    form.links = links;
+  }), "expected valid, but failed: auth/valid/login.json");
+}
+mustFail("auth links on a profile.edit preset", "schema", ["fixtures/auth/valid/profile-edit.json"], () =>
+  editJson("fixtures/auth/valid/profile-edit.json", (form) => {
+    form.links = { forgot: "/forgot-password" };
+  }), "expected valid, but failed: auth/valid/profile-edit.json");
+// D21: notification url is same-origin.
+for (const url of ["https://evil.example/exports/3", "//evil.example/exports/3"]) {
+  mustFail(`notification url ${JSON.stringify(url)} in a valid fixture`, "schema", ["fixtures/notifications/valid/page.json"], () =>
+    editJson("fixtures/notifications/valid/page.json", (page) => {
+      page.items[0].url = url;
+    }), "expected valid, but failed: notifications/valid/page.json");
+}
+// D16, D18: the Xitekit page envelope.
+const PAGE_DASH = "fixtures/page/valid/dashboard.json";
+const PAGE_LOGIN = "fixtures/page/valid/auth-login.json";
+mustFail("page: component other than Xitekit", "schema", [PAGE_DASH], () => editJson(PAGE_DASH, (page) => {
+  page.component = "Dashboard";
+}), "expected valid, but failed: page/valid/dashboard.json");
+mustFail("page: payload under another prop name", "schema", [PAGE_DASH], () => editJson(PAGE_DASH, (page) => {
+  page.props.dashboard = page.props.schema;
+  delete page.props.schema;
+}), "expected valid, but failed: page/valid/dashboard.json");
+mustFail("page: table page without data", "schema", ["fixtures/page/valid/table.json"], () => editJson("fixtures/page/valid/table.json", (page) => {
+  delete page.props.data;
+}), "expected valid, but failed: page/valid/table.json");
+for (const kind of ["app", "guest"]) {
+  mustFail(`page: auth.login preset with layout ${kind} (D18)`, "schema", [PAGE_LOGIN], () => editJson(PAGE_LOGIN, (page) => {
+    page.props.xk.layout = { kind };
+  }), "expected valid, but failed: page/valid/auth-login.json");
+}
+// v2 S4: an auth.* page MUST carry xk.layout (kind auth); the client fallback is not valid server output.
+mustFail("page: auth.login preset without xk.layout (D18)", "schema", [PAGE_LOGIN], () => editJson(PAGE_LOGIN, (page) => {
+  delete page.props.xk.layout;
+}), "expected valid, but failed: page/valid/auth-login.json");
+// v2 S6: partial reloads carry data and/or errors only.
+const PAGE_PARTIAL = "fixtures/page/valid/partial-data.json";
+mustFail("page: partial reload with an unknown prop", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
+  page.props.flash = { message: "Saved." };
+}), "expected valid, but failed: page/valid/partial-data.json");
+mustFail("page: partial reload with empty props", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
+  page.props = {};
+}), "expected valid, but failed: page/valid/partial-data.json");
+mustFail("page: partial reload with xk but no schema", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
+  page.props.xk = { i18n: {}, locale: "en" };
+}), "expected valid, but failed: page/valid/partial-data.json");
+// v2 S1: the payload rules apply inside a Xitekit page.
+mustFail("page: dashboard span wider than grid.cols inside a valid page", "schema", [PAGE_DASH], () => editJson(PAGE_DASH, (page) => {
+  page.props.schema.grid.cols = 2;
+}), "exceeds grid.cols 2");
+mustFail("validate: page payload rules dropped", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "dashboard") return dashboardProblems(payload);', ""));
+}, "expected invalid, but passed: page/invalid/dashboard-span-exceeds-cols.json");
+mustFail("validate: page table SearchSpec rule dropped", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "table") return searchSpecProblems(payload.search);', ""));
+}, "expected invalid, but passed: page/invalid/table-search-allowlist-undeclared.json");
+mustFail("page fixture deleted", "schema", ["fixtures/page"], () => {
+  unlinkSync(at(PAGE_DASH));
+}, "required fixture is missing: fixtures/page/valid/dashboard.json");
+mustFail("layout: unknown-kind fixture set to a kind that exists", "schema", ["fixtures/layout/invalid/unknown-kind.json"], () =>
+  editJson("fixtures/layout/invalid/unknown-kind.json", (layout) => {
+    layout.kind = "auth";
+  }), "expected invalid, but passed: layout/invalid/unknown-kind.json");
+
+// Same-origin action URLs: every submit, load and action target is an `endpoint` or a `localHref`.
+// Each variant breaks one field of a valid fixture; nothing else changes.
+const OFFSITE = ["//evil.example/x", "/\\evil.example", "https://evil.example/x", "javascript:alert(1)", "/admin/\titems", "/admin/\nitems"];
+for (const [file, label, at] of [
+  ["fixtures/form/valid/create.json", "form endpoint", (o) => [o, "endpoint"]],
+  ["fixtures/auth/valid/login.json", "auth.login endpoint", (o) => [o, "endpoint"]],
+  ["fixtures/form/valid/page-redirect.json", "form page.redirectAfterSave", (o) => [o.page, "redirectAfterSave"]],
+  ["fixtures/form/defs/saveResponse/valid/redirect.json", "form save response redirect", (o) => [o, "redirect"]],
+  ["fixtures/auth/defs/response/valid/redirect.json", "auth response redirect", (o) => [o, "redirect"]],
+  ["fixtures/command/valid/global-link.json", "command href", (o) => [o, "href"]],
+  ["fixtures/command/defs/buttonResponse/valid/redirect.json", "row command response redirect", (o) => [o, "redirect"]],
+  ["fixtures/common/defs/clientAction/valid/url.json", "clientAction url", (o) => [o, "url"]],
+  ["fixtures/table/valid/full.json", "table endpoint", (o) => [o, "endpoint"]],
+  ["fixtures/table-data/valid/full.json", "row link", (o) => [o.rows.find((row) => row.links).links, "open"]],
+  ["fixtures/page/valid/form.json", "Xitekit page url", (o) => [o, "url"]],
+]) {
+  for (const url of OFFSITE) {
+    mustFail(`same-origin: ${label} ${JSON.stringify(url)}`, "schema", [file], () => editJson(file, (value) => {
+      const [object, key] = at(value);
+      object[key] = url;
+    }), `expected valid, but failed: ${file.replace("fixtures/", "")}`);
+  }
+}
+mustFail("same-origin: submit carries its own action URL", "schema", ["fixtures/form/valid/create.json"], () =>
+  editJson("fixtures/form/valid/create.json", (form) => {
+    form.submit = { ...form.submit, action: "/_xk/form/admin.items.create-form" };
+  }), "expected valid, but failed: form/valid/create.json");
+mustFail("same-origin: model key `..` would be a dot segment in PUT {endpoint}/{key}", "schema", ["fixtures/form/valid/with-model.json"], () =>
+  editJson("fixtures/form/valid/with-model.json", (form) => {
+    form.model.key = "..";
+  }), "expected valid, but failed: form/valid/with-model.json");
+// S3 (fix 3): a string key never contains `/` or `\`, which no localHref could carry encoded.
+for (const key of ["a/b", "a\\b"]) {
+  mustFail(`key: model key ${JSON.stringify(key)}`, "schema", ["fixtures/form/valid/with-model.json"], () =>
+    editJson("fixtures/form/valid/with-model.json", (form) => {
+      form.model.key = key;
+    }), "expected valid, but failed: form/valid/with-model.json");
+}
+mustFail("key: row key with a slash", "schema", ["fixtures/table-data/valid/full.json"], () =>
+  editJson("fixtures/table-data/valid/full.json", (data) => {
+    data.rows[0].key = "files/report";
+  }), "expected valid, but failed: table-data/valid/full.json");
+// D25 (fix 4): the update target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))`
+// and MUST be a localHref. The endpoint pattern rejects `/` and a trailing `/`; the semantic check in
+// validate.mjs (lib.mjs modelTargetProblems) holds even if that pattern is loosened.
+const WITH_MODEL = "fixtures/form/valid/with-model.json";
+const COMMON = "schema/common.schema.json";
+const allowRootEndpoint = () => editJson(COMMON, (schema) => {
+  schema.$defs.endpoint.pattern = "^(?:/|(/(?!\\.\\.?(/|$))[A-Za-z0-9._~-]+)+)$";
+});
+const dropModelTargetRule = () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("return isLocalHref(target)", "return true"));
+};
+for (const endpoint of ["/", "/_xk/form/admin.items.edit-form/"]) {
+  mustFail(`D25: endpoint ${JSON.stringify(endpoint)} on a form with a model`, "schema", [WITH_MODEL], () => editJson(WITH_MODEL, (form) => {
+    form.endpoint = endpoint;
+  }), "expected valid, but failed: form/valid/with-model.json");
+}
+mustFail("D25: endpoint pattern loosened to allow `/`, and endpoint `/` on a form with a model (target `//12`)", "schema", [WITH_MODEL, COMMON], () => {
+  allowRootEndpoint();
+  editJson(WITH_MODEL, (form) => {
+    form.endpoint = "/";
+  });
+}, "is not a localHref (D25)");
+mustFail("D25: endpoint pattern loosened to allow `/`, fixtures unchanged", "schema", [COMMON], allowRootEndpoint,
+  "expected invalid, but passed: common/defs/endpoint/invalid/root.json");
+mustFail("D25: endpoint pattern loosened and the semantic check dropped", "schema", [COMMON, "scripts/lib.mjs"], () => {
+  allowRootEndpoint();
+  dropModelTargetRule();
+}, "expected invalid, but passed: form/invalid/model-endpoint-root.json");
+// Only the length rule of localHref is not implied by the endpoint and key patterns: an endpoint at its
+// 2048-character limit plus `/12` is too long, so the semantic check alone rejects these two fixtures.
+mustFail("lib: D25 update-target rule dropped", "schema", ["scripts/lib.mjs"], dropModelTargetRule,
+  "expected invalid, but passed: form/invalid/model-target-too-long.json");
+mustFail("validate: D25 update-target rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
+}, "expected invalid, but passed: page/invalid/form-model-target-too-long.json");
+// Expected to pass: without the two length fixtures, every other D25 fixture is also rejected by the
+// endpoint pattern, so dropping the semantic check alone changes no verdict.
+mustPass("D25: semantic check dropped and the length fixtures removed (the endpoint pattern covers the rest)", "schema",
+  ["scripts/lib.mjs", "fixtures/form/invalid/model-target-too-long.json", "fixtures/page/invalid/form-model-target-too-long.json"], () => {
+    dropModelTargetRule();
+    rmSync(at("fixtures/form/invalid/model-target-too-long.json"));
+    rmSync(at("fixtures/page/invalid/form-model-target-too-long.json"));
+  });
+
+// D20: page-form errors come back by 303 and the next visit; password values never come back.
+const PROFILE_PASSWORD = "fixtures/auth/valid/profile-password.json";
+const PAGE_ERRORS = "fixtures/page/valid/auth-login-errors.json";
+mustFail("D20: login form pre-fills the password", "schema", [LOGIN], () => editJson(LOGIN, (form) => {
+  form.values.password = "Synthetic-Pass-7781";
+}), "password input password carries a value");
+mustFail("D20: profile.password pre-fills the confirmation", "schema", [PROFILE_PASSWORD], () => editJson(PROFILE_PASSWORD, (form) => {
+  form.values.password_confirmation = "Synthetic-New-9135";
+}), "password input password_confirmation carries a value");
+mustFail("D20: page with errors echoes the password as old input", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
+  page.props.schema.values.password = "Synthetic-Pass-7781";
+}), "password input password carries a value");
+for (const prop of ["old", "values"]) {
+  mustFail(`D20: page with errors carries an \`${prop}\` prop`, "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
+    page.props[prop] = { email: "user@example.com" };
+  }), "expected valid, but failed: page/valid/auth-login-errors.json");
+}
+// D23: one message string per key in props.errors; the 422 body keeps lists.
+mustFail("D23: page errors as a list of messages", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
+  page.props.errors.email = ["These credentials do not match our records."];
+}), "expected valid, but failed: page/valid/auth-login-errors.json");
+mustFail("D23: 422 body with one string instead of a list", "schema", ["fixtures/validation-error/valid/form.json"], () =>
+  editJson("fixtures/validation-error/valid/form.json", (body) => {
+    const [key] = Object.keys(body.errors);
+    body.errors[key] = body.errors[key][0];
+  }), "expected valid, but failed: validation-error/valid/form.json");
+mustFail("D20: password field with a default", "schema", ["fixtures/field/valid/password.json"], () =>
+  editJson("fixtures/field/valid/password.json", (field) => {
+    field.default = "Synthetic-Pass-7781";
+  }), "expected valid, but failed: field/valid/password.json");
+mustFail("lib: password value rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('if (value !== undefined && value !== null && value !== "")', "if (false)"));
+}, "expected invalid, but passed: auth/invalid/login-password-value.json");
+const PFE = "fixtures/access/page-form-errors";
+const PFE_PROTOCOL = `${PFE}/expected.member.protocol.json`;
+const pfeStep = (protocol, id) => protocol.steps.find((step) => step.id === id);
+mustFail("D20 case: a 303 without its Location", "schema", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  delete pfeStep(protocol, "save-without-new").location;
+}), "expected valid, but failed: access/page-form-errors/expected.member.protocol.json");
+mustFail("D20 case: page form in the DSL without its page url", "schema", [`${PFE}/input.json`], () => editJson(`${PFE}/input.json`, (input) => {
+  delete input.form.url;
+}), "expected valid, but failed: access/page-form-errors/input.json");
+mustFail("D20 case: the follow-up page echoes the new password as old input", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "after-without-current").body.props.schema.values.password = "Synthetic-New-9135";
+}), "password value of password submitted in step save-without-current is echoed back to member");
+mustFail("D20 case: an error message quotes the submitted current password", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "after-without-new").body.props.errors.password = "Must differ from Synthetic-Old-4821.";
+}), "password value of current_password submitted in step save-without-new is echoed back to member");
+mustFail("D20 case: page form answered 422", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-without-new");
+  step.status = 422;
+  delete step.location;
+}), "page form answered 422 for member");
+mustFail("D20 case: 303 to the endpoint instead of the form page", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-without-current").location = "/_xk/profile/password";
+}), "303 must redirect to the form page /profile/password");
+mustFail("D20 case: the visit after a failed submit has no errors", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "after-without-new").body.props.errors = {};
+}), "must carry the errors in props.errors for member");
+mustFail("D20 case: submit without the Inertia header is a JSON client and gets no 303", "cases", [`${PFE}/request.json`], () => editJson(`${PFE}/request.json`, (request) => {
+  delete request.steps.find((step) => step.id === "save-without-new").headers;
+}), "step save-without-new: a JSON client (no X-Inertia) of a page form is answered 422");
+// fix 3 (v3 S1): the page-form lint follows D20 in both directions.
+const PFE_REQUEST = `${PFE}/request.json`;
+mustFail("D20 case: Inertia submit answered 302 instead of 303", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-without-new").status = 302;
+}), "page form answered 302 for member");
+mustFail("D20 case: JSON client answered 303", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  step.status = 303;
+  step.location = "/profile/password";
+  delete step.body;
+  delete step.schema;
+}), "step save-json-client: a JSON client (no X-Inertia) of a page form is answered 422 with validation-error.schema.json, never a 303 redirect");
+mustFail("D20 case: JSON client 422 without a validation-error body", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  delete step.body;
+  delete step.schema;
+}), "the 422 to a JSON client carries a validation-error.schema.json body");
+mustPass("D20 case: JSON client 422 with lower-case header names is accepted", "cases", [PFE_REQUEST], () => editJson(PFE_REQUEST, (request) => {
+  request.steps.find((step) => step.id === "save-json-client").headers = { accept: "application/json", "x-xitekit": "1" };
+}));
+mustPass("D20 case: a successful Inertia submit answers 303 elsewhere without an errors visit", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-without-current").location = "/profile";
+}));
+mustPass("D20 case: form page url with a query", "cases", [PFE], () => {
+  const url = "/profile/password?tab=security";
+  editJson(`${PFE}/input.json`, (input) => {
+    input.form.url = url;
+  });
+  editJson(PFE_REQUEST, (request) => {
+    for (const step of request.steps) if (step.method === "GET") step.url = url;
+  });
+  editJson(PFE_PROTOCOL, (protocol) => {
+    for (const step of protocol.steps) {
+      if (step.location) step.location = url;
+      if (step.body?.component) step.body.url = url;
+    }
+  });
+});
+mustFail("D20 case: a Location carries the submitted password", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-without-current").location = "/profile?token=Synthetic-New-9135";
+}), "password value of password submitted in step save-without-current is echoed back to member in \"/profile?token=Synthetic-New-9135\"");
+mustFail("D20 case: an echoed confirmation value", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "after-without-current").body.props.errors.password_confirmation = "Synthetic-New-9135 does not match.";
+}), "submitted in step save-without-current is echoed back to member");
+// D24: X-Xitekit: 1 on every JSON call under /_xk/. Steps without headers get it from the runner.
+mustFail("D24: a JSON call under /_xk/ that sets headers without X-Xitekit and expects 200", "cases", ["fixtures/access/reveal-audit/request.json"], () =>
+  editJson("fixtures/access/reveal-audit/request.json", (request) => {
+    request.steps.find((step) => step.id === "own-row").headers = { Accept: "application/json" };
+  }), "step own-row: a JSON call under /_xk/ without X-Xitekit: 1 must be answered 400 for admin");
+mustFail("D24: page-form JSON client without X-Xitekit expects 422", "cases", [PFE_REQUEST], () => editJson(PFE_REQUEST, (request) => {
+  request.steps.find((step) => step.id === "save-json-client").headers = { Accept: "application/json" };
+}), "step save-json-client: a JSON call under /_xk/ without X-Xitekit: 1 must be answered 400 for member");
+mustPass("D24: lower-case x-xitekit on a lazy widget step", "cases", [`${DW}/request.json`], () => editJson(`${DW}/request.json`, (request) => {
+  request.steps.find((step) => step.id === "widget").headers = { accept: "application/json", "x-xitekit": "1" };
+}));
+mustPass("D24: a widget step without headers gets X-Xitekit from the runner", "cases", [`${DW}/request.json`], () => editJson(`${DW}/request.json`, (request) => {
+  delete request.steps.find((step) => step.id === "widget").headers;
+}));
+mustFail("S2 page-form-errors directory deleted", "cases", [PFE], () => {
+  rmSync(at(PFE), { recursive: true });
+}, "required access case is missing");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

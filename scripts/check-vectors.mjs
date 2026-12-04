@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems } from "./lib.mjs";
+import { ISO_4217_EDITION, ISO_4217_MINOR, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems } from "./lib.mjs";
 
 let failed = 0;
 let checked = 0;
@@ -34,25 +34,7 @@ function expectEqual(where, actual, expected) {
 
 // ---------------------------------------------------------------- money
 
-// ISO 4217 List One (published 2026-09-17): every code with a numeric minor unit. Funds,
-// metals and test codes with minor unit "N.A." (XAU, XDR, XTS, XXX, ...) are not money here.
-// The canonical scale is this ISO minor unit, as in brick/money; CLDR digits (Intl) differ
-// for AFN, ALL, COP, HUF, IDR, IQD, IRR, KPW, LAK, LBP, MGA, MMK, PKR, SOS, SYP and YER
-// and are used only to format.
-const ISO_4217_EDITION = "2026-09-17";
-const ISO_4217_MINOR = new Map([
-  ..."BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF".split(" ").map((c) => [c, 0]),
-  ...(
-    "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BMD BND BOB BOV BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF " +
-    "CHW CNY COP COU CRC CUP CVE CZK DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GTQ GYD HKD HNL " +
-    "HTG HUF IDR ILS INR IRR JMD KES KGS KHR KPW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU " +
-    "MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SBD SCR " +
-    "SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH USD USN UYU UZS VED " +
-    "VES WST XAD XCD XCG YER ZAR ZMW ZWG"
-  ).split(" ").map((c) => [c, 2]),
-  ..."BHD IQD JOD KWD LYD OMR TND".split(" ").map((c) => [c, 3]),
-  ..."CLF UYW".split(" ").map((c) => [c, 4]),
-]);
+// The ISO 4217 minor-unit table lives in lib.mjs, shared with the dashboard money rule.
 const AMOUNT_INPUT = /^(-)?([0-9]+)(?:\.([0-9]+))?$/;
 
 /** ISO 4217 minor unit: the canonical scale of an amount. */

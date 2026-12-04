@@ -6,6 +6,9 @@ import {
   listFiles,
   loadJson,
   loadSchemas,
+  dashboardProblems,
+  modelTargetProblems,
+  passwordValueProblems,
   rel,
   resolveRef,
   root,
@@ -70,6 +73,20 @@ for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".sch
 
 // Rules JSON Schema cannot express. A fixture that breaks one counts as invalid.
 function semanticProblems(ref, value) {
+  if (ref === "dashboard") return dashboardProblems(value);
+  // D20: password inputs are never pre-filled, on any form a client can receive.
+  // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
+  if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value)];
+  if (ref === "form#/$defs/resolveResponse") return passwordValueProblems(value);
+  // The Xitekit page carries the payload in props.schema; the payload's own rules apply there too.
+  if (ref === "page") {
+    const payload = value?.props?.schema;
+    if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload)];
+    if (payload?.kind === "dashboard") return dashboardProblems(payload);
+    if (payload?.kind === "table") return searchSpecProblems(payload.search);
+    return [];
+  }
+  if (ref === "dashboard#/$defs/tableWidgetResponse") return searchSpecProblems(value?.table?.search);
   const spec =
     ref === "search" ? value
     : ref === "table" ? value?.search
@@ -167,8 +184,38 @@ function checkProtocolBodies(file, protocol) {
     }
     if (!validate(body)) {
       fail(`${relPath}: step ${step.id} body does not match ${step.schema}`, validate.errors);
+      continue;
+    }
+    for (const problem of semanticProblems(step.schema.replace(".schema.json", ""), body)) {
+      fail(`${relPath}: step ${step.id}: ${problem}`);
     }
   }
+}
+
+// Fixtures the renderer and backends pin by name; a rename or deletion must fail here rather
+// than silently shrink what consumers test against.
+const REQUIRED_FIXTURES = [
+  "auth/valid/forgot.json",
+  "auth/valid/login.json",
+  "auth/valid/login-without-links.json",
+  "auth/valid/profile-edit.json",
+  "auth/valid/profile-password.json",
+  "auth/valid/register.json",
+  "auth/valid/reset.json",
+  "auth/valid/twofactor.json",
+  "auth/valid/verify.json",
+  "dashboard/defs/tableWidgetResponse/valid/recent-orders.json",
+  "dashboard/valid/empty.json",
+  "dashboard/valid/lazy-table.json",
+  "dashboard/valid/overview.json",
+  "layout/valid/auth.json",
+  "page/valid/auth-login.json",
+  "page/valid/dashboard.json",
+  "page/valid/form.json",
+  "page/valid/table.json",
+];
+for (const path of REQUIRED_FIXTURES) {
+  if (!existsSync(join(fixturesDir, path))) fail(`required fixture is missing: fixtures/${path}`);
 }
 
 for (const [schemaId, counts] of coverage) {

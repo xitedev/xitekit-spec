@@ -141,6 +141,8 @@
 | Drag-сорт | `POST {endpoint}/reorder` `{key, toIndex}` або `moveUp/moveDown` | |
 | Async options фільтра | `GET {endpoint}/options/{filter}?q=&page=&filterBy…` | `{items:[{value,label,depth?}], hasMore}` |
 
+Цільові URL `{endpoint}/…` клієнт будує конкатенацією (D25 у `docs/decisions.md`): рівно `endpoint + "/" + suffix`, де фіксований суфікс (`selection`, `reorder`, `reveal`) додається як є, а параметр шляху — одним сегментом `encodeURIComponent(String(param))` після фіксованого префікса (`actions/{key}`, `actions/runs/{runId}`, `buttons/{key}`, `options/{name}`). `endpoint` ніколи не закінчується на `/` і ніколи не дорівнює `/`; клієнт вставляє рівно один `/` і ніколи не прибирає, не додає й не нормалізує слеші; обчислений URL MUST відповідати `common.schema.json#/$defs/localHref`.
+
 Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `perPage`, `search`, `search[field]=`, `strict`; legacy-формат `filter=a:1;b:2` **не підтримується** (розд. 8.1, 8.14).
 
 ## 4. Форма
@@ -209,7 +211,9 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | Upload | `POST {endpoint}/upload/{field}` (multipart) → тимчасовий токен; при save токени переводяться в media | |
 | Dirty close | клієнт порівнює `values` з початковими → confirm | |
 
-Для `PageForm` той самий протокол. Сторінка Inertia отримує form schema як prop, а save іде через `router.post/put` (Inertia-форма з `errors` у props).
+Ціль оновлення — рівно `endpoint + "/" + encodeURIComponent(String(model.key))`; так само `resolve`, `validate`, `options/{name}`, `upload/{name}`: рівно один вставлений `/`, без прибирання, додавання чи нормалізації слешів, а обчислений URL MUST відповідати `localHref` (D25 у `docs/decisions.md`; `check:schema` перевіряє ціль оновлення кожної форми з `model`).
+
+Для `PageForm` той самий протокол. Сторінка Inertia отримує form schema як prop, а save іде через `router.post/put` (Inertia-форма з `errors` у props). Невдалий submit сторінкової форми через Inertia-візит відповідає `303 See Other` назад на сторінку форми, помилки приходять у `props.errors` наступного візиту, значення паролів не повертаються ніде; 422 лишається для модалок, drawer і JSON-клієнтів (D20 у `docs/decisions.md`). Усі redirect- і action-URL — same-origin (`localHref`, `endpoint`; там само). Кожен plain-JSON виклик під `/_xk/` (дані таблиці, options, selection, actions, reorder, reveal, завантаження/resolve/validate/JSON-збереження форми, lazy-віджет, палітра, notifications poll, uploads) несе заголовок `X-Xitekit: 1`, інакше сервер відповідає 400 до маршрутизації й перевірки доступу; Inertia-візити (`X-Inertia`) і URL сторінок — без змін (D24 у `docs/decisions.md`). `props.errors` сторінки має один рядок на ключ, тіло 422 — список (D23).
 
 ## 6. Модалки, нотифікації, меню, i18n
 
@@ -294,7 +298,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 `{ "kind": "app|guest", "showLocaleSwitcher": true, "showNotifications": true, "showThemeToggle": true, "collapsibleSidebar": false, "brand": {…}, "topbar": [{"id","icon","badge","action"}] }` + сторінкові `breadcrumbs: [{title, href?}]` і явний `back: {href}|null` (авто-back вилучено). Слоти — іменовані зони: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
 
 ### 8.6 Auth і профіль
-Сторінки — звичайні `kind:"form"`, `mode:"page"` **без моделі** (поля — ті самі примітиви). Пресети `kind: "auth.login|auth.register|auth.forgot|auth.reset|auth.verify|auth.twofactor|profile.edit|profile.password"` задають набір полів, заголовки й кнопки; сервер може доповнити/замінити поля. Ендпоінти `/_xk/auth/*` віддають стандартні відповіді 422/redirect. Правила: `password` без trim; `confirmation` і `current_password` — опції поля; `autocomplete` явний. Модуль auth бекенду підключається до auth фреймворку (`laravel-rust`: один session guard на тип користувача, ролі — policies).
+Сторінки — звичайні `kind:"form"`, `mode:"page"` **без моделі** (поля — ті самі примітиви). Пресети `kind: "auth.login|auth.register|auth.forgot|auth.reset|auth.verify|auth.twofactor|profile.edit|profile.password"` задають набір полів, заголовки й кнопки; сервер може доповнити/замінити поля. Ендпоінти `/_xk/auth/*` віддають стандартні відповіді 422/redirect: Inertia-візит — основний протокол (303 назад на сторінку форми), JSON-клієнт із `X-Xitekit: 1` отримує 422 (D20, D22, D24 у `docs/decisions.md`). Посилання `links` пресетів — `navHref` (D21). Правила: `password` без trim; `confirmation` і `current_password` — опції поля; `autocomplete` явний. Модуль auth бекенду підключається до auth фреймворку (`laravel-rust`: один session guard на тип користувача, ролі — policies).
 
 ### 8.7 Drawer
 `modal.mode: "modal|slideover"` + `modal.side: "right|left"`; ключі модалки: `maxWidth`, `closeOnEscape`, `closeOnClickAway`, `destroyOnClose`, `skipPrevious`, `confirmDirtyClose`. Окремого `kind:"drawer"` немає.

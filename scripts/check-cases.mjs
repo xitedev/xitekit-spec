@@ -3,18 +3,20 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fixturesDir, listFiles, loadJson, readText, rel, root } from "./lib.mjs";
+import { fixturesDir, listFiles, loadJson, passwordFieldNames, readText, rel, root } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
   "action-per-row-policy",
   "column-hidden",
+  "dashboard-widgets",
   "fill-ignores-masked",
   "filter-invalid-422",
   "form-readonly",
   "hidden-not-saved",
   "locked-selection",
   "masked-sort-blocked",
+  "page-form-errors",
   "reorder-policy",
   "reveal-audit",
   "scoping",
@@ -140,6 +142,219 @@ function lintForm(where, form) {
   }
 }
 
+/** Exact decimal string → [BigInt units, scale]. */
+function decimalParts(text) {
+  const [int, frac = ""] = String(text).split(".");
+  return [BigInt(int + frac), frac.length];
+}
+function sameDecimal(a, b) {
+  const [ua, sa] = decimalParts(a);
+  const [ub, sb] = decimalParts(b);
+  const scale = Math.max(sa, sb);
+  return ua * 10n ** BigInt(scale - sa) === ub * 10n ** BigInt(scale - sb);
+}
+function sumDecimals(values) {
+  const scale = Math.max(0, ...values.map((v) => decimalParts(v)[1]));
+  let total = 0n;
+  for (const v of values) {
+    const [units, s] = decimalParts(v);
+    total += units * 10n ** BigInt(scale - s);
+  }
+  const negative = total < 0n;
+  const digits = (negative ? -total : total).toString().padStart(scale + 1, "0");
+  const text = scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+  return negative ? `-${text}` : text;
+}
+
+/** Rows of the resource table inside the actor scope that match every condition. */
+function scopedRows(db, input, actor, conditions = []) {
+  const clauses = [];
+  const params = [];
+  const scope = input.scope;
+  if (scope && !(scope.bypass && actor.abilities?.includes(scope.bypass))) {
+    for (const { column, actor: attribute } of scope.where) {
+      clauses.push(`"${column}" = ?`);
+      params.push(attribute === "id" ? actor.id : actor.attributes?.[attribute] ?? null);
+    }
+  }
+  for (const { column, in: values } of conditions) {
+    clauses.push(`"${column}" IN (${values.map(() => "?").join(", ")})`);
+    params.push(...values);
+  }
+  const sql = `SELECT * FROM "${input.resource.table}"${clauses.length ? ` WHERE ${clauses.join(" AND ")}` : ""}`;
+  return db.prepare(sql).all(...params);
+}
+
+/**
+ * Dashboard cases: the widgets an actor receives are exactly the DSL widgets whose `see`
+ * ability the actor holds, in order; stats count only rows inside the actor scope; a widget
+ * table never reuses the full-page table id (D17); lazy widget steps answer 400 when the runner
+ * sends no `X-Xitekit: 1` (D24), 403 without `see`, and otherwise 200 with a table that passes the table lint.
+ */
+function lintDashboard(where, dir, input, request, actorName, actor, schema, protocol) {
+  const dashboard = input.dashboard;
+  if (!dashboard) {
+    fail(where, "a dashboard case needs dashboard in input.json");
+    return;
+  }
+  if (schema?.kind !== "dashboard") {
+    fail(where, `expected.${actorName}.schema.json must be a dashboard`);
+    return;
+  }
+  const visible = (widget) => !widget.see || (actor.abilities ?? []).includes(widget.see);
+  const declared = new Map(dashboard.widgets.map((w) => [w.id, w]));
+  const received = new Map(schema.widgets.map((w) => [w.id, w]));
+  for (const widget of dashboard.widgets) {
+    if (!visible(widget) && received.has(widget.id)) {
+      fail(where, `widget ${widget.id} needs ${widget.see}, which ${actorName} lacks, but is present`);
+    } else if (visible(widget) && !received.has(widget.id)) {
+      fail(where, `widget ${widget.id} is visible to ${actorName} but missing`);
+    }
+  }
+  for (const id of received.keys()) {
+    if (!declared.has(id)) fail(where, `widget ${id} is not declared in input.json`);
+  }
+  const order = schema.widgets.map((w) => w.id).filter((id) => declared.has(id));
+  const expectedOrder = dashboard.widgets.filter((w) => received.has(w.id)).map((w) => w.id);
+  if (JSON.stringify(order) !== JSON.stringify(expectedOrder)) fail(where, `widgets must keep the declared order ${JSON.stringify(expectedOrder)}`);
+
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    for (const widget of dashboard.widgets.filter((w) => w.type === "stat" && received.has(w.id))) {
+      const value = received.get(widget.id).value;
+      const rows = scopedRows(db, input, actor, widget.value.where);
+      if (widget.value.fn === "count") {
+        if (value !== rows.length) fail(where, `stat ${widget.id} must count ${rows.length} rows inside the scope of ${actorName}, has ${JSON.stringify(value)}`);
+      } else if (widget.value.fn === "sum") {
+        const total = sumDecimals(rows.map((row) => String(row[widget.value.column])));
+        if (value?.currency !== widget.value.currency || typeof value?.amount !== "string" || !sameDecimal(value.amount, total)) {
+          fail(where, `stat ${widget.id} must be ${total} ${widget.value.currency} inside the scope of ${actorName}, has ${JSON.stringify(value)}`);
+        }
+      }
+    }
+  } catch (error) {
+    fail(where, `cannot evaluate stats: ${error.message}`);
+  } finally {
+    db.close();
+  }
+
+  const statuses = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const widget of dashboard.widgets.filter((w) => w.type === "table")) {
+    if (input.table && widget.tableId === input.table.id) {
+      fail(where, `widget ${widget.id}: tableId ${widget.tableId} is the full-page table id; widget tables need their own id (D17)`);
+    }
+    for (const step of request.steps) {
+      if (step.url.split("?")[0] !== widget.url) continue;
+      const answer = statuses.get(step.id);
+      if (!answer) continue;
+      const status = !sendsXitekit(step) ? 400 : visible(widget) ? 200 : 403;
+      if (answer.status !== status) fail(where, `step ${step.id} on widget ${widget.id} must be ${status} for ${actorName}, is ${answer.status}`);
+      if (answer.status !== 200) continue;
+      const body = answer.body;
+      if (!body?.table || !body?.data) {
+        fail(where, `step ${step.id} must carry {table, data} inline`);
+        continue;
+      }
+      if (body.table.id !== widget.tableId) fail(where, `step ${step.id}: table.id must be ${widget.tableId}`);
+      if (body.table.endpoint !== widget.endpoint) fail(where, `step ${step.id}: table.endpoint must be ${widget.endpoint}`);
+      lintTable(`${where} step ${step.id}`, body.table, [[step.id, body.data]]);
+    }
+  }
+}
+
+/** Header value of a request step, by case-insensitive name. */
+const headerOf = (step, name) => {
+  const entry = Object.entries(step.headers ?? {}).find(([key]) => key.toLowerCase() === name.toLowerCase());
+  return entry?.[1];
+};
+const pathOf = (url) => url.split(/[?#]/)[0];
+
+/**
+ * D20, D22, page-mode forms. How a submit (`POST {endpoint}`, `PUT {endpoint}/{key}`) is
+ * answered depends on how it was sent:
+ * - an Inertia visit (`X-Inertia: true`) is never answered 302 or 422. A failed submit is 303
+ *   See Other to the form page (`form.url`), and the next step is the Inertia visit of exactly
+ *   that `Location`, whose `props.errors` is not empty. A 303 elsewhere is a successful save
+ *   and gets no errors check; a 303 to the endpoint itself is never right.
+ * - a JSON client (no `X-Inertia`) gets 422 with a `validation-error.schema.json` body for a
+ *   failed submit, never a 302 or 303 redirect.
+ */
+function lintPageForm(where, form, request, actorName, protocol) {
+  if (form?.mode !== "page") return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const onEndpoint = (path) => path === form.endpoint || path.startsWith(`${form.endpoint}/`);
+  request.steps.forEach((step, i) => {
+    const path = pathOf(step.url);
+    const submit = (step.method === "POST" && path === form.endpoint) || (step.method === "PUT" && path.startsWith(`${form.endpoint}/`));
+    if (!submit) return;
+    const answer = answers.get(step.id);
+    if (!answer) return;
+    if (headerOf(step, "X-Inertia") !== "true") {
+      if (answer.status === 302 || answer.status === 303) {
+        fail(where, `step ${step.id}: a JSON client (no X-Inertia) of a page form is answered 422 with validation-error.schema.json, never a ${answer.status} redirect, for ${actorName} (D20, D22)`);
+      } else if (answer.status === 422 && answer.schema !== "validation-error.schema.json") {
+        fail(where, `step ${step.id}: the 422 to a JSON client carries a validation-error.schema.json body (D20)`);
+      }
+      return;
+    }
+    if (answer.status === 422) {
+      fail(where, `step ${step.id}: page form answered 422 for ${actorName}; D20: an Inertia submit that fails is 303 to ${form.url} with the errors in the next visit`);
+      return;
+    }
+    if (answer.status === 302) {
+      fail(where, `step ${step.id}: page form answered 302 for ${actorName}; D20: an Inertia submit is answered 303 See Other, never 302`);
+      return;
+    }
+    if (answer.status !== 303) return;
+    if (onEndpoint(pathOf(answer.location))) {
+      fail(where, `step ${step.id}: 303 must redirect to the form page ${form.url}, never to the endpoint ${answer.location} (D20)`);
+      return;
+    }
+    // A 303 anywhere but the form page is a successful save (redirectAfterSave and the like).
+    if (answer.location !== form.url) return;
+    const next = request.steps[i + 1];
+    const visit = next && answers.get(next.id);
+    if (!next || next.method !== "GET" || next.url !== answer.location || headerOf(next, "X-Inertia") !== "true") {
+      fail(where, `step ${step.id}: the next step must be the Inertia visit GET ${answer.location} that shows the errors (D20)`);
+    } else if (visit?.status !== 200 || Object.keys(visit.body?.props?.errors ?? {}).length === 0) {
+      fail(where, `step ${next.id}: the visit after a failed submit must carry the errors in props.errors for ${actorName} (D20)`);
+    }
+  });
+}
+
+/**
+ * D24: every plain-JSON call under `/_xk/` carries `X-Xitekit: 1`. Runners add it to a step
+ * under `/_xk/` that has no `headers`; a step that sets `headers` sends exactly those. So a
+ * step under `/_xk/` that sets headers without `X-Xitekit: 1` (names compared
+ * case-insensitively) and without `X-Inertia` tests the rejection and must expect 400.
+ */
+function lintXitekitHeader(where, request, actorName, protocol) {
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    if (!pathOf(step.url).startsWith("/_xk/") || step.headers === undefined) continue;
+    if (headerOf(step, "X-Inertia") !== undefined || headerOf(step, "X-Xitekit") === "1") continue;
+    const answer = answers.get(step.id);
+    if (answer && answer.status !== 400) {
+      fail(where, `step ${step.id}: a JSON call under /_xk/ without X-Xitekit: 1 must be answered 400 for ${actorName}, is ${answer.status} (D24)`);
+    }
+  }
+}
+/** Whether the runner sends `X-Xitekit: 1` on a step (D24): explicitly, or by default on a step without headers. */
+const sendsXitekit = (step) => step.headers === undefined || headerOf(step, "X-Xitekit") === "1";
+
+/** Non-empty password values a form case submits, as [step id, field name, value]. */
+function submittedPasswords(form, request) {
+  const names = new Set(passwordFieldNames(form?.fields));
+  const out = [];
+  for (const step of request.steps) {
+    for (const [name, value] of Object.entries(step.body?.values ?? {})) {
+      if (names.has(name) && typeof value === "string" && value !== "") out.push([step.id, name, value]);
+    }
+  }
+  return out;
+}
+
 function checkSeed(where, path) {
   const db = new DatabaseSync(":memory:");
   try {
@@ -245,10 +460,23 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     if (manifest.subject === "table" && schema && schema.kind !== "table") {
       fail(where, `${schemaFile} must be a table schema`);
     }
+    if (manifest.subject === "form") {
+      lintPageForm(`${where}/expected.${actor}.protocol.json`, (load(join(dir, "input.json")) ?? {}).form, request, actor, protocol);
+    }
+    lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
+    if (manifest.subject === "dashboard") {
+      lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
+    }
 
     // effects describe server state, so only response bodies and body files are client-visible.
     const visible = [...files].filter(([name]) => !name.endsWith(".protocol.json")).map(([, value]) => value);
-    const haystack = [...visible, ...protocol.steps.map((s) => s.body ?? null)].flatMap((v) => strings(v));
+    // A Location header is client-visible too (a 302/303 to `?token=…` would leak).
+    const haystack = [...visible, ...protocol.steps.map((s) => s.body ?? null), ...protocol.steps.map((s) => s.location ?? null)].flatMap((v) => strings(v));
+    // D20: a submitted password never comes back, in values, errors or anywhere else.
+    for (const [stepId, name, value] of submittedPasswords((load(join(dir, "input.json")) ?? {}).form, request)) {
+      const hit = haystack.find((s) => s.includes(value));
+      if (hit !== undefined) fail(where, `password value of ${name} submitted in step ${stepId} is echoed back to ${actor} in ${JSON.stringify(hit)} (D20)`);
+    }
     for (const leak of manifest.leaks ?? []) {
       if (!leak.actors.includes(actor)) continue;
       for (const value of leak.values) {

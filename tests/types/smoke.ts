@@ -1,5 +1,5 @@
 // Compile-only checks that the generated types accept contract payloads and reject drift.
-import type { Command, Money, Phone, SearchSpec, TableData, ValidationError } from "../../types/index.js";
+import type { Command, Dashboard, LazyTableWidget, Money, Phone, SearchSpec, TableData, ValidationError } from "../../types/index.js";
 
 const cost: Money = { amount: "12.50", currency: "USD" };
 const phone: Phone = { number: "+380501234567", country: "UA" };
@@ -38,6 +38,17 @@ export const search: SearchSpec = {
 
 export const publish: Command = { key: "publish", scope: "row", kind: "action", title: "Publish" };
 
+export const dashboard: Dashboard = {
+  $v: 1,
+  kind: "dashboard",
+  id: "admin.dashboard",
+  widgets: [
+    { type: "stat", id: "orders", label: "Orders", value: 128 },
+    { type: "stat", id: "revenue", label: "Revenue", value: cost, delta: { value: "4.5", direction: "down", tone: "danger", unit: "percent" } },
+    { type: "table", id: "recent", url: "/_xk/dashboard/admin.dashboard/widgets/recent" },
+  ],
+};
+
 export const errors: ValidationError = { errors: { name: ["Name is required."] } };
 
 // @ts-expect-error money amounts are decimal strings, never numbers
@@ -48,3 +59,9 @@ export const contains: SearchSpec = { enabled: true, mode: "contains" };
 
 // @ts-expect-error unknown ignored reason
 export const badIgnored: TableData["meta"]["ignored"][number] = { param: "sort", reason: "hidden" };
+
+// @ts-expect-error a lazy table widget has `url` and no inline `table`
+export const bothSources: LazyTableWidget = { type: "table", id: "t", url: "/_xk/t", table: { $v: 1, kind: "table", id: "t", endpoint: "/_xk/table/t", columns: [{ type: "text", name: "name" }] } };
+
+// @ts-expect-error delta direction is up, down or flat
+export const sideways: Dashboard["widgets"][number] = { type: "stat", id: "s", label: "S", value: 1, delta: { value: "1", direction: "sideways" } };

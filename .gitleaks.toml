@@ -1,0 +1,23 @@
+# gitleaks configuration: the default rules, plus one narrow allowlist.
+#
+# The D20 negatives put the made-up password "Synthetic-Pass-7781" into a form's values on
+# purpose, to prove the gate rejects it; gitleaks' generic-api-key rule matches the
+# `password` key. The allowlist needs both conditions (AND): one of these three files, and a
+# secret that is exactly that synthetic value. Any other finding, in these files or elsewhere,
+# still fails the scan. It pins no commit or line, so it holds on the branch, after a squash
+# merge and after edits. (gitleaks 8.28 does not apply `targetRules` to the extended default
+# rules, so the allowlist is not narrowed by rule; generic-api-key is the only rule that fires.)
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "D20 negatives: the synthetic password Synthetic-Pass-7781"
+condition = "AND"
+paths = [
+  '''^fixtures/auth/invalid/login-password-value\.json$''',
+  '''^fixtures/page/invalid/auth-login-errors-password-echo\.json$''',
+  '''^scripts/check-gates\.mjs$''',
+]
+regexTarget = "secret"
+regexes = ['''^Synthetic-Pass-7781$''']

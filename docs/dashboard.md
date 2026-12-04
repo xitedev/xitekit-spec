@@ -1,0 +1,243 @@
+# Dashboard pages, the Xitekit page and the auth layout
+
+Contract for `kind: "dashboard"` (`schema/dashboard.schema.json`), for the Inertia page that carries every xitekit page kind (`schema/page.schema.json`), and for the `auth` layout, added in `0.3.0-alpha.0`. The decisions behind them are D14–D24 in `docs/decisions.md`. Fixtures: `fixtures/dashboard/`, `fixtures/page/`, `fixtures/auth/valid/`, `fixtures/layout/valid/auth.json`, and the access case `fixtures/access/dashboard-widgets/`.
+
+## The Xitekit page (D16)
+
+Every xitekit page is one Inertia component, `Xitekit`, whatever its kind: form, table, dashboard, and the auth and profile pages (forms with a `preset`). The props are fixed (`page.schema.json`):
+
+| Prop | Required | Content |
+| --- | --- | --- |
+| `schema` | yes | the page payload: `form.schema.json`, `table.schema.json` or `dashboard.schema.json`, told apart by `kind`. An unknown kind is invalid. |
+| `xk` | yes | shared props (`shared-props.schema.json`): locale, dictionaries, layout, menu, user, toasts |
+| `data` | table pages only | the first page of rows (`table-data.schema.json`); present exactly when `schema.kind` is `table`. A partial reload asks for `only: ["data"]`. |
+| `errors` | no | the Inertia error bag, `{}` when there are none; keys are the dotted paths of `validation-error.schema.json`, each with ONE message string (D23; several messages are joined server-side with a single space). The 422 body keeps a list per key. |
+
+No other prop belongs to a xitekit page; a payload under any other name (`page`, `dashboard`, `table`) is invalid.
+
+**Partial reloads.** A partial reload (Inertia `only: ["data"]`, or a visit that only refreshes errors) answers the same envelope with `props` reduced to what was asked for: `data` and/or `errors`, at least one, nothing else (`page.schema.json#/$defs/partialProps`; `page/valid/partial-{data,errors}.json`, `page/invalid/partial-*.json`). A full visit always carries `schema` and `xk`; `page.schema.json` tells the two apart by their props. The generic `envelope.schema.json` and its fixtures stay as they are; `page.schema.json` is the stricter contract for xitekit pages.
+
+```json
+{
+  "component": "Xitekit",
+  "props": {
+    "errors": {},
+    "schema": { "$v": 1, "kind": "dashboard", "id": "admin.dashboard", "widgets": [] },
+    "xk": { "i18n": {}, "layout": { "kind": "app" }, "locale": "en", "user": { "id": 1, "name": "Admin User" } }
+  },
+  "url": "/admin",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}
+```
+
+`docs/02-schema-contract.md` §3 sketches table partial reloads as `only: ['table.rows', 'table.meta']`; with D16 the rows and meta are the single prop `data`. Modal form loads (§5) and lazy widget loads (below) are plain JSON requests, never this envelope.
+
+Fixtures: `page/valid/{form,table,dashboard,auth-login,auth-login-errors,partial-data,partial-errors}.json`; `page/invalid/` covers a wrong component, the payload under another prop, an unknown kind, a table page without `data`, `data` on a dashboard, a missing `xk`, bracketed error keys, a list or empty error message, partial props that are empty or carry other props, an `auth.*` page in the `app` or `guest` layout or without a layout, and payloads that break a rule JSON Schema cannot express (`dashboard-span-exceeds-cols.json`, `table-search-allowlist-undeclared.json`: `check:schema` applies the dashboard, SearchSpec and password rules to `props.schema`).
+
+## Dashboard page
+
+A dashboard is a page payload like a table or a form: the same `$v`, a `kind`, a stable `id`.
+
+```json
+{
+  "$v": 1,
+  "kind": "dashboard",
+  "id": "admin.dashboard",
+  "title": "Dashboard",
+  "description": "Key figures for the last 30 days.",
+  "grid": { "cols": 12 },
+  "widgets": [
+    { "type": "stat", "id": "orders-today", "label": "Orders today", "value": 128, "span": 3 },
+    { "type": "stat", "id": "revenue", "label": "Revenue",
+      "value": { "amount": "10250.00", "currency": "USD" },
+      "delta": { "value": "430.00", "direction": "down", "tone": "danger" }, "span": 3 },
+    { "type": "table", "id": "top-products", "title": "Top products", "span": 6,
+      "url": "/_xk/dashboard/admin.dashboard/widgets/top-products" }
+  ]
+}
+```
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `$v` | yes | `1` |
+| `kind` | yes | `"dashboard"` |
+| `id` | yes | identifier of the page |
+| `title` | no | server-localized plain text, not empty; without it the client shows `ui.dashboard.title` |
+| `description` | no | plain text |
+| `grid` | no | `{cols}`, 1–12: the number of columns every `span` is measured in. Without `grid`, `cols` is 12. |
+| `widgets` | yes | widgets in display order. May be empty: an actor who may see no widget gets an empty dashboard, not an error. |
+
+Every object is closed (`additionalProperties: false`), keys are camelCase, and a widget with an unknown `type` makes the page invalid. Texts (`title`, `label`) are plain text the server has already localized, as everywhere else in the contract (table and column titles, menu titles); they are rendered escaped. Labels and titles are never empty strings.
+
+Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:schema` checks it (`scripts/lib.mjs`, `dashboardProblems`); backends must guarantee it.
+
+**Grid and span.** `span` (on every widget type) is the number of grid columns the widget covers, counted in `grid.cols` columns (12 when `grid` is absent): `1 <= span <= cols`. A span wider than `cols` is invalid; `check:schema` rejects it (`dashboard/invalid/span-exceeds-cols.json`), because JSON Schema cannot compare two values at different levels. With `grid: {cols: 2}`, `span: 1` is half the row and `span: 2` the full row. Without `span` the renderer picks the width. On narrow screens the client may reflow to fewer columns, keeping the proportions.
+
+## Widgets
+
+### `stat`
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `type` | yes | `"stat"` |
+| `id` | yes | identifier, unique within the page |
+| `label` | yes | plain text, not empty |
+| `value` | yes | an integer (JSON number), a decimal string, or money `{amount, currency}`; see below |
+| `delta` | no | change against a comparison period, see below |
+| `icon` | no | icon token (`common.schema.json#/$defs/icon`) |
+| `href` | no | link of the card (`common.schema.json#/$defs/href`) |
+| `span` | no | grid columns, `1 <= span <= grid.cols` |
+
+**Value: one encoding per figure (D19).** The wire carries the value, never display text; there is no `formatted` key. Each figure has exactly one valid encoding, so two backends produce the same bytes:
+
+- **Integer** → a JSON number within the safe range, |n| <= 2^53−1 = 9007199254740991 (`common.schema.json#/$defs/safeInteger`). `128`, `-12`. Never `"128"`, never `128.0`.
+- **Non-integral figure** → a canonical decimal string (`common.schema.json#/$defs/decimal`): `.` separator, at least one fractional digit, the last one non-zero, no exponent, no grouping, no leading `+` or zeros. `"3.75"`, `"-0.5"`. Invalid: `"128"` and `"128.0"` (integers are numbers), `"3.750"` (trailing zero), `"1.5e3"`, `3.75` as a JSON number.
+- **Money** → `{amount, currency}` (`money.schema.json`) with the amount at exactly the canonical currency scale, the ISO 4217 minor unit (decision S4): `"10250.00"` USD, `"1200"` JPY. `"10250.5"`, `"10250.000"` USD and `"1200.00"` JPY are invalid; `check:schema` checks the scale with the oracle's ISO 4217 table (`dashboard/invalid/stat-money-scale-*.json`, `delta-money-scale.json`).
+
+A fractional JSON number, an integer outside the safe range and exponent forms (`1e21`) are invalid (`dashboard/invalid/stat-value-*.json`). The client formats with the display locale (`shared.xk.locale`) through `Intl.NumberFormat`, a decimal string without converting it through a float (string input), money as currency with the CLDR display scale and HALF_UP rounding, as for money cells. Because formatting happens on the client, two clients with different CLDR versions may show different text for the same stat. Fixtures therefore pin the value, never the display string.
+
+**Delta.** `{value, direction, tone?, unit?}`:
+
+- `value` is the magnitude of the change, never negative; the sign lives in `direction`, so there is one way to write each change. It follows the value rule: a non-negative safe integer (`2`, `0`) or a positive canonical decimal string (`"12.5"`). For a money stat without `unit`, the delta is an amount in the stat's currency and is written like a money amount: a non-negative string at the canonical currency scale (`"430.00"` USD, `"300"` JPY), never a JSON number.
+- `direction` is `up`, `down` or `flat`. The client shows it as an arrow (or none for `flat`) with the accessible label `ui.dashboard.delta_up`, `ui.dashboard.delta_down` or `ui.dashboard.delta_flat`. `up` and `down` need a non-zero magnitude: `up` with `0` (or `"0.00"`) is invalid. `flat` is the server's call: it may send `flat` for a change it considers negligible, with that change as `value`.
+- `tone` is `success`, `danger`, `warning`, `neutral` or `info`, default `neutral`. It says whether the change is good or bad, independently of the direction: more revenue is `up` + `success`, more open tickets is `up` + `warning`. The renderer maps tones to its palette; there are no raw colors. `danger` is the tone of notification `type: "error"`.
+- `unit: "percent"` means `value` is a percentage (`"12.5"` is 12.5 %), under the number rule also on a money stat. Without `unit`, `value` is in the unit of the stat value.
+
+**Masking.** Stats are hidden, never masked, in this version. A stat whose figure the actor may not see, or would only see masked (for example a sum over a masked column), is absent from `widgets`. There is no masked form of a stat: a `masked` key and mask strings are each invalid on their own (`dashboard/invalid/masked-flag-stat.json`, `mask-string-stat.json`), so a stat cannot leak the formatted form of a value the masked-cell rules (B1, Q3) would withhold.
+
+**Links.** `href` uses `common.schema.json#/$defs/href`, the rule every display link in the contract shares (menu items, breadcrumbs, back links, layout brand and logo, cells, media; row links, commands and notifications are same-origin `localHref`, auth links `navHref`, see `docs/decisions.md`): app-relative paths, `?query`, `#fragment`, `http(s)://`, `mailto:`, `tel:`. `javascript:`, `data:`, other schemes and protocol-relative `//host` (or `/\host`) are rejected. So is any control character (C0, DEL, C1) or whitespace anywhere in the string, including tab, CR, LF, NBSP, U+2028 and U+FEFF: URL parsers strip tab and newline, so `/\t/evil.example` would otherwise become `//evil.example`. Spaces in a URL are sent as `%20`. A typical `href` points at the table behind the figure, e.g. `/admin/tickets?filter[status]=open`; the target page applies its own access rules.
+
+### `table`
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `type` | yes | `"table"` |
+| `id` | yes | identifier of the widget, unique within the page |
+| `title` | no | plain text, not empty |
+| `span` | no | grid columns, `1 <= span <= grid.cols` |
+| `features` | no | opt-in controls, see below |
+| `table` + `data` | one of | embedded: the table schema (`table.schema.json`) and its first page (`table-data.schema.json`) |
+| `url` | one of | lazy: a `GET` path under `/_xk/` |
+
+Exactly one source: `table` with `data`, or `url`. Both, neither, or `table` without `data` are invalid (`dashboard/invalid/table-and-url.json`, `table-without-source.json`, `table-without-data.json`).
+
+**Lazy URL.** `url` is a same-origin absolute path under `/_xk/` (`dashboard.schema.json#/$defs/widgetUrl`), checked segment by segment so no URL parser can resolve it elsewhere: every segment is one or more of `A-Z a-z 0-9 . _ ~ -`; no segment is `.` or `..`; no empty segment (`//`); no `%` at all, so no `%2e`, `%2f` or `%5c`; no `\`; no whitespace or control characters; no query or fragment. `/_xk/a/../../logout`, `/_xk/a\..\..\logout` and `/_xk/a/%2e%2e/logout` are all invalid (`dashboard/invalid/url-*.json`). `common.schema.json#/$defs/endpoint`, used by every protocol endpoint, follows the same segment rule.
+
+The path shape below `/_xk/` is the backend's choice; the fixtures use `/_xk/dashboard/{dashboard id}/widgets/{widget id}`. The server re-checks access on that call: a URL on the wire is not a grant.
+
+**Lazy widget transport.** The client loads a lazy widget after the page renders, with a plain JSON request, not an Inertia visit:
+
+- `GET {url}` (plus query parameters only for enabled `features`, below), same-origin, with credentials (the session cookie), and the headers `Accept: application/json` and `X-Xitekit: 1`. No `X-Inertia` header.
+- **400**: the server rejects a request without `X-Xitekit: 1` with 400 (empty body or `{message}`), before routing to the widget and before any access check. Since D24 this holds for every plain-JSON call under `/_xk/` (table data, options, selection, actions, reorder, reveal, form load, resolve, validate and JSON save, palette, notifications poll, uploads), not only for widgets: one middleware on the `/_xk/` prefix checks it. Inertia visits (`X-Inertia: true`) and page URLs are not affected. A plain navigation or a cross-site `<img>`/link therefore never reaches the widget handler, and the answer is the same for every actor and every URL, so it reveals nothing. (404 would also hide the endpoint, but would make a missing header indistinguishable from an unknown widget in conformance runs; 400 is the safer and clearer choice here.)
+- **200**: the body is the bare `dashboard.schema.json#/$defs/tableWidgetResponse`, `{table, data}`, the same pair an embedded widget carries. It is not wrapped in an Inertia page object.
+- **403 / 404**: empty body or exactly `{message}` (`common.schema.json#/$defs/errorBody`), like every other protocol call (S3). 403: the actor may not see the widget. 404: unknown widget, or a widget outside the actor's scope. The client shows the widget's state (`ui.state.forbidden`, `ui.state.not_found`) in place of the widget.
+- **401 / 419**: the session expired or the CSRF token is stale. The client hands over to the app's session-expiry handling, the same as for any other xitekit request: it redirects to the login page.
+- **5xx or a network error**: the widget shows `ui.state.error` with a retry action. The rest of the dashboard stays usable; one failing widget never blanks the page.
+
+`check:cases` runs these answers in `access/dashboard-widgets` (below).
+
+**Table rules apply unchanged.** An embedded or lazily loaded table is an ordinary table: row scoping, hidden columns (absent), masked columns and masked cells (B1, Q3), `meta.ignored`, reveal, commands with per-row checks, 403/404 bodies, and selection scoped by `table.id` plus actor (Q17). Row links and commands use the table's own `endpoint`.
+
+**Table ids (D17).** A widget table has a `table.id` of its own, distinct from the id of every full-page table and unique within the dashboard. Selection state is keyed by table id and actor (Q17), so a widget that reused the id of the full `orders` table would share its selection. The fixtures use `admin.dashboard.recent-orders`. `check:schema` checks uniqueness among embedded tables; the access case checks that the lazy widget's `tableId` differs from the page table it serves; across pages and for lazy widgets the rule is a backend requirement.
+
+**Features (interaction in a widget).** `features` is an object of booleans, `{pagination, sort, filters, search, selection}`. Every flag defaults to `false`; without `features` the widget is a read-only first page. Unknown flags and non-boolean values are invalid (`dashboard/invalid/features-*.json`).
+
+- With a flag **off**, the client MUST NOT render that control, and the server MUST NOT require it: it serves the first page with the table's default sort, no filters and no search. If the matching query parameters reach the lazy URL anyway, the server ignores them and lists each in `meta.ignored` with reason `disabled` (the existing reason for a feature that is switched off; `value` is echoed for the unbracketed `page`, `perPage`, `sort`, `search` and `strict`): `pagination` covers `page` and `perPage`, `sort` covers `sort`, `filters` covers `filter[...]`, `search` covers `search`, `search[...]` and `strict`.
+- With a flag **on**, the client sends that state as query parameters on the lazy `url`, under the table URL contract (§8.1), and replaces the widget's page with the answer. The page's own query string is never touched.
+- Row links, row commands and reveal work whatever the flags say.
+- Bulk commands, the row checkboxes and `meta.selection` are used only with `selection: true`.
+- A control is shown only when the widget flag is on **and** the table offers the feature: selection needs `selectable` or bulk `actions`, sort a non-empty `sort.allowed`, filters a non-empty `filters`, search an enabled `search`, pagination the table's `pagination`. A flag cannot add a capability the table lacks, and a capability the table has stays hidden while its flag is off.
+- An **embedded** widget has no URL to re-query, so it may switch on only `selection`; `pagination`, `sort`, `filters` or `search` set to `true` on an embedded widget is invalid (`dashboard/invalid/embedded-table-pagination.json`). Use a lazy widget for those.
+
+A "view all" link, if wanted, belongs in the table's own global buttons.
+
+## Access and visibility
+
+There is no access key on a widget. The contract keeps one access vocabulary, the one used for columns, fields, commands and menu entries: the server evaluates its policies (the `see` ability of the case DSL, `canSee` of §6, policies of §6a), and **a widget the actor may not see is absent from `widgets`**. It is never sent with a `hidden` or `visible: false` flag, never as an empty shell or placeholder. The same holds for the data behind a widget: a stat derived from rows outside the actor's scope counts only the rows inside it, exactly like `meta.total`.
+
+Nothing on the client decides visibility. A widget that is on the wire is one the server decided to show.
+
+**Conformance case `access/dashboard-widgets`.** The case DSL (`input.json`) declares a `dashboard` with a `count` stat, a revenue `sum` stat that needs `dashboard.revenue.view`, and a lazy table widget that needs `items.update`:
+
+| Step | admin | manager | readonly |
+| --- | --- | --- | --- |
+| `GET /dashboard` (the page payload) | items 6, revenue 117.74 USD, table widget | items 3 (own team), table widget; **no revenue key** | items 3; no revenue, no table widget |
+| `GET {url}` with `X-Xitekit: 1` | 200 `tableWidgetResponse`, 6 rows in scope | 200, 3 rows of the own team | 403 |
+| `GET {url}?page=2&sort=name` | 200, both parameters in `meta.ignored` as `disabled` | same | 403 |
+| `GET` an unknown widget | 404 | 404 | 404 |
+| `GET {url}` without `X-Xitekit` | 400 | 400 | 400 |
+
+`check:cases` checks that each actor's widgets are exactly those whose `see` ability the actor holds, recomputes the stats from `seed.sql` inside the actor scope, checks the lazy widget statuses (400/403/200) and lints the widget tables, and scans every body for the revenue figure and other teams' rows (`leaks`).
+
+## Auth layout
+
+`shared.xk.layout.kind` is `app`, `guest` or `auth` (`layout.schema.json`):
+
+| Kind | For |
+| --- | --- |
+| `app` | signed-in pages: sidebar, topbar, menu. Dashboards, tables, forms, and `profile.*` preset forms. |
+| `auth` | `auth.*` preset forms: sign in, register, forgot and reset password, email verification, two-factor. A centered card without app navigation. |
+| `guest` | public pages that are not auth pages. |
+
+**Chrome of the auth layout.** `kind: "auth"` allows `brand`, `showLocaleSwitcher` and `showThemeToggle`. `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with it, even as `false` or `[]` (`layout/invalid/auth-with-*.json`): an auth page has no app navigation to configure.
+
+**Which layout an `auth.*` page uses (D18).** `auth.*` presets are always rendered in the `auth` layout:
+
+1. The server MUST send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares for other pages.
+2. The client renders in the layout it is told. An `auth.*` page that arrives with another `layout.kind` is a server contract violation; `page.schema.json` rejects it (`page/invalid/auth-login-app-layout.json`, `auth-login-guest-layout.json`).
+3. `xk.layout` is required on an `auth.*` page; a page without it is invalid (`page/invalid/auth-login-without-layout.json`). As renderer robustness only, a client that receives one anyway renders it in `auth`.
+4. For other pages without a layout the renderer's default applies; the contract does not fix it yet (open question 9 in `docs/decisions.md`). Servers send `app` for `profile.*` presets.
+
+### Auth links
+
+A form with an `auth.*` preset may carry `links`, `{forgot?, register?}`, each a `common.schema.json#/$defs/navHref` (D21): a same-origin `localHref` or an absolute `https://` URL of an external identity provider, without userinfo; never `http:`, `javascript:` or `//host`. They are navigation only; redirects after an auth step are same-origin `localHref`s:
+
+```json
+"links": { "forgot": "/forgot-password", "register": "/register" }
+```
+
+- `forgot` is rendered with the label `auth.login.forgot_link`, `register` with `auth.login.register_link`.
+- **A link that is absent MUST NOT be rendered.** That is how a backend switches off registration or password reset: `auth/valid/login-registration-disabled.json` has only `forgot`, `auth/valid/login-without-links.json` has neither. The client never builds these URLs itself.
+- Unknown keys, an empty `links` object, unsafe hrefs, and `links` on a form without an `auth.*` preset (including `profile.*`) are invalid (`auth/invalid/links-*.json`, `form/invalid/links-without-preset.json`).
+
+### Failed submits (D20)
+
+Auth and profile preset forms are page forms, so a failed submit follows D20 (`docs/decisions.md`):
+
+1. The Inertia visit `POST /_xk/auth/login` (or any other preset endpoint) that fails validation answers `303 See Other` with `Location: /login`, the page that showed the form, not the endpoint.
+2. The browser's `GET /login` is a normal Xitekit page whose `props.errors` carries the dotted keys with one message string each (D23; `page/valid/auth-login-errors.json`).
+3. No password value comes back: `password`, `password_confirmation` and `current_password` are `""` (or absent) in the form's `values`, no message quotes them, and there is no `old` prop. Non-password input such as `email` may come back in `values`.
+
+Inertia visits are the primary protocol of preset endpoints (D22). A JSON client posting to the same endpoint without `X-Inertia` sends `X-Xitekit: 1` (D24) and gets 422 with `validation-error.schema.json`, whose values are lists, never a redirect. The case `access/page-form-errors` pins both paths for `profile.password`: two Inertia submits answered 303 with the errors in the next visit, and one JSON-client submit answered 422.
+
+### Preset titles, submit labels and field labels
+
+Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form has no `title` or no `submit.label`, the client takes them from the shared dictionaries:
+
+| Preset | Title key | Submit key | Submit method |
+| --- | --- | --- | --- |
+| `auth.login` | `auth.login.title` | `auth.login.submit` | `post` |
+| `auth.register` | `auth.register.title` | `auth.register.submit` | `post` |
+| `auth.forgot` | `auth.forgot.title` | `auth.forgot.submit` | `post` |
+| `auth.reset` | `auth.reset.title` | `auth.reset.submit` | `post` |
+| `auth.verify` | `auth.verify.title` | `auth.verify.submit` | `post` |
+| `auth.twofactor` | `auth.twofactor.title` | `auth.twofactor.submit` | `post` |
+| `profile.edit` | `auth.profile.title` | `auth.profile.save` | `post` |
+| `profile.password` | `auth.profile.password` | `auth.profile.update_password` | `post` |
+
+**Submit method.** Preset forms have no `model`, so there is no `PUT {endpoint}/{key}` (for a form with a model that target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` and must be a `localHref`, D25): every preset posts `{values}` to its endpoint with `POST`. That includes `profile.edit`, which updates the signed-in actor's own profile at `POST /_xk/profile`; the backend implements `POST` there (`auth/valid/profile-edit.json`). `submit.method: "put"` still validates for compatibility, but backends need not accept it on preset endpoints.
+
+**Field labels.** A field without `label` on a preset form is labelled from the dictionaries, first match wins:
+
+| Field | Key |
+| --- | --- |
+| a `password` input with `autocomplete: "new-password"` (`auth.register`, `auth.reset`, `profile.password`) | `ui.password.new` |
+| a `password` input with `autocomplete: "current-password"` named `currentPassword` or `current_password` | `ui.password.current` |
+| the confirmation input of a field with `confirmation: true` | `ui.password.confirm` |
+| any other field, when the key exists (`email`, `password`, `remember`, `name`, `code`) | `auth.field.<name>` |
+
+A `title` or `label` on the wire is server-localized text and always wins.
+
+**Autocomplete.** The sign-up email is the account name, so `auth/valid/register.json` uses `autocomplete: "username"` on it, as login and reset do; password managers pair `username` with `new-password`.
+
+The fixtures `auth/valid/{register,forgot,reset,verify,profile-edit}.json` carry no `title` and no `submit.label`, so they exercise the dictionary path; `auth/valid/login.json` carries both, plus both `links`.

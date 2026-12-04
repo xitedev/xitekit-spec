@@ -4,6 +4,8 @@
 
 Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open; they are listed at the end with the questions this release adds.
 
+`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire), and `D20`–`D24` after the later review rounds (page-form errors, navigation links, the Inertia protocol of preset endpoints, the error bag shape, the `X-Xitekit` header). They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`.
+
 ## Wire shapes
 
 ### Q1. Auth and profile pages are `kind: "form"` with a `preset`
@@ -147,13 +149,140 @@ A protocol step without `body` and `bodyFile` expects no body: empty for 204 and
 
 Only the `phone` mask is defined (`•••• •• ` plus the last `keep` digits, constant prefix). `email`, `partial` and `full` were described in alpha.1 without vectors and are removed until they come with vectors (new open question 4). Breaking against alpha.1.
 
+### Same-origin action URLs (0.3.0-alpha.0)
+
+Every URL the client calls or navigates to as the result of an action is same-origin and app-relative. Two shared definitions cover all of them:
+
+| Definition | For | Accepts |
+| --- | --- | --- |
+| `common.schema.json#/$defs/endpoint` | protocol calls: form and table `endpoint` (submit, modal load `GET {endpoint}?key=`, resolve, validate, options, upload, selection, actions, reveal, reorder), case DSL endpoints, lazy widget `url` (plus the `/_xk/` prefix), preset endpoints (plus `^/_xk/(auth\|profile)…`) | `/`-separated segments of `A-Z a-z 0-9 . _ ~ -`; no query or fragment |
+| `common.schema.json#/$defs/localHref` | navigation as an action: `page.redirectAfterSave`, the save, auth and row-command `redirect`, command `href`, row `links`, `clientAction.url` (topbar, palette), the Xitekit page `url`, notification `url` (D21), the case-protocol `location` | `/` plus `pchar` segments, optional query and fragment |
+| `common.schema.json#/$defs/navHref` | auth `links` (D21): navigation only, never a submit target | a `localHref`, or `https://host[:port]` plus path, query, fragment; no userinfo |
+
+Neither accepts a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere, an empty, `.` or `..` segment, or a percent-escape that decodes to `.`, `/` or `\` in the path (after one percent-decoding; `%252f` stays valid, so consumers decode once). Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one `encodeURIComponent` segment each, and every target the client computes from an endpoint follows D25 (computed target URLs: exactly `endpoint + "/" + suffix`, one inserted `/`, the result a `localHref`); a string key is never `.` or `..` and never contains `/` or `\`, because `localHref` cannot carry `%2F` or `%5C` and a path-like key could never appear in a row link or page URL (Breaking; fix round 3). A `submit` object carries no URL: the submit target is the form `endpoint`.
+
+Display links that may legitimately leave the app keep `#/$defs/href` (http(s), `mailto:`, `tel:`): menu items, breadcrumbs and `back`, cells and cell items, stat cards, media and avatars, brand. Auth `links` are `navHref` and notification `url` is `localHref` (D21). Fixtures: `common/defs/{localHref,endpoint,key}/`, and per field six single-change negatives (`//evil.example/x`, `/\evil.example`, `https://evil.example/x`, `javascript:alert(1)`, a tab and a newline in the path), e.g. `form/invalid/endpoint-*.json`, `form/invalid/redirect-after-save-*.json`, `command/invalid/href-*.json`, `page/invalid/url-*.json`.
+
+## Pages and layouts (0.3.0-alpha.0)
+
+### D14. Dashboard page kind
+
+`kind: "dashboard"` is a page payload like `table` and `form`: `{$v, kind, id, title?, description?, grid?: {cols}, widgets}` (`schema/dashboard.schema.json`, `docs/dashboard.md`). Two widget types, discriminated by `type`; an unknown type is invalid.
+
+- **`stat`**: `value` is an integer, a non-integral decimal string or money `{amount, currency}`, each figure in exactly one encoding (D19). The client formats it with the display locale; there is no `formatted`, so fixtures pin values only. `delta` is `{value, direction, tone?, unit?}`: `value` is the non-negative magnitude under the same rule (a money amount string for a money stat without `unit`), `direction` is `up | down | flat` and carries the sign (`up` and `down` need a non-zero magnitude), `tone` (`success | danger | warning | neutral | info`, default `neutral`) says good or bad independently of the direction, and `unit: "percent"` marks a percentage (otherwise the unit of the stat value). The contract had no tone enum (`color` is an open token), so `$defs/tone` is new. Notifications keep their own `type` vocabulary (`success | error | warning | info`); a renderer maps tone `danger` and notification `error` to the same palette entry, and `neutral` has no notification counterpart.
+- **`table`**: exactly one of `table` + `data` (embedded schema and first page) or `url` (lazy, a segment-checked path under `/_xk/`, loaded with a plain JSON `GET` and the `X-Xitekit: 1` header, answering the bare `{table, data}`, 400 without the header, or 403/404 with the S3 bodies; transport in `docs/dashboard.md`). `data` is required with `table` because a table schema alone has no rows; the brief listed only `table`. Every table rule applies unchanged, including selection scope by `table.id` + actor; widget tables have ids of their own (D17). Embedded table ids and widget ids are unique per page (`check:schema`); across lazy tables it is a backend requirement. Interactive controls are opt-in through `features` (`pagination`, `sort`, `filters`, `search`, `selection`, all `false` by default); a flag that is off means no control on the client, and the matching query parameters on the lazy URL are ignored with reason `disabled`. Embedded widgets may only enable `selection`.
+- **Grid**: `span` is measured in `grid.cols` columns, 12 without `grid`, and may not exceed it (`check:schema`).
+- **Access**: no access key on widgets. A widget the actor may not see is absent, as for columns, fields and menu entries (§6a.2, §8.4); the server enforces it. No second vocabulary (`ability`, `can`, `visible`) is introduced.
+- **Masking**: stats are hidden, never masked. A stat whose figure the actor would only see masked is absent; `masked` and mask strings are invalid on a stat.
+- **Texts**: `title` and `label` are server-localized plain text, the convention of every other title in the contract. The common schema has no "text or i18n key" definition, and adding one only for dashboards would give the renderer two rules for the same kind of key. Without `title` the client shows `ui.dashboard.title`.
+- **`widgets` may be empty** (`minItems` 0): an actor who may see no widget gets an empty dashboard and the renderer's empty state (`ui.state.empty`), not a 403.
+
+### D15. `auth` layout, and dictionary labels for preset forms
+
+`layout.kind` is `app | guest | auth`. The open question from the Vue renderer ("which layout does an auth page use?") is answered:
+
+1. `auth.*` presets render in `auth`; the server must send it (D18, which replaces the "explicit `kind` wins" wording of the first draft of this decision).
+2. When no `shared.xk.layout` arrives, a client renders a form whose `preset` starts with `auth.` in `auth` (renderer robustness only; such server output is invalid, D18).
+3. Servers send `app` for `profile.*` presets; `guest` stays for public pages that are not auth pages.
+4. The auth layout has no app navigation: `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with `kind: "auth"`.
+
+`auth.*` preset forms may carry `links: {forgot?, register?}` (`navHref`, D21). A link that is absent is not rendered, which is how a backend switches off registration or password reset; the labels stay `auth.login.forgot_link` and `auth.login.register_link`.
+
+A preset form without `title` or `submit.label` takes them from fixed dictionary keys (`auth.<preset>.title` / `auth.<preset>.submit`, `profile.edit` → `auth.profile.title` / `auth.profile.save`, `profile.password` → `auth.profile.password` / `auth.profile.update_password`; table in `docs/dashboard.md`). Wire texts stay plain text: a preset form that wants the dictionary label omits `submit.label`; it never sends a key string in a text field. Missing keys were added in all four locales; their uk, ru and ka wording is part of Q21. A new-password input without `label` uses `ui.password.new`; field label fallbacks and the `POST` method of every preset (including `profile.edit`) are tabled in `docs/dashboard.md`.
+
+### D16. One Inertia component, `Xitekit`, with the payload in `schema`
+
+Every xitekit page, whatever its kind (form, table, dashboard, and the auth and profile presets), is the Inertia component `Xitekit`. Its props are `schema` (the page payload, told apart by `kind`), `xk` (shared props, `shared-props.schema.json`, as before), `errors` (the Inertia error bag) and, on table pages only, `data` (the first page of rows; partial reloads use `only: ["data"]` instead of the `table.rows` / `table.meta` of §3). Nothing else is a xitekit prop. `schema/page.schema.json` is this contract: `component` is the constant `Xitekit`, `props` is closed, and `props.schema` is one of form, table and dashboard. The generic `envelope.schema.json` and its fixtures are unchanged; they keep describing any Inertia page. This matches what the Vue renderer already does. Answers review question 1.
+
+### D17. Widget tables have ids of their own
+
+A dashboard table widget's `table.id` is distinct from the id of every full-page table, and unique within the dashboard. Selection state is keyed by table id and actor (Q17), so a shared id would share one selection between the widget and the full page. `check:schema` enforces uniqueness among embedded tables in one dashboard; the case DSL gives a lazy widget its own `tableId` and `endpoint`, and `check:cases` fails when `tableId` equals the full-page table id. Across pages it is a backend requirement, not expressible in a schema. Answers review question 2.
+
+### D18. `auth.*` presets always render in the `auth` layout
+
+The server must send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares. The client renders in the layout it is told; an `auth.*` page with another `layout.kind`, or without `xk.layout`, is a server contract violation, and `page.schema.json` rejects both (`page/invalid/auth-login-{app-layout,guest-layout,without-layout}.json`). As renderer robustness only, a client that receives an `auth.*` page without a layout still renders it in `auth`. This replaces "an explicit `kind` wins" from the first draft of D15 and `docs/dashboard.md`. Answers review question 3.
+
+### D19. Numbers on the wire
+
+A JSON number on the wire is an integer within the IEEE 754 safe range, |n| <= 2^53−1 (`common.schema.json#/$defs/safeInteger`). A value with a fractional part is a decimal string; money stays `{amount: decimal string, currency}` at the canonical currency scale (ISO 4217 minor unit, S4). For decimal strings that are not money, the canonical form is `common.schema.json#/$defs/decimal`: at least one fractional digit, the last one non-zero, no exponent, grouping, leading `+` or leading zeros. An integer is never written as a decimal string, so `"128"` and `"128.0"` are invalid and `"3.75"` is valid: every figure has exactly one encoding, which keeps the backends byte-identical without either side tracking a display scale. Display precision is the client's formatting choice.
+
+Applied in this release to dashboard `stat.value` and `delta.value` (a money stat's delta without `unit` is a money amount string). Older number-typed keys are not changed here; they are listed in open question 10. Answers review question 4.
+
+### D20. Validation errors on page forms: 303 back, errors in the next visit, no password echo
+
+Owner decision (given as "D19"; recorded as D20 because D19 is the number rule).
+
+Which answer a failed submit gets depends on how the form was submitted, not on the preset:
+
+| Submitted by | Failed submit answers | Errors arrive in |
+| --- | --- | --- |
+| an Inertia visit of a page-mode form (`mode: "page"`, every `auth.*` and `profile.*` preset, any page form without a preset) | `303 See Other`, `Location` = the URL of the page that showed the form (its Inertia `url`, a `localHref`) | `props.errors` of the page visit that follows the redirect (`page.schema.json`) |
+| a modal or drawer form, live validation (`/validate`), a table filter, or any JSON client (no `X-Inertia`) | `422` with `validation-error.schema.json` (Q7), unchanged | the 422 body |
+
+- **303 for every method.** `POST`, `PUT` and `DELETE` alike answer 303, so the browser follows with a `GET`. A 302 is not conformant; Laravel's default for a failed `POST` is 302 (Inertia's middleware upgrades only `PUT`, `PATCH` and `DELETE`), so a Laravel adapter sets 303 itself.
+- **Same path.** `Location` is the page URL the server served the form at, never the endpoint (`/_xk/auth/login` → `/login`) and never an unchecked `Referer`. It follows the same-origin rule below.
+- **The error bag** has the dotted keys of Q7 (`password`, `items.0.name`, `name.uk`) and one message string per key (D23). Errors are shown once: a later visit without a new failed submit has `errors: {}`.
+- **Passwords are never echoed.** For every password input (`type: "text"` with `inputType: "password"`, and the `<name>_confirmation` input of a field with `confirmation: true`, e.g. `password`, `password_confirmation`, `current_password`), the submitted value appears nowhere in the follow-up page: not in `props.errors` (a message never quotes the input), not in the form's `values` (the value is absent, `""` or null), not in shared props (flash, toasts) and not in any other prop. The server omits it; it is not up to the client to drop it.
+- **Other old input.** Non-password values may come back only where the contract already carries form values: the form's `values`. There is no `old` or `values` prop; `page.schema.json` keeps `props` closed (`page/invalid/{old-input,values}-prop.json`).
+- **Machine form.** `check:schema` rejects a pre-filled password input on every form a client can receive: unit fixtures, auth presets, Xitekit pages, resolve patches (when the password field is in the patch: a patch is checked against the fields it carries) and the bodies of case steps (`auth/invalid/login-password-value.json`, `profile-password-*-value.json`, `page/invalid/auth-login-errors-password-echo.json`); a password field with `default` or `value` was already invalid and is pinned (`field/invalid/password-with-{default,value}.json`). The access case `access/page-form-errors` (required) runs two failed `profile.password` submits as Inertia visits: each answers 303 to `/profile/password`, the next visit carries the error, and no submitted password (nor its confirmation) comes back; a third submit by a JSON client gets 422 with a `validation-error` body. `check:cases` enforces, for page forms in the DSL (`form.url`): an Inertia submit is never answered 302 or 422; a 303 to `form.url` (compared with its query) is a failed submit and the next step is the Inertia visit of that `Location` with non-empty `props.errors`; a 303 elsewhere is a successful save, but never to the endpoint; a JSON client (no `X-Inertia`) gets 422 with `validation-error.schema.json` and never a 302 or 303. For every form case, no submitted password value occurs in anything the actor receives, `Location` headers included.
+
+### D21. Auth links may leave the app; notification links may not
+
+Owner decision. Auth `links` (`forgot`, `register`) are `common.schema.json#/$defs/navHref`: a same-origin `localHref`, or an absolute `https://` URL so that sign-up or password reset can live at an external identity provider. The absolute form has a host of letters, digits, `-` and `.`, an optional port and an optional path, query and fragment. It rejects `http:`, every other scheme (`javascript:`, `data:`, `mailto:`), `//host`, userinfo (`https://user@host`, which also stops `https://app.example@evil.example`), backslashes, whitespace and control characters, like `localHref`. A `navHref` is rendered as a link only; it is never a submit, load or redirect target. `href` was not reused: it also allows `http:`, `mailto:`, `tel:` and bare `?query` references.
+
+Notification `url` is `localHref`: a notification leads into the app, and a server that wants an external target puts an app page in front of it. Breaking for absolute notification URLs (no fixture used one). Fixtures: `common/defs/navHref/{valid,invalid}`, `auth/valid/login-external-register.json`, `auth/invalid/links-{http,userinfo}-register.json`, `notifications/invalid/url-*.json`. Closes open question 13 for these two fields; the other display links keep `href`.
+
+### D22. Preset endpoints speak Inertia first
+
+Owner decision. Inertia visits are the primary protocol of the `auth.*` and `profile.*` preset endpoints (`/_xk/auth/*`, `/_xk/profile*`): the page posts with `X-Inertia: true` and gets the D20 answers (303 to the form page on failure, a redirect on success). A JSON client of the same endpoints is supported: it sends `X-Xitekit: 1` (D24), gets 422 with `validation-error.schema.json` on failure (as D20) and the JSON body of `auth.schema.json#/$defs/response` on success, never a redirect. `access/page-form-errors` runs both. Answers the fix-round-2 question whether a JSON client of `/_xk/auth/*` is supported.
+
+### D23. The page error bag has one string per key
+
+Owner decision. `props.errors` of a Xitekit page (`page.schema.json#/$defs/errors`) maps each dotted key to ONE non-empty message string, the Inertia convention (Laravel's adapter sends the first message by default). When a key has several messages, the server joins them with a single space (`" "`) before sending; the client never joins or splits messages. The 422 body (`validation-error.schema.json`, the `ErrorBag` of Q7) keeps a list of messages per key:
+
+| Where | Shape |
+| --- | --- |
+| `props.errors` of a page visit (Inertia, D20) | `{"password": "New password is required."}` |
+| 422 body to a JSON client (Q7) | `{"errors": {"password": ["New password is required."]}}` |
+
+The two shapes differ on purpose: each follows the convention of its transport. `props.errors` is new in 0.3.0-alpha.0, where it first accepted both shapes, so this is a change inside the release (**Changed**), not a break against 0.2.0-alpha.0. Fixtures: `page/valid/auth-login-errors.json`, `page/invalid/errors-{list-value,empty-message}.json`; `access/page-form-errors` carries both shapes. Closes open question 11.
+
+### D24. `X-Xitekit: 1` on every plain-JSON call under `/_xk/`
+
+Owner decision. Every plain-JSON request the client makes under `/_xk/` carries `X-Xitekit: 1`: table data, options, selection, actions (button, bulk, runs), reorder, reveal, form load, resolve, validate and the JSON save, lazy widgets, the command palette, the notifications poll, uploads. The server answers **400** (empty body or `{message}`) to a request under `/_xk/` without it, before routing and before any access check, so one middleware on the prefix does it. Unaffected: page URLs and Inertia visits (`X-Inertia: true`), including Inertia submits to the preset endpoints; a JSON client of a preset endpoint sends the header (D22). The header guards against cross-site and navigation requests on top of the session's CSRF token; it is not an authorization.
+
+In conformance cases a runner sends `Accept: application/json` and `X-Xitekit: 1` on every step under `/_xk/` that has no `headers`. A step with `headers` sends exactly those, and a step under `/_xk/` that sets headers without `X-Xitekit: 1` and without `X-Inertia` must expect 400 (`check:cases`; header names compare case-insensitively). This widens the widget-only scope of the lazy transport (D14) and answers fix-round-1 question 4 and re-review should 5.
+
+### D25. Computed target URLs
+
+Owner decision (review v4, should 1). Every URL the client computes from an `endpoint` is built by plain concatenation and is checked as a whole:
+
+- The update target of a form with a `model` is exactly `endpoint + "/" + encodeURIComponent(String(model.key))`.
+- Every other `{endpoint}/{suffix}` target is exactly `endpoint + "/" + suffix`. A fixed suffix is appended as is: `resolve`, `validate`, `selection`, `reveal`, `reorder`. A path parameter is one segment `encodeURIComponent(String(param))` after its fixed prefix: `buttons/{key}` and `actions/{key}` (command `key`), `actions/runs/{runId}`, `options/{name}` (field `source.options`, filter `options`), `upload/{name}` (field `name`).
+- `endpoint` never ends with `/` and is never `/` (`common.schema.json#/$defs/endpoint`). The client inserts exactly one `/` and never strips, adds or normalizes slashes.
+- The computed URL MUST match `common.schema.json#/$defs/localHref`. With `endpoint` `/` the update target would be `//12`, a protocol-relative URL that `fetch` sends to another host.
+
+The parameters are already restricted (`key` is never `.` or `..` and never contains `/` or `\`; command keys, `runId` and names have patterns), so with a valid `endpoint` every computed target is a `localHref` except for length: an endpoint near its 2048-character limit can push the target past the 2048 characters of `localHref`. `check:schema` therefore computes the update target of every form with a `model` (form fixtures, Xitekit pages of kind form, expected case files and case step bodies) and requires it to match `localHref` (`scripts/lib.mjs` `modelTargetProblems`), so the rule does not rest on the `endpoint` pattern alone. Fixtures: `common/defs/endpoint/invalid/root.json`, `form/invalid/model-endpoint-{root,trailing-slash}.json`, `form/invalid/model-target-too-long.json`, `page/invalid/form-model-target-too-long.json`. `check:gates` loosens the `endpoint` pattern to accept `/` and shows that the semantic check still rejects `//12`, and drops the semantic check to show that the length fixtures fail without it. The modal load `GET {endpoint}?key=` carries the key in the query and is not a computed path.
+
 ## Still open
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).
 
-New in this release:
+New in 0.2.0-alpha.0:
 
 1. **Non-geographic phone numbers.** Rejected for now. Should a later version accept them, and with which `country`: libphonenumber's `001`, or `null`?
 2. **Optimistic lock precision.** `updatedAt` has second precision, so two saves in the same second do not conflict. An opaque `version` or ETag would not have that gap.
 3. **Reorder request shape.** `{op: "up"|"down", key}` and `{op: "order", keys}` with "reassign the existing order values" semantics, defined here to pin §8.3.2. Owner review needed before backends build on it.
 4. **Mask kinds beyond phone** (email, partial, full): format and vectors.
+
+New in 0.3.0-alpha.0:
+
+5. **Widget refresh** (deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs.
+6. **More widget types** (deferred). Charts, lists, progress, and lazy stats (`url` on a stat) are not defined. Charts need a data shape that stays value-only on the wire.
+7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
+8. **Delta comparison period.** The delta carries no "vs last month" text; today the stat `label` has to say it. A `delta.label` or `period` key is possible later.
+9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
+10. **Fractional and large numbers outside the dashboard.** D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to`; `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only); `common.schema.json#/$defs/key` integer keys, which have no bound, so `model.key: 9007199254740993` reaches a JavaScript client as `9007199254740992` and `PUT {endpoint}/{key}` targets the wrong record. Until then, ids that can exceed 2^53-1 must be string keys; bounding the integer branch to `safeInteger` would be Breaking and is not done now. Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
+11. ~~Inertia error bag values.~~ Resolved by D23: one string per key in `props.errors`, lists in the 422 body.
+12. **Widget width without `span`.** The renderer picks it. Should the contract fix a default (one column, the full row, or a per-type default)?
+13. **Display links that may leave the app.** Auth `links` and notification `url` are resolved by D21 (`navHref`, `localHref`). Menu items, stat cards, cells, breadcrumbs, media and brand keep `href`, which allows `https:`, `mailto:` and `tel:`. Should any of them be narrowed later?
