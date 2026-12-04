@@ -22,6 +22,7 @@ Related repositories:
 - `types/index.d.ts` — TypeScript types generated from `schema/`
 - `docs/fixtures.md` — fixture layout and conventions for expected output
 - `docs/columns.md` — column primitives and the legacy presets they replace
+- `docs/decisions.md` — resolved decisions where the schemas differ from `docs/02-schema-contract.md`, and the questions still open
 - `docs/versioning.md` — semver rules for the contract
 - `docs/canonical-json.md` — byte-stable JSON rules for fixtures
 - `SPEC_VERSION` — current contract version
@@ -44,7 +45,7 @@ npm run check
 | `check:canonical` | fixtures and `i18n/` are canonical JSON |
 | `check:version` | `SPEC_VERSION`, `package.json`, `CHANGELOG.md` and schema `$id` agree |
 | `check:cases` | scenario cases are complete, consistent and free of leaks; seeds run on SQLite |
-| `check:vectors` | reference oracle for search, money and phone cases |
+| `check:vectors` | reference oracle for search, money and phone cases; skips CLDR/libphonenumber-dependent strings with a warning when the recorded data versions differ (`XK_STRICT_DATA=1` fails instead, as in CI) |
 | `check:i18n` | every locale has the keys and placeholders of `en.json` |
 | `check:types` | `types/` is up to date and compiles |
 | `check:gates` | negative tests for the gates: breaks a temporary copy of the repo (masked cells, formatted leaks, missing access cases, wrong search ids, CLDR drift, snake_case keys, non-canonical JSON) and expects each gate to fail |
