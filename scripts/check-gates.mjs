@@ -329,8 +329,15 @@ mustFail("lib: span rule dropped", "schema", ["scripts/lib.mjs"], () => {
 mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   page.widgets[1].id = page.widgets[0].id;
 }), "is not unique");
-mustFail("dashboard: masked stat value in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
-  Object.assign(statWidget(page), { value: "•••• •• 4567", masked: true });
+// nit 2: each masking negative changes one thing, so a future `masked` key or mask-string value is caught on its own.
+mustFail("dashboard: masked flag on a stat with a valid value", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  statWidget(page).masked = true;
+}), "expected valid, but failed: dashboard/valid/overview.json");
+mustFail("dashboard: mask string as a stat value without masked", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  statWidget(page).value = "•••• •• 4567";
+}), "expected valid, but failed: dashboard/valid/overview.json");
+mustFail("dashboard: empty stat label", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  statWidget(page).label = "";
 }), "expected valid, but failed: dashboard/valid/overview.json");
 // D18 / should 5: the auth layout carries no app navigation.
 for (const [key, value] of [["topbar", []], ["showNotifications", true], ["collapsibleSidebar", false]]) {
