@@ -1215,13 +1215,13 @@ export interface Can {
   [k: string]: boolean | undefined;
 }
 /**
- * How a sensitive value is masked before it leaves the server. Output rules: `phone` → `•••• •• ` followed by the last `keep` digits (constant prefix, so the length does not leak); `email` → first character, `•••@`, then the domain; `partial` → `••••` followed by the last `keep` characters; `full` → `••••••`.
+ * How a sensitive value is masked before it leaves the server. v1 defines only `phone`: `•••• •• ` followed by the last `keep` digits (constant prefix, so the length does not leak). Other kinds (email, partial, full) are not defined yet and are rejected until they come with vectors.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "mask".
  */
 export interface Mask {
-  kind: "phone" | "email" | "partial" | "full";
+  kind: "phone";
   keep?: number;
 }
 /**

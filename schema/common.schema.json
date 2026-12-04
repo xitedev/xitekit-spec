@@ -203,7 +203,7 @@
     },
     "mask": {
       "title": "Mask",
-      "description": "How a sensitive value is masked before it leaves the server. Output rules: `phone` → `•••• •• ` followed by the last `keep` digits (constant prefix, so the length does not leak); `email` → first character, `•••@`, then the domain; `partial` → `••••` followed by the last `keep` characters; `full` → `••••••`.",
+      "description": "How a sensitive value is masked before it leaves the server. v1 defines only `phone`: `•••• •• ` followed by the last `keep` digits (constant prefix, so the length does not leak). Other kinds (email, partial, full) are not defined yet and are rejected until they come with vectors.",
       "type": "object",
       "required": [
         "kind"
@@ -211,10 +211,7 @@
       "properties": {
         "kind": {
           "enum": [
-            "phone",
-            "email",
-            "partial",
-            "full"
+            "phone"
           ]
         },
         "keep": {

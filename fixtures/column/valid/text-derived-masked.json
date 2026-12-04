@@ -3,7 +3,8 @@
     "phone"
   ],
   "mask": {
-    "kind": "full"
+    "keep": 0,
+    "kind": "phone"
   },
   "masked": true,
   "name": "phone_country",
