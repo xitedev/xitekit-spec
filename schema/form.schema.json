@@ -313,7 +313,7 @@
     },
     "conflictResponse": {
       "title": "FormConflictResponse",
-      "description": "409: `updatedAt` did not match the stored model.",
+      "description": "409: `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.",
       "type": "object",
       "required": [
         "conflict"

@@ -1452,7 +1452,7 @@ export interface FormSaveResponse {
   redirect?: Href;
 }
 /**
- * 409: `updatedAt` did not match the stored model.
+ * 409: `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "conflictResponse".
@@ -1775,7 +1775,7 @@ export interface CaseFormField {
   dependsOn?: Name[];
 }
 /**
- * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204 and 302 the body is empty; for 403, 404 and 409 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
+ * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204 and 302 the body is empty; for 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
  */
 export interface CaseProtocol {
   /**
@@ -1796,7 +1796,7 @@ export interface CaseProtocolStep {
    */
   schema?: string;
   /**
-   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 403, 404 and 409.
+   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 403 and 404.
    */
   body?: {
     [k: string]: unknown | undefined;
@@ -2021,7 +2021,7 @@ export interface Badge {
   color?: Color;
 }
 /**
- * Body of a 403, 404 or 409 (without `conflict`) response when the server sends one: a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.
+ * Body of a 403 or 404 response when the server sends one: a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "errorBody".
