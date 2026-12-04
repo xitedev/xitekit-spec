@@ -135,6 +135,20 @@
         "boolean"
       ]
     },
+    "safeInteger": {
+      "title": "SafeInteger",
+      "description": "A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Used by dashboard stats; older number-typed keys are listed in open question 10.",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "decimal": {
+      "title": "Decimal",
+      "description": "Non-integral decimal string in canonical form: optional minus, digits, `.`, at least one fractional digit, last fractional digit non-zero (`\"3.75\"`, `\"-0.5\"`). No exponent, no grouping, no leading `+`, no leading zeros, no trailing zeros. An integer is never a decimal string (`\"128\"` and `\"128.0\"` are invalid; send `128`), so every figure has exactly one encoding. Money keeps its own rule (`money.schema.json#/$defs/amount`, canonical currency scale).",
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^-?(0|[1-9][0-9]*)\\.[0-9]*[1-9]$"
+    },
     "option": {
       "title": "Option",
       "description": "Choice for select, checkbox, radio and async options.",

@@ -106,17 +106,65 @@
           "$ref": "common.schema.json#/$defs/size"
         }
       },
+      "allOf": [
+        {
+          "description": "A delta without `unit` on a money stat is an amount in the stat's currency, a non-negative `money.schema.json#/$defs/amount` string at the canonical currency scale. Every other delta value follows the number rule: a non-negative safe integer or a non-negative canonical `decimal`.",
+          "if": {
+            "required": [
+              "value",
+              "delta"
+            ],
+            "properties": {
+              "value": {
+                "type": "object"
+              },
+              "delta": {
+                "type": "object",
+                "not": {
+                  "required": [
+                    "unit"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "delta": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/moneyMagnitude"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "delta": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/numberMagnitude"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "additionalProperties": false
     },
     "statValue": {
       "title": "StatValue",
-      "description": "A JSON number (counts and other figures that fit a double exactly), a plain decimal string (exact decimals, `money.schema.json#/$defs/amount` rules), or money `{amount, currency}`.",
+      "description": "The figure, in exactly one encoding (docs/decisions.md, D19): an integer is a JSON number within the safe range (`common.schema.json#/$defs/safeInteger`); a non-integral figure is a canonical decimal string (`common.schema.json#/$defs/decimal`: `\"3.75\"`; `\"128\"`, `\"128.0\"` and `\"3.750\"` are invalid); money is `{amount, currency}` with the amount at the canonical currency scale (ISO 4217 minor unit, decision S4; a stat has no `precision`). A fractional JSON number, an integer above 2^53-1 and exponent forms are invalid.",
       "anyOf": [
         {
-          "type": "number"
+          "$ref": "common.schema.json#/$defs/safeInteger"
         },
         {
-          "$ref": "money.schema.json#/$defs/amount"
+          "$ref": "common.schema.json#/$defs/decimal"
         },
         {
           "$ref": "money.schema.json"
@@ -125,7 +173,7 @@
     },
     "delta": {
       "title": "StatDelta",
-      "description": "Change against a comparison period chosen by the server. `value` is the magnitude, a non-negative plain decimal string; the sign is `direction`. With `unit: \"percent\"` the value is a percentage (`12.5` is 12.5 %); without `unit` it is in the unit of the stat value (for money, an amount in the stat's currency). `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`.",
+      "description": "Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`\"430.00\"` USD). With `unit: \"percent\"` the value is a percentage (`\"12.5\"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: \"error\"`.",
       "type": "object",
       "required": [
         "value",
@@ -133,15 +181,7 @@
       ],
       "properties": {
         "value": {
-          "allOf": [
-            {
-              "$ref": "money.schema.json#/$defs/amount"
-            },
-            {
-              "type": "string",
-              "pattern": "^[0-9]"
-            }
-          ]
+          "$ref": "#/$defs/deltaMagnitude"
         },
         "direction": {
           "enum": [
@@ -159,7 +199,94 @@
           ]
         }
       },
+      "allOf": [
+        {
+          "description": "`up` and `down` need a non-zero magnitude.",
+          "if": {
+            "required": [
+              "direction"
+            ],
+            "properties": {
+              "direction": {
+                "enum": [
+                  "up",
+                  "down"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "not": {
+                  "$ref": "#/$defs/zeroMagnitude"
+                }
+              }
+            }
+          }
+        }
+      ],
       "additionalProperties": false
+    },
+    "deltaMagnitude": {
+      "title": "StatDeltaMagnitude",
+      "description": "Non-negative magnitude of a delta: a safe integer, a canonical decimal string, or a money amount string. The stat narrows it (`#/$defs/stat`).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/numberMagnitude"
+        },
+        {
+          "$ref": "#/$defs/moneyMagnitude"
+        }
+      ]
+    },
+    "numberMagnitude": {
+      "title": "NumberMagnitude",
+      "description": "Non-negative figure under the number rule (D19): an integer from 0 to 2^53-1, or a positive canonical decimal string.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/decimal"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]"
+            }
+          ]
+        }
+      ]
+    },
+    "moneyMagnitude": {
+      "title": "MoneyMagnitude",
+      "description": "Non-negative money amount string (`money.schema.json#/$defs/amount`) at the canonical scale of the stat's currency.",
+      "allOf": [
+        {
+          "$ref": "money.schema.json#/$defs/amount"
+        },
+        {
+          "type": "string",
+          "pattern": "^[0-9]"
+        }
+      ]
+    },
+    "zeroMagnitude": {
+      "title": "ZeroMagnitude",
+      "description": "A zero magnitude in any allowed encoding: `0` or a money amount such as `\"0\"` or `\"0.00\"`.",
+      "anyOf": [
+        {
+          "const": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^0(\\.0+)?$"
+        }
+      ]
     },
     "tone": {
       "title": "Tone",

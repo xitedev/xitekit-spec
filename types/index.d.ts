@@ -936,6 +936,20 @@ export type Date1 = string;
  */
 export type Scalar = string | number | boolean;
 /**
+ * A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Used by dashboard stats; older number-typed keys are listed in open question 10.
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "safeInteger".
+ */
+export type SafeInteger = number;
+/**
+ * Non-integral decimal string in canonical form: optional minus, digits, `.`, at least one fractional digit, last fractional digit non-zero (`"3.75"`, `"-0.5"`). No exponent, no grouping, no leading `+`, no leading zeros, no trailing zeros. An integer is never a decimal string (`"128"` and `"128.0"` are invalid; send `128`), so every figure has exactly one encoding. Money keeps its own rule (`money.schema.json#/$defs/amount`, canonical currency scale).
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "decimal".
+ */
+export type Decimal = string;
+/**
  * Navigate to a URL or emit a named client event. Exactly one of the two.
  *
  * This interface was referenced by `Common`'s JSON-Schema
@@ -964,16 +978,69 @@ export type PlainText1 = string;
  */
 export type DashboardWidget = StatWidget | TableWidget;
 /**
+ * A single figure with an optional change indicator. The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat the actor may not see, or whose figure derives from a value the actor would only see masked, is absent: stats are hidden, never masked.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "stat".
+ */
+export type StatWidget = {
+  [k: string]: unknown | undefined;
+} & {
+  type: "stat";
+  id: Identifier;
+  label: PlainText2;
+  value: StatValue;
+  delta?: StatDelta;
+  icon?: Icon;
+  href?: Href2;
+  span?: GridSize1;
+};
+/**
  * Text rendered escaped by the client. Never interpreted as HTML.
  */
 export type PlainText2 = string;
 /**
- * A JSON number (counts and other figures that fit a double exactly), a plain decimal string (exact decimals, `money.schema.json#/$defs/amount` rules), or money `{amount, currency}`.
+ * The figure, in exactly one encoding (docs/decisions.md, D19): an integer is a JSON number within the safe range (`common.schema.json#/$defs/safeInteger`); a non-integral figure is a canonical decimal string (`common.schema.json#/$defs/decimal`: `"3.75"`; `"128"`, `"128.0"` and `"3.750"` are invalid); money is `{amount, currency}` with the amount at the canonical currency scale (ISO 4217 minor unit, decision S4; a stat has no `precision`). A fractional JSON number, an integer above 2^53-1 and exponent forms are invalid.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "statValue".
  */
-export type StatValue = number | DecimalAmount | Money;
+export type StatValue = SafeInteger | Decimal | Money;
+/**
+ * Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`"430.00"` USD). With `unit: "percent"` the value is a percentage (`"12.5"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: "error"`.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "delta".
+ */
+export type StatDelta = {
+  [k: string]: unknown | undefined;
+} & {
+  value: StatDeltaMagnitude;
+  direction: "up" | "down" | "flat";
+  tone?: Tone;
+  unit?: "percent";
+};
+/**
+ * Non-negative magnitude of a delta: a safe integer, a canonical decimal string, or a money amount string. The stat narrows it (`#/$defs/stat`).
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "deltaMagnitude".
+ */
+export type StatDeltaMagnitude = NumberMagnitude | MoneyMagnitude;
+/**
+ * Non-negative figure under the number rule (D19): an integer from 0 to 2^53-1, or a positive canonical decimal string.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "numberMagnitude".
+ */
+export type NumberMagnitude = number | Decimal;
+/**
+ * Non-negative money amount string (`money.schema.json#/$defs/amount`) at the canonical scale of the stat's currency.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "moneyMagnitude".
+ */
+export type MoneyMagnitude = DecimalAmount;
 /**
  * Semantic tone of an indicator; the renderer maps it to its palette.
  *
@@ -1158,6 +1225,13 @@ export type GridSize3 = number;
  * via the `definition` "widgetUrl".
  */
 export type WidgetUrl = Endpoint;
+/**
+ * A zero magnitude in any allowed encoding: `0` or a money amount such as `"0"` or `"0.00"`.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "zeroMagnitude".
+ */
+export type ZeroMagnitude = 0 | string;
 /**
  * This interface was referenced by `Layout`'s JSON-Schema
  * via the `definition` "slot".
@@ -2122,34 +2196,6 @@ export interface Dashboard {
  */
 export interface DashboardGrid {
   cols: GridSize;
-}
-/**
- * A single figure with an optional change indicator. The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat the actor may not see, or whose figure derives from a value the actor would only see masked, is absent: stats are hidden, never masked.
- *
- * This interface was referenced by `Dashboard`'s JSON-Schema
- * via the `definition` "stat".
- */
-export interface StatWidget {
-  type: "stat";
-  id: Identifier;
-  label: PlainText2;
-  value: StatValue;
-  delta?: StatDelta;
-  icon?: Icon;
-  href?: Href2;
-  span?: GridSize1;
-}
-/**
- * Change against a comparison period chosen by the server. `value` is the magnitude, a non-negative plain decimal string; the sign is `direction`. With `unit: "percent"` the value is a percentage (`12.5` is 12.5 %); without `unit` it is in the unit of the stat value (for money, an amount in the stat's currency). `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`.
- *
- * This interface was referenced by `Dashboard`'s JSON-Schema
- * via the `definition` "delta".
- */
-export interface StatDelta {
-  value: DecimalAmount;
-  direction: "up" | "down" | "flat";
-  tone?: Tone;
-  unit?: "percent";
 }
 /**
  * Table widget with the table schema and its first page inline.
