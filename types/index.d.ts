@@ -2174,7 +2174,7 @@ export interface ErrorBody {
   message: PlainText;
 }
 /**
- * Dashboard page (`kind: "dashboard"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables (checked by `check:schema`, not expressible in JSON Schema).
+ * Dashboard page (`kind: "dashboard"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.
  */
 export interface Dashboard {
   $v: SchemaVersion;
@@ -2189,13 +2189,16 @@ export interface Dashboard {
   widgets: DashboardWidget[];
 }
 /**
- * Layout hint: number of columns of the widget grid on wide screens. The client may use fewer columns on narrow screens.
+ * Widget grid on wide screens. `cols` is the number of columns every widget `span` is measured in; without `grid` it is 12. The client may reflow to fewer columns on narrow screens, keeping the proportions.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "grid".
  */
 export interface DashboardGrid {
-  cols: GridSize;
+  /**
+   * Number of columns of the widget grid, 1–12. Every `span` on the page counts in these columns and must be <= `cols` (checked by `check:schema`; JSON Schema cannot compare the two).
+   */
+  cols: number;
 }
 /**
  * Table widget with the table schema and its first page inline.

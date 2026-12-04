@@ -196,17 +196,23 @@ export function searchSpecProblems(spec) {
 /**
  * Cross-item rules of a dashboard that JSON Schema cannot express: widget ids are unique
  * within the page, and so are the `table.id` values of embedded table widgets (selection
- * state is keyed by table id and actor). Embedded tables also follow the SearchSpec rules.
+ * state is keyed by table id and actor). Every `span` is measured in `grid.cols` (12 when
+ * `grid` is absent) and may not exceed it. Embedded tables also follow the SearchSpec rules.
  * Returns a list of problems; empty means consistent.
  */
+export const DEFAULT_GRID_COLS = 12;
 export function dashboardProblems(page) {
   if (!page || typeof page !== "object" || !Array.isArray(page.widgets)) return [];
   const problems = [];
   const widgetIds = new Set();
   const tableIds = new Set();
+  const cols = page.grid?.cols ?? DEFAULT_GRID_COLS;
   for (const widget of page.widgets) {
     if (widgetIds.has(widget?.id)) problems.push(`widget id ${widget.id} is not unique`);
     widgetIds.add(widget?.id);
+    if (typeof widget?.span === "number" && widget.span > cols) {
+      problems.push(`widget ${widget.id}: span ${widget.span} exceeds grid.cols ${cols}`);
+    }
     const tableId = widget?.table?.id;
     if (tableId !== undefined) {
       if (tableIds.has(tableId)) problems.push(`embedded table id ${tableId} is not unique`);
