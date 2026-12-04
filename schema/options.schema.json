@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.1.0-alpha.1/schema/options.schema.json",
+  "title": "OptionsResponse",
+  "description": "Response of `GET {endpoint}/options/{name}` for async filters and fields. Items are already scoped and authorized for the actor.",
+  "type": "object",
+  "required": [
+    "items",
+    "hasMore"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/option"
+      }
+    },
+    "hasMore": {
+      "type": "boolean"
+    },
+    "cursor": {
+      "description": "Opaque cursor for the next page, or null on the last page.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 512
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "request": {
+      "title": "OptionsRequest",
+      "description": "Query parameters of the options endpoint. `search`/`limit`/`cursor` follow §8.14; `q`/`page` are the §3/§5 spelling and are accepted as aliases until the owner picks one.",
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "q": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "values": {
+          "description": "Current form values or filter state the options depend on (`filterBy`).",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

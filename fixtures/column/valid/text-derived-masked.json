@@ -1,0 +1,12 @@
+{
+  "dependsOnSensitive": [
+    "phone"
+  ],
+  "mask": {
+    "kind": "full"
+  },
+  "masked": true,
+  "name": "phone_country",
+  "title": "Phone country",
+  "type": "text"
+}
