@@ -54,17 +54,17 @@
     },
     "href": {
       "title": "Href",
-      "description": "Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\\host`) are rejected.",
+      "description": "Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).",
       "type": "string",
       "minLength": 1,
       "maxLength": 2048,
-      "pattern": "^(/(?![/\\\\])|\\?|#|https?://|mailto:|tel:)"
+      "pattern": "^(?![\\s\\S]*[\\u0000-\\u001F\\u007F-\\u009F\\s])(/(?![/\\\\])|\\?|#|https?://|mailto:|tel:)"
     },
     "endpoint": {
       "title": "Endpoint",
-      "description": "App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`.",
+      "description": "App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Percent-escapes, `\\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere.",
       "type": "string",
-      "pattern": "^/[^\\s?#]*$",
+      "pattern": "^(/(?!\\.\\.?(/|$))[A-Za-z0-9._~-]+)+$",
       "maxLength": 2048
     },
     "icon": {

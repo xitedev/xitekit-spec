@@ -40,7 +40,7 @@ export type PlainText = string;
  */
 export type InlineText = string;
 /**
- * App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`.
+ * App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "endpoint".
@@ -58,7 +58,7 @@ export type Key = number | string;
  */
 export type Instant = string;
 /**
- * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected.
+ * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "href".
@@ -467,7 +467,7 @@ export type Name2 = string;
  */
 export type Name3 = string;
 /**
- * App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`.
+ * App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere.
  */
 export type Endpoint1 = string;
 /**
@@ -905,7 +905,7 @@ export type Command = {
   realtime?: boolean;
 };
 /**
- * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected.
+ * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
  */
 export type Href1 = string;
 /**
@@ -982,7 +982,7 @@ export type StatValue = number | DecimalAmount | Money;
  */
 export type Tone = "success" | "danger" | "warning" | "neutral" | "info";
 /**
- * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected.
+ * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
  */
 export type Href2 = string;
 /**
@@ -1152,7 +1152,7 @@ export type Key1 = number | string;
  */
 export type GridSize3 = number;
 /**
- * Same-origin protocol path under `/_xk/` for a lazily loaded widget, without query or fragment. `GET` answers 200 with `#/$defs/tableWidgetResponse`, or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
+ * Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse`, or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "widgetUrl".
@@ -1166,7 +1166,7 @@ export type LayoutSlot =
   "brand" | "sidebar" | "headerLeft" | "topbar" | "breadcrumbs" | "actions" | "footer";
 export type MenuEntry = MenuItem | MenuGroup | MenuDivider;
 /**
- * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected.
+ * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
  */
 export type Href3 = string;
 /**
