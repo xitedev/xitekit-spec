@@ -2394,10 +2394,10 @@ export interface I18NDictionary {
   [k: string]: string | undefined;
 }
 /**
- * `shared.xk.layout` (§8.5). Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
+ * `shared.xk.layout` (§8.5). `kind` picks the page chrome: `app` (signed-in shell with sidebar and topbar), `guest` (public pages that are not auth pages) and `auth` (sign-in, registration, password reset, email verification and two-factor pages: a centered card without app navigation). A form with an `auth.*` preset renders in `auth` when `shared.xk.layout` is absent; when it is present, its `kind` wins. Servers should send `auth` for `auth.*` presets and `app` for `profile.*` presets (docs/decisions.md, D15). Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
  */
 export interface Layout {
-  kind: "app" | "guest";
+  kind: "app" | "guest" | "auth";
   showLocaleSwitcher?: boolean;
   showNotifications?: boolean;
   showThemeToggle?: boolean;
