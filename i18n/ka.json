@@ -105,6 +105,7 @@
   "ui.password.confirm": "გაიმეორეთ პაროლი",
   "ui.password.current": "მიმდინარე პაროლი",
   "ui.password.hide": "პაროლის დამალვა",
+  "ui.password.new": "ახალი პაროლი",
   "ui.password.show": "პაროლის ჩვენება",
   "ui.phone.country": "ქვეყანა",
   "ui.phone.invalid": "შეიყვანეთ სწორი ტელეფონის ნომერი",

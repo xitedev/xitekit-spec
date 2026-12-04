@@ -105,6 +105,7 @@
   "ui.password.confirm": "Confirm password",
   "ui.password.current": "Current password",
   "ui.password.hide": "Hide password",
+  "ui.password.new": "New password",
   "ui.password.show": "Show password",
   "ui.phone.country": "Country",
   "ui.phone.invalid": "Enter a valid phone number",

@@ -105,6 +105,7 @@
   "ui.password.confirm": "Подтвердите пароль",
   "ui.password.current": "Текущий пароль",
   "ui.password.hide": "Скрыть пароль",
+  "ui.password.new": "Новый пароль",
   "ui.password.show": "Показать пароль",
   "ui.phone.country": "Страна",
   "ui.phone.invalid": "Введите корректный номер телефона",
