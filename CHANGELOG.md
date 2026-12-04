@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [0.3.0-alpha.0] - 2026-12-04
+
+Additive release for the pilot path login → app layout → dashboard → table. Breaking: none. Every existing valid fixture stays valid and every existing invalid fixture stays invalid. The decisions are D14 and D15 in `docs/decisions.md`; the dashboard contract is in `docs/dashboard.md`.
+
+### Added
+
+- Page kind `dashboard` (`schema/dashboard.schema.json`): `{$v, kind, id, title?, description?, grid?: {cols}, widgets}`. Widgets are discriminated by `type`:
+  - `stat`: `id`, `label`, `value` (JSON number, plain decimal string, or money `{amount, currency}`), optional `delta` `{value, direction, tone?, unit?}`, `icon`, `href`, `span`. The client formats values; there is no `formatted`. Stats the actor may not see are absent; stats are never masked.
+  - `table`: `id`, `title?`, `span?`, and either `table` + `data` (embedded table schema and first page) or `url` (lazy, `GET` under `/_xk/` answering `$defs/tableWidgetResponse` `{table, data}`).
+  - `$defs/tone` (`success`, `danger`, `warning`, `neutral`, `info`).
+- `check:schema` rejects a dashboard with duplicate widget ids or duplicate embedded `table.id` values, and applies the SearchSpec rules to embedded tables.
+- `check:schema` fails when a fixture consumers pin by name is missing (`REQUIRED_FIXTURES` in `scripts/validate.mjs`: dashboard, every auth preset, the auth layout).
+- Fixtures: `dashboard/{valid,invalid,defs}`, `auth/valid/{register,forgot,reset,verify,profile-edit}.json`, `auth/invalid/{register-email-without-autocomplete,profile-edit-with-model}.json`, `layout/valid/auth.json`, `layout/invalid/auth-with-topbar-item-without-action.json`, `shared-props/valid/auth-page.json`.
+- Dictionary keys in en, uk, ru and ka: `auth.<preset>.submit` for register, forgot, reset, verify and twofactor; `auth.profile.save`, `auth.profile.update_password`; `auth.field.name`, `auth.field.code`; `auth.login.forgot_link`, `auth.login.register_link`; `ui.dashboard.title`, `ui.dashboard.delta_up`, `ui.dashboard.delta_down`, `ui.dashboard.delta_flat`.
+- `check:gates` tests for the dashboard fixtures, the required fixtures and the layout negatives.
+- `docs/dashboard.md`; decisions D14 (dashboard) and D15 (auth layout and preset labels).
+
+### Changed
+
+- `layout.kind` accepts `auth` (`app | guest | auth`). An `auth.*` preset form renders in the `auth` layout when `shared.xk.layout` is absent; when it is present its `kind` wins. Servers should send `auth` for `auth.*` presets and `app` for `profile.*` presets. Consumers with an exhaustive switch over `layout.kind` need a branch for `auth`.
+- A preset form without `title` or `submit.label` takes them from the dictionary keys listed in D15 (previously renderer-defined).
+- Expected `*.schema.json` files in conformance cases may be `kind: "dashboard"`.
+- `check:gates` `restore()` removes paths a test created that do not exist in the repository.
+- Regenerated `types/index.d.ts` (new `Dashboard`, `DashboardWidget`, `StatWidget`, `StatValue`, `StatDelta`, `Tone`, `TableWidget`, `EmbeddedTableWidget`, `LazyTableWidget`, `WidgetUrl`, `TableWidgetResponse`, `DashboardGrid`). Some numbered aliases (`PlainText1`, `Identifier1`, …) are renumbered by the generator; import the titled types instead.
+
 ## [0.2.0-alpha.0] - 2026-12-04
 
 Review fixes and owner decisions for the 0.1.0-alpha.1 pull request. 0.1.0-alpha.1 was never merged into `main`; it is kept as a heading for the record, and this release goes out from the same branch. Every entry below is relative to 0.1.0-alpha.1. The decisions are written down in `docs/decisions.md`.
