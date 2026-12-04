@@ -275,6 +275,13 @@ mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIE
 mustFail("dashboard: masked stat value in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   Object.assign(statWidget(page), { value: "•••• •• 4567", masked: true });
 }), "expected valid, but failed: dashboard/valid/overview.json");
+// D18 / should 5: the auth layout carries no app navigation.
+for (const [key, value] of [["topbar", []], ["showNotifications", true], ["collapsibleSidebar", false]]) {
+  mustFail(`layout: auth with ${key} in a valid fixture`, "schema", ["fixtures/layout/valid/auth.json"], () =>
+    editJson("fixtures/layout/valid/auth.json", (layout) => {
+      layout[key] = value;
+    }), "expected valid, but failed: layout/valid/auth.json");
+}
 mustFail("layout: unknown-kind fixture set to a kind that exists", "schema", ["fixtures/layout/invalid/unknown-kind.json"], () =>
   editJson("fixtures/layout/invalid/unknown-kind.json", (layout) => {
     layout.kind = "auth";
