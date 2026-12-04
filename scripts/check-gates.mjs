@@ -459,6 +459,15 @@ for (const prop of ["old", "values"]) {
     page.props[prop] = { email: "user@example.com" };
   }), "expected valid, but failed: page/valid/auth-login-errors.json");
 }
+// D23: one message string per key in props.errors; the 422 body keeps lists.
+mustFail("D23: page errors as a list of messages", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
+  page.props.errors.email = ["These credentials do not match our records."];
+}), "expected valid, but failed: page/valid/auth-login-errors.json");
+mustFail("D23: 422 body with one string instead of a list", "schema", ["fixtures/validation-error/valid/form.json"], () =>
+  editJson("fixtures/validation-error/valid/form.json", (body) => {
+    const [key] = Object.keys(body.errors);
+    body.errors[key] = body.errors[key][0];
+  }), "expected valid, but failed: validation-error/valid/form.json");
 mustFail("D20: password field with a default", "schema", ["fixtures/field/valid/password.json"], () =>
   editJson("fixtures/field/valid/password.json", (field) => {
     field.default = "Synthetic-Pass-7781";
@@ -480,7 +489,7 @@ mustFail("D20 case: the follow-up page echoes the new password as old input", "c
   pfeStep(protocol, "after-without-current").body.props.schema.values.password = "Synthetic-New-9135";
 }), "password value of password submitted in step save-without-current is echoed back to member");
 mustFail("D20 case: an error message quotes the submitted current password", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
-  pfeStep(protocol, "after-without-new").body.props.errors.password = ["Must differ from Synthetic-Old-4821."];
+  pfeStep(protocol, "after-without-new").body.props.errors.password = "Must differ from Synthetic-Old-4821.";
 }), "password value of current_password submitted in step save-without-new is echoed back to member");
 mustFail("D20 case: page form answered 422", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
   const step = pfeStep(protocol, "save-without-new");

@@ -68,9 +68,7 @@
         "component": "Xitekit",
         "props": {
           "errors": {
-            "password": [
-              "New password is required."
-            ]
+            "password": "New password is required."
           },
           "schema": {
             "$v": 1,
@@ -135,9 +133,7 @@
         "component": "Xitekit",
         "props": {
           "errors": {
-            "current_password": [
-              "Current password is required."
-            ]
+            "current_password": "Current password is required."
           },
           "schema": {
             "$v": 1,

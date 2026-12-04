@@ -2820,13 +2820,13 @@ export interface PaletteResult {
   action: ClientAction;
 }
 /**
- * Inertia error bag of the page, `{}` when there are no errors. After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20). Keys are the dotted paths of `validation-error.schema.json`. A value is a list of messages (the ErrorBag shape) or a single message as Laravel's Inertia adapter sends it; which one is canonical is still open (open question 11). A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.
+ * Inertia error bag of the page, `{}` when there are no errors. After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20). Keys are the dotted paths of `validation-error.schema.json`. Each value is ONE non-empty message string, the Inertia convention (D23): when a key has several messages, the server joins them with a single space (`" "`) before sending; the client never joins or splits. This differs on purpose from the 422 body (`validation-error.schema.json`), which keeps a list of messages per key. A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "errors".
  */
 export interface XitekitPageErrors {
-  [k: string]: string | [string, ...string[]] | undefined;
+  [k: string]: string | undefined;
 }
 /**
  * Reveal v1 (§6a.5, §8.16): `POST {endpoint}/reveal {key, column}` returns the raw value only when the actor holds the reveal right for that column. The row is loaded through the actor scope first (out of scope is 404), then the right is checked (403). Every successful call writes an audit entry (common.schema.json#/$defs/auditEntry). This is the only way a client receives a raw sensitive value.
