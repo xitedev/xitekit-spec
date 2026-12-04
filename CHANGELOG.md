@@ -12,3 +12,4 @@
 - Canonical JSON rules and `scripts/check-canonical.mjs`.
 - CI jobs for Ajv validation, canonical JSON, version records, gitleaks, and a forbidden-term scrub.
 - Canonical JSON serializer keeps lexicographic key order for integer-like keys; datetime strings must be valid UTC RFC 3339 instants.
+- `docs/02-schema-contract.md` §8.17 now points at `docs/versioning.md` for the 0.x breaking-change rule.
