@@ -354,6 +354,27 @@ mustFail("auth links on a profile.edit preset", "schema", ["fixtures/auth/valid/
   editJson("fixtures/auth/valid/profile-edit.json", (form) => {
     form.links = { forgot: "/forgot-password" };
   }), "expected valid, but failed: auth/valid/profile-edit.json");
+// D16, D18: the Xitekit page envelope.
+const PAGE_DASH = "fixtures/page/valid/dashboard.json";
+const PAGE_LOGIN = "fixtures/page/valid/auth-login.json";
+mustFail("page: component other than Xitekit", "schema", [PAGE_DASH], () => editJson(PAGE_DASH, (page) => {
+  page.component = "Dashboard";
+}), "expected valid, but failed: page/valid/dashboard.json");
+mustFail("page: payload under another prop name", "schema", [PAGE_DASH], () => editJson(PAGE_DASH, (page) => {
+  page.props.dashboard = page.props.schema;
+  delete page.props.schema;
+}), "expected valid, but failed: page/valid/dashboard.json");
+mustFail("page: table page without data", "schema", ["fixtures/page/valid/table.json"], () => editJson("fixtures/page/valid/table.json", (page) => {
+  delete page.props.data;
+}), "expected valid, but failed: page/valid/table.json");
+for (const kind of ["app", "guest"]) {
+  mustFail(`page: auth.login preset with layout ${kind} (D18)`, "schema", [PAGE_LOGIN], () => editJson(PAGE_LOGIN, (page) => {
+    page.props.xk.layout = { kind };
+  }), "expected valid, but failed: page/valid/auth-login.json");
+}
+mustFail("page fixture deleted", "schema", ["fixtures/page"], () => {
+  unlinkSync(at(PAGE_DASH));
+}, "required fixture is missing: fixtures/page/valid/dashboard.json");
 mustFail("layout: unknown-kind fixture set to a kind that exists", "schema", ["fixtures/layout/invalid/unknown-kind.json"], () =>
   editJson("fixtures/layout/invalid/unknown-kind.json", (layout) => {
     layout.kind = "auth";
