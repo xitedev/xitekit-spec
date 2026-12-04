@@ -269,6 +269,28 @@ mustFail("dashboard: span wider than grid.cols in a valid fixture", "schema", [L
 mustFail("dashboard: grid.cols lowered below a span in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   page.grid.cols = 4;
 }), "exceeds grid.cols 4");
+// should 7: table widget features are a closed set of booleans; query features need a lazy url.
+for (const [name, features] of [["unknown flag", { export: true }], ["non-boolean flag", { pagination: "yes" }]]) {
+  mustFail(`dashboard: table widget features with ${name} in a valid fixture`, "schema", [LAZY], () => editJson(LAZY, (page) => {
+    page.widgets.find((w) => w.type === "table").features = features;
+  }), "expected valid, but failed: dashboard/valid/lazy-table.json");
+}
+mustFail("dashboard: embedded table widget with pagination", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  page.widgets.find((w) => w.type === "table").features = { pagination: true };
+}), "expected valid, but failed: dashboard/valid/overview.json");
+// nit 3 and should 4: the dashboard rules in lib.mjs are exercised by fixtures, so dropping one fails.
+mustFail("lib: SearchSpec rule dropped for embedded tables", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("problems.push(...searchSpecProblems(widget.table.search)", "void (0, searchSpecProblems(widget.table.search)"));
+}, "expected invalid, but passed: dashboard/invalid/embedded-table-search-allowlist.json");
+mustFail("validate: SearchSpec rule dropped for lazy table responses", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (ref === "dashboard#/$defs/tableWidgetResponse") return searchSpecProblems(value?.table?.search);', ""));
+}, "expected invalid, but passed: dashboard/defs/tableWidgetResponse/invalid/search-normalize-undeclared.json");
+mustFail("lib: span rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("widget.span > cols", "false"));
+}, "expected invalid, but passed: dashboard/invalid/span-exceeds-cols.json");
 mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   page.widgets[1].id = page.widgets[0].id;
 }), "is not unique");
