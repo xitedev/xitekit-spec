@@ -141,6 +141,8 @@
 | Drag-сорт | `POST {endpoint}/reorder` `{key, toIndex}` або `moveUp/moveDown` | |
 | Async options фільтра | `GET {endpoint}/options/{filter}?q=&page=&filterBy…` | `{items:[{value,label,depth?}], hasMore}` |
 
+Цільові URL `{endpoint}/…` клієнт будує конкатенацією (D25 у `docs/decisions.md`): рівно `endpoint + "/" + suffix`, де фіксований суфікс (`selection`, `reorder`, `reveal`) додається як є, а параметр шляху — одним сегментом `encodeURIComponent(String(param))` після фіксованого префікса (`actions/{key}`, `actions/runs/{runId}`, `buttons/{key}`, `options/{name}`). `endpoint` ніколи не закінчується на `/` і ніколи не дорівнює `/`; клієнт вставляє рівно один `/` і ніколи не прибирає, не додає й не нормалізує слеші; обчислений URL MUST відповідати `common.schema.json#/$defs/localHref`.
+
 Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `perPage`, `search`, `search[field]=`, `strict`; legacy-формат `filter=a:1;b:2` **не підтримується** (розд. 8.1, 8.14).
 
 ## 4. Форма
@@ -208,6 +210,8 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | Створити пов'язане (createNewModel) | відкрити вкладену модалку `create.form` з `fill`; по `saved` повернути `{value,label}` у батьківське поле (аналог `fillParent.<id>`) | |
 | Upload | `POST {endpoint}/upload/{field}` (multipart) → тимчасовий токен; при save токени переводяться в media | |
 | Dirty close | клієнт порівнює `values` з початковими → confirm | |
+
+Ціль оновлення — рівно `endpoint + "/" + encodeURIComponent(String(model.key))`; так само `resolve`, `validate`, `options/{name}`, `upload/{name}`: рівно один вставлений `/`, без прибирання, додавання чи нормалізації слешів, а обчислений URL MUST відповідати `localHref` (D25 у `docs/decisions.md`; `check:schema` перевіряє ціль оновлення кожної форми з `model`).
 
 Для `PageForm` той самий протокол. Сторінка Inertia отримує form schema як prop, а save іде через `router.post/put` (Inertia-форма з `errors` у props). Невдалий submit сторінкової форми через Inertia-візит відповідає `303 See Other` назад на сторінку форми, помилки приходять у `props.errors` наступного візиту, значення паролів не повертаються ніде; 422 лишається для модалок, drawer і JSON-клієнтів (D20 у `docs/decisions.md`). Усі redirect- і action-URL — same-origin (`localHref`, `endpoint`; там само). Кожен plain-JSON виклик під `/_xk/` (дані таблиці, options, selection, actions, reorder, reveal, завантаження/resolve/validate/JSON-збереження форми, lazy-віджет, палітра, notifications poll, uploads) несе заголовок `X-Xitekit: 1`, інакше сервер відповідає 400 до маршрутизації й перевірки доступу; Inertia-візити (`X-Inertia`) і URL сторінок — без змін (D24 у `docs/decisions.md`). `props.errors` сторінки має один рядок на ключ, тіло 422 — список (D23).
 

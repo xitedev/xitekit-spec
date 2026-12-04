@@ -225,7 +225,7 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | `profile.edit` | `auth.profile.title` | `auth.profile.save` | `post` |
 | `profile.password` | `auth.profile.password` | `auth.profile.update_password` | `post` |
 
-**Submit method.** Preset forms have no `model`, so there is no `PUT {endpoint}/{key}`: every preset posts `{values}` to its endpoint with `POST`. That includes `profile.edit`, which updates the signed-in actor's own profile at `POST /_xk/profile`; the backend implements `POST` there (`auth/valid/profile-edit.json`). `submit.method: "put"` still validates for compatibility, but backends need not accept it on preset endpoints.
+**Submit method.** Preset forms have no `model`, so there is no `PUT {endpoint}/{key}` (for a form with a model that target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` and must be a `localHref`, D25): every preset posts `{values}` to its endpoint with `POST`. That includes `profile.edit`, which updates the signed-in actor's own profile at `POST /_xk/profile`; the backend implements `POST` there (`auth/valid/profile-edit.json`). `submit.method: "put"` still validates for compatibility, but backends need not accept it on preset endpoints.
 
 **Field labels.** A field without `label` on a preset form is labelled from the dictionaries, first match wins:
 

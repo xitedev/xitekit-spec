@@ -14,7 +14,7 @@ There are two kinds of fixtures: **unit fixtures** that pin one schema, and **ca
 
 `valid*.json` and `invalid*.json` directly under `fixtures/<schema>/` work too. Every schema needs at least one valid and one invalid fixture (`npm run check:schema` fails otherwise). Some fixtures are pinned by name because the renderer and backends test against them (`REQUIRED_FIXTURES` in `scripts/validate.mjs`: the dashboard pages, every auth preset, the auth layout); deleting or renaming one fails `check:schema`.
 
-Rules JSON Schema cannot express are checked in `check:schema` too, and a fixture that breaks one counts as invalid: SearchSpec keys must be declared (wherever a SearchSpec appears, including tables inside dashboards), a dashboard's widget ids and embedded `table.id` values are unique, and a password input on a form carries no value (D20). Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
+Rules JSON Schema cannot express are checked in `check:schema` too, and a fixture that breaks one counts as invalid: SearchSpec keys must be declared (wherever a SearchSpec appears, including tables inside dashboards), a dashboard's widget ids and embedded `table.id` values are unique, a password input on a form carries no value (D20), and the update target of a form with a `model`, exactly `endpoint + "/" + encodeURIComponent(String(model.key))`, matches `localHref` (D25). Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
 
 ## Cases
 

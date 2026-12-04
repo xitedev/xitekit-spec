@@ -43,14 +43,14 @@ export type PlainText = string;
  */
 export type InlineText = string;
 /**
- * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one segment each, percent-encoded (`encodeURIComponent`).
+ * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "endpoint".
  */
 export type Endpoint = string;
 /**
- * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment (`PUT {endpoint}/{key}`) and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key.
+ * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + "/" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key travels as a JSON number, so one above 2^53-1 can reach a JavaScript client as a different id; large ids are string keys (open question 10).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "key".
@@ -251,7 +251,7 @@ export type Icon = string;
  */
 export type Color = string;
 /**
- * Options loaded from `GET {endpoint}/options/{source.options}`. `selected` carries labels for the current value.
+ * Options loaded from `GET {endpoint}/options/{source.options}` (exactly `endpoint + "/options/" + encodeURIComponent(String(source.options))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `selected` carries labels for the current value.
  */
 export type AsyncSelectField = FieldBase & {
   type?: "async_select";
@@ -386,7 +386,7 @@ export type KeyValueField = FieldBase & {
   addLabel?: PlainText;
 };
 /**
- * Upload via `POST {endpoint}/upload/{name}` returns a temporary token; the value holds tokens and kept media ids.
+ * Upload via `POST {endpoint}/upload/{name}` (exactly `endpoint + "/upload/" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) returns a temporary token; the value holds tokens and kept media ids.
  */
 export type FileField = FieldBase & {
   type?: "file";
@@ -484,7 +484,7 @@ export type Name2 = string;
  */
 export type Name3 = string;
 /**
- * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one segment each, percent-encoded (`encodeURIComponent`).
+ * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  */
 export type Endpoint1 = string;
 /**
@@ -556,7 +556,7 @@ export type Ability3 = string;
  */
 export type Ability4 = string;
 /**
- * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one segment each, percent-encoded (`encodeURIComponent`).
+ * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  */
 export type Endpoint2 = string;
 /**
@@ -1228,7 +1228,7 @@ export type FilterValue =
  */
 export type SortKey = string;
 /**
- * `POST {endpoint}/reorder` for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Every key is loaded through the actor scope first: any key outside it is 404 and nothing changes; then the reorder ability is checked (403). Success is 204 without a body.
+ * `POST {endpoint}/reorder` (exactly `endpoint + "/reorder"`, D25) for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Every key is loaded through the actor scope first: any key outside it is 404 and nothing changes; then the reorder ability is checked (403). Success is 204 without a body.
  *
  * This interface was referenced by `Table`'s JSON-Schema
  * via the `definition` "reorderRequest".
@@ -1313,7 +1313,7 @@ export type Cell = {
   props?: {};
 };
 /**
- * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment (`PUT {endpoint}/{key}`) and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key.
+ * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + "/" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key travels as a JSON number, so one above 2^53-1 can reach a JavaScript client as a different id; large ids are string keys (open question 10).
  */
 export type Key1 = number | string;
 /**
@@ -1457,6 +1457,8 @@ export interface FormBody {
   i18n?: string;
 }
 /**
+ * The model being edited. The update target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref` (`check:schema` checks it).
+ *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "model".
  */
@@ -1547,7 +1549,7 @@ export interface Option {
   color?: Color;
 }
 /**
- * Where async options come from: `GET {endpoint}/options/{options}`.
+ * Where async options come from: `GET {endpoint}/options/{options}` (exactly `endpoint + "/options/" + encodeURIComponent(String(options))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "source".
@@ -1719,7 +1721,7 @@ export interface FormPresetRules {
   fields?: {}[];
 }
 /**
- * `POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).
+ * `POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). The update target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` (D25): the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`. Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "saveRequest".
@@ -1755,7 +1757,7 @@ export interface FormConflictResponse {
   updatedAt?: Instant1;
 }
 /**
- * `POST {endpoint}/resolve` after a field with dependents changed.
+ * `POST {endpoint}/resolve` (exactly `endpoint + "/resolve"`, D25) after a field with dependents changed.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "resolveRequest".
@@ -1775,7 +1777,7 @@ export interface FormResolveResponse {
   values: {};
 }
 /**
- * `POST {endpoint}/validate` for live validation of one field.
+ * `POST {endpoint}/validate` (exactly `endpoint + "/validate"`, D25) for live validation of one field.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "validateRequest".
@@ -2284,7 +2286,7 @@ export interface TextFormatOptions {
   asLink?: boolean;
 }
 /**
- * `POST {endpoint}/buttons/{key}` for a row `action` command. The row is re-loaded through scope and the policy is checked for it.
+ * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "buttonRequest".
@@ -2314,7 +2316,7 @@ export interface Toast {
   timeout?: number | null;
 }
 /**
- * `POST {endpoint}/actions/{key}`. There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored.
+ * `POST {endpoint}/actions/{key}` (exactly `endpoint + "/actions/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "runRequest".
@@ -2335,7 +2337,7 @@ export interface BulkRunStarted {
   progress?: BulkRunProgress;
 }
 /**
- * `GET {endpoint}/actions/runs/{runId}`. `failed` counts rows refused by the per-row policy or failing in the handler.
+ * `GET {endpoint}/actions/runs/{runId}` (exactly `endpoint + "/actions/runs/" + encodeURIComponent(String(runId))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `failed` counts rows refused by the per-row policy or failing in the handler.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "runProgress".
@@ -2536,7 +2538,7 @@ export interface TableMeta {
   ignored: IgnoredParam[];
 }
 /**
- * Server-side selection state (§3, §8.3.1), scoped by table id and actor, never by Referer. Response of `POST {endpoint}/selection` and `meta.selection`. Keys outside the actor scope are dropped; `all` selects within the scope and the current filters.
+ * Server-side selection state (§3, §8.3.1), scoped by table id and actor, never by Referer. Response of `POST {endpoint}/selection` (exactly `endpoint + "/selection"`, D25) and `meta.selection`. Keys outside the actor scope are dropped; `all` selects within the scope and the current filters.
  */
 export interface Selection {
   count: number;
@@ -2742,7 +2744,7 @@ export interface NotificationSettings {
   channel?: string;
 }
 /**
- * Response of `GET {endpoint}/options/{name}` for async filters and fields. Items are already scoped and authorized for the actor.
+ * Response of `GET {endpoint}/options/{name}` (exactly `endpoint + "/options/" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for async filters and fields. Items are already scoped and authorized for the actor.
  */
 export interface OptionsResponse {
   items: Option[];
@@ -2843,7 +2845,7 @@ export interface XitekitPartialProps {
   errors?: XitekitPageErrors;
 }
 /**
- * Reveal v1 (§6a.5, §8.16): `POST {endpoint}/reveal {key, column}` returns the raw value only when the actor holds the reveal right for that column. The row is loaded through the actor scope first (out of scope is 404), then the right is checked (403). Every successful call writes an audit entry (common.schema.json#/$defs/auditEntry). This is the only way a client receives a raw sensitive value.
+ * Reveal v1 (§6a.5, §8.16): `POST {endpoint}/reveal {key, column}` (exactly `endpoint + "/reveal"`, D25) returns the raw value only when the actor holds the reveal right for that column. The row is loaded through the actor scope first (out of scope is 404), then the right is checked (403). Every successful call writes an audit entry (common.schema.json#/$defs/auditEntry). This is the only way a client receives a raw sensitive value.
  */
 export interface RevealResponse {
   value: (string | number | boolean | null) | Money | Phone;

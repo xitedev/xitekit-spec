@@ -42,7 +42,7 @@ npm run check
 
 | Script | Checks |
 | --- | --- |
-| `check:schema` | Ajv (draft 2020-12): every schema compiles, every fixture passes or fails as its path says, every schema has valid and invalid fixtures, fixtures pinned by name exist; rules JSON Schema cannot express (SearchSpec keys, unique dashboard widget and table ids, widget `span` within `grid.cols`, money stats at the ISO 4217 minor unit, no value on password inputs; also inside Xitekit pages) |
+| `check:schema` | Ajv (draft 2020-12): every schema compiles, every fixture passes or fails as its path says, every schema has valid and invalid fixtures, fixtures pinned by name exist; rules JSON Schema cannot express (SearchSpec keys, unique dashboard widget and table ids, widget `span` within `grid.cols`, money stats at the ISO 4217 minor unit, no value on password inputs, a form's computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a `localHref` (D25); also inside Xitekit pages) |
 | `check:canonical` | fixtures and `i18n/` are canonical JSON |
 | `check:version` | `SPEC_VERSION`, `package.json`, `CHANGELOG.md` and schema `$id` agree |
 | `check:cases` | scenario cases are complete, consistent and free of leaks; seeds run on SQLite; dashboard cases: widgets per actor, in-scope stats, lazy widget statuses; page forms: Inertia submits 303 to the form page with errors in the next visit, never 302 or 422, JSON clients 422 (D20, D22); a step under `/_xk/` with headers but no `X-Xitekit: 1` expects 400 (D24); no submitted password echoed, `Location` included |
