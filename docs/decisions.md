@@ -4,7 +4,7 @@
 
 Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open; they are listed at the end with the questions this release adds.
 
-`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout). They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`.
+`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire). They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`.
 
 ## Wire shapes
 
@@ -155,8 +155,9 @@ Only the `phone` mask is defined (`•••• •• ` plus the last `keep` di
 
 `kind: "dashboard"` is a page payload like `table` and `form`: `{$v, kind, id, title?, description?, grid?: {cols}, widgets}` (`schema/dashboard.schema.json`, `docs/dashboard.md`). Two widget types, discriminated by `type`; an unknown type is invalid.
 
-- **`stat`**: `value` is a JSON number, a plain decimal string or money `{amount, currency}`. The client formats it with the display locale; there is no `formatted`, so fixtures pin values only. `delta` is `{value, direction, tone?, unit?}`: `value` is a non-negative decimal string (the magnitude, never a number, so it is byte-stable and float-free), `direction` is `up | down | flat` and carries the sign, `tone` (`success | danger | warning | neutral | info`, default `neutral`) says good or bad independently of the direction, and `unit: "percent"` marks a percentage (otherwise the unit of the stat value). The contract had no tone enum (`color` is an open token), so `$defs/tone` is new.
-- **`table`**: exactly one of `table` + `data` (embedded schema and first page) or `url` (lazy `GET` under `/_xk/`, answering `{table, data}` or 403/404 with the S3 bodies). `data` is required with `table` because a table schema alone has no rows; the brief listed only `table`. Every table rule applies unchanged, including selection scope by `table.id` + actor. Embedded table ids and widget ids are unique per page (`check:schema`); across lazy tables it is a backend requirement.
+- **`stat`**: `value` is an integer, a non-integral decimal string or money `{amount, currency}`, each figure in exactly one encoding (D19). The client formats it with the display locale; there is no `formatted`, so fixtures pin values only. `delta` is `{value, direction, tone?, unit?}`: `value` is the non-negative magnitude under the same rule (a money amount string for a money stat without `unit`), `direction` is `up | down | flat` and carries the sign (`up` and `down` need a non-zero magnitude), `tone` (`success | danger | warning | neutral | info`, default `neutral`) says good or bad independently of the direction, and `unit: "percent"` marks a percentage (otherwise the unit of the stat value). The contract had no tone enum (`color` is an open token), so `$defs/tone` is new. Notifications keep their own `type` vocabulary (`success | error | warning | info`); a renderer maps tone `danger` and notification `error` to the same palette entry, and `neutral` has no notification counterpart.
+- **`table`**: exactly one of `table` + `data` (embedded schema and first page) or `url` (lazy, a segment-checked path under `/_xk/`, loaded with a plain JSON `GET` and the `X-Xitekit: 1` header, answering the bare `{table, data}`, 400 without the header, or 403/404 with the S3 bodies; transport in `docs/dashboard.md`). `data` is required with `table` because a table schema alone has no rows; the brief listed only `table`. Every table rule applies unchanged, including selection scope by `table.id` + actor; widget tables have ids of their own (D17). Embedded table ids and widget ids are unique per page (`check:schema`); across lazy tables it is a backend requirement. Interactive controls are opt-in through `features` (`pagination`, `sort`, `filters`, `search`, `selection`, all `false` by default); a flag that is off means no control on the client, and the matching query parameters on the lazy URL are ignored with reason `disabled`. Embedded widgets may only enable `selection`.
+- **Grid**: `span` is measured in `grid.cols` columns, 12 without `grid`, and may not exceed it (`check:schema`).
 - **Access**: no access key on widgets. A widget the actor may not see is absent, as for columns, fields and menu entries (§6a.2, §8.4); the server enforces it. No second vocabulary (`ability`, `can`, `visible`) is introduced.
 - **Masking**: stats are hidden, never masked. A stat whose figure the actor would only see masked is absent; `masked` and mask strings are invalid on a stat.
 - **Texts**: `title` and `label` are server-localized plain text, the convention of every other title in the contract. The common schema has no "text or i18n key" definition, and adding one only for dashboards would give the renderer two rules for the same kind of key. Without `title` the client shows `ui.dashboard.title`.
@@ -166,15 +167,36 @@ Only the `phone` mask is defined (`•••• •• ` plus the last `keep` di
 
 `layout.kind` is `app | guest | auth`. The open question from the Vue renderer ("which layout does an auth page use?") is answered:
 
-1. When `shared.xk.layout` is present, its `kind` wins.
-2. When it is absent, a form whose `preset` starts with `auth.` renders in `auth`.
-3. Servers should send `auth` for `auth.*` presets and `app` for `profile.*` presets; `guest` stays for public pages that are not auth pages.
+1. `auth.*` presets render in `auth`; the server must send it (D18, which replaces the "explicit `kind` wins" wording of the first draft of this decision).
+2. When no `shared.xk.layout` arrives, a form whose `preset` starts with `auth.` falls back to `auth`.
+3. Servers send `app` for `profile.*` presets; `guest` stays for public pages that are not auth pages.
+4. The auth layout has no app navigation: `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with `kind: "auth"`.
 
-A preset form without `title` or `submit.label` takes them from fixed dictionary keys (`auth.<preset>.title` / `auth.<preset>.submit`, `profile.edit` → `auth.profile.title` / `auth.profile.save`, `profile.password` → `auth.profile.password` / `auth.profile.update_password`; table in `docs/dashboard.md`). Wire texts stay plain text: a preset form that wants the dictionary label omits `submit.label`; it never sends a key string in a text field. Missing keys were added in all four locales; their uk, ru and ka wording is part of Q21.
+`auth.*` preset forms may carry `links: {forgot?, register?}` (shared href rule). A link that is absent is not rendered, which is how a backend switches off registration or password reset; the labels stay `auth.login.forgot_link` and `auth.login.register_link`.
+
+A preset form without `title` or `submit.label` takes them from fixed dictionary keys (`auth.<preset>.title` / `auth.<preset>.submit`, `profile.edit` → `auth.profile.title` / `auth.profile.save`, `profile.password` → `auth.profile.password` / `auth.profile.update_password`; table in `docs/dashboard.md`). Wire texts stay plain text: a preset form that wants the dictionary label omits `submit.label`; it never sends a key string in a text field. Missing keys were added in all four locales; their uk, ru and ka wording is part of Q21. A new-password input without `label` uses `ui.password.new`; field label fallbacks and the `POST` method of every preset (including `profile.edit`) are tabled in `docs/dashboard.md`.
+
+### D16. One Inertia component, `Xitekit`, with the payload in `schema`
+
+Every xitekit page, whatever its kind (form, table, dashboard, and the auth and profile presets), is the Inertia component `Xitekit`. Its props are `schema` (the page payload, told apart by `kind`), `xk` (shared props, `shared-props.schema.json`, as before), `errors` (the Inertia error bag) and, on table pages only, `data` (the first page of rows; partial reloads use `only: ["data"]` instead of the `table.rows` / `table.meta` of §3). Nothing else is a xitekit prop. `schema/page.schema.json` is this contract: `component` is the constant `Xitekit`, `props` is closed, and `props.schema` is one of form, table and dashboard. The generic `envelope.schema.json` and its fixtures are unchanged; they keep describing any Inertia page. This matches what the Vue renderer already does. Answers review question 1.
+
+### D17. Widget tables have ids of their own
+
+A dashboard table widget's `table.id` is distinct from the id of every full-page table, and unique within the dashboard. Selection state is keyed by table id and actor (Q17), so a shared id would share one selection between the widget and the full page. `check:schema` enforces uniqueness among embedded tables in one dashboard; the case DSL gives a lazy widget its own `tableId` and `endpoint`, and `check:cases` fails when `tableId` equals the full-page table id. Across pages it is a backend requirement, not expressible in a schema. Answers review question 2.
+
+### D18. `auth.*` presets always render in the `auth` layout
+
+The server must send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares. The client renders in the layout it is told; an `auth.*` page with another `layout.kind` is a server contract violation, and `page.schema.json` rejects it where page and shared props are in one document. When no layout arrives at all, the client falls back to `auth` for `auth.*` presets. This replaces "an explicit `kind` wins" from the first draft of D15 and `docs/dashboard.md`. Answers review question 3.
+
+### D19. Numbers on the wire
+
+A JSON number on the wire is an integer within the IEEE 754 safe range, |n| <= 2^53−1 (`common.schema.json#/$defs/safeInteger`). A value with a fractional part is a decimal string; money stays `{amount: decimal string, currency}` at the canonical currency scale (ISO 4217 minor unit, S4). For decimal strings that are not money, the canonical form is `common.schema.json#/$defs/decimal`: at least one fractional digit, the last one non-zero, no exponent, grouping, leading `+` or leading zeros. An integer is never written as a decimal string, so `"128"` and `"128.0"` are invalid and `"3.75"` is valid: every figure has exactly one encoding, which keeps the backends byte-identical without either side tracking a display scale. Display precision is the client's formatting choice.
+
+Applied in this release to dashboard `stat.value` and `delta.value` (a money stat's delta without `unit` is a money amount string). Older number-typed keys are not changed here; they are listed in open question 10. Answers review question 4.
 
 ## Still open
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 15 keys added in 0.3.0-alpha.0).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).
 
 New in 0.2.0-alpha.0:
 
@@ -185,8 +207,11 @@ New in 0.2.0-alpha.0:
 
 New in 0.3.0-alpha.0:
 
-5. **Widget refresh.** No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs.
-6. **More widget types.** Charts, lists, progress, and lazy stats (`url` on a stat) are not defined. Charts need a data shape that stays value-only on the wire.
-7. **Interaction in table widgets.** Paging, sorting, filtering and search inside a widget are not defined, because the query string belongs to the page and a dashboard may hold several tables.
+5. **Widget refresh** (deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs.
+6. **More widget types** (deferred). Charts, lists, progress, and lazy stats (`url` on a stat) are not defined. Charts need a data shape that stays value-only on the wire.
+7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
 8. **Delta comparison period.** The delta carries no "vs last month" text; today the stat `label` has to say it. A `delta.label` or `period` key is possible later.
 9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
+10. **Fractional and large numbers outside the dashboard.** D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to`; `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only). Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
+11. **Inertia error bag values.** `page.schema.json` accepts a list of messages (the `ErrorBag` shape of 422 bodies) or a single message string, as Laravel's Inertia adapter sends it. Which is canonical for `props.errors`?
+12. **Widget width without `span`.** The renderer picks it. Should the contract fix a default (one column, the full row, or a per-type default)?

@@ -4,28 +4,44 @@
 
 ## [0.3.0-alpha.0] - 2026-12-04
 
-Additive release for the pilot path login → app layout → dashboard → table. Breaking: none. Every existing valid fixture stays valid and every existing invalid fixture stays invalid. The decisions are D14 and D15 in `docs/decisions.md`; the dashboard contract is in `docs/dashboard.md`.
+Release for the pilot path login → app layout → dashboard → table. Every entry is relative to 0.2.0-alpha.0. Every valid fixture of 0.2.0-alpha.0 stays valid and every invalid one stays invalid, and no 0.2.0-alpha.0 fixture was edited except `auth/valid/login.json`, which gained the optional `links`. Two shared rules are stricter (see **Changed**): payloads that 0.2.0-alpha.0 accepted can now be rejected if they put whitespace or control characters in a link, or percent-escapes, dot segments or other characters outside `A-Z a-z 0-9 . _ ~ -` in a protocol endpoint. The decisions are D14–D19 in `docs/decisions.md`; the dashboard, page and auth contracts are in `docs/dashboard.md`.
 
 ### Added
 
 - Page kind `dashboard` (`schema/dashboard.schema.json`): `{$v, kind, id, title?, description?, grid?: {cols}, widgets}`. Widgets are discriminated by `type`:
-  - `stat`: `id`, `label`, `value` (JSON number, plain decimal string, or money `{amount, currency}`), optional `delta` `{value, direction, tone?, unit?}`, `icon`, `href`, `span`. The client formats values; there is no `formatted`. Stats the actor may not see are absent; stats are never masked.
-  - `table`: `id`, `title?`, `span?`, and either `table` + `data` (embedded table schema and first page) or `url` (lazy, `GET` under `/_xk/` answering `$defs/tableWidgetResponse` `{table, data}`).
+  - `stat`: `id`, `label`, `value`, optional `delta` `{value, direction, tone?, unit?}`, `icon`, `href`, `span`. The client formats values; there is no `formatted`. Stats the actor may not see are absent; stats are never masked.
+  - `table`: `id`, `title?`, `span?`, `features?`, and either `table` + `data` (embedded table schema and first page) or `url` (lazy, `GET` under `/_xk/` answering `$defs/tableWidgetResponse` `{table, data}`).
   - `$defs/tone` (`success`, `danger`, `warning`, `neutral`, `info`).
-- `check:schema` rejects a dashboard with duplicate widget ids or duplicate embedded `table.id` values, and applies the SearchSpec rules to embedded tables.
-- `check:schema` fails when a fixture consumers pin by name is missing (`REQUIRED_FIXTURES` in `scripts/validate.mjs`: dashboard, every auth preset, the auth layout).
-- Fixtures: `dashboard/{valid,invalid,defs}`, `auth/valid/{register,forgot,reset,verify,profile-edit}.json`, `auth/invalid/{register-email-without-autocomplete,profile-edit-with-model}.json`, `layout/valid/auth.json`, `layout/invalid/auth-with-topbar-item-without-action.json`, `shared-props/valid/auth-page.json`.
-- Dictionary keys in en, uk, ru and ka: `auth.<preset>.submit` for register, forgot, reset, verify and twofactor; `auth.profile.save`, `auth.profile.update_password`; `auth.field.name`, `auth.field.code`; `auth.login.forgot_link`, `auth.login.register_link`; `ui.dashboard.title`, `ui.dashboard.delta_up`, `ui.dashboard.delta_down`, `ui.dashboard.delta_flat`.
-- `check:gates` tests for the dashboard fixtures, the required fixtures and the layout negatives.
-- `docs/dashboard.md`; decisions D14 (dashboard) and D15 (auth layout and preset labels).
+- Numbers on the wire (D19): `common.schema.json#/$defs/safeInteger` (|n| <= 2^53−1) and `$defs/decimal` (canonical non-integral decimal string). `stat.value` is a safe integer, a canonical decimal string or money at the canonical currency scale; `delta.value` follows the same rule (a money amount string for a money stat without `unit`); `up`/`down` need a non-zero magnitude. Older number-typed keys are listed in open question 10.
+- `span` is measured in `grid.cols` (12 without `grid`) and may not exceed it; `grid.cols` has its own description.
+- Table widget `features` (`$defs/tableFeatures`): `{pagination, sort, filters, search, selection}`, all `false` by default. A flag that is off means no control on the client, and the matching query parameters on the lazy URL are ignored with reason `disabled`. Embedded widgets may only enable `selection`.
+- Lazy widget transport (`docs/dashboard.md`): plain JSON `GET` with `Accept: application/json` and `X-Xitekit: 1`, bare `{table, data}` body, 400 without the header, 403/404 with the S3 bodies, 401/419 to the session-expiry handling, 5xx to the widget error state.
+- `schema/page.schema.json`, the Xitekit page (D16): component `Xitekit` for every kind, payload in `props.schema` (form, table or dashboard), shared props in `props.xk`, a table page's first page in `props.data`, Inertia `errors`; an `auth.*` preset page with `xk.layout` must use `kind: "auth"` (D18).
+- Auth links: `auth.*` preset forms may carry `links: {forgot?, register?}` (shared href rule). An absent link is not rendered, which is how a backend disables registration or password reset. Rejected on other forms.
+- Case DSL: `subject: "dashboard"`, `input.json` `dashboard` (stat aggregates `count` and exact `sum` inside the actor scope, lazy table widgets with their own `tableId` and `endpoint`), request step `headers`, protocol status 400.
+- Access case `access/dashboard-widgets` (required): hidden revenue stat absent for manager and readonly, in-scope counts and sums, lazy widget 200/403/404/400, ignored query parameters. `check:cases` lints dashboard cases against the DSL and `seed.sql`.
+- `check:schema` rejects a dashboard with duplicate widget ids, duplicate embedded `table.id` values, or a `span` wider than `grid.cols`, and applies the SearchSpec rules to embedded tables and lazy table responses.
+- `check:schema` fails when a fixture consumers pin by name is missing (`REQUIRED_FIXTURES` in `scripts/validate.mjs`: dashboard, every auth preset, the auth layout, the Xitekit page).
+- Fixtures: `dashboard/{valid,invalid,defs}`, `page/{valid,invalid}`, `common/defs/endpoint`, new `common/defs/href` negatives (tab, CR, LF, space, NBSP, U+2028, U+FEFF, NUL, DEL, C1), `auth/valid/{register,forgot,reset,verify,profile-edit,login-without-links,login-registration-disabled}.json`, `auth/invalid/{register-email-without-autocomplete,profile-edit-with-model,links-*}.json`, `form/invalid/links-without-preset.json`, `layout/valid/auth.json`, `layout/invalid/auth-with-*.json`, `shared-props/valid/auth-page.json`, `case-input/invalid/dashboard-*.json`, `case-request/invalid/header-*.json`.
+- Dictionary keys in en, uk, ru and ka: `auth.<preset>.submit` for register, forgot, reset, verify and twofactor; `auth.profile.save`, `auth.profile.update_password`; `auth.field.name`, `auth.field.code`; `auth.login.forgot_link`, `auth.login.register_link`; `ui.dashboard.title`, `ui.dashboard.delta_up`, `ui.dashboard.delta_down`, `ui.dashboard.delta_flat`; `ui.password.new`.
+- `check:gates` tests for the dashboard fixtures and rules, lazy URL and href variants, stat encodings, the auth layout and links, the Xitekit page, the dashboard access case, and the required fixtures.
+- `docs/dashboard.md`; decisions D14 (dashboard), D15 (auth layout and preset labels), D16 (Xitekit page), D17 (widget table ids), D18 (auth layout rule), D19 (numbers on the wire).
 
 ### Changed
 
-- `layout.kind` accepts `auth` (`app | guest | auth`). An `auth.*` preset form renders in the `auth` layout when `shared.xk.layout` is absent; when it is present its `kind` wins. Servers should send `auth` for `auth.*` presets and `app` for `profile.*` presets. Consumers with an exhaustive switch over `layout.kind` need a branch for `auth`.
-- A preset form without `title` or `submit.label` takes them from the dictionary keys listed in D15 (previously renderer-defined).
-- Expected `*.schema.json` files in conformance cases may be `kind: "dashboard"`.
+- `common.schema.json#/$defs/href` rejects control characters (C0, DEL, C1) and any whitespace anywhere in the string, including tab, CR, LF, NBSP, U+2028 and U+FEFF. `/\t/evil.example` used to pass and resolve to `//evil.example`. Spaces in a link must be percent-encoded. Every link field already used this definition; no field had its own pattern.
+- `common.schema.json#/$defs/endpoint` is segment-wise: `/`-separated segments of `A-Z a-z 0-9 . _ ~ -`, no `.` or `..` segment, no empty segment, no `%`, `\`, whitespace, query or fragment. Before, any path without whitespace, `?` or `#` passed. No fixture changes.
+- `layout.kind` accepts `auth` (`app | guest | auth`). `kind: "auth"` forbids `topbar`, `showNotifications` and `collapsibleSidebar`. `auth.*` presets render in `auth`: the server must send it, and the client falls back to `auth` only when no layout arrives (D18). Consumers with an exhaustive switch over `layout.kind` need a branch for `auth`.
+- A preset form without `title` or `submit.label` takes them from the dictionary keys listed in D15 (previously renderer-defined); a new-password input without `label` uses `ui.password.new`. Every preset posts with `POST`, `profile.edit` included.
+- `meta.ignored` may list `page` and `perPage` (reason `disabled`) for lazy dashboard widgets with pagination off.
+- Expected `*.schema.json` files in conformance cases may be `kind: "dashboard"`; steps without a body may be 400.
+- `auth/valid/login.json` carries `links`; its previous content is `auth/valid/login-without-links.json`.
 - `check:gates` `restore()` removes paths a test created that do not exist in the repository.
-- Regenerated `types/index.d.ts` (new `Dashboard`, `DashboardWidget`, `StatWidget`, `StatValue`, `StatDelta`, `Tone`, `TableWidget`, `EmbeddedTableWidget`, `LazyTableWidget`, `WidgetUrl`, `TableWidgetResponse`, `DashboardGrid`). Some numbered aliases (`PlainText1`, `Identifier1`, …) are renumbered by the generator; import the titled types instead.
+- Regenerated `types/index.d.ts` (new `Dashboard`, `DashboardWidget`, `StatWidget`, `StatValue`, `StatDelta`, `Tone`, `TableWidget`, `EmbeddedTableWidget`, `LazyTableWidget`, `TableWidgetFeatures`, `WidgetUrl`, `TableWidgetResponse`, `DashboardGrid`, `SafeInteger`, `Decimal`, `AuthLinks`, `XitekitPage`, `XitekitPageProps`, `XitekitPagePayload`, `XitekitPageErrors`, and the case DSL types). Some numbered aliases (`PlainText1`, `Identifier1`, …) are renumbered by the generator; import the titled types instead.
+
+### Known gaps
+
+- Q15, Q16, Q18, Q20 and Q21 stay open; widget refresh and more widget types are deferred (open questions 5, 6). Open questions 8–12 in `docs/decisions.md`: delta period label, default layout for non-auth pages, number rule outside dashboards, Inertia error bag values, width without `span`.
 
 ## [0.2.0-alpha.0] - 2026-12-04
 
