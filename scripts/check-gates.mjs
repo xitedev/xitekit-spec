@@ -350,6 +350,10 @@ for (const [name, edit] of [
     edit(page.widgets.find((w) => w.id === "revenue"));
   }), "decimal place(s) for USD");
 }
+mustFail("dashboard-widgets: admin revenue at scale 3 (117.740)", "schema", [`${DW}/expected.admin.schema.json`], () =>
+  editJson(`${DW}/expected.admin.schema.json`, (page) => {
+    page.widgets[1].value.amount = "117.740";
+  }), "amount 117.740 must have exactly 2 decimal place(s) for USD");
 mustFail("lib: money scale rule dropped", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("return scale === minor ? [] :", "return true ? [] :"));
