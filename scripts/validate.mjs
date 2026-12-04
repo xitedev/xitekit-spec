@@ -179,6 +179,7 @@ function checkProtocolBodies(file, protocol) {
 const REQUIRED_FIXTURES = [
   "auth/valid/forgot.json",
   "auth/valid/login.json",
+  "auth/valid/login-without-links.json",
   "auth/valid/profile-edit.json",
   "auth/valid/profile-password.json",
   "auth/valid/register.json",

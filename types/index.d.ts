@@ -8,8 +8,11 @@ export type AuthForm = Form;
  * Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: "form"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).
  */
 export type Form = FormBody & {
+  [k: string]: unknown | undefined;
+} & {
   kind?: "form";
   preset?: FormPreset;
+  links?: AuthLinks;
 };
 /**
  * Contract generation marker `$v`. Breaking wire changes move to `$v: 2` with a new fixture branch.
@@ -1568,6 +1571,16 @@ export interface FormSubmit {
 export interface LockedState {
   token: string;
   expiresAt?: Instant1;
+}
+/**
+ * Secondary links of an `auth.*` preset page: `forgot` ("Forgot password?", label `auth.login.forgot_link`) and `register` ("Create an account", label `auth.login.register_link`). A link that is absent MUST NOT be rendered: that is how a backend switches off registration or password reset. The client never builds these URLs itself. Only on `auth.*` presets.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "authLinks".
+ */
+export interface AuthLinks {
+  forgot?: Href;
+  register?: Href;
 }
 /**
  * Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*` (answers are 422 or a redirect, `auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`.
