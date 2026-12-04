@@ -9,6 +9,7 @@ import {
   rel,
   resolveRef,
   root,
+  searchSpecProblems,
 } from "./lib.mjs";
 
 let failed = 0;
@@ -67,6 +68,17 @@ for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".sch
   if (loaded.ok) lintKeys(basename(file), loaded.value, "");
 }
 
+// Rules JSON Schema cannot express. A fixture that breaks one counts as invalid.
+function semanticProblems(ref, value) {
+  const spec =
+    ref === "search" ? value
+    : ref === "table" ? value?.search
+    : ref === "case-input" ? value?.table?.search
+    : ref === "case" && value?.kind === "search" ? value.spec
+    : undefined;
+  return spec ? searchSpecProblems(spec) : [];
+}
+
 const coverage = new Map([...ids.keys()].map((schemaId) => [schemaId, { valid: 0, invalid: 0 }]));
 const validatorCache = new Map();
 function validatorFor(ref) {
@@ -110,9 +122,11 @@ for (const file of files) {
     continue;
   }
 
-  const ok = validate(loaded.value);
+  const schemaOk = validate(loaded.value);
+  const problems = schemaOk ? semanticProblems(target.ref, loaded.value) : [];
+  const ok = schemaOk && problems.length === 0;
   if (target.expectValid && !ok) {
-    fail(`expected valid, but failed: ${relPath} (${target.ref})`, validate.errors);
+    fail(`expected valid, but failed: ${relPath} (${target.ref})`, schemaOk ? problems : validate.errors);
     continue;
   }
   if (!target.expectValid && ok) {

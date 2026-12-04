@@ -11,7 +11,8 @@
   ],
   "fields": [
     "name",
-    "sku"
+    "sku",
+    "phone"
   ],
   "keyExact": true,
   "minLength": 2,

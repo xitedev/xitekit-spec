@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { fixturesDir, listFiles, loadJson, readText, rel, root } from "./lib.mjs";
+import { fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems } from "./lib.mjs";
 
 let failed = 0;
 let checked = 0;
@@ -218,11 +218,14 @@ const NORMALIZERS = {
 };
 const quote = (name) => `"${name.replaceAll('"', '""')}"`;
 const escapeLike = (value) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+// Largest key a digits-only fragment can match (signed 64-bit, as in PHP int and Rust i64).
+const MAX_KEY = 2n ** 63n - 1n;
 
 function openDatabase(seedPath) {
   const db = new DatabaseSync(":memory:");
   const text = (fn) => (value) => (value === null ? null : fn(String(value)));
-  // SQLite lower() folds ASCII only; the contract folds every letter, like LOWER() on mysql/pgsql.
+  // SQLite lower() folds ASCII only; the contract folds every letter (Unicode default case
+  // mapping, locale-independent), like a UDF on SQLite or an ICU collation on pgsql.
   db.function("xk_lower", { deterministic: true }, text((v) => v.toLowerCase()));
   for (const [name, fn] of Object.entries(NORMALIZERS)) {
     db.function(`xk_${name}`, { deterministic: true }, text(fn));
@@ -239,6 +242,8 @@ function parseQuery(url) {
 /**
  * One SQL predicate per (field, token). `field` is `name` or `relation.name`.
  * Returns null when the field cannot match (e.g. the normalizer erased the token).
+ * Every LIKE carries `ESCAPE '\'`: SQLite has no default escape character, MySQL and
+ * PostgreSQL use `\`, so the clause is what makes `\_` and `\%` mean the same everywhere.
  */
 function fieldPredicate(ctx, field, token, how, args) {
   const [relationName, column] = field.includes(".") ? field.split(".") : [null, field];
@@ -255,9 +260,10 @@ function fieldPredicate(ctx, field, token, how, args) {
     predicate = `${expr} = ?`;
     args.push(term);
   } else if (how.op === "pattern") {
-    predicate = `${expr} LIKE ?`;
+    predicate = `${expr} LIKE ? ESCAPE '\\'`;
     args.push(term);
   } else {
+    // `full_text` falls back to `like` on SQLite.
     const strategy = ctx.spec.strategy?.[field] ?? "like";
     predicate = `${expr} LIKE ? ESCAPE '\\'`;
     args.push(strategy === "prefix" ? `${escapeLike(term)}%` : `%${escapeLike(term)}%`);
@@ -275,99 +281,141 @@ function fieldPredicate(ctx, field, token, how, args) {
 
 const anyOf = (parts) => (parts.length === 0 ? "0" : `(${parts.join(" OR ")})`);
 const allOf = (parts) => (parts.length === 0 ? "1" : `(${parts.join(" AND ")})`);
-const tokens = (text) => text.split(/\s+/).filter(Boolean);
+// Unicode White_Space, not JavaScript `\s` (which adds U+FEFF and drops U+0085).
+const SPACE = /\p{White_Space}+/u;
+const trimSpace = (text) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+const tokens = (text) => text.split(SPACE).filter(Boolean);
+const codePoints = (text) => [...text].length;
+const relationFields = (spec) => (spec.relations ?? []).flatMap((r) => r.fields.map((f) => `${r.path}.${f}`));
 
-function hybridTerm(ctx, term, fields, args) {
-  const exact = fields === null ? ctx.spec.exact ?? [] : [];
-  const searched = fields ?? [...(ctx.spec.fields ?? []), ...(ctx.spec.relations ?? []).flatMap((r) => r.fields.map((f) => `${r.path}.${f}`))];
-  const fragments = fields === null && ctx.spec.splitByComma ? term.split(",").map((f) => f.trim()).filter(Boolean) : [term];
+/**
+ * Hybrid. `target` is null for `search=` (all fields, relations and exact fields, plus
+ * keyExact and splitByComma) or one key for `search[key]=`, which runs the same pipeline on
+ * that key only: LIKE when the key is a field or relation field, `=` when it is in `exact`.
+ */
+function hybridTerm(ctx, term, target, args) {
+  const spec = ctx.spec;
+  const like = target === null ? [...(spec.fields ?? []), ...relationFields(spec)] : [...(spec.fields ?? []), ...relationFields(spec)].filter((f) => f === target);
+  const exact = target === null ? spec.exact ?? [] : (spec.exact ?? []).filter((f) => f === target);
+  const fragments = target === null && spec.splitByComma ? term.split(",").map(trimSpace).filter(Boolean) : [term];
   return anyOf(
     fragments.map((fragment) => {
       const perToken = tokens(fragment).map((token) =>
         anyOf([
-          ...searched.map((field) => fieldPredicate(ctx, field, token, { op: "like", normalize: true }, args)),
+          ...like.map((field) => fieldPredicate(ctx, field, token, { op: "like", normalize: true }, args)),
           ...exact.map((field) => fieldPredicate(ctx, field, token, { op: "eq", normalize: true }, args)),
         ].filter(Boolean)),
       );
       const match = allOf(perToken);
-      if (fields === null && ctx.spec.keyExact && /^[0-9]+$/.test(fragment)) {
-        args.push(Number(fragment));
-        return `(${match} OR t.${quote(ctx.input.resource.key)} = ?)`;
+      if (target === null && spec.keyExact && /^[0-9]+$/.test(fragment)) {
+        // Numeric value of the fragment: leading zeros are ignored ("007" is key 7), and a
+        // value above 2^63-1 matches no key. BigInt keeps every digit.
+        const key = BigInt(fragment);
+        if (key <= MAX_KEY) {
+          args.push(key);
+          return `(${match} OR t.${quote(ctx.input.resource.key)} = ?)`;
+        }
       }
       return match;
     }),
   );
 }
 
-function exactTerm(ctx, term, fields, args) {
-  const searched = fields ?? [...(ctx.spec.fields ?? []), ...(ctx.spec.relations ?? []).flatMap((r) => r.fields.map((f) => `${r.path}.${f}`))];
+function exactTerm(ctx, term, target, args) {
+  const all = [...(ctx.spec.fields ?? []), ...relationFields(ctx.spec)];
+  const searched = target === null ? all : [target];
   return anyOf(searched.map((field) => fieldPredicate(ctx, field, term, { op: "eq", normalize: true }, args)).filter(Boolean));
 }
 
-function strictTerm(ctx, term, fields, args) {
-  const searched = fields ?? ctx.spec.fields ?? [];
+/** Strict: the whole term is a LIKE pattern on root fields only (relation keys never get here). */
+function strictTerm(ctx, term, target, args) {
+  const searched = target === null ? ctx.spec.fields ?? [] : [target];
   return anyOf(searched.map((field) => fieldPredicate(ctx, field, term, { op: "pattern", normalize: false }, args)).filter(Boolean));
+}
+
+/** The SearchSpec as one actor sees it: hidden columns are gone from every list (§6a.2). */
+function effectiveSpec(spec, hidden) {
+  const keep = (list) => list?.filter((key) => !hidden.has(key.split(".")[0]));
+  const out = { ...spec, fields: keep(spec.fields), exact: keep(spec.exact), allowlist: keep(spec.allowlist) };
+  for (const key of ["fields", "exact", "allowlist"]) if (out[key] === undefined) delete out[key];
+  return out;
 }
 
 function runSearchCase(where, dir, manifest) {
   const input = loadJson(resolve(dir, manifest.input)).value;
   const actors = manifest.actors ? loadJson(resolve(dir, manifest.actors)).value : {};
   const db = openDatabase(resolve(dir, manifest.seed));
-  const spec = manifest.spec;
-  const ctx = { spec, input };
   const { path, params } = parseQuery(manifest.url);
   if (path !== input.table.url) {
     fail(`${where}: url path ${path} is not the table url ${input.table.url}`);
   }
-  const columns = new Set(input.table.columns.map((c) => c.name));
+  for (const problem of searchSpecProblems(manifest.spec)) fail(`${where}: spec ${problem}`);
   const ignored = [];
   const where_ = [];
   const args = [];
 
-  if (manifest.actor) {
-    const actor = actors[manifest.actor];
-    if (!actor) {
-      fail(`${where}: actor ${manifest.actor} is not in ${manifest.actors}`);
-    } else if (!actor.abilities.includes(input.scope.bypass)) {
-      for (const condition of input.scope.where) {
-        where_.push(`t.${quote(condition.column)} = ?`);
-        args.push(actor.attributes[condition.actor]);
-      }
+  const actor = manifest.actor ? actors[manifest.actor] : undefined;
+  if (manifest.actor && !actor) {
+    fail(`${where}: actor ${manifest.actor} is not in ${manifest.actors}`);
+  }
+  const abilities = new Set(actor?.abilities ?? []);
+  if (actor && !abilities.has(input.scope.bypass)) {
+    for (const condition of input.scope.where) {
+      where_.push(`t.${quote(condition.column)} = ?`);
+      args.push(actor.attributes[condition.actor]);
     }
   }
+  // A column guarded by `see` is hidden from an actor without that ability (and from no actor).
+  const hidden = new Set(input.table.columns.filter((c) => c.see && !abilities.has(c.see)).map((c) => c.name));
+  const columns = new Set(input.table.columns.map((c) => c.name).filter((name) => !hidden.has(name)));
+  const spec = effectiveSpec(manifest.spec, hidden);
+  const ctx = { spec, input };
 
   let strict = spec.mode === "strict";
-  if (params.some(([key]) => key === "strict")) {
-    const value = params.find(([key]) => key === "strict")[1];
-    if (spec.strictToggle) {
+  params.forEach(([key, value], index) => {
+    if (key !== "strict") return;
+    if (spec.enabled && spec.strictToggle) {
       strict = value === "1";
     } else {
-      ignored.push({ param: "strict", value, reason: "disabled", at: params.findIndex(([key]) => key === "strict") });
+      ignored.push({ param: "strict", value, reason: "disabled", at: index });
     }
-  }
-  const termFor = (term, fields) => {
-    const trimmed = term.trim();
-    if (trimmed === "" || trimmed.length < (spec.minLength ?? 0)) {
+  });
+  const termFor = (term, target) => {
+    const trimmed = trimSpace(term);
+    if (trimmed === "" || codePoints(trimmed) < (spec.minLength ?? 0)) {
       return null;
     }
     if (strict) {
-      return strictTerm(ctx, trimmed, fields, args);
+      return strictTerm(ctx, trimmed, target, args);
     }
-    return spec.mode === "exact" ? exactTerm(ctx, trimmed, fields, args) : hybridTerm(ctx, trimmed, fields, args);
+    return spec.mode === "exact" ? exactTerm(ctx, trimmed, target, args) : hybridTerm(ctx, trimmed, target, args);
   };
 
   params.forEach(([key, value], index) => {
     const field = /^search\[([^\]]+)\]$/.exec(key);
     const filter = /^filter\[([^\]]+)\]$/.exec(key);
     if (key === "search") {
-      const predicate = spec.enabled ? termFor(value, null) : null;
+      if (!spec.enabled) {
+        ignored.push({ param: key, value, reason: "disabled", at: index });
+        return;
+      }
+      const predicate = termFor(value, null);
       if (predicate) where_.push(predicate);
     } else if (field) {
+      if (!spec.enabled) {
+        ignored.push({ param: key, reason: "disabled", at: index });
+        return;
+      }
       if (!(spec.allowlist ?? []).includes(field[1])) {
         ignored.push({ param: key, reason: columns.has(field[1]) ? "not_allowed" : "unknown", at: index });
         return;
       }
-      const predicate = termFor(value, [field[1]]);
+      if (strict && field[1].includes(".")) {
+        // Strict searches root fields only; a relation key is switched off, not unknown.
+        ignored.push({ param: key, reason: "disabled", at: index });
+        return;
+      }
+      const predicate = termFor(value, field[1]);
       if (predicate) where_.push(predicate);
     } else if (filter) {
       const declared = (input.table.filters ?? []).find((f) => f.name === filter[1]);

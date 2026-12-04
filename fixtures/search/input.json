@@ -62,6 +62,13 @@
         "name": "status",
         "title": "Status",
         "type": "badge"
+      },
+      {
+        "name": "note",
+        "searchable": true,
+        "see": "products.note.view",
+        "title": "Note",
+        "type": "text"
       }
     ],
     "endpoint": "/_xk/table/products",

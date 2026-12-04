@@ -168,3 +168,27 @@ export function resolveRef(ids, ref) {
 export function readText(path) {
   return readFileSync(path, "utf8");
 }
+
+/**
+ * Cross-key rules of a SearchSpec that JSON Schema cannot express. Every `allowlist`,
+ * `normalize` and `strategy` key must be declared in `fields`, `exact` or a relation's
+ * `fields` (as `path.field`). Returns a list of problems; empty means consistent.
+ */
+export function searchSpecProblems(spec) {
+  if (!spec || typeof spec !== "object") return [];
+  const declared = new Set([
+    ...(spec.fields ?? []),
+    ...(spec.exact ?? []),
+    ...(spec.relations ?? []).flatMap((r) => (r.fields ?? []).map((f) => `${r.path}.${f}`)),
+  ]);
+  const problems = [];
+  for (const key of spec.allowlist ?? []) {
+    if (!declared.has(key)) problems.push(`allowlist key ${key} is not in fields, exact or relations`);
+  }
+  for (const map of ["normalize", "strategy"]) {
+    for (const key of Object.keys(spec[map] ?? {})) {
+      if (!declared.has(key)) problems.push(`${map} key ${key} is not in fields, exact or relations`);
+    }
+  }
+  return problems;
+}

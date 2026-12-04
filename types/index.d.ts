@@ -1256,16 +1256,19 @@ export interface OptionsSource {
   options: Name;
 }
 /**
- * Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here. There is no `contains` mode. Matching is case-insensitive for every letter (LOWER on both sides, not ASCII-only). `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key and is joined with AND. Terms are trimmed first. Outside strict mode `%`, `_` and `\` in a term are literal.
+ * Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
  */
 export interface SearchSpec {
+  /**
+   * `false` switches search off: `search=`, `search[key]=` and `strict=` are ignored and reported with reason `disabled`.
+   */
   enabled: boolean;
   /**
    * SearchDriver implementation. Only the built-in SQL driver exists in v1; the key is reserved for external engines.
    */
   driver?: "sql";
   /**
-   * Default mode. `hybrid`: the term is split on whitespace and every token must match somewhere (AND between tokens, OR between fields and relations); `fields` and relations use the per-field `strategy`, `exact[]` fields are compared with `=`. `exact`: the whole term is compared with `=` on every field and relation field, no tokens, no partial match. `strict` (or `strict=1` when `strictToggle` is true): the whole term is a LIKE pattern on root `fields` only; the caller supplies wildcards; no relations, no `keyExact`, no normalizers.
+   * Default mode. `hybrid`: the term is split into tokens and every token must match somewhere (AND between tokens, OR between fields and relations); `fields` and relations use the per-field `strategy`, `exact[]` fields are compared with `=`. `exact`: the whole term is compared with `=` on every field and relation field, no tokens, no partial match. `strict` (or `strict=1` when `strictToggle` is true): the whole term is a LIKE pattern (with `ESCAPE '\'`) on root `fields` only; the caller supplies wildcards; no relations, no `keyExact`, no normalizers. In strict mode `search[key]=` on a root key is a LIKE pattern on that key, and a relation key (`brand.name`) is ignored with reason `disabled`.
    */
   mode?: "hybrid" | "exact" | "strict";
   /**
@@ -1278,7 +1281,7 @@ export interface SearchSpec {
    */
   fields?: Name[];
   /**
-   * Root columns compared with `=` for each token in hybrid mode.
+   * Root columns compared with `=` (after normalizing) for each token in hybrid mode, for `search=` and for `search[key]=` on that key. Never matched partially.
    */
   exact?: Name[];
   /**
@@ -1286,11 +1289,11 @@ export interface SearchSpec {
    */
   relations?: SearchRelation[];
   /**
-   * Keys accepted as `search[key]=`. Each key is a root field or `relation.field` declared above. Other keys are ignored and reported in `meta.ignored`: `not_allowed` for a visible column, `unknown` otherwise (including hidden columns). Absent means no per-field search.
+   * Keys accepted as `search[key]=`. Each key must be declared in `fields`, `exact` or a relation's `fields` as `path.field` (checked by `check:schema`). Other keys are ignored and reported in `meta.ignored`: `not_allowed` for a visible column, `unknown` otherwise (including hidden columns). Absent means no per-field search.
    */
   allowlist?: Path[];
   /**
-   * Hybrid only: a fragment that is all digits also matches the primary key with `=`.
+   * Hybrid `search=` only: a fragment of ASCII digits also matches the primary key with `=`. The fragment is read as an unsigned decimal integer without loss: leading zeros are ignored (`007` is key 7), and a value above 2^63-1 matches no key. Never parse it through a float.
    */
   keyExact?: boolean;
   /**
@@ -1298,17 +1301,17 @@ export interface SearchSpec {
    */
   splitByComma?: boolean;
   /**
-   * Trimmed terms shorter than this add no constraint.
+   * Trimmed terms shorter than this many Unicode code points add no constraint.
    */
   minLength?: number;
   /**
-   * Per-field normalizer applied to both the term (per token) and the column (SQL `REGEXP_REPLACE` or equivalent). `digits` keeps 0-9; `alnum_upper` keeps ASCII letters and digits and uppercases them. A token that normalizes to an empty string cannot match that field. Not applied in strict mode.
+   * Per-field normalizer applied to both the term (per token) and the column (SQL `REGEXP_REPLACE` or equivalent). `digits` keeps 0-9; `alnum_upper` keeps ASCII letters and digits and uppercases them. A token that normalizes to an empty string cannot match that field. Not applied in strict mode. Keys must be declared fields.
    */
   normalize?: {
     [k: string]: "digits" | "alnum_upper" | undefined;
   };
   /**
-   * Per-field match strategy for hybrid tokens. `like` (default) is `%term%`; `prefix` is `term%`; `full_text` uses the engine full-text index on mysql, mariadb and pgsql and falls back to `like` on sqlite.
+   * Per-field match strategy for hybrid tokens. `like` (default) is `%term%`; `prefix` is `term%`; `full_text` uses the engine full-text index on mysql, mariadb and pgsql and falls back to `like` on sqlite. Keys must be declared fields.
    */
   strategy?: {
     [k: string]: "like" | "prefix" | "full_text" | undefined;

@@ -10,7 +10,8 @@ CREATE TABLE products (
   sku TEXT NOT NULL,
   phone TEXT,
   status TEXT NOT NULL,
-  brand_id INTEGER NOT NULL REFERENCES brands (id)
+  brand_id INTEGER NOT NULL REFERENCES brands (id),
+  note TEXT
 );
 CREATE TABLE variants (
   id INTEGER PRIMARY KEY,

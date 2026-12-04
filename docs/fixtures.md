@@ -72,6 +72,18 @@ These keep expected files byte-stable across backends:
 
 `fixtures/search/<case>/case.json` shares `seed.sql`, `input.json` and `actor.json` from `fixtures/search/`. Each case gives a `SearchSpec`, a page URL and the expected matching keys as a set (`expected_ids`, ascending), plus `expected_ignored`. Search runs in the same `SELECT` as scope and filters.
 
+Rules the search cases pin (see `schema/search.schema.json`):
+
+- Tokens split on Unicode White_Space (U+00A0 yes, U+FEFF no); `minLength` counts code points. PHP needs `preg_split('/\p{White_Space}+/u', …)` and `mb_strlen`; Rust `split_whitespace` and `chars().count()` already agree.
+- Case folding is Unicode default case mapping, independent of locale. See `docs/decisions.md` (Q9) for what SQLite, PostgreSQL and MySQL need.
+- Every LIKE is `LIKE ? ESCAPE '\'`, in every mode and on every database. SQLite has no default escape character, so without the clause `spare\_part` matches nothing there (`strict-escape`).
+- `search[key]=` runs the global pipeline on one key: LIKE for a field or relation field, `=` for an `exact` key (`field-exact-*`).
+- Strict mode searches root fields only; `search[relation.field]=` is ignored with reason `disabled` (`strict-relation-key`).
+- `enabled: false` ignores `search=`, `search[key]=` and `strict=` with reason `disabled` (`search-disabled`).
+- A column the actor cannot see (`see` in `input.json`) drops out of `fields`, `exact` and `allowlist`; `search[hidden]=` is `unknown` (`hidden-column-key`).
+- `keyExact` reads a digits-only fragment as an integer without loss: `007` is key 7, a value above 2^63−1 matches no key.
+- `allowlist`, `normalize` and `strategy` keys must be declared in `fields`, `exact` or a relation; `check:schema` rejects a SearchSpec that breaks this, wherever it appears.
+
 ### Codec cases (`kind: "money"`, `kind: "phone"`)
 
 `fixtures/money/{canonicalize,divide,convert,format}/` and `fixtures/phone/parse/` hold input → output vectors. Money arithmetic is exact decimal: HALF_EVEN for division and conversion, HALF_UP for display.

@@ -2,7 +2,8 @@
   "admin": {
     "abilities": [
       "products.view",
-      "products.view_any"
+      "products.view_any",
+      "products.note.view"
     ],
     "attributes": {
       "team_id": 10
