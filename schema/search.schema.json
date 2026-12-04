@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xitedev.github.io/xitekit-spec/0.1.0-alpha.1/schema/search.schema.json",
   "title": "SearchSpec",
-  "description": "Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here. There is no `contains` mode.",
+  "description": "Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here. There is no `contains` mode. Matching is case-insensitive for every letter (LOWER on both sides, not ASCII-only). `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key and is joined with AND. Terms are trimmed first. Outside strict mode `%`, `_` and `\\` in a term are literal.",
   "type": "object",
   "required": [
     "enabled"
@@ -16,7 +16,7 @@
       "const": "sql"
     },
     "mode": {
-      "description": "Default mode. `hybrid`: every whitespace token must match somewhere (AND between tokens, OR between fields and relations); `exact[]` fields are also compared with `=`. `exact`: `=` on every field, no partial match. `strict`: LIKE without automatic `%` on root `fields` only.",
+      "description": "Default mode. `hybrid`: the term is split on whitespace and every token must match somewhere (AND between tokens, OR between fields and relations); `fields` and relations use the per-field `strategy`, `exact[]` fields are compared with `=`. `exact`: the whole term is compared with `=` on every field and relation field, no tokens, no partial match. `strict` (or `strict=1` when `strictToggle` is true): the whole term is a LIKE pattern on root `fields` only; the caller supplies wildcards; no relations, no `keyExact`, no normalizers.",
       "enum": [
         "hybrid",
         "exact",
@@ -25,7 +25,7 @@
       "default": "hybrid"
     },
     "strictToggle": {
-      "description": "Allows `strict=1` in the URL. When false the parameter is ignored and reported in `meta.ignored`.",
+      "description": "Allows `strict=1` in the URL. When false the parameter is ignored and reported in `meta.ignored` as `{\"param\": \"strict\", \"value\": \"1\", \"reason\": \"disabled\"}`.",
       "type": "boolean",
       "default": false
     },
@@ -56,7 +56,7 @@
       }
     },
     "allowlist": {
-      "description": "Keys accepted as `search[key]=`. Each key is a root field or `relation.field` declared above. Any other key is ignored and reported in `meta.ignored`. Absent means no per-field search.",
+      "description": "Keys accepted as `search[key]=`. Each key is a root field or `relation.field` declared above. Other keys are ignored and reported in `meta.ignored`: `not_allowed` for a visible column, `unknown` otherwise (including hidden columns). Absent means no per-field search.",
       "type": "array",
       "items": {
         "$ref": "common.schema.json#/$defs/path"
@@ -80,7 +80,7 @@
       "default": 0
     },
     "normalize": {
-      "description": "Per-field normalizer applied to both the term and the column (SQL `REGEXP_REPLACE` or equivalent). `digits` keeps 0-9; `alnum_upper` keeps ASCII letters and digits and uppercases them. Not applied in strict mode.",
+      "description": "Per-field normalizer applied to both the term (per token) and the column (SQL `REGEXP_REPLACE` or equivalent). `digits` keeps 0-9; `alnum_upper` keeps ASCII letters and digits and uppercases them. A token that normalizes to an empty string cannot match that field. Not applied in strict mode.",
       "type": "object",
       "propertyNames": {
         "$ref": "common.schema.json#/$defs/path"
