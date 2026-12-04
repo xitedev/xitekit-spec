@@ -304,7 +304,7 @@
     },
     "table": {
       "title": "TableWidget",
-      "description": "A table inside the dashboard: either embedded (`table` with its first page in `data`) or loaded lazily from `url`, never both. Every table rule applies unchanged: scoping, hidden and masked columns, 403/404 bodies, and selection scope by `table.id` plus actor. Paging, sorting, filtering and search inside a widget are not defined in this version.",
+      "description": "A table inside the dashboard: either embedded (`table` with its first page in `data`) or loaded lazily from `url`, never both. Every table rule applies unchanged: scoping, hidden and masked columns, 403/404 bodies, and selection scope by `table.id` plus actor; the widget's `table.id` is never the id of a full-page table (D17). Interactive controls are opt-in per widget through `features` (`#/$defs/tableFeatures`); without it the widget is a read-only first page with row links, row commands and reveal.",
       "oneOf": [
         {
           "$ref": "#/$defs/embeddedTable"
@@ -337,6 +337,31 @@
         "span": {
           "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
           "$ref": "common.schema.json#/$defs/size"
+        },
+        "features": {
+          "description": "Embedded widgets have no URL to re-query, so only `selection` may be switched on; `pagination`, `sort`, `filters` and `search` need a lazy widget.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/tableFeatures"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "pagination": {
+                  "const": false
+                },
+                "sort": {
+                  "const": false
+                },
+                "filters": {
+                  "const": false
+                },
+                "search": {
+                  "const": false
+                }
+              }
+            }
+          ]
         },
         "table": {
           "$ref": "table.schema.json"
@@ -371,8 +396,34 @@
           "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
           "$ref": "common.schema.json#/$defs/size"
         },
+        "features": {
+          "$ref": "#/$defs/tableFeatures"
+        },
         "url": {
           "$ref": "#/$defs/widgetUrl"
+        }
+      },
+      "additionalProperties": false
+    },
+    "tableFeatures": {
+      "title": "TableWidgetFeatures",
+      "description": "Opt-in interactive controls of a table widget; every flag defaults to `false`, and an absent `features` means all off. With a flag off the client MUST NOT render that control and the server MUST NOT require it: it serves the first page with the table's default sort, no filters and no search, and ignores the matching query parameters on the lazy `url` (`page` and `perPage`; `sort`; `filter[...]`; `search`, `search[...]` and `strict`), listing each in `meta.ignored` with reason `disabled`. With a flag on, the client sends that state as query parameters on the lazy `url` under the table URL contract (§8.1) and replaces the widget's page with the answer. Row links, row commands and reveal work regardless of the flags. Bulk commands, the row checkboxes and `meta.selection` are used only with `selection: true`; selection state stays keyed by `table.id` plus actor (Q17).",
+      "type": "object",
+      "properties": {
+        "pagination": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "boolean"
+        },
+        "filters": {
+          "type": "boolean"
+        },
+        "search": {
+          "type": "boolean"
+        },
+        "selection": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

@@ -1060,7 +1060,7 @@ export type Href2 = string;
  */
 export type GridSize1 = number;
 /**
- * A table inside the dashboard: either embedded (`table` with its first page in `data`) or loaded lazily from `url`, never both. Every table rule applies unchanged: scoping, hidden and masked columns, 403/404 bodies, and selection scope by `table.id` plus actor. Paging, sorting, filtering and search inside a widget are not defined in this version.
+ * A table inside the dashboard: either embedded (`table` with its first page in `data`) or loaded lazily from `url`, never both. Every table rule applies unchanged: scoping, hidden and masked columns, 403/404 bodies, and selection scope by `table.id` plus actor; the widget's `table.id` is never the id of a full-page table (D17). Interactive controls are opt-in per widget through `features` (`#/$defs/tableFeatures`); without it the widget is a read-only first page with row links, row commands and reveal.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "table".
@@ -2067,7 +2067,7 @@ export interface CaseData {
   iso4217?: Date;
 }
 /**
- * A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`).
+ * A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, or a control a dashboard table widget does not enable in `features`).
  *
  * This interface was referenced by `TableData`'s JSON-Schema
  * via the `definition` "ignored".
@@ -2077,11 +2077,11 @@ export interface CaseData {
  */
 export interface IgnoredParam {
   /**
-   * Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`.
+   * Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off).
    */
   param: string;
   /**
-   * For `sort`: the dropped sort key, e.g. `-phone`.
+   * Echoed only for unbracketed parameters (`sort`, `strict`, `search`, `page`, `perPage`, the legacy `filter` string). For `sort`: the dropped sort key, e.g. `-phone`.
    */
   value?: string;
   reason: "unknown" | "masked" | "not_allowed" | "disabled";
@@ -2238,8 +2238,30 @@ export interface EmbeddedTableWidget {
   id: Identifier;
   title?: PlainText;
   span?: GridSize2;
+  /**
+   * Embedded widgets have no URL to re-query, so only `selection` may be switched on; `pagination`, `sort`, `filters` and `search` need a lazy widget.
+   */
+  features?: TableWidgetFeatures & {
+    pagination?: false;
+    sort?: false;
+    filters?: false;
+    search?: false;
+  };
   table: Table;
   data: TableData;
+}
+/**
+ * Opt-in interactive controls of a table widget; every flag defaults to `false`, and an absent `features` means all off. With a flag off the client MUST NOT render that control and the server MUST NOT require it: it serves the first page with the table's default sort, no filters and no search, and ignores the matching query parameters on the lazy `url` (`page` and `perPage`; `sort`; `filter[...]`; `search`, `search[...]` and `strict`), listing each in `meta.ignored` with reason `disabled`. With a flag on, the client sends that state as query parameters on the lazy `url` under the table URL contract (§8.1) and replaces the widget's page with the answer. Row links, row commands and reveal work regardless of the flags. Bulk commands, the row checkboxes and `meta.selection` are used only with `selection: true`; selection state stays keyed by `table.id` plus actor (Q17).
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "tableFeatures".
+ */
+export interface TableWidgetFeatures {
+  pagination?: boolean;
+  sort?: boolean;
+  filters?: boolean;
+  search?: boolean;
+  selection?: boolean;
 }
 /**
  * Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.
@@ -2390,6 +2412,7 @@ export interface LazyTableWidget {
   id: Identifier;
   title?: PlainText;
   span?: GridSize3;
+  features?: TableWidgetFeatures;
   url: WidgetUrl;
 }
 /**
