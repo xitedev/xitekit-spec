@@ -522,15 +522,52 @@ export type Ability3 = string;
  */
 export type Ability4 = string;
 /**
+ * App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere.
+ */
+export type Endpoint2 = string;
+/**
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "dashboardWidget".
+ */
+export type CaseDashboardWidget = CaseStatWidget | CaseTableWidget;
+/**
+ * Ability required to receive the widget at all; without it the widget is absent.
+ */
+export type Ability5 = string;
+/**
+ * `count`: number of rows, a JSON integer. `sum`: exact decimal sum of `column` as money `{amount, currency}` at the canonical scale of `currency`. Both run inside the actor scope (`#/$defs/scope`) and over the rows matching every `where` condition.
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "aggregate".
+ */
+export type CaseAggregate =
+  | {
+      fn: "count";
+      where?: CaseCondition[];
+    }
+  | {
+      fn: "sum";
+      column: Name;
+      currency: CurrencyCode;
+      where?: CaseCondition[];
+    };
+/**
+ * Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse`, or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "widgetUrl".
+ */
+export type WidgetUrl = Endpoint;
+/**
  * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors.
  */
 export type ConformanceCase = ScenarioCase | SearchCase | MoneyCase | PhoneCase;
 /**
- * Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`.
+ * Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`. A `dashboard` subject declares `dashboard` in `input.json`; its expected schema files are `kind: "dashboard"`.
  */
 export type ScenarioCase = CaseHead & {
   kind?: "scenario";
-  subject: "table" | "form";
+  subject: "table" | "form" | "dashboard";
   /**
    * @minItems 1
    */
@@ -1222,13 +1259,6 @@ export type Key1 = number | string;
  */
 export type GridSize3 = number;
 /**
- * Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse`, or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
- *
- * This interface was referenced by `Dashboard`'s JSON-Schema
- * via the `definition` "widgetUrl".
- */
-export type WidgetUrl = Endpoint;
-/**
  * A zero magnitude in any allowed encoding: `0` or a money amount such as `"0"` or `"0.00"`.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
@@ -1701,7 +1731,7 @@ export interface CaseActor {
   };
 }
 /**
- * Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table and/or form as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.
+ * Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form and/or dashboard as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.
  */
 export interface CaseInput {
   $v: SchemaVersion;
@@ -1709,6 +1739,7 @@ export interface CaseInput {
   scope?: CaseScope;
   table?: CaseTable;
   form?: CaseForm;
+  dashboard?: CaseDashboard;
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -1943,7 +1974,76 @@ export interface CaseFormField {
   dependsOn?: Name[];
 }
 /**
- * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204 and 302 the body is empty; for 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
+ * Dashboard page (docs/dashboard.md) as a backend would declare it. `url` is the page URL; a runner compares the page payload (`props.schema` of the Xitekit page, D16) with `expected.<actor>.schema.json`. Widgets keep their order; a widget whose `see` ability the actor lacks is absent from the payload.
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "dashboard".
+ */
+export interface CaseDashboard {
+  id: Identifier;
+  title?: string;
+  url: Endpoint2;
+  grid?: DashboardGrid;
+  widgets: CaseDashboardWidget[];
+}
+/**
+ * Widget grid on wide screens. `cols` is the number of columns every widget `span` is measured in; without `grid` it is 12. The client may reflow to fewer columns on narrow screens, keeping the proportions.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "grid".
+ */
+export interface DashboardGrid {
+  /**
+   * Number of columns of the widget grid, 1–12. Every `span` on the page counts in these columns and must be <= `cols` (checked by `check:schema`; JSON Schema cannot compare the two).
+   */
+  cols: number;
+}
+/**
+ * Stat computed by the server from `value` over the resource rows inside the actor scope.
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "statWidget".
+ */
+export interface CaseStatWidget {
+  type: "stat";
+  id: Identifier;
+  label: string;
+  see?: Ability5;
+  span?: GridSize;
+  value: CaseAggregate;
+}
+/**
+ * Lazy table widget serving the case `table`, under its own `tableId` and `endpoint`: a widget table never reuses the id of a full-page table (D17), so selection state is never shared. `GET {url}` answers 200 with `dashboard.schema.json#/$defs/tableWidgetResponse`, 403 for an actor without `see`, 404 for an unknown widget, 400 without the `X-Xitekit: 1` header.
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "tableWidget".
+ */
+export interface CaseTableWidget {
+  type: "table";
+  id: Identifier;
+  title?: string;
+  see?: Ability;
+  span?: GridSize;
+  url: WidgetUrl;
+  tableId: Identifier;
+  endpoint: Endpoint;
+  features?: TableWidgetFeatures;
+}
+/**
+ * Opt-in interactive controls of a table widget; every flag defaults to `false`, and an absent `features` means all off. With a flag off the client MUST NOT render that control and the server MUST NOT require it: it serves the first page with the table's default sort, no filters and no search, and ignores the matching query parameters on the lazy `url` (`page` and `perPage`; `sort`; `filter[...]`; `search`, `search[...]` and `strict`), listing each in `meta.ignored` with reason `disabled`. With a flag on, the client sends that state as query parameters on the lazy `url` under the table URL contract (§8.1) and replaces the widget's page with the answer. Row links, row commands and reveal work regardless of the flags. Bulk commands, the row checkboxes and `meta.selection` are used only with `selection: true`; selection state stays keyed by `table.id` plus actor (Q17).
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "tableFeatures".
+ */
+export interface TableWidgetFeatures {
+  pagination?: boolean;
+  sort?: boolean;
+  filters?: boolean;
+  search?: boolean;
+  selection?: boolean;
+}
+/**
+ * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204 and 302 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
  */
 export interface CaseProtocol {
   /**
@@ -1958,13 +2058,13 @@ export interface CaseProtocol {
  */
 export interface CaseProtocolStep {
   id: string;
-  status: 200 | 201 | 204 | 302 | 403 | 404 | 409 | 422;
+  status: 200 | 201 | 204 | 302 | 400 | 403 | 404 | 409 | 422;
   /**
    * Schema of the body, relative to `schema/`, e.g. `reveal.schema.json` or `command.schema.json#/$defs/runStarted`.
    */
   schema?: string;
   /**
-   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 403 and 404.
+   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 400, 403 and 404.
    */
   body?: {
     [k: string]: unknown | undefined;
@@ -2029,6 +2129,12 @@ export interface CaseRequestStep {
    * Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them.
    */
   url: string;
+  /**
+   * Request headers the runner sends in addition to the session cookie, by name. Lazy dashboard widgets need `Accept: application/json` and `X-Xitekit: 1` (docs/dashboard.md); a step without a header tests the rejection.
+   */
+  headers?: {
+    [k: string]: string | undefined;
+  };
   body?: unknown;
 }
 export interface CaseHead {
@@ -2216,18 +2322,6 @@ export interface Dashboard {
   widgets: DashboardWidget[];
 }
 /**
- * Widget grid on wide screens. `cols` is the number of columns every widget `span` is measured in; without `grid` it is 12. The client may reflow to fewer columns on narrow screens, keeping the proportions.
- *
- * This interface was referenced by `Dashboard`'s JSON-Schema
- * via the `definition` "grid".
- */
-export interface DashboardGrid {
-  /**
-   * Number of columns of the widget grid, 1–12. Every `span` on the page counts in these columns and must be <= `cols` (checked by `check:schema`; JSON Schema cannot compare the two).
-   */
-  cols: number;
-}
-/**
  * Table widget with the table schema and its first page inline.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
@@ -2249,19 +2343,6 @@ export interface EmbeddedTableWidget {
   };
   table: Table;
   data: TableData;
-}
-/**
- * Opt-in interactive controls of a table widget; every flag defaults to `false`, and an absent `features` means all off. With a flag off the client MUST NOT render that control and the server MUST NOT require it: it serves the first page with the table's default sort, no filters and no search, and ignores the matching query parameters on the lazy `url` (`page` and `perPage`; `sort`; `filter[...]`; `search`, `search[...]` and `strict`), listing each in `meta.ignored` with reason `disabled`. With a flag on, the client sends that state as query parameters on the lazy `url` under the table URL contract (§8.1) and replaces the widget's page with the answer. Row links, row commands and reveal work regardless of the flags. Bulk commands, the row checkboxes and `meta.selection` are used only with `selection: true`; selection state stays keyed by `table.id` plus actor (Q17).
- *
- * This interface was referenced by `Dashboard`'s JSON-Schema
- * via the `definition` "tableFeatures".
- */
-export interface TableWidgetFeatures {
-  pagination?: boolean;
-  sort?: boolean;
-  filters?: boolean;
-  search?: boolean;
-  selection?: boolean;
 }
 /**
  * Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.
