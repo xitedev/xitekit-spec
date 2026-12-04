@@ -6,9 +6,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "check": "npm run check:schema && npm run check:canonical",
+    "check": "npm run check:schema && npm run check:canonical && npm run check:version",
     "check:schema": "node scripts/validate.mjs",
-    "check:canonical": "node scripts/check-canonical.mjs"
+    "check:canonical": "node scripts/check-canonical.mjs",
+    "check:version": "node scripts/check-version.mjs"
   },
   "engines": {
     "node": ">=20"

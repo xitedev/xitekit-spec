@@ -10,4 +10,5 @@
 - Minimal Inertia page envelope schema (`component`, `props`, `url`, `version`) with one valid and one invalid fixture.
 - Semver rules for the contract in `docs/versioning.md`.
 - Canonical JSON rules and `scripts/check-canonical.mjs`.
-- CI jobs for Ajv validation, canonical JSON, gitleaks, and a forbidden-term scrub.
+- CI jobs for Ajv validation, canonical JSON, version records, gitleaks, and a forbidden-term scrub.
+- Canonical JSON serializer keeps lexicographic key order for integer-like keys; datetime strings must be valid UTC RFC 3339 instants.

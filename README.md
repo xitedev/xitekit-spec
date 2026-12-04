@@ -30,6 +30,6 @@ npm ci
 npm run check
 ```
 
-`npm run check:schema` validates schemas with Ajv (draft 2020-12) and checks fixtures. `npm run check:canonical` asserts fixtures match the canonical JSON form.
+`npm run check:schema` validates schemas with Ajv (draft 2020-12) and checks fixtures. `npm run check:canonical` asserts fixtures match the canonical JSON form. `npm run check:version` checks `SPEC_VERSION`, `package.json`, `CHANGELOG.md`, and schema `$id` stay in sync.
 
 License: MIT.

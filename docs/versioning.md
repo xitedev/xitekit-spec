@@ -4,17 +4,28 @@ The file `SPEC_VERSION` is the source of truth for the contract version. It uses
 
 Do not infer the version from git tags. This repo may be tagged later; until then, `SPEC_VERSION` and `CHANGELOG.md` are the only version records.
 
+This document is the versioning source of truth. For the 0.x line it **replaces** the “major = breaking” sentence in `docs/02-schema-contract.md` §8.17. After 1.0.0 the two agree: a breaking schema change is a major bump.
+
 ## What counts as a change
 
-| Kind | Examples | Semver (1.0.0 and later) | Semver (before 1.0.0) |
+| Kind | Examples | Semver (1.0.0 and later) | Semver (released 0.x, no pre-release suffix) |
 | --- | --- | --- | --- |
-| Patch | Fixture or schema wording that does not change validation or byte-for-byte JSON; documentation-only fixes | `x.y.Z` | `0.y.Z` or a pre-release bump such as `0.1.0-alpha.N` |
+| Patch | Fixture or schema wording that does not change validation or byte-for-byte JSON; documentation-only fixes | `x.y.Z` | `0.y.Z` |
 | Minor | New optional keys, new optional schemas, new valid fixtures, backward-compatible `enum` additions | `x.Y.0` | `0.Y.0` |
 | Breaking | Removed or renamed keys, changed types, newly required keys, tightened validation that rejects previously valid JSON, fixture expectation changes that implementations must follow | `X.0.0` | **minor bump** (`0.Y.0`) **and** a breaking mark in `CHANGELOG.md` |
 
 A breaking schema change is always a major bump once the spec is at 1.0.0 or later. Before 1.0.0, the same change is a minor bump plus an explicit mark in `CHANGELOG.md` (a `### Breaking` section, or a `**BREAKING**` prefix on the entry). That mark is mandatory: a pre-1.0 minor bump without it is incomplete.
 
-Pre-release labels (`-alpha.N`, `-beta.N`, `-rc.N`) stay on the same `MAJOR.MINOR.PATCH` triple until that triple is released. They do not replace the breaking/minor/patch decision above.
+## Pre-release
+
+While `SPEC_VERSION` carries a pre-release label (currently `0.1.0-alpha.0`):
+
+- Patch stays on the same triple: `0.1.0-alpha.(N+1)`.
+- Backward-compatible additions may stay on that patch sequence, or start a new minor pre-release (`0.2.0-alpha.0`) if a new triple is wanted.
+- Breaking bumps the 0.x minor and resets the pre-release, e.g. `0.2.0-alpha.0`, plus the breaking mark in `CHANGELOG.md`.
+- Dropping the suffix (`0.1.0`, `0.2.0`) is its own release. It is not implied by a breaking change.
+
+Pre-release labels do not replace the patch / minor / breaking decision. They only say how that decision is written onto the current triple.
 
 ## Changelog
 
@@ -23,6 +34,8 @@ Every pull request that changes the contract (schema, fixtures, canonical JSON r
 - Put new work under `[Unreleased]` while it is in flight.
 - When `SPEC_VERSION` changes, move the matching entries under a heading `## [VERSION] - YYYY-MM-DD`.
 - Breaking changes before 1.0.0 still appear under a minor version heading, with the breaking mark described above.
+
+CI checks that `SPEC_VERSION` is semver, matches `package.json` `version`, appears as a `CHANGELOG.md` heading, and is present in each schema `$id`. A contract-path change against `main` without a `CHANGELOG.md` change fails CI.
 
 ## Compatibility expectations
 

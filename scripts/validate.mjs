@@ -25,7 +25,11 @@ function listFiles(dir, predicate) {
 }
 
 function loadJson(path) {
-  return JSON.parse(readFileSync(path, "utf8"));
+  try {
+    return { ok: true, value: JSON.parse(readFileSync(path, "utf8")) };
+  } catch (error) {
+    return { ok: false, error };
+  }
 }
 
 function schemaIdFromFile(path) {
@@ -53,7 +57,13 @@ const validators = new Map();
 
 for (const file of schemaFiles) {
   const rel = relative(root, file);
-  const schema = loadJson(file);
+  const loaded = loadJson(file);
+  if (!loaded.ok) {
+    failed += 1;
+    console.error(`${rel}: not JSON (${loaded.error.message})`);
+    continue;
+  }
+  const schema = loaded.value;
   if (schema.$schema !== "https://json-schema.org/draft/2020-12/schema") {
     failed += 1;
     console.error(`${rel}: $schema must be JSON Schema 2020-12`);
@@ -85,8 +95,14 @@ for (const file of fixtureFiles) {
     continue;
   }
 
-  const data = loadJson(file);
-  const ok = validate(data);
+  const loaded = loadJson(file);
+  if (!loaded.ok) {
+    failed += 1;
+    console.error(`${rel}: not JSON (${loaded.error.message})`);
+    continue;
+  }
+
+  const ok = validate(loaded.value);
   const wantInvalid = expectInvalid(file);
 
   if (wantInvalid && ok) {
