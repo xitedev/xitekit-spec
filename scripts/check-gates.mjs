@@ -418,6 +418,17 @@ mustFail("same-origin: model key `..` would be a dot segment in PUT {endpoint}/{
   editJson("fixtures/form/valid/with-model.json", (form) => {
     form.model.key = "..";
   }), "expected valid, but failed: form/valid/with-model.json");
+// S3 (fix 3): a string key never contains `/` or `\`, which no localHref could carry encoded.
+for (const key of ["a/b", "a\\b"]) {
+  mustFail(`key: model key ${JSON.stringify(key)}`, "schema", ["fixtures/form/valid/with-model.json"], () =>
+    editJson("fixtures/form/valid/with-model.json", (form) => {
+      form.model.key = key;
+    }), "expected valid, but failed: form/valid/with-model.json");
+}
+mustFail("key: row key with a slash", "schema", ["fixtures/table-data/valid/full.json"], () =>
+  editJson("fixtures/table-data/valid/full.json", (data) => {
+    data.rows[0].key = "files/report";
+  }), "expected valid, but failed: table-data/valid/full.json");
 
 // D20: page-form errors come back by 303 and the next visit; password values never come back.
 const PROFILE_PASSWORD = "fixtures/auth/valid/profile-password.json";

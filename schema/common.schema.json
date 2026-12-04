@@ -12,7 +12,7 @@
     },
     "key": {
       "title": "Key",
-      "description": "Primary key of a row or model as the server exposes it. A string key is never `.` or `..`: the client appends keys to endpoints as one percent-encoded path segment (`PUT {endpoint}/{key}`), and `encodeURIComponent` leaves dot segments unchanged.",
+      "description": "Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\\`: the client appends keys to endpoints as one percent-encoded path segment (`PUT {endpoint}/{key}`) and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key.",
       "anyOf": [
         {
           "type": "integer"
@@ -21,6 +21,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 191,
+          "pattern": "^[^/\\\\]*$",
           "not": {
             "enum": [
               ".",
