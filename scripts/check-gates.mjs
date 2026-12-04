@@ -352,6 +352,11 @@ for (const [name, links] of [
   ["unsafe forgot href", { forgot: "javascript:alert(1)", register: "/register" }],
   ["tab in register href", { forgot: "/forgot-password", register: "/\t/evil.example" }],
   ["unknown link key", { forgot: "/forgot-password", login: "/login" }],
+  // D21: navHref is a localHref or an https URL without userinfo.
+  ["http register href", { forgot: "/forgot-password", register: "http://id.example.com/register" }],
+  ["userinfo in register href", { forgot: "/forgot-password", register: "https://user@evil.example/register" }],
+  ["protocol-relative forgot href", { forgot: "//evil.example/forgot", register: "/register" }],
+  ["data forgot href", { forgot: "data:text/html,x", register: "/register" }],
 ]) {
   mustFail(`auth links: ${name} in a valid fixture`, "schema", [LOGIN], () => editJson(LOGIN, (form) => {
     form.links = links;
@@ -361,6 +366,13 @@ mustFail("auth links on a profile.edit preset", "schema", ["fixtures/auth/valid/
   editJson("fixtures/auth/valid/profile-edit.json", (form) => {
     form.links = { forgot: "/forgot-password" };
   }), "expected valid, but failed: auth/valid/profile-edit.json");
+// D21: notification url is same-origin.
+for (const url of ["https://evil.example/exports/3", "//evil.example/exports/3"]) {
+  mustFail(`notification url ${JSON.stringify(url)} in a valid fixture`, "schema", ["fixtures/notifications/valid/page.json"], () =>
+    editJson("fixtures/notifications/valid/page.json", (page) => {
+      page.items[0].url = url;
+    }), "expected valid, but failed: notifications/valid/page.json");
+}
 // D16, D18: the Xitekit page envelope.
 const PAGE_DASH = "fixtures/page/valid/dashboard.json";
 const PAGE_LOGIN = "fixtures/page/valid/auth-login.json";
