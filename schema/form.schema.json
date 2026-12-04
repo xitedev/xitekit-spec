@@ -237,7 +237,7 @@
       "type": "object",
       "properties": {
         "redirectAfterSave": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/localHref"
         },
         "breadcrumbs": {
           "type": "array",
@@ -343,7 +343,7 @@
           "additionalProperties": false
         },
         "redirect": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/localHref"
         }
       },
       "additionalProperties": false

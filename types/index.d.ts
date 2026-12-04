@@ -43,14 +43,14 @@ export type PlainText = string;
  */
 export type InlineText = string;
 /**
- * App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere.
+ * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one segment each, percent-encoded (`encodeURIComponent`).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "endpoint".
  */
 export type Endpoint = string;
 /**
- * Primary key of a row or model as the server exposes it.
+ * Primary key of a row or model as the server exposes it. A string key is never `.` or `..`: the client appends keys to endpoints as one percent-encoded path segment (`PUT {endpoint}/{key}`), and `encodeURIComponent` leaves dot segments unchanged.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "key".
@@ -60,6 +60,13 @@ export type Key = number | string;
  * Optimistic-lock token returned on save; a mismatch is 409.
  */
 export type Instant = string;
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so no decoding or URL-parser normalization can leave the app. Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "localHref".
+ */
+export type LocalHref = string;
 /**
  * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
  *
@@ -470,7 +477,7 @@ export type Name2 = string;
  */
 export type Name3 = string;
 /**
- * App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere.
+ * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one segment each, percent-encoded (`encodeURIComponent`).
  */
 export type Endpoint1 = string;
 /**
@@ -522,7 +529,7 @@ export type Ability3 = string;
  */
 export type Ability4 = string;
 /**
- * App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere.
+ * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one segment each, percent-encoded (`encodeURIComponent`).
  */
 export type Endpoint2 = string;
 /**
@@ -929,7 +936,7 @@ export type Command = {
   description?: InlineText;
   color?: Color;
   class?: CssClass;
-  href?: Href1;
+  href?: LocalHref1;
   target?: "_self" | "_blank";
   modal?: FormRef;
   confirm?: Confirm;
@@ -945,9 +952,9 @@ export type Command = {
   realtime?: boolean;
 };
 /**
- * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so no decoding or URL-parser normalization can leave the app. Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type Href1 = string;
+export type LocalHref1 = string;
 /**
  * Confirmation shown before a command runs. A string is the message.
  *
@@ -990,14 +997,14 @@ export type SafeInteger = number;
  */
 export type Decimal = string;
 /**
- * Navigate to a URL or emit a named client event. Exactly one of the two.
+ * Navigate to a same-origin URL (`#/$defs/localHref`) or emit a named client event. Exactly one of the two.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "clientAction".
  */
 export type ClientAction =
   | {
-      url: Href;
+      url: LocalHref;
     }
   | {
       event: string;
@@ -1031,7 +1038,7 @@ export type StatWidget = {
   value: StatValue;
   delta?: StatDelta;
   icon?: Icon;
-  href?: Href2;
+  href?: Href1;
   span?: GridSize1;
 };
 /**
@@ -1086,7 +1093,7 @@ export type Tone = "success" | "danger" | "warning" | "neutral" | "info";
 /**
  * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
  */
-export type Href2 = string;
+export type Href1 = string;
 /**
  * Width on a 12-column grid.
  */
@@ -1249,7 +1256,7 @@ export type Cell = {
   props?: {};
 };
 /**
- * Primary key of a row or model as the server exposes it.
+ * Primary key of a row or model as the server exposes it. A string key is never `.` or `..`: the client appends keys to endpoints as one percent-encoded path segment (`PUT {endpoint}/{key}`), and `encodeURIComponent` leaves dot segments unchanged.
  */
 export type Key1 = number | string;
 /**
@@ -1287,7 +1294,7 @@ export type MenuEntry = MenuItem | MenuGroup | MenuDivider;
 /**
  * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
  */
-export type Href3 = string;
+export type Href2 = string;
 /**
  * `shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.
  */
@@ -1298,6 +1305,7 @@ export type Menu = MenuEntry[];
 export type XitekitPage = InertiaPageEnvelope & {
   component: "Xitekit";
   props: XitekitPageProps;
+  url: LocalHref2;
 };
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -1318,6 +1326,10 @@ export type XitekitPageProps = {
  * via the `definition` "payload".
  */
 export type XitekitPagePayload = Form | Table | Dashboard;
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so no decoding or URL-parser normalization can leave the app. Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref2 = string;
 
 /**
  * Index of every root schema; not a wire type.
@@ -1417,7 +1429,7 @@ export interface ModalOptions {
  * via the `definition` "page".
  */
 export interface FormPage {
-  redirectAfterSave?: Href;
+  redirectAfterSave?: LocalHref;
   breadcrumbs?: Breadcrumb[];
   back?: {
     href: Href;
@@ -1672,7 +1684,7 @@ export interface FormSaveResponse {
     label: PlainText;
     updatedAt?: Instant1;
   };
-  redirect?: Href;
+  redirect?: LocalHref;
 }
 /**
  * 409: `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.
@@ -2262,7 +2274,7 @@ export interface RowCommandRequest {
  * via the `definition` "buttonResponse".
  */
 export interface RowCommandResponse {
-  redirect?: Href;
+  redirect?: LocalHref;
   notify?: Toast[];
 }
 /**
@@ -2465,10 +2477,10 @@ export interface Row {
    */
   buttons?: string[];
   /**
-   * Per-row href of `link` commands, by command key.
+   * Per-row same-origin href (`localHref`) of `link` commands, by command key.
    */
   links?: {
-    [k: string]: Href | undefined;
+    [k: string]: LocalHref | undefined;
   };
   selectable?: boolean;
 }
@@ -2653,7 +2665,7 @@ export interface MenuItem {
   id: Identifier;
   title: PlainText;
   icon?: Icon;
-  href: Href3;
+  href: Href2;
   external?: boolean;
   method?: "get" | "post";
   target?: ("_self" | "_blank") | null;

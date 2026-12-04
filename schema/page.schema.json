@@ -21,6 +21,10 @@
     },
     "props": {
       "$ref": "#/$defs/props"
+    },
+    "url": {
+      "description": "Path and query of the page as Inertia sees it; the client re-requests it on partial reloads and puts it in the address bar, so it is same-origin (`localHref`).",
+      "$ref": "common.schema.json#/$defs/localHref"
     }
   },
   "$defs": {
