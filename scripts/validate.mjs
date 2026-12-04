@@ -174,6 +174,27 @@ function checkProtocolBodies(file, protocol) {
   }
 }
 
+// Fixtures the renderer and backends pin by name; a rename or deletion must fail here rather
+// than silently shrink what consumers test against.
+const REQUIRED_FIXTURES = [
+  "auth/valid/forgot.json",
+  "auth/valid/login.json",
+  "auth/valid/profile-edit.json",
+  "auth/valid/profile-password.json",
+  "auth/valid/register.json",
+  "auth/valid/reset.json",
+  "auth/valid/twofactor.json",
+  "auth/valid/verify.json",
+  "dashboard/defs/tableWidgetResponse/valid/recent-orders.json",
+  "dashboard/valid/empty.json",
+  "dashboard/valid/lazy-table.json",
+  "dashboard/valid/overview.json",
+  "layout/valid/auth.json",
+];
+for (const path of REQUIRED_FIXTURES) {
+  if (!existsSync(join(fixturesDir, path))) fail(`required fixture is missing: fixtures/${path}`);
+}
+
 for (const [schemaId, counts] of coverage) {
   if (counts.valid === 0 || counts.invalid === 0) {
     fail(

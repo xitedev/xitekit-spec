@@ -2,7 +2,7 @@
 // temporary directory, runs one gate there and expects it to fail for the stated reason.
 // The working tree is never touched; the copy is deleted at the end, even on failure.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { root } from "./lib.mjs";
@@ -36,11 +36,11 @@ const editJson = (path, edit) => {
   edit(value);
   writeJson(path, value);
 };
-/** Puts back every path a test touched, from the real repository. */
+/** Puts back every path a test touched, from the real repository; paths a test added are removed. */
 function restore(paths) {
   for (const path of paths) {
     rmSync(at(path), { recursive: true, force: true });
-    cpSync(join(root, path), at(path), { recursive: true });
+    if (existsSync(join(root, path))) cpSync(join(root, path), at(path), { recursive: true });
   }
 }
 
@@ -191,6 +191,56 @@ mustFail("canonical: 1.0 instead of 1", "canonical", ["fixtures/access/scoping/e
   const file = at("fixtures/access/scoping/expected.admin.rows.json");
   writeFileSync(file, readFileSync(file, "utf8").replace('"page": 1,', '"page": 1.0,'));
 }, "expected.admin.rows.json: not canonical JSON");
+
+// Dashboard (0.3.0): negatives stay negative, positives stay positive, names stay put.
+const DASH = "fixtures/dashboard";
+const OVERVIEW = `${DASH}/valid/overview.json`;
+const LAZY = `${DASH}/valid/lazy-table.json`;
+const statWidget = (page) => page.widgets.find((widget) => widget.type === "stat");
+mustFail("dashboard invalid fixture moved to valid/", "schema", [DASH], () => {
+  cpSync(at(`${DASH}/invalid/javascript-href.json`), at(`${DASH}/valid/javascript-href.json`));
+}, "expected valid, but failed: dashboard/valid/javascript-href.json");
+mustFail("dashboard invalid fixture repaired (table-and-url without table)", "schema", [`${DASH}/invalid/table-and-url.json`], () =>
+  editJson(`${DASH}/invalid/table-and-url.json`, (page) => {
+    const widget = page.widgets.find((w) => w.type === "table");
+    delete widget.table;
+    delete widget.data;
+  }), "expected invalid, but passed: dashboard/invalid/table-and-url.json");
+mustFail("dashboard fixtures directory deleted", "schema", [DASH], () => {
+  rmSync(at(DASH), { recursive: true });
+}, "schema/dashboard.schema.json needs at least one valid and one invalid fixture");
+mustFail("dashboard fixtures directory renamed", "schema", [DASH, "fixtures/dashboards"], () => {
+  cpSync(at(DASH), at("fixtures/dashboards"), { recursive: true });
+  rmSync(at(DASH), { recursive: true });
+}, "required fixture is missing: fixtures/dashboard/valid/overview.json");
+mustFail("dashboard valid fixture renamed", "schema", [DASH], () => {
+  cpSync(at(OVERVIEW), at(`${DASH}/valid/main.json`));
+  unlinkSync(at(OVERVIEW));
+}, "required fixture is missing: fixtures/dashboard/valid/overview.json");
+mustFail("auth preset fixture deleted", "schema", ["fixtures/auth"], () => {
+  unlinkSync(at("fixtures/auth/valid/register.json"));
+}, "required fixture is missing: fixtures/auth/valid/register.json");
+mustFail("dashboard: non-canonical fixture", "canonical", [OVERVIEW], () => {
+  writeFileSync(at(OVERVIEW), JSON.stringify(readJson(OVERVIEW)));
+}, `${OVERVIEW}: not canonical JSON`);
+for (const href of ["javascript:alert(1)", "//evil.example/x", "data:text/html,x"]) {
+  mustFail(`dashboard: stat href ${JSON.stringify(href)} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    statWidget(page).href = href;
+  }), "expected valid, but failed: dashboard/valid/overview.json");
+}
+mustFail("dashboard: lazy table url off /_xk/", "schema", [LAZY], () => editJson(LAZY, (page) => {
+  page.widgets.find((w) => w.type === "table").url = "https://evil.example/_xk/widgets/x";
+}), "expected valid, but failed: dashboard/valid/lazy-table.json");
+mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  page.widgets[1].id = page.widgets[0].id;
+}), "is not unique");
+mustFail("dashboard: masked stat value in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+  Object.assign(statWidget(page), { value: "•••• •• 4567", masked: true });
+}), "expected valid, but failed: dashboard/valid/overview.json");
+mustFail("layout: unknown-kind fixture set to a kind that exists", "schema", ["fixtures/layout/invalid/unknown-kind.json"], () =>
+  editJson("fixtures/layout/invalid/unknown-kind.json", (layout) => {
+    layout.kind = "auth";
+  }), "expected invalid, but passed: layout/invalid/unknown-kind.json");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
