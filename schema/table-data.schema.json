@@ -68,7 +68,7 @@
     },
     "cell": {
       "title": "Cell",
-      "description": "One cell. `v` is the raw value (scalar, money, phone, or null), already masked when the column is masked. `text` is server-formatted display text; `formatted` is the server display string for client formats (always present for money).",
+      "description": "One cell. `v` is the raw value (scalar, money, phone, or null), already masked when the column is masked. `text` is server-formatted display text; `formatted` is the server display string for client formats (always present for money). A masked cell (`masked: true`) is `{v: mask}` plus at most `class`, `color` and `icon`; every key that could carry or rebuild the raw value (`formatted`, `text`, `href`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `media`, `props`, `id`, ...) is rejected (§6a.3).",
       "type": "object",
       "properties": {
         "v": {
@@ -305,10 +305,12 @@
               "v": {
                 "type": "string"
               },
-              "copy": false,
-              "filter": false,
-              "highlight": false
-            }
+              "masked": true,
+              "class": true,
+              "color": true,
+              "icon": true
+            },
+            "additionalProperties": false
           }
         }
       ]

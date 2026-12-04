@@ -34,4 +34,6 @@ Removed: the `html` type (§8.2). Arbitrary markup is only possible through `com
 
 ## Cells
 
-A cell is JSON, never HTML (`schema/table-data.schema.json#/$defs/cell`). The server sends `v` (raw value) and any of `text`, `formatted`, `href`, `color`, `icon`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `more`, `media`, `props`. A masked cell carries the mask string in `v` with `masked: true` and nothing that could restore the value (`copy`, `filter`, `highlight` are forbidden).
+A cell is JSON, never HTML (`schema/table-data.schema.json#/$defs/cell`). The server sends `v` (raw value) and any of `text`, `formatted`, `href`, `color`, `icon`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `more`, `media`, `props`. A masked cell is `{v: mask, masked: true}` plus, at most, `class`, `color` and `icon`. Every other key is rejected by the schema, because each of them could carry or rebuild the raw value: `formatted`, `text`, `format`, `href`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `more`, `media`, `props`, `id`.
+
+A masked column (`masked: true`) is never `sortable`, `filterable` or `searchable`, and it must not declare the `copy`, `link` or `quick_filter` decorations. `tooltip`, `popover`, `icon`, `prefix` and `suffix` stay allowed; their per-row content would live in the cell, where the allowlist above already rejects it.

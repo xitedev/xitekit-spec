@@ -737,7 +737,7 @@ export type ColumnBase = {
   small?: boolean;
   decorations?: ColumnDecoration[];
   /**
-   * Cells arrive already masked; the raw value is never in the JSON.
+   * Cells arrive already masked; the raw value is never in the JSON. A masked column is not sortable, filterable or searchable and takes no `copy`, `link` or `quick_filter` decoration.
    */
   masked?: boolean;
   mask?: Mask;
@@ -991,7 +991,7 @@ export type Href2 = string;
  */
 export type Menu = MenuEntry[];
 /**
- * One cell. `v` is the raw value (scalar, money, phone, or null), already masked when the column is masked. `text` is server-formatted display text; `formatted` is the server display string for client formats (always present for money).
+ * One cell. `v` is the raw value (scalar, money, phone, or null), already masked when the column is masked. `text` is server-formatted display text; `formatted` is the server display string for client formats (always present for money). A masked cell (`masked: true`) is `{v: mask}` plus at most `class`, `color` and `icon`; every key that could carry or rebuild the raw value (`formatted`, `text`, `href`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `media`, `props`, `id`, ...) is rejected (§6a.3).
  *
  * This interface was referenced by `TableData`'s JSON-Schema
  * via the `definition` "cell".
