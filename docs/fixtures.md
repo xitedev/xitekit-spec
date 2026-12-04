@@ -35,6 +35,10 @@ A case is a directory with a `case.json` manifest (`schema/case.schema.json`). I
 
 A runner builds the table or form from `input.json` against `seed.sql`, sends every step of `request.json` as each actor listed in `case.json`, and compares each response with the step in `expected.<actor>.protocol.json`. Bodies are compared as canonical JSON, byte for byte, after removing the JSON pointers listed in the step's `ignore` (used for generated values such as `runId`).
 
+A step without `body` and `bodyFile` expects no body. For 204 and 302 the body is empty. For 403, 404 and 409 the body is either empty or exactly the error shape `{message}` (`common.schema.json#/$defs/errorBody`); the message text is not compared, but nothing else may be in the body. A 403 that answers `{"value": …}` fails the step.
+
+Runners must apply the case `leaks` to the **actual** responses of every step, error bodies included, not only to the expected files. `check:cases` can only scan the expected files.
+
 `effects.db` lists rows (matched by `id`, only the listed columns) as they must be after the last step; `effects.audit` lists the audit entries the steps must have written, in order.
 
 #### DSL (`input.json`)
@@ -60,7 +64,9 @@ These keep expected files byte-stable across backends:
 - Field `visible` is emitted only when `false`.
 - Validation messages come from `i18n/en.json` (`form.validation.required` is `{attribute} is required.`).
 
-`check:cases` enforces the file set, step alignment with `request.json`, the conventions above that can be linted, and the `leaks` list: none of those strings may appear in what the listed actors receive (`meta.ignored` is excluded because it echoes client input).
+`check:cases` enforces the file set, step alignment with `request.json`, the conventions above that can be linted, and the `leaks` list: none of those strings may appear in what the listed actors receive (`meta.ignored` is excluded because it echoes client input). A leak value is matched as a substring and, when it has at least 7 digits (more than any mask `keep` in the case), also on digits only: any 7 consecutive digits of the leak inside the digits of a received string count. That catches formatted forms of a phone number (`+380 50 123 4567`, `050 123 4567`) without matching the mask `•••• •• 4567` itself.
+
+`check:cases` also fails when one of the required access cases is missing (`action-per-row-policy`, `column-hidden`, `fill-ignores-masked`, `filter-invalid-422`, `form-readonly`, `hidden-not-saved`, `locked-selection`, `masked-sort-blocked`, `reorder-policy`, `reveal-audit`, `scoping`; the list is `REQUIRED_ACCESS_CASES` in `scripts/check-cases.mjs`) and when a directory under `fixtures/access/` has no `case.json`.
 
 ### Search cases (`kind: "search"`)
 

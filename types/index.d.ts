@@ -521,7 +521,7 @@ export type ScenarioCase = CaseHead & {
   actors: [Name, ...Name[]];
   clock: Instant2;
   /**
-   * Values that must not occur anywhere in the listed actors' expected schema and rows files (raw sensitive values, hidden column names).
+   * Values that must not occur anywhere the listed actors can read: expected schema, rows and step bodies here, and the actual response bodies (error bodies included) when a runner executes the case. A value is matched as a substring; a value with at least 7 digits (more than any mask `keep`) is also matched on digits only, so formatted forms such as `+380 50 123 4567` or `050 123 4567` count as leaks.
    */
   leaks?: {
     /**
@@ -1633,7 +1633,7 @@ export interface CaseFormField {
   dependsOn?: Name[];
 }
 /**
- * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist.
+ * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204 and 302 the body is empty; for 403, 404 and 409 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
  */
 export interface CaseProtocol {
   /**
@@ -1653,7 +1653,12 @@ export interface CaseProtocolStep {
    * Schema of the body, relative to `schema/`, e.g. `reveal.schema.json` or `command.schema.json#/$defs/runStarted`.
    */
   schema?: string;
-  body?: unknown;
+  /**
+   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 403, 404 and 409.
+   */
+  body?: {
+    [k: string]: unknown | undefined;
+  };
   /**
    * Body stored in a sibling file such as `expected.admin.rows.json` or, when an actor has several, `expected.admin.<step>.rows.json`.
    */
@@ -1853,6 +1858,15 @@ export interface Common {
 export interface Badge {
   text: string;
   color?: Color;
+}
+/**
+ * Body of a 403, 404 or 409 (without `conflict`) response when the server sends one: a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "errorBody".
+ */
+export interface ErrorBody {
+  message: PlainText;
 }
 /**
  * Audit or print diff (§8.8). The server resolves relations and applies masks; the client shows old → new as text without HTML. Values are JSON scalars, money, phone, or lists of scalars.

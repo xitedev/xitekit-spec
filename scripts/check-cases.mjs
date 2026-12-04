@@ -5,6 +5,21 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fixturesDir, listFiles, loadJson, readText, rel, root } from "./lib.mjs";
 
+// §7 and §8.3 name these cases; every backend must pass all of them, so losing one is a failure.
+const REQUIRED_ACCESS_CASES = [
+  "action-per-row-policy",
+  "column-hidden",
+  "fill-ignores-masked",
+  "form-readonly",
+  "hidden-not-saved",
+  "locked-selection",
+  "masked-sort-blocked",
+  "reveal-audit",
+  "scoping",
+];
+// A leaked digit run must be longer than any mask `keep`, so the mask itself never matches.
+const MIN_LEAK_DIGITS = 7;
+
 let failed = 0;
 let cases = 0;
 function fail(where, message) {
@@ -17,10 +32,12 @@ function load(path) {
   return loaded.ok ? loaded.value : undefined;
 }
 
-/** Every string anywhere in `value`, skipping `meta.ignored` (an echo of client input). */
+/** Every string (and number, as text) anywhere in `value`, skipping `meta.ignored` (an echo of client input). */
 function strings(value, out = [], path = []) {
   if (typeof value === "string") {
     out.push(value);
+  } else if (typeof value === "number") {
+    out.push(String(value));
   } else if (Array.isArray(value)) {
     value.forEach((item, i) => strings(item, out, [...path, i]));
   } else if (value && typeof value === "object") {
@@ -33,6 +50,38 @@ function strings(value, out = [], path = []) {
     }
   }
   return out;
+}
+
+/** ASCII digits of `text` after NFKC, so `+380 50 123-45-67` and full-width digits compare as digits. */
+const digitsOf = (text) => text.normalize("NFKC").replace(/[^0-9]/g, "");
+
+/** Largest mask `keep` declared anywhere in the case input. */
+function maxKeep(value) {
+  if (Array.isArray(value)) return Math.max(0, ...value.map(maxKeep));
+  if (value && typeof value === "object") {
+    const own = value.mask && typeof value.mask.keep === "number" ? value.mask.keep : 0;
+    return Math.max(own, ...Object.values(value).map(maxKeep));
+  }
+  return 0;
+}
+
+/**
+ * Finds `leak` in `haystack`. Every leak is matched as a substring. A leak with at least
+ * `minDigits` digits is also matched on digits only: any run of `minDigits` consecutive digits
+ * of the leak inside the digits of a visible string counts, which catches international,
+ * national and otherwise formatted forms (`+380 50 123 4567`, `050 123 4567`, `(050) 123-45-67`).
+ */
+function findLeak(leak, haystack, minDigits) {
+  const direct = haystack.find((s) => s.includes(leak));
+  if (direct !== undefined) return direct;
+  const digits = digitsOf(leak);
+  if (digits.length < minDigits) return undefined;
+  const windows = new Set();
+  for (let i = 0; i + minDigits <= digits.length; i += 1) windows.add(digits.slice(i, i + minDigits));
+  return haystack.find((s) => {
+    const own = digitsOf(s);
+    return own.length >= minDigits && [...windows].some((w) => own.includes(w));
+  });
 }
 
 function lintTable(where, schema, rowsFiles) {
@@ -104,6 +153,22 @@ for (const seed of listFiles(fixturesDir, (name) => name === "seed.sql")) {
   checkSeed(rel(root, seed), seed);
 }
 
+const accessDir = join(fixturesDir, "access");
+const accessDirs = existsSync(accessDir)
+  ? readdirSync(accessDir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
+  : [];
+for (const name of accessDirs) {
+  if (!existsSync(join(accessDir, name, "case.json"))) fail(`fixtures/access/${name}`, "directory has no case.json");
+}
+for (const name of REQUIRED_ACCESS_CASES) {
+  const manifest = load(join(accessDir, name, "case.json"));
+  if (!manifest) {
+    fail(`fixtures/access/${name}`, "required access case is missing (§7, §8.3)");
+  } else if (manifest.kind !== "scenario" || manifest.id !== `access/${name}`) {
+    fail(`fixtures/access/${name}`, `required access case must be a scenario with id access/${name}`);
+  }
+}
+
 for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   const manifest = load(file);
   if (manifest?.kind !== "scenario") {
@@ -116,6 +181,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     if (!existsSync(join(dir, name))) fail(where, `missing ${name}`);
   }
   const actors = load(join(dir, "actor.json")) ?? {};
+  const minDigits = Math.max(MIN_LEAK_DIGITS, maxKeep(load(join(dir, "input.json")) ?? {}) + 1);
   const request = load(join(dir, "request.json")) ?? { steps: [] };
   const requestIds = request.steps.map((s) => s.id);
   if (new Set(requestIds).size !== requestIds.length) fail(where, "request step ids must be unique");
@@ -184,7 +250,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     for (const leak of manifest.leaks ?? []) {
       if (!leak.actors.includes(actor)) continue;
       for (const value of leak.values) {
-        const hit = haystack.find((s) => s.includes(value));
+        const hit = findLeak(value, haystack, minDigits);
         if (hit !== undefined) fail(where, `leak for ${actor}: ${JSON.stringify(value)} occurs in ${JSON.stringify(hit)} (${leak.reason})`);
       }
     }

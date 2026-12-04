@@ -100,7 +100,7 @@
           "$ref": "common.schema.json#/$defs/instant"
         },
         "leaks": {
-          "description": "Values that must not occur anywhere in the listed actors' expected schema and rows files (raw sensitive values, hidden column names).",
+          "description": "Values that must not occur anywhere the listed actors can read: expected schema, rows and step bodies here, and the actual response bodies (error bodies included) when a runner executes the case. A value is matched as a substring; a value with at least 7 digits (more than any mask `keep`) is also matched on digits only, so formatted forms such as `+380 50 123 4567` or `050 123 4567` count as leaks.",
           "type": "array",
           "items": {
             "type": "object",

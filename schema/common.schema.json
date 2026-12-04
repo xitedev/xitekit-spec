@@ -497,6 +497,20 @@
         }
       },
       "additionalProperties": false
+    },
+    "errorBody": {
+      "title": "ErrorBody",
+      "description": "Body of a 403, 404 or 409 (without `conflict`) response when the server sends one: a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.",
+      "type": "object",
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "message": {
+          "$ref": "#/$defs/plainText"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }
