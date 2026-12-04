@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.1.0-alpha.1/schema/layout.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/layout.schema.json",
   "title": "Layout",
   "description": "`shared.xk.layout` (§8.5). Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.",
   "type": "object",

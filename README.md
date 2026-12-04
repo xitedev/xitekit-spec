@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables and forms: JSON Schema and shared fixtures.
 
-Status: pre-alpha (`SPEC_VERSION` is `0.1.0-alpha.1`). The specification is not stable.
+Status: pre-alpha (`SPEC_VERSION` is `0.2.0-alpha.0`). The specification is not stable.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
