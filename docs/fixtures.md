@@ -14,7 +14,7 @@ There are two kinds of fixtures: **unit fixtures** that pin one schema, and **ca
 
 `valid*.json` and `invalid*.json` directly under `fixtures/<schema>/` work too. Every schema needs at least one valid and one invalid fixture (`npm run check:schema` fails otherwise). Some fixtures are pinned by name because the renderer and backends test against them (`REQUIRED_FIXTURES` in `scripts/validate.mjs`: the dashboard pages, every auth preset, the auth layout); deleting or renaming one fails `check:schema`.
 
-Rules JSON Schema cannot express are checked in `check:schema` too, and a fixture that breaks one counts as invalid: SearchSpec keys must be declared (wherever a SearchSpec appears, including tables inside dashboards), and a dashboard's widget ids and embedded `table.id` values are unique. Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
+Rules JSON Schema cannot express are checked in `check:schema` too, and a fixture that breaks one counts as invalid: SearchSpec keys must be declared (wherever a SearchSpec appears, including tables inside dashboards), a dashboard's widget ids and embedded `table.id` values are unique, and a password input on a form carries no value (D20). Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
 
 ## Cases
 
@@ -37,7 +37,7 @@ A case is a directory with a `case.json` manifest (`schema/case.schema.json`). I
 
 A runner builds the table, form or dashboard from `input.json` against `seed.sql`, sends every step of `request.json` as each actor listed in `case.json`, and compares each response with the step in `expected.<actor>.protocol.json`. Bodies are compared as canonical JSON, byte for byte, after removing the JSON pointers listed in the step's `ignore` (used for generated values such as `runId`).
 
-A step without `body` and `bodyFile` expects no body. For 204 and 302 the body is empty. For 400, 403 and 404 the body is either empty or exactly the error shape `{message}` (`common.schema.json#/$defs/errorBody`); the message text is not compared, but nothing else may be in the body. A 403 that answers `{"value": …}` fails the step.
+A step without `body` and `bodyFile` expects no body. For 204, 302 and 303 the body is empty; a 303 names its target in `location` (a `localHref`, compared exactly), and a 302 may. For 400, 403 and 404 the body is either empty or exactly the error shape `{message}` (`common.schema.json#/$defs/errorBody`); the message text is not compared, but nothing else may be in the body. A 403 that answers `{"value": …}` fails the step.
 
 Runners must apply the case `leaks` to the **actual** responses of every step, error bodies included, not only to the expected files. `check:cases` can only scan the expected files.
 
@@ -53,9 +53,12 @@ The DSL is a draft. It only describes what the access cases need:
 - Commands: `ability` plus per-row conditions (`rows`), and the `effect` used by the runner.
 - Filters: `name`, `type`, `strategy`, the database `column` and an optional `title`.
 - `table.reorder`: the integer order `column` and the `ability` checked on every reorder call.
+- `form.url`: the page URL that shows a `mode: "page"` form; required for page forms (D20).
 - `dashboard`: page `id`, `title`, page `url`, optional `grid`, and `widgets` in order. Every widget may have `see`. A `stat` has a `value` aggregate over the resource rows inside the actor scope: `{fn: "count", where?}` (a JSON integer) or `{fn: "sum", column, currency, where?}` (money, exact decimal sum at the canonical scale of `currency`); `where` reuses the row conditions of commands. A `table` widget is lazy: its `url` serves the case `table` under the widget's own `tableId` and `endpoint` (D17) and its optional `features`.
 
 Request steps may carry `headers` (name → value) that the runner sends in addition to the session cookie; lazy widget steps send `Accept: application/json` and `X-Xitekit: 1`, and a step without `X-Xitekit` expects 400.
+
+Page visits (the page of a page form, and its submits) send `X-Inertia: true`; the answer is the whole Xitekit page, written inline as `body` with `schema: "page.schema.json"` and compared as canonical JSON (an unversioned page has `version: ""`). Bodies of steps that name a schema are also checked against the rules JSON Schema cannot express (SearchSpec keys, dashboard ids, password inputs without a value).
 
 For a dashboard case, the step that requests the page URL (`dashboard.url`) is compared on the page payload, `props.schema` of the Xitekit page (D16), against `expected.<actor>.schema.json`. Lazy widget answers (`tableWidgetResponse`) are written inline in the protocol step as `body`, with `schema: "dashboard.schema.json#/$defs/tableWidgetResponse"`.
 
@@ -78,9 +81,11 @@ These keep expected files byte-stable across backends:
 
 `check:cases` enforces the file set, step alignment with `request.json`, the conventions above that can be linted, and the `leaks` list: none of those strings may appear in what the listed actors receive (`meta.ignored` is excluded because it echoes client input). A leak value is matched as a substring and, when it has at least 7 digits (more than any mask `keep` in the case), also on digits only: any 7 consecutive digits of the leak inside the digits of a received string count. That catches formatted forms of a phone number (`+380 50 123 4567`, `050 123 4567`) without matching the mask `•••• •• 4567` itself.
 
-`check:cases` also fails when one of the required access cases is missing (`action-per-row-policy`, `column-hidden`, `dashboard-widgets`, `fill-ignores-masked`, `filter-invalid-422`, `form-readonly`, `hidden-not-saved`, `locked-selection`, `masked-sort-blocked`, `reorder-policy`, `reveal-audit`, `scoping`; the list is `REQUIRED_ACCESS_CASES` in `scripts/check-cases.mjs`) and when a directory under `fixtures/access/` has no `case.json`.
+`check:cases` also fails when one of the required access cases is missing (`action-per-row-policy`, `column-hidden`, `dashboard-widgets`, `fill-ignores-masked`, `filter-invalid-422`, `form-readonly`, `hidden-not-saved`, `locked-selection`, `masked-sort-blocked`, `page-form-errors`, `reorder-policy`, `reveal-audit`, `scoping`; the list is `REQUIRED_ACCESS_CASES` in `scripts/check-cases.mjs`) and when a directory under `fixtures/access/` has no `case.json`.
 
 For `subject: "dashboard"` it also checks, per actor: the received widgets are exactly the declared widgets whose `see` ability the actor holds, in declared order; `count` and `sum` stats equal the values recomputed from `seed.sql` inside the actor scope; a lazy widget step answers 400 without `X-Xitekit: 1`, 403 without `see`, and otherwise 200 with `{table, data}` whose `table.id` and `endpoint` are the widget's and whose table passes the same lint as table cases; and a widget `tableId` differs from the full-page table id.
+
+For `subject: "form"` with a page form (D20) it checks, per actor: a submit (`POST {endpoint}`, `PUT {endpoint}/{key}`) is an Inertia visit with `X-Inertia: true`; it is never answered 422; a 303 has `location` equal to `form.url`; and the next step is the Inertia visit `GET {form.url}`, answered 200 with a non-empty `props.errors`. For every form case, no non-empty password value submitted in a step (`inputType: "password"` fields of `input.json`) occurs in anything the actor receives.
 
 ### Search cases (`kind: "search"`)
 

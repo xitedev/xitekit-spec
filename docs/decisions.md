@@ -149,6 +149,19 @@ A protocol step without `body` and `bodyFile` expects no body: empty for 204 and
 
 Only the `phone` mask is defined (`•••• •• ` plus the last `keep` digits, constant prefix). `email`, `partial` and `full` were described in alpha.1 without vectors and are removed until they come with vectors (new open question 4). Breaking against alpha.1.
 
+### Same-origin action URLs (0.3.0-alpha.0)
+
+Every URL the client calls or navigates to as the result of an action is same-origin and app-relative. Two shared definitions cover all of them:
+
+| Definition | For | Accepts |
+| --- | --- | --- |
+| `common.schema.json#/$defs/endpoint` | protocol calls: form and table `endpoint` (submit, modal load `GET {endpoint}?key=`, resolve, validate, options, upload, selection, actions, reveal, reorder), case DSL endpoints, lazy widget `url` (plus the `/_xk/` prefix), preset endpoints (plus `^/_xk/(auth\|profile)…`) | `/`-separated segments of `A-Z a-z 0-9 . _ ~ -`; no query or fragment |
+| `common.schema.json#/$defs/localHref` | navigation as an action: `page.redirectAfterSave`, the save, auth and row-command `redirect`, command `href`, row `links`, `clientAction.url` (topbar, palette), the Xitekit page `url`, the case-protocol `location` | `/` plus `pchar` segments, optional query and fragment |
+
+Neither accepts a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere, an empty, `.` or `..` segment, or a percent-escape that decodes to `.`, `/` or `\` in the path. Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one `encodeURIComponent` segment each; a string key is never `.` or `..`. A `submit` object carries no URL: the submit target is the form `endpoint`.
+
+Display links that may legitimately leave the app keep `#/$defs/href` (http(s), `mailto:`, `tel:`): menu items, breadcrumbs and `back`, cells and cell items, stat cards, notifications, media and avatars, brand, auth `links`. Fixtures: `common/defs/{localHref,endpoint,key}/`, and per field six single-change negatives (`//evil.example/x`, `/\evil.example`, `https://evil.example/x`, `javascript:alert(1)`, a tab and a newline in the path), e.g. `form/invalid/endpoint-*.json`, `form/invalid/redirect-after-save-*.json`, `command/invalid/href-*.json`, `page/invalid/url-*.json`.
+
 ## Pages and layouts (0.3.0-alpha.0)
 
 ### D14. Dashboard page kind
@@ -194,6 +207,24 @@ A JSON number on the wire is an integer within the IEEE 754 safe range, |n| <= 2
 
 Applied in this release to dashboard `stat.value` and `delta.value` (a money stat's delta without `unit` is a money amount string). Older number-typed keys are not changed here; they are listed in open question 10. Answers review question 4.
 
+### D20. Validation errors on page forms: 303 back, errors in the next visit, no password echo
+
+Owner decision (given as "D19"; recorded as D20 because D19 is the number rule).
+
+Which answer a failed submit gets depends on how the form was submitted, not on the preset:
+
+| Submitted by | Failed submit answers | Errors arrive in |
+| --- | --- | --- |
+| an Inertia visit of a page-mode form (`mode: "page"`, every `auth.*` and `profile.*` preset, any page form without a preset) | `303 See Other`, `Location` = the URL of the page that showed the form (its Inertia `url`, a `localHref`) | `props.errors` of the page visit that follows the redirect (`page.schema.json`) |
+| a modal or drawer form, live validation (`/validate`), a table filter, or any JSON client (no `X-Inertia`) | `422` with `validation-error.schema.json` (Q7), unchanged | the 422 body |
+
+- **303 for every method.** `POST`, `PUT` and `DELETE` alike answer 303, so the browser follows with a `GET`. A 302 is not conformant; Laravel's default for a failed `POST` is 302 (Inertia's middleware upgrades only `PUT`, `PATCH` and `DELETE`), so a Laravel adapter sets 303 itself.
+- **Same path.** `Location` is the page URL the server served the form at, never the endpoint (`/_xk/auth/login` → `/login`) and never an unchecked `Referer`. It follows the same-origin rule below.
+- **The error bag** has the dotted keys and messages of Q7 (`password`, `items.0.name`, `name.uk`). Whether a value is a list or one string is open question 11. Errors are shown once: a later visit without a new failed submit has `errors: {}`.
+- **Passwords are never echoed.** For every password input (`type: "text"` with `inputType: "password"`, and the `<name>_confirmation` input of a field with `confirmation: true`, e.g. `password`, `password_confirmation`, `current_password`), the submitted value appears nowhere in the follow-up page: not in `props.errors` (a message never quotes the input), not in the form's `values` (the value is absent, `""` or null), not in shared props (flash, toasts) and not in any other prop. The server omits it; it is not up to the client to drop it.
+- **Other old input.** Non-password values may come back only where the contract already carries form values: the form's `values`. There is no `old` or `values` prop; `page.schema.json` keeps `props` closed (`page/invalid/{old-input,values}-prop.json`).
+- **Machine form.** `check:schema` rejects a pre-filled password input on every form a client can receive: unit fixtures, auth presets, Xitekit pages, resolve patches and the bodies of case steps (`auth/invalid/login-password-value.json`, `profile-password-*-value.json`, `page/invalid/auth-login-errors-password-echo.json`); a password field with `default` or `value` was already invalid and is pinned (`field/invalid/password-with-{default,value}.json`). The access case `access/page-form-errors` (required) runs two failed `profile.password` submits: each answers 303 to `/profile/password`, the next visit carries the error, and neither submitted password comes back. `check:cases` enforces, for page forms in the DSL (`form.url`): submits are Inertia visits, a failed submit is 303 to `form.url` and never 422, the next step is the visit that shows the errors; and for every form case, no submitted password value occurs in anything the actor receives.
+
 ## Still open
 
 From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).
@@ -215,3 +246,4 @@ New in 0.3.0-alpha.0:
 10. **Fractional and large numbers outside the dashboard.** D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to`; `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only). Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
 11. **Inertia error bag values.** `page.schema.json` accepts a list of messages (the `ErrorBag` shape of 422 bodies) or a single message string, as Laravel's Inertia adapter sends it. Which is canonical for `props.errors`?
 12. **Widget width without `span`.** The renderer picks it. Should the contract fix a default (one column, the full row, or a per-type default)?
+13. **Display links that may leave the app.** Auth `links`, menu items, notifications, stat cards, cells and media keep `href`, which allows `https:`, `mailto:` and `tel:` (an external identity provider, documentation, a CDN). Only action and redirect targets are same-origin (`localHref`). Should auth `links` and notification `url` become same-origin too?

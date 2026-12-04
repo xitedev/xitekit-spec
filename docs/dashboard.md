@@ -187,7 +187,7 @@ Nothing on the client decides visibility. A widget that is on the wire is one th
 
 ### Auth links
 
-A form with an `auth.*` preset may carry `links`, `{forgot?, register?}`, each a `common.schema.json#/$defs/href`:
+A form with an `auth.*` preset may carry `links`, `{forgot?, register?}`, each a `common.schema.json#/$defs/href` (a display link, so it may point to an external identity provider; redirects after an auth step are same-origin `localHref`s):
 
 ```json
 "links": { "forgot": "/forgot-password", "register": "/register" }
@@ -196,6 +196,16 @@ A form with an `auth.*` preset may carry `links`, `{forgot?, register?}`, each a
 - `forgot` is rendered with the label `auth.login.forgot_link`, `register` with `auth.login.register_link`.
 - **A link that is absent MUST NOT be rendered.** That is how a backend switches off registration or password reset: `auth/valid/login-registration-disabled.json` has only `forgot`, `auth/valid/login-without-links.json` has neither. The client never builds these URLs itself.
 - Unknown keys, an empty `links` object, unsafe hrefs, and `links` on a form without an `auth.*` preset (including `profile.*`) are invalid (`auth/invalid/links-*.json`, `form/invalid/links-without-preset.json`).
+
+### Failed submits (D20)
+
+Auth and profile preset forms are page forms, so a failed submit follows D20 (`docs/decisions.md`):
+
+1. The Inertia visit `POST /_xk/auth/login` (or any other preset endpoint) that fails validation answers `303 See Other` with `Location: /login`, the page that showed the form, not the endpoint.
+2. The browser's `GET /login` is a normal Xitekit page whose `props.errors` carries the dotted keys and messages (`page/valid/auth-login-errors.json`).
+3. No password value comes back: `password`, `password_confirmation` and `current_password` are `""` (or absent) in the form's `values`, no message quotes them, and there is no `old` prop. Non-password input such as `email` may come back in `values`.
+
+A JSON client posting to the same endpoint without `X-Inertia` gets 422 with `validation-error.schema.json`. The case `access/page-form-errors` pins this for `profile.password`.
 
 ### Preset titles, submit labels and field labels
 

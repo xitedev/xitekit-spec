@@ -42,14 +42,14 @@ npm run check
 
 | Script | Checks |
 | --- | --- |
-| `check:schema` | Ajv (draft 2020-12): every schema compiles, every fixture passes or fails as its path says, every schema has valid and invalid fixtures, fixtures pinned by name exist; rules JSON Schema cannot express (SearchSpec keys, unique dashboard widget and table ids, widget `span` within `grid.cols`) |
+| `check:schema` | Ajv (draft 2020-12): every schema compiles, every fixture passes or fails as its path says, every schema has valid and invalid fixtures, fixtures pinned by name exist; rules JSON Schema cannot express (SearchSpec keys, unique dashboard widget and table ids, widget `span` within `grid.cols`, no value on password inputs) |
 | `check:canonical` | fixtures and `i18n/` are canonical JSON |
 | `check:version` | `SPEC_VERSION`, `package.json`, `CHANGELOG.md` and schema `$id` agree |
-| `check:cases` | scenario cases are complete, consistent and free of leaks; seeds run on SQLite; dashboard cases: widgets per actor, in-scope stats, lazy widget statuses |
+| `check:cases` | scenario cases are complete, consistent and free of leaks; seeds run on SQLite; dashboard cases: widgets per actor, in-scope stats, lazy widget statuses; page forms: 303 to the form page and errors in the next visit (D20); no submitted password echoed |
 | `check:vectors` | reference oracle for search, money and phone cases; skips CLDR/libphonenumber-dependent strings with a warning when the recorded data versions differ (`XK_STRICT_DATA=1` fails instead, as in CI) |
 | `check:i18n` | every locale has the keys and placeholders of `en.json` |
 | `check:types` | `types/` is up to date and compiles |
-| `check:gates` | negative tests for the gates: breaks a temporary copy of the repo (masked cells, formatted leaks, missing access cases, wrong search ids, CLDR drift, snake_case keys, non-canonical JSON, dashboard fixtures, unsafe links and widget URLs, stat encodings, auth layout and links, the Xitekit page, the dashboard access case) and expects each gate to fail |
+| `check:gates` | negative tests for the gates: breaks a temporary copy of the repo (masked cells, formatted leaks, missing access cases, wrong search ids, CLDR drift, snake_case keys, non-canonical JSON, dashboard fixtures, unsafe links and widget URLs, stat encodings, auth layout and links, the Xitekit page, the dashboard access case, off-site action URLs, password echo and page-form errors) and expects each gate to fail |
 
 `npm run gen:types` regenerates `types/`; `npm run fix:canonical` rewrites fixtures into canonical form.
 

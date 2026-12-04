@@ -209,7 +209,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | Upload | `POST {endpoint}/upload/{field}` (multipart) → тимчасовий токен; при save токени переводяться в media | |
 | Dirty close | клієнт порівнює `values` з початковими → confirm | |
 
-Для `PageForm` той самий протокол. Сторінка Inertia отримує form schema як prop, а save іде через `router.post/put` (Inertia-форма з `errors` у props).
+Для `PageForm` той самий протокол. Сторінка Inertia отримує form schema як prop, а save іде через `router.post/put` (Inertia-форма з `errors` у props). Невдалий submit сторінкової форми через Inertia-візит відповідає `303 See Other` назад на сторінку форми, помилки приходять у `props.errors` наступного візиту, значення паролів не повертаються ніде; 422 лишається для модалок, drawer і JSON-клієнтів (D20 у `docs/decisions.md`). Усі redirect- і action-URL — same-origin (`localHref`, `endpoint`; там само).
 
 ## 6. Модалки, нотифікації, меню, i18n
 
