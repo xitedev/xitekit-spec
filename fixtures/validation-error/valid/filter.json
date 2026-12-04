@@ -1,6 +1,6 @@
 {
   "errors": {
-    "filter.created_at": [
+    "filter.createdAt": [
       "Not a valid date."
     ]
   }

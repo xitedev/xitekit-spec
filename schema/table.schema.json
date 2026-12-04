@@ -141,7 +141,7 @@
     },
     "sortExpression": {
       "title": "SortExpression",
-      "description": "Comma-separated `sort=` keys, e.g. `-created_at,name`.",
+      "description": "Comma-separated `sort=` keys, e.g. `-createdAt,name`.",
       "type": "string",
       "pattern": "^-?[A-Za-z_][A-Za-z0-9_.]*(,-?[A-Za-z_][A-Za-z0-9_.]*)*$"
     },

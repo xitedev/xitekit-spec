@@ -147,7 +147,7 @@
       "formatOptions": {
         "pattern": "dd.MM.yyyy HH:mm"
       },
-      "name": "created_at",
+      "name": "createdAt",
       "sortable": true,
       "title": "Created",
       "type": "text"
@@ -215,7 +215,7 @@
       "brand_id",
       "models_count",
       "price_amount",
-      "created_at"
+      "createdAt"
     ],
     "default": "-id"
   },

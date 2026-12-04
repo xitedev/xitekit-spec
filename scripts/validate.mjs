@@ -39,6 +39,34 @@ for (const [schemaId, id] of ids) {
   }
 }
 
+// Wire keys defined by the contract are camelCase (docs/decisions.md, Q8). `$v` is the
+// version marker; the listed keys belong to the conformance harness, not to the wire.
+const WIRE_KEY = /^[a-z][A-Za-z0-9]*$/;
+const KEY_EXCEPTIONS = new Set(["$v", "case.schema.json:expected_ids", "case.schema.json:expected_ignored"]);
+const SUBSCHEMA_MAPS = ["properties", "patternProperties", "$defs", "dependentSchemas"];
+const SUBSCHEMA_LISTS = ["allOf", "anyOf", "oneOf", "prefixItems"];
+const SUBSCHEMA_ONE = ["items", "not", "if", "then", "else", "additionalProperties", "unevaluatedProperties", "propertyNames", "contains", "unevaluatedItems"];
+function lintKeys(file, schema, at) {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return;
+  const names = [...Object.keys(schema.properties ?? {}), ...(Array.isArray(schema.required) ? schema.required : [])];
+  for (const name of names) {
+    if (!WIRE_KEY.test(name) && !KEY_EXCEPTIONS.has(name) && !KEY_EXCEPTIONS.has(`${file}:${name}`)) {
+      fail(`schema/${file}${at}: key ${JSON.stringify(name)} is not camelCase`);
+    }
+  }
+  for (const keyword of SUBSCHEMA_MAPS) {
+    for (const [name, sub] of Object.entries(schema[keyword] ?? {})) lintKeys(file, sub, `${at}/${keyword}/${name}`);
+  }
+  for (const keyword of SUBSCHEMA_LISTS) {
+    (schema[keyword] ?? []).forEach((sub, i) => lintKeys(file, sub, `${at}/${keyword}/${i}`));
+  }
+  for (const keyword of SUBSCHEMA_ONE) lintKeys(file, schema[keyword], `${at}/${keyword}`);
+}
+for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".schema.json"))) {
+  const loaded = loadJson(file);
+  if (loaded.ok) lintKeys(basename(file), loaded.value, "");
+}
+
 const coverage = new Map([...ids.keys()].map((schemaId) => [schemaId, { valid: 0, invalid: 0 }]));
 const validatorCache = new Map();
 function validatorFor(ref) {

@@ -3,7 +3,7 @@
   "formatOptions": {
     "pattern": "dd.MM.yyyy HH:mm"
   },
-  "name": "created_at",
+  "name": "createdAt",
   "sortable": true,
   "title": "Created",
   "type": "text"

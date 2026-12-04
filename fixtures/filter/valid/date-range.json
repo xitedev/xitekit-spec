@@ -1,5 +1,5 @@
 {
-  "name": "created_at",
+  "name": "createdAt",
   "state": "range",
   "strategy": "range",
   "type": "date_range"

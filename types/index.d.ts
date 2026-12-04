@@ -495,7 +495,7 @@ export type TextFormat =
  */
 export type Ability1 = string;
 /**
- * Comma-separated `sort=` keys, e.g. `-created_at,name`.
+ * Comma-separated `sort=` keys, e.g. `-createdAt,name`.
  *
  * This interface was referenced by `Table`'s JSON-Schema
  * via the `definition` "sortExpression".
@@ -2114,7 +2114,7 @@ export interface Notification {
   message?: PlainText;
   url?: Href | null;
   read: boolean;
-  created_at: Instant1;
+  createdAt: Instant1;
 }
 /**
  * This interface was referenced by `NotificationsPage`'s JSON-Schema
@@ -2338,7 +2338,7 @@ export interface TablePagination {
   mode?: "numbered" | "simple";
 }
 /**
- * Body of a 422 response for forms, filters and auth (§5, §8.1). Keys are dotted paths: `name`, `name.uk` for translatable values, `items.0.qty` for lists, `filter.created_at` for table filters. Each key has at least one message.
+ * Body of a 422 response for forms, filters and auth (§5, §8.1). Keys are dotted paths: `name`, `name.uk` for translatable values, `items.0.qty` for lists, `filter.createdAt` for table filters. Each key has at least one message.
  */
 export interface ValidationError {
   message?: PlainText;

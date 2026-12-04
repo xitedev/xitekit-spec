@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xitedev.github.io/xitekit-spec/0.1.0-alpha.1/schema/validation-error.schema.json",
   "title": "ValidationError",
-  "description": "Body of a 422 response for forms, filters and auth (§5, §8.1). Keys are dotted paths: `name`, `name.uk` for translatable values, `items.0.qty` for lists, `filter.created_at` for table filters. Each key has at least one message.",
+  "description": "Body of a 422 response for forms, filters and auth (§5, §8.1). Keys are dotted paths: `name`, `name.uk` for translatable values, `items.0.qty` for lists, `filter.createdAt` for table filters. Each key has at least one message.",
   "type": "object",
   "required": [
     "errors"

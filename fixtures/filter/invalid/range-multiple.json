@@ -1,5 +1,5 @@
 {
   "multiple": true,
-  "name": "created_at",
+  "name": "createdAt",
   "type": "date_range"
 }
