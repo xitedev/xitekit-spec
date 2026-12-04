@@ -1,8 +1,0 @@
-# Synthetic, non-secret test values. The D20 negatives put the made-up password
-# "Synthetic-Pass-7781" into a form's values on purpose, to prove the gate rejects it;
-# gitleaks' generic-api-key rule matches the `password` key. Fingerprints are pinned per
-# commit, file and line, so any other finding still fails the scan.
-4e8f07b56a14535a580965f9e3d7a99b5bde5323:fixtures/auth/invalid/login-password-value.json:generic-api-key:41
-4e8f07b56a14535a580965f9e3d7a99b5bde5323:fixtures/page/invalid/auth-login-errors-password-echo.json:generic-api-key:49
-3e93b62e661e58580fd8638630358a12cbda8b31:scripts/check-gates.mjs:generic-api-key:426
-3e93b62e661e58580fd8638630358a12cbda8b31:scripts/check-gates.mjs:generic-api-key:432
