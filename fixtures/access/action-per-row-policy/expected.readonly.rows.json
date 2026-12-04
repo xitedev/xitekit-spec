@@ -19,7 +19,6 @@
   },
   "rows": [
     {
-      "buttons": [],
       "cells": {
         "id": {
           "v": 1
@@ -37,7 +36,6 @@
       "selectable": true
     },
     {
-      "buttons": [],
       "cells": {
         "id": {
           "v": 2
@@ -55,7 +53,6 @@
       "selectable": true
     },
     {
-      "buttons": [],
       "cells": {
         "id": {
           "v": 5
