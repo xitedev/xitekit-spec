@@ -47,6 +47,7 @@ npm run check
 | `check:vectors` | reference oracle for search, money and phone cases |
 | `check:i18n` | every locale has the keys and placeholders of `en.json` |
 | `check:types` | `types/` is up to date and compiles |
+| `check:gates` | negative tests for the gates: breaks a temporary copy of the repo (masked cells, formatted leaks, missing access cases, wrong search ids, CLDR drift, snake_case keys, non-canonical JSON) and expects each gate to fail |
 
 `npm run gen:types` regenerates `types/`; `npm run fix:canonical` rewrites fixtures into canonical form.
 

@@ -39,6 +39,8 @@ jobs:
         run: npm run check:i18n
       - name: Generated types
         run: npm run check:types
+      - name: Negative gate tests
+        run: npm run check:gates
       - name: Dependency licenses
         run: |
           set -euo pipefail

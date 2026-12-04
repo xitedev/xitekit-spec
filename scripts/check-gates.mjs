@@ -1,0 +1,196 @@
+// Negative tests for the gates themselves: each test breaks a copy of the repository in a
+// temporary directory, runs one gate there and expects it to fail for the stated reason.
+// The working tree is never touched; the copy is deleted at the end, even on failure.
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, sep } from "node:path";
+import { root } from "./lib.mjs";
+
+const GATES = {
+  schema: "scripts/validate.mjs",
+  canonical: "scripts/check-canonical.mjs",
+  cases: "scripts/check-cases.mjs",
+  vectors: "scripts/check-vectors.mjs",
+};
+
+const work = mkdtempSync(join(tmpdir(), "xitekit-gates-"));
+const cleanup = () => rmSync(work, { recursive: true, force: true });
+process.on("exit", cleanup);
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => process.exit(130));
+}
+
+const skip = new Set([".git", "node_modules"]);
+cpSync(root, work, {
+  recursive: true,
+  filter: (src) => !relative(root, src).split(sep).some((part) => skip.has(part)),
+});
+symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
+
+const at = (path) => join(work, path);
+const readJson = (path) => JSON.parse(readFileSync(at(path), "utf8"));
+const writeJson = (path, value) => writeFileSync(at(path), `${JSON.stringify(value, null, 2)}\n`);
+const editJson = (path, edit) => {
+  const value = readJson(path);
+  edit(value);
+  writeJson(path, value);
+};
+/** Puts back every path a test touched, from the real repository. */
+function restore(paths) {
+  for (const path of paths) {
+    rmSync(at(path), { recursive: true, force: true });
+    cpSync(join(root, path), at(path), { recursive: true });
+  }
+}
+
+function runGate(gate, env = {}) {
+  const result = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", GATES[gate]], {
+    cwd: work,
+    encoding: "utf8",
+    env: { ...process.env, XK_STRICT_DATA: "", ...env },
+  });
+  return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+}
+
+let failed = 0;
+let passed = 0;
+function report(ok, name, detail) {
+  if (ok) {
+    passed += 1;
+    console.log(`gate ok: ${name}`);
+  } else {
+    failed += 1;
+    console.error(`gate FAILED: ${name}\n${detail}`);
+  }
+}
+
+/** Breaks the copy, runs the gate, expects a non-zero exit whose output contains `expect`. */
+function mustFail(name, gate, touched, mutate, expect, env) {
+  try {
+    mutate();
+    const { status, output } = runGate(gate, env);
+    const tail = output.trim().split("\n").slice(-6).join("\n");
+    report(status !== 0 && output.includes(expect), `${name} → check:${gate} fails`, `  exit ${status}, expected output to contain ${JSON.stringify(expect)}\n${tail}`);
+  } finally {
+    restore(touched);
+  }
+}
+
+/** The untouched copy must pass every gate, or the failures below would prove nothing. */
+for (const gate of Object.keys(GATES)) {
+  const { status, output } = runGate(gate);
+  report(status === 0, `unchanged copy → check:${gate} passes`, output.trim().split("\n").slice(-6).join("\n"));
+}
+if (failed > 0) {
+  console.error("check-gates: the unchanged copy does not pass; fix the gates first");
+  process.exit(1);
+}
+
+const MASKED_ROWS = "fixtures/access/masked-sort-blocked/expected.manager.filter.rows.json";
+const MASKED_SCHEMA = "fixtures/access/masked-sort-blocked/expected.manager.schema.json";
+function firstMaskedCell(rows) {
+  for (const row of rows.rows) {
+    for (const cell of Object.values(row.cells)) if (cell.masked === true) return cell;
+  }
+  throw new Error(`${MASKED_ROWS} has no masked cell`);
+}
+function firstPlainCell(rows) {
+  for (const row of rows.rows) {
+    for (const cell of Object.values(row.cells)) if (cell.masked !== true && typeof cell.v === "string") return cell;
+  }
+  throw new Error(`${MASKED_ROWS} has no plain string cell`);
+}
+const maskedColumn = (schema) => schema.columns.find((column) => column.masked === true);
+
+// B1: a masked cell or column that could carry the raw value.
+for (const [key, value] of [
+  ["formatted", "+380 50 123 4567"],
+  ["href", "tel:+380501234567"],
+  ["tooltip", "+380501234567"],
+]) {
+  mustFail(`B1 masked cell with ${key}`, "schema", [MASKED_ROWS], () => editJson(MASKED_ROWS, (rows) => {
+    firstMaskedCell(rows)[key] = value;
+  }), `expected valid, but failed: access/masked-sort-blocked/expected.manager.filter.rows.json`);
+}
+for (const decoration of [{ kind: "copy" }, { kind: "link" }, { filter: "phone", kind: "quick_filter" }]) {
+  mustFail(`B1 masked column with ${decoration.kind} decoration`, "schema", [MASKED_SCHEMA], () => editJson(MASKED_SCHEMA, (schema) => {
+    maskedColumn(schema).decorations = [decoration];
+  }), "expected valid, but failed: access/masked-sort-blocked/expected.manager.schema.json");
+}
+
+// S1: formatted forms of a raw phone number in what the manager receives.
+for (const text of ["+380 50 123 4567", "050 123 4567", "+1 202-555-0143"]) {
+  mustFail(`S1 formatted phone ${JSON.stringify(text)} in manager rows`, "cases", [MASKED_ROWS], () => editJson(MASKED_ROWS, (rows) => {
+    firstPlainCell(rows).v = `call ${text}`;
+  }), "leak for manager");
+}
+
+// S2: a required access case disappears.
+mustFail("S2 reveal-audit/case.json deleted", "cases", ["fixtures/access/reveal-audit"], () => {
+  unlinkSync(at("fixtures/access/reveal-audit/case.json"));
+}, "required access case is missing");
+mustFail("S2 reveal-audit directory deleted", "cases", ["fixtures/access/reveal-audit"], () => {
+  rmSync(at("fixtures/access/reveal-audit"), { recursive: true });
+}, "required access case is missing");
+mustFail("S2 reorder-policy directory deleted", "cases", ["fixtures/access/reorder-policy"], () => {
+  rmSync(at("fixtures/access/reorder-policy"), { recursive: true });
+}, "required access case is missing");
+
+// S5, S6, S7 and N2: the oracle rejects a wrong expectation.
+for (const [id, ids] of [
+  ["strict-relation-key", [3, 7, 8]],
+  ["field-exact-no-partial", [3]],
+  ["strict-escape", []],
+  ["search-disabled", [1, 2]],
+]) {
+  const file = `fixtures/search/${id}/case.json`;
+  mustFail(`search/${id} with expected_ids ${JSON.stringify(ids)}`, "vectors", [file], () => editJson(file, (manifest) => {
+    manifest.expected_ids = ids;
+  }), `fixtures/search/${id}/case.json: expected_ids`);
+}
+
+// S6: an allowlist key that is not declared anywhere in the SearchSpec.
+mustFail("S6 allowlist key outside fields, exact and relations", "schema", ["fixtures/search/field-search/case.json"], () =>
+  editJson("fixtures/search/field-search/case.json", (manifest) => {
+    manifest.spec.allowlist.push("secret");
+  }), "allowlist key secret is not in fields, exact or relations");
+
+// Q10/S8: a CLDR mismatch is a warning by default and a failure with XK_STRICT_DATA=1.
+mustFail("Q10 CLDR mismatch with XK_STRICT_DATA=1", "vectors", ["fixtures/money/format/case.json"], () =>
+  editJson("fixtures/money/format/case.json", (manifest) => {
+    manifest.data.cldr = "1.0";
+  }), "data version mismatch", { XK_STRICT_DATA: "1" });
+try {
+  editJson("fixtures/money/format/case.json", (manifest) => {
+    manifest.data.cldr = "1.0";
+  });
+  const { status, output } = runGate("vectors");
+  report(status === 0 && output.includes("warning:") && output.includes("skipped"), "Q10 CLDR mismatch without XK_STRICT_DATA → check:vectors warns and skips", output.trim().split("\n").slice(-4).join("\n"));
+} finally {
+  restore(["fixtures/money/format/case.json"]);
+}
+
+// Q8: a snake_case wire key in a schema.
+mustFail("Q8 snake_case key in a schema", "schema", ["schema/notifications.schema.json"], () => {
+  const text = readFileSync(at("schema/notifications.schema.json"), "utf8").replaceAll('"createdAt"', '"created_at"');
+  writeFileSync(at("schema/notifications.schema.json"), text);
+}, 'key "created_at" is not camelCase');
+
+// Canonical JSON: key order, number form, line endings.
+const SAMPLE = "fixtures/money/valid/uah.json";
+mustFail("canonical: keys out of order", "canonical", [SAMPLE], () => {
+  const value = readJson(SAMPLE);
+  const reversed = Object.fromEntries(Object.entries(value).reverse());
+  writeFileSync(at(SAMPLE), `${JSON.stringify(reversed, null, 2)}\n`);
+}, `${SAMPLE}: not canonical JSON`);
+mustFail("canonical: CRLF line endings", "canonical", [SAMPLE], () => {
+  writeFileSync(at(SAMPLE), readFileSync(at(SAMPLE), "utf8").replaceAll("\n", "\r\n"));
+}, `${SAMPLE}: not canonical JSON`);
+mustFail("canonical: 1.0 instead of 1", "canonical", ["fixtures/access/scoping/expected.admin.rows.json"], () => {
+  const file = at("fixtures/access/scoping/expected.admin.rows.json");
+  writeFileSync(file, readFileSync(file, "utf8").replace('"page": 1,', '"page": 1.0,'));
+}, "expected.admin.rows.json: not canonical JSON");
+
+console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
+process.exit(failed === 0 ? 0 : 1);
