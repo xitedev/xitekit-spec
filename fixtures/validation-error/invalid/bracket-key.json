@@ -1,0 +1,7 @@
+{
+  "errors": {
+    "filter[created_at]": [
+      "x"
+    ]
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.1.0-alpha.1/schema/auth.schema.json",
+  "title": "AuthForm",
+  "description": "Auth and profile pages (§8.6): a page form without a model, built from the same field primitives. The preset kind sets the default fields, titles and buttons; the server may add or replace fields. Endpoints live under `/_xk/auth/*` and answer with 422 (validation-error.schema.json) or a redirect. Password and email inputs must declare `autocomplete`.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "form.schema.json#/$defs/body"
+    }
+  ],
+  "properties": {
+    "kind": {
+      "enum": [
+        "auth.login",
+        "auth.register",
+        "auth.forgot",
+        "auth.reset",
+        "auth.verify",
+        "auth.twofactor",
+        "profile.edit",
+        "profile.password"
+      ]
+    },
+    "mode": {
+      "const": "page"
+    },
+    "model": false,
+    "endpoint": {
+      "type": "string",
+      "pattern": "^/_xk/(auth|profile)(/[a-z0-9-]+)*$"
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "if": {
+          "required": [
+            "type",
+            "inputType"
+          ],
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "inputType": {
+              "enum": [
+                "password",
+                "email"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "autocomplete"
+          ]
+        }
+      }
+    }
+  },
+  "unevaluatedProperties": false,
+  "$defs": {
+    "response": {
+      "title": "AuthResponse",
+      "description": "Successful auth step: where to go next.",
+      "type": "object",
+      "required": [
+        "redirect"
+      ],
+      "properties": {
+        "redirect": {
+          "$ref": "common.schema.json#/$defs/href"
+        },
+        "message": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
