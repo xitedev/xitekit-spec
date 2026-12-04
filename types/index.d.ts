@@ -1357,11 +1357,11 @@ export type Href2 = string;
  */
 export type Menu = MenuEntry[];
 /**
- * Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: "Xitekit"` for every kind (form, table, dashboard; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. Lazy widget loads and modal form loads are plain JSON requests, never this envelope.
+ * Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: "Xitekit"` for every kind (form, table, dashboard; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: ["data"]`) answers the same envelope with `props` reduced to `data` and/or `errors` (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.
  */
 export type XitekitPage = InertiaPageEnvelope & {
   component: "Xitekit";
-  props: XitekitPageProps;
+  props: XitekitPageProps | XitekitPartialProps;
   url: LocalHref4;
 };
 /**
@@ -2827,6 +2827,16 @@ export interface PaletteResult {
  */
 export interface XitekitPageErrors {
   [k: string]: string | undefined;
+}
+/**
+ * Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props, so `schema` and `xk` are absent. A partial response carries `data` (a table page re-queried with `only: ["data"]`) and/or `errors`, nothing else, and at least one of them. A full visit is validated against `#/$defs/props`.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "partialProps".
+ */
+export interface XitekitPartialProps {
+  data?: TableData1;
+  errors?: XitekitPageErrors;
 }
 /**
  * Reveal v1 (§6a.5, §8.16): `POST {endpoint}/reveal {key, column}` returns the raw value only when the actor holds the reveal right for that column. The row is loaded through the actor scope first (out of scope is 404), then the right is checked (403). Every successful call writes an audit entry (common.schema.json#/$defs/auditEntry). This is the only way a client receives a raw sensitive value.
