@@ -352,4 +352,4 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 `POST {endpoint}/reveal {key, column}` → `{value}` лише з правом `revealable`; кожен виклик аудитується сервером (актор, ресурс, колонка, час); маска й audit — у фікстурі `reveal-audit`.
 
 ### 8.17 Версіонування spec
-Semver: patch — виправлення схем/фікстур без зміни поведінки; minor — нові типи/ключі зі зворотною сумісністю; major — breaking. Кожен PR зі зміною контракту оновлює `CHANGELOG.md` spec. Ворота G2: 4 тижні без breaking у spec.
+Semver: patch — виправлення схем/фікстур без зміни поведінки; minor — нові типи/ключі зі зворотною сумісністю; major — breaking (після 1.0.0). **Для лінії 0.x джерело правди — [`docs/versioning.md`](versioning.md):** breaking це minor bump плюс позначка в `CHANGELOG.md`, не major. Кожен PR зі зміною контракту оновлює `CHANGELOG.md` spec. Ворота G2: 4 тижні без breaking у spec.

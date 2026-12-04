@@ -1,0 +1,21 @@
+{
+  "name": "xitekit-spec",
+  "version": "0.1.0-alpha.0",
+  "private": true,
+  "description": "Language-neutral JSON Schema contract and fixtures for xitekit.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "check": "npm run check:schema && npm run check:canonical && npm run check:version",
+    "check:schema": "node scripts/validate.mjs",
+    "check:canonical": "node scripts/check-canonical.mjs",
+    "check:version": "node scripts/check-version.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  }
+}

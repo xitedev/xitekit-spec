@@ -9,12 +9,36 @@ permissions:
   contents: read
 
 jobs:
-  ci:
-    name: empty-pass
+  validate:
+    name: validate
     runs-on: ubuntu-latest
     steps:
-      - name: Empty pass
-        run: echo "ok"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Ajv schemas and fixtures
+        run: npm run check:schema
+      - name: Canonical JSON
+        run: npm run check:canonical
+      - name: Version records
+        run: npm run check:version
+      - name: Changelog follows contract
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          changed=$(git diff --name-only origin/main...HEAD)
+          if printf '%s\n' "${changed}" | grep -Eq '^(schema/|fixtures/|SPEC_VERSION)'; then
+            if ! printf '%s\n' "${changed}" | grep -qx 'CHANGELOG.md'; then
+              echo "schema/, fixtures/, or SPEC_VERSION changed without CHANGELOG.md" >&2
+              exit 1
+            fi
+          fi
 
   license-check:
     name: license-check
@@ -25,8 +49,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f LICENSE
-          grep -q "MIT License" LICENSE
-          grep -q "Copyright (c) 2026 xitedev" LICENSE
+          echo "81f528047727be46bf2654ffeb8f4cd732dd9df05375b5e145d8bedb7279bcca  LICENSE" | sha256sum -c
 
   gitleaks:
     name: gitleaks
@@ -39,6 +62,45 @@ jobs:
         run: |
           set -euo pipefail
           VER=8.28.0
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
-          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          ARCHIVE="gitleaks_${VER}_linux_x64.tar.gz"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_checksums.txt" -o /tmp/gitleaks.sums
+          expect=$(awk -v name="${ARCHIVE}" '$2==name {print $1}' /tmp/gitleaks.sums)
+          got=$(sha256sum "/tmp/${ARCHIVE}" | awk '{print $1}')
+          test -n "${expect}"
+          test "${expect}" = "${got}"
+          tar -xzf "/tmp/${ARCHIVE}" -C /tmp gitleaks
           /tmp/gitleaks detect --source . --verbose --redact --exit-code 1
+
+  scrub:
+    name: scrub
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ripgrep
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
+      - name: Forbidden-term scrub
+        run: |
+          set -euo pipefail
+          # Join fragments at runtime so the tokens never appear as literals in-tree.
+          a='price'; b='core'
+          c='a2'; d='0'
+          e='alli'; f='ss'
+          g='unimo'; h='btel'
+          i='cata'; j='loh'
+          k='node'; l='2'
+          pattern="\\b${a}${b}\\b|\\b${c}${d}\\b|\\b${e}${f}\\b|\\b${g}${h}\\b|\\b${i}${j}\\b|\\b${k}${l}\\b"
+          set +e
+          rg -i -n --hidden --glob '!.git/**' --glob '!node_modules/**' "${pattern}" .
+          status=$?
+          set -e
+          if [ "${status}" -eq 0 ]; then
+            echo "scrub: forbidden terms found" >&2
+            exit 1
+          fi
+          if [ "${status}" -eq 1 ]; then
+            echo "scrub: clean"
+            exit 0
+          fi
+          echo "scrub: rg failed with status ${status}" >&2
+          exit "${status}"
