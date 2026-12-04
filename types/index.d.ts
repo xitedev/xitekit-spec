@@ -1194,6 +1194,9 @@ export type ReorderRequest =
  *
  * This interface was referenced by `TableData1`'s JSON-Schema
  * via the `definition` "cell".
+ *
+ * This interface was referenced by `TableData2`'s JSON-Schema
+ * via the `definition` "cell".
  */
 export type Cell = {
   v?: (string | number | boolean | null) | Money | Phone | (string | number | boolean)[];
@@ -1294,6 +1297,32 @@ export type Href3 = string;
  * `shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.
  */
 export type Menu = MenuEntry[];
+/**
+ * Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: "Xitekit"` for every kind (form, table, dashboard; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. Lazy widget loads and modal form loads are plain JSON requests, never this envelope.
+ */
+export type XitekitPage = InertiaPageEnvelope & {
+  component: "Xitekit";
+  props: XitekitPageProps;
+};
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "props".
+ */
+export type XitekitPageProps = {
+  [k: string]: unknown | undefined;
+} & {
+  schema: XitekitPagePayload;
+  data?: TableData2;
+  xk: SharedProps;
+  errors?: XitekitPageErrors;
+};
+/**
+ * The page payload, discriminated by `kind`. An unknown kind is invalid.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "payload".
+ */
+export type XitekitPagePayload = Form | Table | Dashboard;
 
 /**
  * Index of every root schema; not a wire type.
@@ -1320,6 +1349,7 @@ export interface XitekitSpec {
   money?: Money;
   notifications?: NotificationsPage;
   options?: OptionsResponse;
+  page?: XitekitPage;
   phone?: Phone;
   reveal?: RevealResponse;
   search?: SearchSpec;
@@ -2180,6 +2210,9 @@ export interface CaseData {
  *
  * This interface was referenced by `TableData1`'s JSON-Schema
  * via the `definition` "ignored".
+ *
+ * This interface was referenced by `TableData2`'s JSON-Schema
+ * via the `definition` "ignored".
  */
 export interface IgnoredParam {
   /**
@@ -2416,6 +2449,9 @@ export interface TableData {
  *
  * This interface was referenced by `TableData1`'s JSON-Schema
  * via the `definition` "row".
+ *
+ * This interface was referenced by `TableData2`'s JSON-Schema
+ * via the `definition` "row".
  */
 export interface Row {
   key: Key;
@@ -2442,6 +2478,9 @@ export interface Row {
  * via the `definition` "meta".
  *
  * This interface was referenced by `TableData1`'s JSON-Schema
+ * via the `definition` "meta".
+ *
+ * This interface was referenced by `TableData2`'s JSON-Schema
  * via the `definition` "meta".
  */
 export interface TableMeta {
@@ -2555,7 +2594,7 @@ export interface InertiaPageEnvelope {
    */
   component: string;
   /**
-   * Page props. Their shape is defined by the page, not by this envelope.
+   * Page props. Their shape is defined by the page, not by this envelope; xitekit pages use `page.schema.json` (component `Xitekit`, D16).
    */
   props: {};
   /**
@@ -2687,18 +2726,11 @@ export interface OptionsRequest {
   values?: {};
 }
 /**
- * Reveal v1 (§6a.5, §8.16): `POST {endpoint}/reveal {key, column}` returns the raw value only when the actor holds the reveal right for that column. The row is loaded through the actor scope first (out of scope is 404), then the right is checked (403). Every successful call writes an audit entry (common.schema.json#/$defs/auditEntry). This is the only way a client receives a raw sensitive value.
+ * Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).
  */
-export interface RevealResponse {
-  value: (string | number | boolean | null) | Money | Phone;
-}
-/**
- * This interface was referenced by `RevealResponse`'s JSON-Schema
- * via the `definition` "request".
- */
-export interface RevealRequest {
-  key: Key;
-  column: Name;
+export interface TableData2 {
+  rows: Row[];
+  meta: TableMeta;
 }
 /**
  * `props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.
@@ -2748,6 +2780,29 @@ export interface PaletteResult {
   subtitle?: PlainText;
   icon?: Icon;
   action: ClientAction;
+}
+/**
+ * Inertia error bag of the page, `{}` when there are no errors. Keys are the dotted paths of `validation-error.schema.json`. A value is a list of messages (the ErrorBag shape) or a single message as Laravel's Inertia adapter sends it; which one is canonical is still open (docs/decisions.md, open question 11).
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "errors".
+ */
+export interface XitekitPageErrors {
+  [k: string]: string | [string, ...string[]] | undefined;
+}
+/**
+ * Reveal v1 (§6a.5, §8.16): `POST {endpoint}/reveal {key, column}` returns the raw value only when the actor holds the reveal right for that column. The row is loaded through the actor scope first (out of scope is 404), then the right is checked (403). Every successful call writes an audit entry (common.schema.json#/$defs/auditEntry). This is the only way a client receives a raw sensitive value.
+ */
+export interface RevealResponse {
+  value: (string | number | boolean | null) | Money | Phone;
+}
+/**
+ * This interface was referenced by `RevealResponse`'s JSON-Schema
+ * via the `definition` "request".
+ */
+export interface RevealRequest {
+  key: Key;
+  column: Name;
 }
 /**
  * Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message.

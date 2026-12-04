@@ -191,6 +191,10 @@ const REQUIRED_FIXTURES = [
   "dashboard/valid/lazy-table.json",
   "dashboard/valid/overview.json",
   "layout/valid/auth.json",
+  "page/valid/auth-login.json",
+  "page/valid/dashboard.json",
+  "page/valid/form.json",
+  "page/valid/table.json",
 ];
 for (const path of REQUIRED_FIXTURES) {
   if (!existsSync(join(fixturesDir, path))) fail(`required fixture is missing: fixtures/${path}`);
