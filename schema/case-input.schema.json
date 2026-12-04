@@ -290,6 +290,10 @@
         },
         "see": {
           "$ref": "#/$defs/ability"
+        },
+        "title": {
+          "description": "Filter title; defaults to the title of the column with the same name.",
+          "type": "string"
         }
       },
       "additionalProperties": false
@@ -415,6 +419,23 @@
           "items": {
             "$ref": "#/$defs/command"
           }
+        },
+        "reorder": {
+          "description": "Row reordering (`drag_handle`, moveUp, moveDown): the integer `column` that holds the order and the `ability` checked on every reorder call. Calls are authorized per model and scope (§8.3.2).",
+          "type": "object",
+          "required": [
+            "column",
+            "ability"
+          ],
+          "properties": {
+            "column": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "ability": {
+              "$ref": "#/$defs/ability"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

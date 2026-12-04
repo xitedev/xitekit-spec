@@ -5,15 +5,17 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fixturesDir, listFiles, loadJson, readText, rel, root } from "./lib.mjs";
 
-// §7 and §8.3 name these cases; every backend must pass all of them, so losing one is a failure.
+// §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
   "action-per-row-policy",
   "column-hidden",
   "fill-ignores-masked",
+  "filter-invalid-422",
   "form-readonly",
   "hidden-not-saved",
   "locked-selection",
   "masked-sort-blocked",
+  "reorder-policy",
   "reveal-audit",
   "scoping",
 ];

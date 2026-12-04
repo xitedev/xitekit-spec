@@ -1089,6 +1089,24 @@ export type Identifier1 = string;
  * via the `definition` "sortKey".
  */
 export type SortKey = string;
+/**
+ * `POST {endpoint}/reorder` for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Every key is loaded through the actor scope first: any key outside it is 404 and nothing changes; then the reorder ability is checked (403). Success is 204 without a body.
+ *
+ * This interface was referenced by `Table`'s JSON-Schema
+ * via the `definition` "reorderRequest".
+ */
+export type ReorderRequest =
+  | {
+      op: "up" | "down";
+      key: Key;
+    }
+  | {
+      op: "order";
+      /**
+       * @minItems 2
+       */
+      keys: [Key, Key, ...Key[]];
+    };
 
 /**
  * Index of every root schema; not a wire type.
@@ -1591,6 +1609,13 @@ export interface CaseTable {
   perPage?: number;
   selectable?: boolean;
   commands?: CaseCommand[];
+  /**
+   * Row reordering (`drag_handle`, moveUp, moveDown): the integer `column` that holds the order and the `ability` checked on every reorder call. Calls are authorized per model and scope (§8.3.2).
+   */
+  reorder?: {
+    column: Name;
+    ability: Ability;
+  };
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -1660,6 +1685,10 @@ export interface CaseFilter {
   column?: Name;
   strategy: "exact" | "prefix" | "in" | "range" | "custom";
   see?: Ability;
+  /**
+   * Filter title; defaults to the title of the column with the same name.
+   */
+  title?: string;
 }
 /**
  * This interface was referenced by `Table`'s JSON-Schema

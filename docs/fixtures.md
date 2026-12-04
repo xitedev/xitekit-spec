@@ -49,6 +49,8 @@ The DSL is a draft. It only describes what the access cases need:
 - `scope`: an ability that bypasses the scope, otherwise `column = actor.attributes[...]` conditions.
 - Columns and fields: `see` (ability needed to receive the column or field at all), `update` (ability needed to change a field; without it the field is `readonly`), `sensitive` (`mask`, `unmask` ability for raw values, `reveal` ability for `POST …/reveal`), `visibleWhen`.
 - Commands: `ability` plus per-row conditions (`rows`), and the `effect` used by the runner.
+- Filters: `name`, `type`, `strategy`, the database `column` and an optional `title`.
+- `table.reorder`: the integer order `column` and the `ability` checked on every reorder call.
 
 #### Conventions for expected output
 
@@ -59,8 +61,11 @@ These keep expected files byte-stable across backends:
 - Rows carry `buttons` exactly when the actor sees row commands, and `selectable` exactly when the table is selectable.
 - Cells by column: `id` and `plain` → `{v}`; `badge` → `{v, text, color}`; `money` → `{v, format, formatted}`; `phone` → `{v: {number, country}, format, formatted}` with the international format; `null` values → `{v: null}` plus `format` when unmasked. `actions`, `checkbox` and `drag_handle` columns have no cell.
 - A masked value is `•••• •• ` followed by the last `keep` digits. The prefix is constant so the mask does not leak the length. Masked cells are `{v: mask, masked: true}`.
-- `meta.ignored` lists rejected query parameters in query-string order. A parameter on a hidden column is reported as `unknown`, the same as a column that does not exist; masked columns are reported as `masked`. `value` is only echoed for unbracketed parameters (`sort`, `strict`).
-- Order of checks for row-level calls: scope (404) → column or command applies to the row (404 or 403) → ability (403).
+- `meta.ignored` lists rejected query parameters in query-string order. A parameter on a hidden column is reported as `unknown`, the same as a column that does not exist; masked columns are reported as `masked`. `value` is only echoed for unbracketed parameters (`sort`, `strict`, `search`, and the legacy `filter=a:1;b:2` string).
+- Order of checks for row-level calls: scope (404) → column or command applies to the row (404 or 403) → ability (403). A call that names several rows (reorder `order`) is 404 as a whole when any of them is outside the scope, and changes nothing.
+- Invalid filter values are 422 with `validation-error.schema.json` and the `table.filter.invalid` message (`{filter}` is the filter title). Keys are dotted: `filter.status`, `filter.updatedAt.from` for one bound, `filter.updatedAt` for the range as a whole (`from` after `to`).
+- The legacy `filter=a:1;b:2` string is not parsed and not an error: it is ignored like any unknown parameter (`{param: "filter", value: "a:1;b:2", reason: "unknown"}`) and the page is the unfiltered list inside the scope.
+- Reorder (`POST {endpoint}/reorder`, `table.schema.json#/$defs/reorderRequest`): `up`/`down` swap with the neighbour among the rows the actor can see; `order` reassigns the order values the named rows already hold. Success is 204.
 - Field `visible` is emitted only when `false`.
 - Validation messages come from `i18n/en.json` (`form.validation.required` is `{attribute} is required.`).
 
