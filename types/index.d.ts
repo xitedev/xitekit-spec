@@ -517,6 +517,26 @@ export type Ability1 = string;
  */
 export type SortExpression = string;
 /**
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "form".
+ */
+export type CaseForm = {
+  id: Identifier;
+  title?: string;
+  endpoint: Endpoint;
+  url?: LocalHref1;
+  mode: "modal" | "page";
+  save?: Ability2;
+  /**
+   * @minItems 1
+   */
+  fields: [CaseFormField, ...CaseFormField[]];
+};
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so no decoding or URL-parser normalization can leave the app. Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref1 = string;
+/**
  * Ability required to save.
  */
 export type Ability2 = string;
@@ -565,6 +585,36 @@ export type CaseAggregate =
  * via the `definition` "widgetUrl".
  */
 export type WidgetUrl = Endpoint;
+/**
+ * This interface was referenced by `CaseProtocol`'s JSON-Schema
+ * via the `definition` "step".
+ */
+export type CaseProtocolStep = {
+  [k: string]: unknown | undefined;
+} & {
+  id: string;
+  status: 200 | 201 | 204 | 302 | 303 | 400 | 403 | 404 | 409 | 422;
+  location?: LocalHref2;
+  /**
+   * Schema of the body, relative to `schema/`, e.g. `reveal.schema.json` or `command.schema.json#/$defs/runStarted`.
+   */
+  schema?: string;
+  /**
+   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 400, 403 and 404.
+   */
+  body?: {
+    [k: string]: unknown | undefined;
+  };
+  /**
+   * Body stored in a sibling file such as `expected.admin.rows.json` or, when an actor has several, `expected.admin.<step>.rows.json`.
+   */
+  bodyFile?: string;
+  ignore?: string[];
+};
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so no decoding or URL-parser normalization can leave the app. Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref2 = string;
 /**
  * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors.
  */
@@ -936,7 +986,7 @@ export type Command = {
   description?: InlineText;
   color?: Color;
   class?: CssClass;
-  href?: LocalHref1;
+  href?: LocalHref3;
   target?: "_self" | "_blank";
   modal?: FormRef;
   confirm?: Confirm;
@@ -954,7 +1004,7 @@ export type Command = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so no decoding or URL-parser normalization can leave the app. Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref1 = string;
+export type LocalHref3 = string;
 /**
  * Confirmation shown before a command runs. A string is the message.
  *
@@ -1305,7 +1355,7 @@ export type Menu = MenuEntry[];
 export type XitekitPage = InertiaPageEnvelope & {
   component: "Xitekit";
   props: XitekitPageProps;
-  url: LocalHref2;
+  url: LocalHref4;
 };
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -1329,7 +1379,7 @@ export type XitekitPagePayload = Form | Table | Dashboard;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so no decoding or URL-parser normalization can leave the app. Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref2 = string;
+export type LocalHref4 = string;
 
 /**
  * Index of every root schema; not a wire type.
@@ -1384,7 +1434,7 @@ export interface FormBody {
   modal?: ModalOptions;
   page?: FormPage;
   /**
-   * Initial values keyed by field name. Masked fields carry the mask string. Complex types are structured JSON (money, phone, translatable).
+   * Initial values keyed by field name. Masked fields carry the mask string. Complex types are structured JSON (money, phone, translatable). A password input (`type: "text"`, `inputType: "password"`, and the `<name>_confirmation` input of a field with `confirmation: true`) is never pre-filled: its value is absent, `""` or null, also when the form is shown again after a failed submit (docs/decisions.md, D20; `check:schema`). Other values may carry the submitted input there; there is no separate old-input bag.
    */
   values: {};
   fields: Field[];
@@ -1650,7 +1700,7 @@ export interface AuthLinks {
   register?: Href;
 }
 /**
- * Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*` (answers are 422 or a redirect, `auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`.
+ * Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "presetRules".
@@ -1662,7 +1712,7 @@ export interface FormPresetRules {
   fields?: {}[];
 }
 /**
- * `POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server.
+ * `POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "saveRequest".
@@ -1971,21 +2021,6 @@ export interface CaseCondition {
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
- * via the `definition` "form".
- */
-export interface CaseForm {
-  id: Identifier;
-  title?: string;
-  endpoint: Endpoint;
-  mode: "modal" | "page";
-  save?: Ability2;
-  /**
-   * @minItems 1
-   */
-  fields: [CaseFormField, ...CaseFormField[]];
-}
-/**
- * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "formField".
  */
 export interface CaseFormField {
@@ -2080,7 +2115,7 @@ export interface TableWidgetFeatures {
   selection?: boolean;
 }
 /**
- * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204 and 302 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
+ * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
  */
 export interface CaseProtocol {
   /**
@@ -2088,29 +2123,6 @@ export interface CaseProtocol {
    */
   steps: [CaseProtocolStep, ...CaseProtocolStep[]];
   effects?: CaseEffects;
-}
-/**
- * This interface was referenced by `CaseProtocol`'s JSON-Schema
- * via the `definition` "step".
- */
-export interface CaseProtocolStep {
-  id: string;
-  status: 200 | 201 | 204 | 302 | 400 | 403 | 404 | 409 | 422;
-  /**
-   * Schema of the body, relative to `schema/`, e.g. `reveal.schema.json` or `command.schema.json#/$defs/runStarted`.
-   */
-  schema?: string;
-  /**
-   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 400, 403 and 404.
-   */
-  body?: {
-    [k: string]: unknown | undefined;
-  };
-  /**
-   * Body stored in a sibling file such as `expected.admin.rows.json` or, when an actor has several, `expected.admin.<step>.rows.json`.
-   */
-  bodyFile?: string;
-  ignore?: string[];
 }
 /**
  * This interface was referenced by `CaseProtocol`'s JSON-Schema
@@ -2798,7 +2810,7 @@ export interface PaletteResult {
   action: ClientAction;
 }
 /**
- * Inertia error bag of the page, `{}` when there are no errors. Keys are the dotted paths of `validation-error.schema.json`. A value is a list of messages (the ErrorBag shape) or a single message as Laravel's Inertia adapter sends it; which one is canonical is still open (docs/decisions.md, open question 11).
+ * Inertia error bag of the page, `{}` when there are no errors. After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20). Keys are the dotted paths of `validation-error.schema.json`. A value is a list of messages (the ErrorBag shape) or a single message as Laravel's Inertia adapter sends it; which one is canonical is still open (open question 11). A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "errors".
@@ -2821,7 +2833,7 @@ export interface RevealRequest {
   column: Name;
 }
 /**
- * Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message.
+ * Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. 422 answers JSON requests: modal and drawer forms, live validation, filters, and JSON clients of page forms. A page-mode form submitted by an Inertia visit gets 303 See Other back to its page instead, and the same dotted keys arrive in that page's `props.errors` (docs/decisions.md, D20). Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message.
  */
 export interface ValidationError {
   message?: PlainText;

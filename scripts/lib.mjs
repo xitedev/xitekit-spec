@@ -222,3 +222,34 @@ export function dashboardProblems(page) {
   }
   return problems;
 }
+
+/**
+ * Names of the password inputs of a form or field list: every `text` field with
+ * `inputType: "password"`, plus `<name>_confirmation` for a field with `confirmation: true`.
+ */
+export function passwordFieldNames(fields) {
+  const names = [];
+  for (const field of Array.isArray(fields) ? fields : []) {
+    if (field?.type !== "text" || field.inputType !== "password" || typeof field.name !== "string") continue;
+    names.push(field.name);
+    if (field.confirmation === true) names.push(`${field.name}_confirmation`);
+  }
+  return names;
+}
+
+/**
+ * D20: a password value is never sent back to the client. In `values` (initial values, the
+ * old input after a failed page submit, a resolve patch) every password input is absent,
+ * `""` or null. Returns a list of problems; empty means consistent.
+ */
+export function passwordValueProblems(form) {
+  if (!form || typeof form !== "object" || !form.values || typeof form.values !== "object") return [];
+  const problems = [];
+  for (const name of passwordFieldNames(form.fields)) {
+    const value = form.values[name];
+    if (value !== undefined && value !== null && value !== "") {
+      problems.push(`password input ${name} carries a value; password values are never echoed (D20)`);
+    }
+  }
+  return problems;
+}

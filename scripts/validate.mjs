@@ -7,6 +7,7 @@ import {
   loadJson,
   loadSchemas,
   dashboardProblems,
+  passwordValueProblems,
   rel,
   resolveRef,
   root,
@@ -72,6 +73,9 @@ for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".sch
 // Rules JSON Schema cannot express. A fixture that breaks one counts as invalid.
 function semanticProblems(ref, value) {
   if (ref === "dashboard") return dashboardProblems(value);
+  // D20: password inputs are never pre-filled, on any form a client can receive.
+  if (ref === "form" || ref === "auth" || ref === "form#/$defs/resolveResponse") return passwordValueProblems(value);
+  if (ref === "page" && value?.props?.schema?.kind === "form") return passwordValueProblems(value.props.schema);
   if (ref === "dashboard#/$defs/tableWidgetResponse") return searchSpecProblems(value?.table?.search);
   const spec =
     ref === "search" ? value
@@ -170,6 +174,10 @@ function checkProtocolBodies(file, protocol) {
     }
     if (!validate(body)) {
       fail(`${relPath}: step ${step.id} body does not match ${step.schema}`, validate.errors);
+      continue;
+    }
+    for (const problem of semanticProblems(step.schema.replace(".schema.json", ""), body)) {
+      fail(`${relPath}: step ${step.id}: ${problem}`);
     }
   }
 }
