@@ -387,5 +387,37 @@ mustFail("layout: unknown-kind fixture set to a kind that exists", "schema", ["f
     layout.kind = "auth";
   }), "expected invalid, but passed: layout/invalid/unknown-kind.json");
 
+// Same-origin action URLs: every submit, load and action target is an `endpoint` or a `localHref`.
+// Each variant breaks one field of a valid fixture; nothing else changes.
+const OFFSITE = ["//evil.example/x", "/\\evil.example", "https://evil.example/x", "javascript:alert(1)", "/admin/\titems", "/admin/\nitems"];
+for (const [file, label, at] of [
+  ["fixtures/form/valid/create.json", "form endpoint", (o) => [o, "endpoint"]],
+  ["fixtures/auth/valid/login.json", "auth.login endpoint", (o) => [o, "endpoint"]],
+  ["fixtures/form/valid/page-redirect.json", "form page.redirectAfterSave", (o) => [o.page, "redirectAfterSave"]],
+  ["fixtures/form/defs/saveResponse/valid/redirect.json", "form save response redirect", (o) => [o, "redirect"]],
+  ["fixtures/auth/defs/response/valid/redirect.json", "auth response redirect", (o) => [o, "redirect"]],
+  ["fixtures/command/valid/global-link.json", "command href", (o) => [o, "href"]],
+  ["fixtures/command/defs/buttonResponse/valid/redirect.json", "row command response redirect", (o) => [o, "redirect"]],
+  ["fixtures/common/defs/clientAction/valid/url.json", "clientAction url", (o) => [o, "url"]],
+  ["fixtures/table/valid/full.json", "table endpoint", (o) => [o, "endpoint"]],
+  ["fixtures/table-data/valid/full.json", "row link", (o) => [o.rows.find((row) => row.links).links, "open"]],
+  ["fixtures/page/valid/form.json", "Xitekit page url", (o) => [o, "url"]],
+]) {
+  for (const url of OFFSITE) {
+    mustFail(`same-origin: ${label} ${JSON.stringify(url)}`, "schema", [file], () => editJson(file, (value) => {
+      const [object, key] = at(value);
+      object[key] = url;
+    }), `expected valid, but failed: ${file.replace("fixtures/", "")}`);
+  }
+}
+mustFail("same-origin: submit carries its own action URL", "schema", ["fixtures/form/valid/create.json"], () =>
+  editJson("fixtures/form/valid/create.json", (form) => {
+    form.submit = { ...form.submit, action: "/_xk/form/admin.items.create-form" };
+  }), "expected valid, but failed: form/valid/create.json");
+mustFail("same-origin: model key `..` would be a dot segment in PUT {endpoint}/{key}", "schema", ["fixtures/form/valid/with-model.json"], () =>
+  editJson("fixtures/form/valid/with-model.json", (form) => {
+    form.model.key = "..";
+  }), "expected valid, but failed: form/valid/with-model.json");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
