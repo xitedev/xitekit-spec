@@ -586,7 +586,7 @@
     },
     "phone": {
       "title": "PhoneField",
-      "description": "Value is `{number, country}` (phone.schema.json). `country` is the default region for national input.",
+      "description": "Value is `{number, country}` (phone.schema.json), where `country` is the region of the number itself. The field option `country` is only the default region for national input (`050 123 4567` with `UA`); it is not copied into the value.",
       "type": "object",
       "allOf": [
         {
@@ -599,7 +599,8 @@
         },
         "country": {
           "type": "string",
-          "pattern": "^[A-Z]{2}$"
+          "pattern": "^[A-Z]{2}$",
+          "description": "Default region for input without a `+` prefix, ISO 3166-1 alpha-2."
         },
         "countries": {
           "type": "array",
@@ -608,7 +609,8 @@
             "type": "string",
             "pattern": "^[A-Z]{2}$"
           },
-          "uniqueItems": true
+          "uniqueItems": true,
+          "description": "Regions offered in the country picker."
         }
       },
       "unevaluatedProperties": false

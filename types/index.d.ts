@@ -318,12 +318,17 @@ export type CurrencyCode = string;
  */
 export type DecimalAmount = string;
 /**
- * Value is `{number, country}` (phone.schema.json). `country` is the default region for national input.
+ * Value is `{number, country}` (phone.schema.json), where `country` is the region of the number itself. The field option `country` is only the default region for national input (`050 123 4567` with `UA`); it is not copied into the value.
  */
 export type PhoneField = FieldBase & {
   type?: "phone";
+  /**
+   * Default region for input without a `+` prefix, ISO 3166-1 alpha-2.
+   */
   country?: string;
   /**
+   * Regions offered in the country picker.
+   *
    * @minItems 1
    */
   countries?: [string, ...string[]];
@@ -644,7 +649,7 @@ export type PhoneCase = CaseHead & {
   vectors: [PhoneVector, ...PhoneVector[]];
 };
 /**
- * `parse`: user input plus default region → wire value and display strings (libphonenumber metadata), or an error. A number that is possible but not valid for its region is `invalid_number`.
+ * `parse`: user input plus the field's default region (`input.country`) → wire value and display strings (libphonenumber metadata), or an error. `value.country` is the region of the parsed number, not `input.country`. Errors, checked in this order: `not_a_number` (nothing parseable), `non_geographic` (calling code +800, +808, +870, +878, +881, +882, +883, +888 or +979: no region, rejected), `invalid_number` (possible but not valid for its region).
  */
 export type PhoneVector = (
   | {
@@ -658,6 +663,9 @@ export type PhoneVector = (
   note?: string;
   input: {
     text: string;
+    /**
+     * Default region for input without a `+` prefix (the field option).
+     */
     country?: string;
   };
   expected?: {
@@ -666,7 +674,7 @@ export type PhoneVector = (
     national: string;
     uri: string;
   };
-  error?: "not_a_number" | "invalid_number";
+  error?: "not_a_number" | "non_geographic" | "invalid_number";
 } & (
     | {
         [k: string]: unknown | undefined;
@@ -679,6 +687,9 @@ export type PhoneVector = (
     note?: string;
     input: {
       text: string;
+      /**
+       * Default region for input without a `+` prefix (the field option).
+       */
       country?: string;
     };
     expected?: {
@@ -687,9 +698,15 @@ export type PhoneVector = (
       national: string;
       uri: string;
     };
-    error?: "not_a_number" | "invalid_number";
+    error?: "not_a_number" | "non_geographic" | "invalid_number";
   };
+/**
+ * E.164: `+`, country calling code, national number, 8 to 15 digits in total. Non-geographic calling codes are rejected.
+ */
 export type E164 = string;
+/**
+ * Region of the number, derived from `number`.
+ */
 export type CountryCode = string;
 /**
  * Table column (§2.2 v1.1). Ten primitives: `text`, `badge`, `relation`, `media`, `link`, `stack`, `actions`, `checkbox`, `drag_handle`, `component`. `text` takes a `format` from the registry; any column takes composable `decorations`. Legacy class names (IdColumn, MoneyColumn, ...) are server-side presets that expand to these primitives (docs/columns.md). There is no `html` type. A column the actor may not see is absent; a masked column stays with `masked: true` and is never sortable, filterable or searchable (§6a.2-3).
@@ -1851,7 +1868,7 @@ export interface Money {
   currency: CurrencyCode;
 }
 /**
- * Phone wire value (§8.13). `number` is E.164; `country` is ISO 3166-1 alpha-2, used as the default region for input and for display. Display strings are computed from these two keys (libphonenumber metadata).
+ * Phone wire value (§8.13). `number` is E.164. `country` is ISO 3166-1 alpha-2 of the region the number itself belongs to, derived from the number (libphonenumber metadata), not the default region the user typed it in: `+1 202 555 0143` entered on a UA form is `US`. The default region for national input is a field option (`field.schema.json#/$defs/phone` `country`). Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, +888, +979) have no region and are rejected. Display strings are computed from these two keys.
  */
 export interface Phone {
   number: E164;

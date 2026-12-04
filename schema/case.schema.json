@@ -449,7 +449,7 @@
     },
     "phoneVector": {
       "title": "PhoneVector",
-      "description": "`parse`: user input plus default region → wire value and display strings (libphonenumber metadata), or an error. A number that is possible but not valid for its region is `invalid_number`.",
+      "description": "`parse`: user input plus the field's default region (`input.country`) → wire value and display strings (libphonenumber metadata), or an error. `value.country` is the region of the parsed number, not `input.country`. Errors, checked in this order: `not_a_number` (nothing parseable), `non_geographic` (calling code +800, +808, +870, +878, +881, +882, +883, +888 or +979: no region, rejected), `invalid_number` (possible but not valid for its region).",
       "type": "object",
       "required": [
         "op",
@@ -473,7 +473,8 @@
             },
             "country": {
               "type": "string",
-              "pattern": "^[A-Z]{2}$"
+              "pattern": "^[A-Z]{2}$",
+              "description": "Default region for input without a `+` prefix (the field option)."
             }
           },
           "additionalProperties": false
@@ -506,6 +507,7 @@
         "error": {
           "enum": [
             "not_a_number",
+            "non_geographic",
             "invalid_number"
           ]
         }

@@ -131,10 +131,16 @@ function checkMoney(where, vector) {
 
 // ---------------------------------------------------------------- phone
 
+// Calling codes without a region (ITU non-geographic numbering). The contract rejects them.
+const NON_GEOGRAPHIC = new Set(["800", "808", "870", "878", "881", "882", "883", "888", "979"]);
+
 function parsePhone({ text, country }) {
   const parsed = parsePhoneNumberFromString(text, country);
   if (!parsed) {
     return { error: "not_a_number" };
+  }
+  if (NON_GEOGRAPHIC.has(parsed.countryCallingCode)) {
+    return { error: "non_geographic" };
   }
   if (!parsed.isValid() || !parsed.country) {
     return { error: "invalid_number" };

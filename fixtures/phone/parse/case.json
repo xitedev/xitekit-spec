@@ -150,6 +150,32 @@
         "text": ""
       },
       "op": "parse"
+    },
+    {
+      "error": "non_geographic",
+      "input": {
+        "country": "UA",
+        "text": "+800 1234 5678"
+      },
+      "note": "UIFN freephone: no region",
+      "op": "parse"
+    },
+    {
+      "error": "non_geographic",
+      "input": {
+        "country": "UA",
+        "text": "+881612345678"
+      },
+      "note": "Global mobile satellite system: no region",
+      "op": "parse"
+    },
+    {
+      "error": "non_geographic",
+      "input": {
+        "text": "+882 1234 567890"
+      },
+      "note": "International networks: no region",
+      "op": "parse"
     }
   ]
 }
