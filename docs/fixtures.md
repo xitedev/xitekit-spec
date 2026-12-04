@@ -1,0 +1,81 @@
+# Fixtures
+
+Everything under `fixtures/` is synthetic and generic. All JSON is canonical (`docs/canonical-json.md`); run `npm run fix:canonical` after editing. The only non-JSON file allowed is `seed.sql`.
+
+There are two kinds of fixtures: **unit fixtures** that pin one schema, and **cases** that pin behaviour across requests and actors.
+
+## Unit fixtures
+
+| Path | Validated against | Must |
+| --- | --- | --- |
+| `fixtures/<schema>/valid/*.json` | `schema/<schema>.schema.json` | pass |
+| `fixtures/<schema>/invalid/*.json` | same | fail |
+| `fixtures/<schema>/defs/<def>/{valid,invalid}/*.json` | `<schema>.schema.json#/$defs/<def>` | pass / fail |
+
+`valid*.json` and `invalid*.json` directly under `fixtures/<schema>/` work too. Every schema needs at least one valid and one invalid fixture (`npm run check:schema` fails otherwise). Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
+
+## Cases
+
+A case is a directory with a `case.json` manifest (`schema/case.schema.json`). Its `id` is the directory path under `fixtures/`. `contract` lists the sections of `docs/02-schema-contract.md` it pins.
+
+### Scenario cases (`kind: "scenario"`)
+
+`fixtures/access/<case>/` holds the access rules of §6a and §8.3. Each case uses the same files:
+
+| File | Schema | Content |
+| --- | --- | --- |
+| `case.json` | `case` | subject (`table` or `form`), actors, frozen `clock`, `leaks` |
+| `input.json` | `case-input` | language-neutral DSL: resource, scope, table or form declaration |
+| `seed.sql` | SQLite | dataset; must run on `node:sqlite` |
+| `actor.json` | `case-actors` | actors by name with roles, abilities and attributes |
+| `request.json` | `case-request` | ordered steps: method, URL, body |
+| `expected.<actor>.protocol.json` | `case-protocol` | per step: status, body or body file, schema of the body; side effects |
+| `expected.<actor>.schema.json` | `table` / `form` / `auth` (by `kind`) | the schema this actor receives |
+| `expected.<actor>[.<step>].rows.json` | `table-data` | `rows` + `meta` for a table step |
+
+A runner builds the table or form from `input.json` against `seed.sql`, sends every step of `request.json` as each actor listed in `case.json`, and compares each response with the step in `expected.<actor>.protocol.json`. Bodies are compared as canonical JSON, byte for byte, after removing the JSON pointers listed in the step's `ignore` (used for generated values such as `runId`).
+
+`effects.db` lists rows (matched by `id`, only the listed columns) as they must be after the last step; `effects.audit` lists the audit entries the steps must have written, in order.
+
+#### DSL (`input.json`)
+
+The DSL is a draft. It only describes what the access cases need:
+
+- `resource`: table, key, label column, optimistic-lock column, relations.
+- `scope`: an ability that bypasses the scope, otherwise `column = actor.attributes[...]` conditions.
+- Columns and fields: `see` (ability needed to receive the column or field at all), `update` (ability needed to change a field; without it the field is `readonly`), `sensitive` (`mask`, `unmask` ability for raw values, `reveal` ability for `POST …/reveal`), `visibleWhen`.
+- Commands: `ability` plus per-row conditions (`rows`), and the `effect` used by the runner.
+
+#### Conventions for expected output
+
+These keep expected files byte-stable across backends:
+
+- Optional keys are emitted only when they carry information. Tables always emit `filters`, `buttons.global`, `buttons.row`, `actions` and `selectable`; `search` only when declared; `can` is not emitted by the access cases.
+- `meta` always has `search: {term, fields, strict}` and `ignored`. `meta.selection` is present exactly when the table is selectable.
+- Rows carry `buttons` exactly when the actor sees row commands, and `selectable` exactly when the table is selectable.
+- Cells by column: `id` and `plain` → `{v}`; `badge` → `{v, text, color}`; `money` → `{v, format, formatted}`; `phone` → `{v: {number, country}, format, formatted}` with the international format; `null` values → `{v: null}` plus `format` when unmasked. `actions`, `checkbox` and `drag_handle` columns have no cell.
+- A masked value is `•••• •• ` followed by the last `keep` digits. The prefix is constant so the mask does not leak the length. Masked cells are `{v: mask, masked: true}`.
+- `meta.ignored` lists rejected query parameters in query-string order. A parameter on a hidden column is reported as `unknown`, the same as a column that does not exist; masked columns are reported as `masked`. `value` is only echoed for unbracketed parameters (`sort`, `strict`).
+- Order of checks for row-level calls: scope (404) → column or command applies to the row (404 or 403) → ability (403).
+- Field `visible` is emitted only when `false`.
+- Validation messages come from `i18n/en.json` (`form.validation.required` is `{attribute} is required.`).
+
+`check:cases` enforces the file set, step alignment with `request.json`, the conventions above that can be linted, and the `leaks` list: none of those strings may appear in what the listed actors receive (`meta.ignored` is excluded because it echoes client input).
+
+### Search cases (`kind: "search"`)
+
+`fixtures/search/<case>/case.json` shares `seed.sql`, `input.json` and `actor.json` from `fixtures/search/`. Each case gives a `SearchSpec`, a page URL and the expected matching keys as a set (`expected_ids`, ascending), plus `expected_ignored`. Search runs in the same `SELECT` as scope and filters.
+
+### Codec cases (`kind: "money"`, `kind: "phone"`)
+
+`fixtures/money/{canonicalize,divide,convert,format}/` and `fixtures/phone/parse/` hold input → output vectors. Money arithmetic is exact decimal: HALF_EVEN for division and conversion, HALF_UP for display. Display strings depend on CLDR and libphonenumber data versions; the manifest says which.
+
+## Reference oracle
+
+`npm run check:vectors` recomputes every search, money and phone expectation:
+
+- Search runs on `node:sqlite` with user functions for Unicode lowercase and the normalizers, because SQLite's own `lower()` folds ASCII only.
+- Money uses BigInt arithmetic and `Intl.NumberFormat` with string input, so no value goes through a float.
+- Phone uses `libphonenumber-js` (max metadata).
+
+The oracle documents semantics. It is not a backend and does not run the scenario cases.
