@@ -6,6 +6,7 @@ import {
   listFiles,
   loadJson,
   loadSchemas,
+  dashboardProblems,
   rel,
   resolveRef,
   root,
@@ -70,6 +71,8 @@ for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".sch
 
 // Rules JSON Schema cannot express. A fixture that breaks one counts as invalid.
 function semanticProblems(ref, value) {
+  if (ref === "dashboard") return dashboardProblems(value);
+  if (ref === "dashboard#/$defs/tableWidgetResponse") return searchSpecProblems(value?.table?.search);
   const spec =
     ref === "search" ? value
     : ref === "table" ? value?.search

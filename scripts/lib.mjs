@@ -119,7 +119,7 @@ export function classifyFixture(path, value) {
     }
     const kind = value && typeof value === "object" ? value.kind : undefined;
     // Auth and profile pages are `kind: "form"` with a `preset`; there is no auth kind on the wire.
-    const schemaId = kind === "table" ? "table" : kind === "form" ? "form" : null;
+    const schemaId = kind === "table" || kind === "form" || kind === "dashboard" ? kind : null;
     if (!schemaId) {
       return { error: `cannot pick a schema for ${name}: unknown kind ${JSON.stringify(kind)}` };
     }
@@ -188,6 +188,30 @@ export function searchSpecProblems(spec) {
   for (const map of ["normalize", "strategy"]) {
     for (const key of Object.keys(spec[map] ?? {})) {
       if (!declared.has(key)) problems.push(`${map} key ${key} is not in fields, exact or relations`);
+    }
+  }
+  return problems;
+}
+
+/**
+ * Cross-item rules of a dashboard that JSON Schema cannot express: widget ids are unique
+ * within the page, and so are the `table.id` values of embedded table widgets (selection
+ * state is keyed by table id and actor). Embedded tables also follow the SearchSpec rules.
+ * Returns a list of problems; empty means consistent.
+ */
+export function dashboardProblems(page) {
+  if (!page || typeof page !== "object" || !Array.isArray(page.widgets)) return [];
+  const problems = [];
+  const widgetIds = new Set();
+  const tableIds = new Set();
+  for (const widget of page.widgets) {
+    if (widgetIds.has(widget?.id)) problems.push(`widget id ${widget.id} is not unique`);
+    widgetIds.add(widget?.id);
+    const tableId = widget?.table?.id;
+    if (tableId !== undefined) {
+      if (tableIds.has(tableId)) problems.push(`embedded table id ${tableId} is not unique`);
+      tableIds.add(tableId);
+      problems.push(...searchSpecProblems(widget.table.search).map((p) => `widget ${widget.id}: ${p}`));
     }
   }
   return problems;

@@ -949,6 +949,62 @@ export type ClientAction =
       event: string;
     };
 /**
+ * Stable id of a table, form, menu entry or command, e.g. `admin.items.edit-form`.
+ */
+export type Identifier1 = string;
+/**
+ * Text rendered escaped by the client. Never interpreted as HTML.
+ */
+export type PlainText1 = string;
+/**
+ * One widget, discriminated by `type`. An unknown `type` is invalid.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "widget".
+ */
+export type DashboardWidget = StatWidget | TableWidget;
+/**
+ * Text rendered escaped by the client. Never interpreted as HTML.
+ */
+export type PlainText2 = string;
+/**
+ * A JSON number (counts and other figures that fit a double exactly), a plain decimal string (exact decimals, `money.schema.json#/$defs/amount` rules), or money `{amount, currency}`.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "statValue".
+ */
+export type StatValue = number | DecimalAmount | Money;
+/**
+ * Semantic tone of an indicator; the renderer maps it to its palette.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "tone".
+ */
+export type Tone = "success" | "danger" | "warning" | "neutral" | "info";
+/**
+ * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected.
+ */
+export type Href2 = string;
+/**
+ * Width on a 12-column grid.
+ */
+export type GridSize1 = number;
+/**
+ * A table inside the dashboard: either embedded (`table` with its first page in `data`) or loaded lazily from `url`, never both. Every table rule applies unchanged: scoping, hidden and masked columns, 403/404 bodies, and selection scope by `table.id` plus actor. Paging, sorting, filtering and search inside a widget are not defined in this version.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "table".
+ */
+export type TableWidget = EmbeddedTableWidget | LazyTableWidget;
+/**
+ * Width on a 12-column grid.
+ */
+export type GridSize2 = number;
+/**
+ * Stable id of a table, form, menu entry or command, e.g. `admin.items.edit-form`.
+ */
+export type Identifier2 = string;
+/**
  * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]`, never 500. Masked or hidden columns have no filter.
  */
 export type Filter = {
@@ -999,24 +1055,37 @@ export type FilterValue =
   | [string | number | number | boolean, ...(string | number | number | boolean)[]]
   | FilterRange;
 /**
- * This interface was referenced by `Layout`'s JSON-Schema
- * via the `definition` "slot".
+ * One `sort=` key: a column sort key, `-` prefix for descending.
+ *
+ * This interface was referenced by `Table`'s JSON-Schema
+ * via the `definition` "sortKey".
  */
-export type LayoutSlot =
-  "brand" | "sidebar" | "headerLeft" | "topbar" | "breadcrumbs" | "actions" | "footer";
-export type MenuEntry = MenuItem | MenuGroup | MenuDivider;
+export type SortKey = string;
 /**
- * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected.
+ * `POST {endpoint}/reorder` for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Every key is loaded through the actor scope first: any key outside it is 404 and nothing changes; then the reorder ability is checked (403). Success is 204 without a body.
+ *
+ * This interface was referenced by `Table`'s JSON-Schema
+ * via the `definition` "reorderRequest".
  */
-export type Href2 = string;
-/**
- * `shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.
- */
-export type Menu = MenuEntry[];
+export type ReorderRequest =
+  | {
+      op: "up" | "down";
+      key: Key;
+    }
+  | {
+      op: "order";
+      /**
+       * @minItems 2
+       */
+      keys: [Key, Key, ...Key[]];
+    };
 /**
  * One cell. `v` is the raw value (scalar, money, phone, or null), already masked when the column is masked. `text` is server-formatted display text; `formatted` is the server display string for client formats (always present for money). A masked cell (`masked: true`) is `{v: mask}` plus at most `class`, `color` and `icon`; every key that could carry or rebuild the raw value (`formatted`, `text`, `href`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `media`, `props`, `id`, ...) is rejected (§6a.3).
  *
  * This interface was referenced by `TableData`'s JSON-Schema
+ * via the `definition` "cell".
+ *
+ * This interface was referenced by `TableData1`'s JSON-Schema
  * via the `definition` "cell".
  */
 export type Cell = {
@@ -1079,34 +1148,31 @@ export type Cell = {
  */
 export type Key1 = number | string;
 /**
- * Stable id of a table, form, menu entry or command, e.g. `admin.items.edit-form`.
+ * Width on a 12-column grid.
  */
-export type Identifier1 = string;
+export type GridSize3 = number;
 /**
- * One `sort=` key: a column sort key, `-` prefix for descending.
+ * Same-origin protocol path under `/_xk/` for a lazily loaded widget, without query or fragment. `GET` answers 200 with `#/$defs/tableWidgetResponse`, or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
  *
- * This interface was referenced by `Table`'s JSON-Schema
- * via the `definition` "sortKey".
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "widgetUrl".
  */
-export type SortKey = string;
+export type WidgetUrl = Endpoint;
 /**
- * `POST {endpoint}/reorder` for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Every key is loaded through the actor scope first: any key outside it is 404 and nothing changes; then the reorder ability is checked (403). Success is 204 without a body.
- *
- * This interface was referenced by `Table`'s JSON-Schema
- * via the `definition` "reorderRequest".
+ * This interface was referenced by `Layout`'s JSON-Schema
+ * via the `definition` "slot".
  */
-export type ReorderRequest =
-  | {
-      op: "up" | "down";
-      key: Key;
-    }
-  | {
-      op: "order";
-      /**
-       * @minItems 2
-       */
-      keys: [Key, Key, ...Key[]];
-    };
+export type LayoutSlot =
+  "brand" | "sidebar" | "headerLeft" | "topbar" | "breadcrumbs" | "actions" | "footer";
+export type MenuEntry = MenuItem | MenuGroup | MenuDivider;
+/**
+ * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected.
+ */
+export type Href3 = string;
+/**
+ * `shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.
+ */
+export type Menu = MenuEntry[];
 
 /**
  * Index of every root schema; not a wire type.
@@ -1121,6 +1187,7 @@ export interface XitekitSpec {
   column?: Column;
   command?: Command;
   common?: Common;
+  dashboard?: Dashboard;
   diff?: Diff;
   envelope?: InertiaPageEnvelope;
   field?: Field;
@@ -1137,7 +1204,7 @@ export interface XitekitSpec {
   search?: SearchSpec;
   selection?: Selection;
   "shared-props"?: SharedProps;
-  "table-data"?: TableData;
+  "table-data"?: TableData1;
   table?: Table;
   "validation-error"?: ValidationError;
 }
@@ -1903,6 +1970,9 @@ export interface CaseData {
  *
  * This interface was referenced by `TableData`'s JSON-Schema
  * via the `definition` "ignored".
+ *
+ * This interface was referenced by `TableData1`'s JSON-Schema
+ * via the `definition` "ignored".
  */
 export interface IgnoredParam {
   /**
@@ -2030,6 +2100,240 @@ export interface ErrorBody {
   message: PlainText;
 }
 /**
+ * Dashboard page (`kind: "dashboard"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables (checked by `check:schema`, not expressible in JSON Schema).
+ */
+export interface Dashboard {
+  $v: SchemaVersion;
+  kind: "dashboard";
+  id: Identifier1;
+  title?: PlainText1;
+  description?: PlainText;
+  grid?: DashboardGrid;
+  /**
+   * Widgets in display order, already filtered for the actor. May be empty.
+   */
+  widgets: DashboardWidget[];
+}
+/**
+ * Layout hint: number of columns of the widget grid on wide screens. The client may use fewer columns on narrow screens.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "grid".
+ */
+export interface DashboardGrid {
+  cols: GridSize;
+}
+/**
+ * A single figure with an optional change indicator. The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat the actor may not see, or whose figure derives from a value the actor would only see masked, is absent: stats are hidden, never masked.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "stat".
+ */
+export interface StatWidget {
+  type: "stat";
+  id: Identifier;
+  label: PlainText2;
+  value: StatValue;
+  delta?: StatDelta;
+  icon?: Icon;
+  href?: Href2;
+  span?: GridSize1;
+}
+/**
+ * Change against a comparison period chosen by the server. `value` is the magnitude, a non-negative plain decimal string; the sign is `direction`. With `unit: "percent"` the value is a percentage (`12.5` is 12.5 %); without `unit` it is in the unit of the stat value (for money, an amount in the stat's currency). `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "delta".
+ */
+export interface StatDelta {
+  value: DecimalAmount;
+  direction: "up" | "down" | "flat";
+  tone?: Tone;
+  unit?: "percent";
+}
+/**
+ * Table widget with the table schema and its first page inline.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "embeddedTable".
+ */
+export interface EmbeddedTableWidget {
+  type: "table";
+  id: Identifier;
+  title?: PlainText;
+  span?: GridSize2;
+  table: Table;
+  data: TableData;
+}
+/**
+ * Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.
+ */
+export interface Table {
+  $v: SchemaVersion;
+  kind: "table";
+  id: Identifier2;
+  title?: PlainText;
+  endpoint: Endpoint;
+  can?: Can;
+  createForm?: FormRef;
+  editForm?: FormRef;
+  /**
+   * @minItems 1
+   */
+  columns: [Column, ...Column[]];
+  filters?: Filter[];
+  search?: SearchSpec;
+  sort?: TableSort;
+  pagination?: TablePagination;
+  buttons?: {
+    global?: (Command & {
+      scope?: "global";
+    })[];
+    row?: (Command & {
+      scope?: "row";
+    })[];
+  };
+  /**
+   * Bulk commands.
+   */
+  actions?: (Command & {
+    scope?: "bulk";
+  })[];
+  selectable?: boolean;
+  sortableRows?: boolean;
+  breadcrumbs?: Breadcrumb[];
+  i18n?: string;
+}
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "range".
+ */
+export interface FilterRange {
+  from?: string | number;
+  to?: string | number;
+}
+/**
+ * This interface was referenced by `Table`'s JSON-Schema
+ * via the `definition` "pagination".
+ */
+export interface TablePagination {
+  perPage: number;
+  /**
+   * @minItems 1
+   */
+  perPageOptions?: [number, ...number[]];
+  mode?: "numbered" | "simple";
+}
+/**
+ * Rows and meta of the embedded table, as for a table page.
+ */
+export interface TableData {
+  rows: Row[];
+  meta: TableMeta;
+}
+/**
+ * This interface was referenced by `TableData`'s JSON-Schema
+ * via the `definition` "row".
+ *
+ * This interface was referenced by `TableData1`'s JSON-Schema
+ * via the `definition` "row".
+ */
+export interface Row {
+  key: Key;
+  cells: {
+    [k: string]: Cell | undefined;
+  };
+  class?: CssClass;
+  /**
+   * Keys of row commands visible for this row (displayIf and the per-row policy already applied).
+   */
+  buttons?: string[];
+  /**
+   * Per-row href of `link` commands, by command key.
+   */
+  links?: {
+    [k: string]: Href | undefined;
+  };
+  selectable?: boolean;
+}
+/**
+ * Effective state after the server applied and cleaned the query. `total` is counted inside the actor scope.
+ *
+ * This interface was referenced by `TableData`'s JSON-Schema
+ * via the `definition` "meta".
+ *
+ * This interface was referenced by `TableData1`'s JSON-Schema
+ * via the `definition` "meta".
+ */
+export interface TableMeta {
+  page: number;
+  perPage: number;
+  total: number;
+  lastPage: number;
+  /**
+   * Effective sort expression; empty when unsorted.
+   */
+  sort: SortExpression | "";
+  search: SearchState;
+  filters: {
+    [k: string]: FilterValue | undefined;
+  };
+  selection?: Selection;
+  ignored: IgnoredParam[];
+}
+/**
+ * Server-side selection state (§3, §8.3.1), scoped by table id and actor, never by Referer. Response of `POST {endpoint}/selection` and `meta.selection`. Keys outside the actor scope are dropped; `all` selects within the scope and the current filters.
+ */
+export interface Selection {
+  count: number;
+  showSelected: boolean;
+  state?: LockedState;
+}
+/**
+ * `add` and `remove` need `keys`; `all`, `clear` and `toggleShowSelected` take none.
+ *
+ * This interface was referenced by `Selection`'s JSON-Schema
+ * via the `definition` "request".
+ */
+export interface SelectionRequest {
+  op: "add" | "remove" | "all" | "clear" | "toggleShowSelected";
+  /**
+   * @minItems 1
+   * @maxItems 1000
+   */
+  keys?: [Key, ...Key[]];
+}
+/**
+ * Table widget loaded by the client with `GET {url}` after the page renders.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "lazyTable".
+ */
+export interface LazyTableWidget {
+  type: "table";
+  id: Identifier;
+  title?: PlainText;
+  span?: GridSize3;
+  url: WidgetUrl;
+}
+/**
+ * Body of `GET {url}` for a lazy table widget: the table schema and its first page, the same pair an embedded widget carries.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "tableWidgetResponse".
+ */
+export interface TableWidgetResponse {
+  table: Table;
+  data: TableData1;
+}
+/**
+ * Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).
+ */
+export interface TableData1 {
+  rows: Row[];
+  meta: TableMeta;
+}
+/**
  * Audit or print diff (§8.8). The server resolves relations and applies masks; the client shows old → new as text without HTML. Values are JSON scalars, money, phone, or lists of scalars.
  */
 export interface Diff {
@@ -2082,14 +2386,6 @@ export interface InertiaPageEnvelope {
    * Asset version used for stale-response detection. Empty string means unversioned.
    */
   version: string;
-}
-/**
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "range".
- */
-export interface FilterRange {
-  from?: string | number;
-  to?: string | number;
 }
 /**
  * `shared.xk.i18n` and the shared dictionaries in `i18n/<locale>.json` (§8.10). Flat dotted keys in the `ui`, `table`, `form` and `auth` namespaces. Placeholders are `{name}`; every locale must use the same keys and placeholders as `i18n/en.json`.
@@ -2146,7 +2442,7 @@ export interface MenuItem {
   id: Identifier;
   title: PlainText;
   icon?: Icon;
-  href: Href2;
+  href: Href3;
   external?: boolean;
   method?: "get" | "post";
   target?: ("_self" | "_blank") | null;
@@ -2237,28 +2533,6 @@ export interface RevealRequest {
   column: Name;
 }
 /**
- * Server-side selection state (§3, §8.3.1), scoped by table id and actor, never by Referer. Response of `POST {endpoint}/selection` and `meta.selection`. Keys outside the actor scope are dropped; `all` selects within the scope and the current filters.
- */
-export interface Selection {
-  count: number;
-  showSelected: boolean;
-  state?: LockedState;
-}
-/**
- * `add` and `remove` need `keys`; `all`, `clear` and `toggleShowSelected` take none.
- *
- * This interface was referenced by `Selection`'s JSON-Schema
- * via the `definition` "request".
- */
-export interface SelectionRequest {
-  op: "add" | "remove" | "all" | "clear" | "toggleShowSelected";
-  /**
-   * @minItems 1
-   * @maxItems 1000
-   */
-  keys?: [Key, ...Key[]];
-}
-/**
  * `props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.
  */
 export interface SharedProps {
@@ -2306,108 +2580,6 @@ export interface PaletteResult {
   subtitle?: PlainText;
   icon?: Icon;
   action: ClientAction;
-}
-/**
- * Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).
- */
-export interface TableData {
-  rows: Row[];
-  meta: TableMeta;
-}
-/**
- * This interface was referenced by `TableData`'s JSON-Schema
- * via the `definition` "row".
- */
-export interface Row {
-  key: Key;
-  cells: {
-    [k: string]: Cell | undefined;
-  };
-  class?: CssClass;
-  /**
-   * Keys of row commands visible for this row (displayIf and the per-row policy already applied).
-   */
-  buttons?: string[];
-  /**
-   * Per-row href of `link` commands, by command key.
-   */
-  links?: {
-    [k: string]: Href | undefined;
-  };
-  selectable?: boolean;
-}
-/**
- * Effective state after the server applied and cleaned the query. `total` is counted inside the actor scope.
- *
- * This interface was referenced by `TableData`'s JSON-Schema
- * via the `definition` "meta".
- */
-export interface TableMeta {
-  page: number;
-  perPage: number;
-  total: number;
-  lastPage: number;
-  /**
-   * Effective sort expression; empty when unsorted.
-   */
-  sort: SortExpression | "";
-  search: SearchState;
-  filters: {
-    [k: string]: FilterValue | undefined;
-  };
-  selection?: Selection;
-  ignored: IgnoredParam[];
-}
-/**
- * Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.
- */
-export interface Table {
-  $v: SchemaVersion;
-  kind: "table";
-  id: Identifier1;
-  title?: PlainText;
-  endpoint: Endpoint;
-  can?: Can;
-  createForm?: FormRef;
-  editForm?: FormRef;
-  /**
-   * @minItems 1
-   */
-  columns: [Column, ...Column[]];
-  filters?: Filter[];
-  search?: SearchSpec;
-  sort?: TableSort;
-  pagination?: TablePagination;
-  buttons?: {
-    global?: (Command & {
-      scope?: "global";
-    })[];
-    row?: (Command & {
-      scope?: "row";
-    })[];
-  };
-  /**
-   * Bulk commands.
-   */
-  actions?: (Command & {
-    scope?: "bulk";
-  })[];
-  selectable?: boolean;
-  sortableRows?: boolean;
-  breadcrumbs?: Breadcrumb[];
-  i18n?: string;
-}
-/**
- * This interface was referenced by `Table`'s JSON-Schema
- * via the `definition` "pagination".
- */
-export interface TablePagination {
-  perPage: number;
-  /**
-   * @minItems 1
-   */
-  perPageOptions?: [number, ...number[]];
-  mode?: "numbered" | "simple";
 }
 /**
  * Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message.
