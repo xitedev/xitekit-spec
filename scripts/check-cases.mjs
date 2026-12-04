@@ -9,6 +9,7 @@ import { fixturesDir, listFiles, loadJson, readText, rel, root } from "./lib.mjs
 const REQUIRED_ACCESS_CASES = [
   "action-per-row-policy",
   "column-hidden",
+  "dashboard-widgets",
   "fill-ignores-masked",
   "filter-invalid-422",
   "form-readonly",
@@ -140,6 +141,127 @@ function lintForm(where, form) {
   }
 }
 
+/** Exact decimal string → [BigInt units, scale]. */
+function decimalParts(text) {
+  const [int, frac = ""] = String(text).split(".");
+  return [BigInt(int + frac), frac.length];
+}
+function sameDecimal(a, b) {
+  const [ua, sa] = decimalParts(a);
+  const [ub, sb] = decimalParts(b);
+  const scale = Math.max(sa, sb);
+  return ua * 10n ** BigInt(scale - sa) === ub * 10n ** BigInt(scale - sb);
+}
+function sumDecimals(values) {
+  const scale = Math.max(0, ...values.map((v) => decimalParts(v)[1]));
+  let total = 0n;
+  for (const v of values) {
+    const [units, s] = decimalParts(v);
+    total += units * 10n ** BigInt(scale - s);
+  }
+  const negative = total < 0n;
+  const digits = (negative ? -total : total).toString().padStart(scale + 1, "0");
+  const text = scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+  return negative ? `-${text}` : text;
+}
+
+/** Rows of the resource table inside the actor scope that match every condition. */
+function scopedRows(db, input, actor, conditions = []) {
+  const clauses = [];
+  const params = [];
+  const scope = input.scope;
+  if (scope && !(scope.bypass && actor.abilities?.includes(scope.bypass))) {
+    for (const { column, actor: attribute } of scope.where) {
+      clauses.push(`"${column}" = ?`);
+      params.push(attribute === "id" ? actor.id : actor.attributes?.[attribute] ?? null);
+    }
+  }
+  for (const { column, in: values } of conditions) {
+    clauses.push(`"${column}" IN (${values.map(() => "?").join(", ")})`);
+    params.push(...values);
+  }
+  const sql = `SELECT * FROM "${input.resource.table}"${clauses.length ? ` WHERE ${clauses.join(" AND ")}` : ""}`;
+  return db.prepare(sql).all(...params);
+}
+
+/**
+ * Dashboard cases: the widgets an actor receives are exactly the DSL widgets whose `see`
+ * ability the actor holds, in order; stats count only rows inside the actor scope; a widget
+ * table never reuses the full-page table id (D17); lazy widget steps answer 400 without
+ * `X-Xitekit: 1`, 403 without `see`, and otherwise 200 with a table that passes the table lint.
+ */
+function lintDashboard(where, dir, input, request, actorName, actor, schema, protocol) {
+  const dashboard = input.dashboard;
+  if (!dashboard) {
+    fail(where, "a dashboard case needs dashboard in input.json");
+    return;
+  }
+  if (schema?.kind !== "dashboard") {
+    fail(where, `expected.${actorName}.schema.json must be a dashboard`);
+    return;
+  }
+  const visible = (widget) => !widget.see || (actor.abilities ?? []).includes(widget.see);
+  const declared = new Map(dashboard.widgets.map((w) => [w.id, w]));
+  const received = new Map(schema.widgets.map((w) => [w.id, w]));
+  for (const widget of dashboard.widgets) {
+    if (!visible(widget) && received.has(widget.id)) {
+      fail(where, `widget ${widget.id} needs ${widget.see}, which ${actorName} lacks, but is present`);
+    } else if (visible(widget) && !received.has(widget.id)) {
+      fail(where, `widget ${widget.id} is visible to ${actorName} but missing`);
+    }
+  }
+  for (const id of received.keys()) {
+    if (!declared.has(id)) fail(where, `widget ${id} is not declared in input.json`);
+  }
+  const order = schema.widgets.map((w) => w.id).filter((id) => declared.has(id));
+  const expectedOrder = dashboard.widgets.filter((w) => received.has(w.id)).map((w) => w.id);
+  if (JSON.stringify(order) !== JSON.stringify(expectedOrder)) fail(where, `widgets must keep the declared order ${JSON.stringify(expectedOrder)}`);
+
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    for (const widget of dashboard.widgets.filter((w) => w.type === "stat" && received.has(w.id))) {
+      const value = received.get(widget.id).value;
+      const rows = scopedRows(db, input, actor, widget.value.where);
+      if (widget.value.fn === "count") {
+        if (value !== rows.length) fail(where, `stat ${widget.id} must count ${rows.length} rows inside the scope of ${actorName}, has ${JSON.stringify(value)}`);
+      } else if (widget.value.fn === "sum") {
+        const total = sumDecimals(rows.map((row) => String(row[widget.value.column])));
+        if (value?.currency !== widget.value.currency || typeof value?.amount !== "string" || !sameDecimal(value.amount, total)) {
+          fail(where, `stat ${widget.id} must be ${total} ${widget.value.currency} inside the scope of ${actorName}, has ${JSON.stringify(value)}`);
+        }
+      }
+    }
+  } catch (error) {
+    fail(where, `cannot evaluate stats: ${error.message}`);
+  } finally {
+    db.close();
+  }
+
+  const statuses = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const widget of dashboard.widgets.filter((w) => w.type === "table")) {
+    if (input.table && widget.tableId === input.table.id) {
+      fail(where, `widget ${widget.id}: tableId ${widget.tableId} is the full-page table id; widget tables need their own id (D17)`);
+    }
+    for (const step of request.steps) {
+      if (step.url.split("?")[0] !== widget.url) continue;
+      const answer = statuses.get(step.id);
+      if (!answer) continue;
+      const status = step.headers?.["X-Xitekit"] !== "1" ? 400 : visible(widget) ? 200 : 403;
+      if (answer.status !== status) fail(where, `step ${step.id} on widget ${widget.id} must be ${status} for ${actorName}, is ${answer.status}`);
+      if (answer.status !== 200) continue;
+      const body = answer.body;
+      if (!body?.table || !body?.data) {
+        fail(where, `step ${step.id} must carry {table, data} inline`);
+        continue;
+      }
+      if (body.table.id !== widget.tableId) fail(where, `step ${step.id}: table.id must be ${widget.tableId}`);
+      if (body.table.endpoint !== widget.endpoint) fail(where, `step ${step.id}: table.endpoint must be ${widget.endpoint}`);
+      lintTable(`${where} step ${step.id}`, body.table, [[step.id, body.data]]);
+    }
+  }
+}
+
 function checkSeed(where, path) {
   const db = new DatabaseSync(":memory:");
   try {
@@ -244,6 +366,9 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     }
     if (manifest.subject === "table" && schema && schema.kind !== "table") {
       fail(where, `${schemaFile} must be a table schema`);
+    }
+    if (manifest.subject === "dashboard") {
+      lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }
 
     // effects describe server state, so only response bodies and body files are client-visible.
