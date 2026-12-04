@@ -251,6 +251,17 @@ for (const endpoint of ["/_xk/table/../auth/logout", "/_xk/table/%2e%2e", "/_xk/
     page.widgets.find((w) => w.type === "table").table.endpoint = endpoint;
   }), "expected valid, but failed: dashboard/valid/overview.json");
 }
+// D19: one encoding per figure; JSON numbers are safe integers only.
+for (const value of [3.75, 9007199254740992, 1e21, "128", "128.0", "3.750", "1.5e3"]) {
+  mustFail(`dashboard: stat value ${JSON.stringify(value)} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    page.widgets.find((w) => w.id === "orders-today").value = value;
+  }), "expected valid, but failed: dashboard/valid/overview.json");
+}
+for (const [id, value] of [["open-tickets", "2"], ["open-tickets", 0], ["open-tickets", 2.5], ["revenue", 430], ["conversion", "12.50"]]) {
+  mustFail(`dashboard: delta value ${JSON.stringify(value)} on ${id} in a valid fixture`, "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
+    page.widgets.find((w) => w.id === id).delta.value = value;
+  }), "expected valid, but failed: dashboard/valid/overview.json");
+}
 mustFail("dashboard: duplicate widget id in a valid fixture", "schema", [OVERVIEW], () => editJson(OVERVIEW, (page) => {
   page.widgets[1].id = page.widgets[0].id;
 }), "is not unique");
