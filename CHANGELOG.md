@@ -47,6 +47,7 @@ No JSON shape changes, but implementations that did the following change behavio
 ### Changed
 
 - The key pattern of `validation-error.schema.json` error bags and `page.schema.json#/$defs/errors` allows `-` in the first segment, so a command key such as `mark-paid` can carry a message (D40). A widening: every key that matched before still matches.
+- The key pattern of `common.schema.json#/$defs/can` allows `-` after the first character, like a command `key`, so `can.<commandKey>` can hide every command, `mark-paid` included (D43). A widening. Fixtures `common/defs/can/valid/command-key-with-dash.json`, `common/defs/can/invalid/{leading-dash,non-boolean,uppercase-first}.json`.
 - §2.3 of `docs/02-schema-contract.md` shows the schema shape of commands (`scope`, `kind`, top-level `confirm`; no `global` flag, no nested `action`) and the renderer rules (D43); §3, §8.1, §8.3 and §8.14 carry D36–D42 and D48.
 - S9's first bullet and the D20 table row read "for plain-JSON clients (D48)".
 - `case-protocol.schema.json` compares the listed response headers instead of none but `Location`; `case-request.schema.json` and `docs/fixtures.md` make the runner rule for page URLs a MUST: a step without `headers` that `GET`s the case's `table.url` is sent as the plain-JSON table data call (`Accept: application/json`, `X-Xitekit: 1`), one on any other page URL (`dashboard.url`) as an Inertia visit; a page URL is never requested bare (D48). Every existing step keeps the answer it expects.

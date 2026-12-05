@@ -220,10 +220,10 @@
     },
     "can": {
       "title": "Can",
-      "description": "UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7). `can.<commandKey>: false` hides the table command with that key; `can` never shows a command the server did not send (D43).",
+      "description": "UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7). `can.<commandKey>: false` hides the table command with that key; `can` never shows a command the server did not send (D43). Keys follow the command `key` pattern (a `-` is allowed after the first character, e.g. `mark-paid`), so every command key can be named.",
       "type": "object",
       "propertyNames": {
-        "pattern": "^[a-z][A-Za-z0-9_]*$"
+        "pattern": "^[a-z][A-Za-z0-9_-]*$"
       },
       "additionalProperties": {
         "type": "boolean"

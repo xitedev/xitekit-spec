@@ -1551,7 +1551,7 @@ export interface Attrs {
   [k: string]: string | number | boolean | undefined;
 }
 /**
- * UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7). `can.<commandKey>: false` hides the table command with that key; `can` never shows a command the server did not send (D43).
+ * UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7). `can.<commandKey>: false` hides the table command with that key; `can` never shows a command the server did not send (D43). Keys follow the command `key` pattern (a `-` is allowed after the first character, e.g. `mark-paid`), so every command key can be named.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "can".
