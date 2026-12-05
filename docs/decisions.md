@@ -907,6 +907,29 @@ An `async_select` field whose `dependsOn` names other fields sends their current
 
 Fixture: `options/defs/request/valid/dependency-values.json` (the decoded query: a string, a boolean as `1`, an empty value and a list). `OptionsRequest.values` stays a free object in the schema: narrowing it to strings and string lists would reject request models that validated before.
 
+## Modal commands (0.5.0-alpha.2)
+
+### D59. Modal commands: load, save, refresh
+
+Answers how a renderer runs a `kind: "modal"` command (on a table row or toolbar, a widget table, or a detail page), which the contract left to §5 of the draft (`GET {endpoint}?key=&fill[x]=…&parent=…`) without saying where `{endpoint}` comes from. Additive: a new optional `formRef.endpoint`, a new `form.schema.json#/$defs/loadRequest`, and rules for behaviour that had none.
+
+1. **Load URL.** `formRef.endpoint` (`common.schema.json#/$defs/endpoint`) is the endpoint of the referenced form; servers SHOULD send it. When it is present the client loads `GET {formRef.endpoint}?…` and never builds a path from the form id. When it is absent the client loads `GET /_xk/form/` + `encodeURIComponent(formRef.form)`, the path every fixture and access case uses (`access/fill-ignores-masked`); a backend that serves forms elsewhere MUST send `endpoint`. The result is a `localHref` (D25).
+2. **Load query** (`form.schema.json#/$defs/loadRequest`, as the server decodes it):
+   - `key`: the record to edit. A `scope: "row"` command sends the row's `key`; a command on a detail page sends the page's `model.key`; a `global` command on a table or dashboard sends none (the form creates). Encoded as `encodeURIComponent(String(key))`.
+   - `fill[<name>]=<v>` for each entry of `formRef.fill`, with the encoding of D58 (strings as is, safe integers in decimal, booleans `1`/`0`, `null` empty, lists `fill[<name>][]=`); `$q` is replaced by the current search text first.
+   - `parent` of the draft is not part of the contract (nested "create related" modals are not defined yet).
+   - Plain JSON, `Accept: application/json`, `X-Xitekit: 1` (D24), credentials, no `X-Inertia`.
+3. **Load answer.** 200 with a bare form (`form.schema.json`), never an Inertia page: `model` present exactly when `key` was given, `values` already filtered by the fill allowlist (§6a.6: names the form lacks, read-only, hidden and masked fields ignored; `access/fill-ignores-masked`), password inputs empty (D20). The record is loaded through the actor's scope: an unknown or out-of-scope `key` is 404, a missing ability for the form 403, each with an empty body or `errorBody`; 429 with `Retry-After` (D50); 401/419 to session expiry. A renderer shows a failed load as an error message (`ui.state.not_found`, `ui.state.forbidden`, `ui.state.error`) and opens no form.
+4. **Presentation.** `formRef.mode` overrides the loaded form's `modal.mode`: `modal` is a dialog, `slideover` a drawer. `page` is not a modal: a renderer shows it as `modal`, and a command that should open a form page is a `link` to that page. The form's `modal` options (`maxWidth`, `closeOnEscape`, `confirmDirtyClose`, …) apply.
+5. **Save.** Exactly the JSON protocol of a modal form (§5): `POST {endpoint}` to create, `PUT {endpoint}/{key}` to update (D25), body `saveRequest` with `updatedAt` from the loaded `model`, `X-Xitekit: 1`. Answers: 200 `saveResponse`; 422 `validation-error` (shown in the modal, which stays open); 409 `conflictResponse` (the modal stays open with `ui.state.conflict` and offers a reload of the form); 429 with `Retry-After` and `{message}` (D26). Never a 303: a modal save is never an Inertia visit.
+6. **After a successful save** the renderer closes the modal, shows `message` (if any) as a success toast, and then:
+   - follows `redirect` with an Inertia visit when the answer has one (a `localHref`), and does nothing else;
+   - otherwise refreshes where the command was: a **page table** with a partial reload of the current page URL, `only: ["data"]` (filters, sort, page and search kept, D33 for `errors`); a **lazy widget table** by re-requesting its `url` with its current query; an **embedded widget table**, a **dashboard** or a **detail page** with a full Inertia visit of the current page URL (`router.reload()` without `only`: these pages have no `data` prop, D40 already does the same for embedded widgets).
+   A cancelled modal (closed without a save) refreshes nothing.
+7. **Access** is re-checked on load and on save; a command on the wire is not a grant. Selection state is unaffected by a modal save.
+
+Fixtures: `common/defs/formRef/valid/{id-only,with-endpoint}.json`, `common/defs/formRef/invalid/{endpoint-absolute,endpoint-protocol-relative,endpoint-trailing-slash,endpoint-with-query,missing-form,unknown-mode}.json`, `form/defs/loadRequest/{valid,invalid}/`, `command/valid/row-modal.json`.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

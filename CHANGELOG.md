@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0-alpha.2] - 2026-12-05
+
+Modal commands (D59): where a `kind: "modal"` command loads its form, the load query and answer, the save answers and how the page refreshes after a save. Additive: no payload that validated before is rejected and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D59:** a renderer loads a modal form from `formRef.endpoint`, or from `/_xk/form/{form}` without it, with `key` (row key, or a detail page's `model.key`) and `fill[<name>]` (D58 encoding) as plain JSON; saves with the JSON form protocol (never a 303); after a save closes the modal, toasts `message`, follows `redirect` or refreshes the origin (page table: partial reload `only: ["data"]`; lazy widget: its `url`; embedded widget, dashboard, detail page: full reload). A backend that serves forms elsewhere than `/_xk/form/{id}` sends `formRef.endpoint`, and answers the load with a bare form, 404 for a key outside the scope.
+
+### Added
+
+- `common.schema.json#/$defs/formRef` `endpoint` (optional). Type: `FormRef.endpoint`.
+- `form.schema.json#/$defs/loadRequest` (`FormLoadRequest`): `{key?, fill?}`.
+- Fixtures: `common/defs/formRef/{valid,invalid}/`, `form/defs/loadRequest/{valid,invalid}/`, `command/valid/row-modal.json`.
+
+### Changed
+
+- `formRef` describes `mode: "page"` as shown like `modal` (a form page is a `link`), and `fill` as filtered by the server's allowlist.
+
 ## [0.5.0-alpha.1] - 2026-12-05
 
 The query-string form of dependency values in an options request (D58), a gap found while the Vue renderer implemented dependent fields. No JSON shape changes and no fixture changes its verdict.
