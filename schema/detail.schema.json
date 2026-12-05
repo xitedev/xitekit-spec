@@ -111,7 +111,7 @@
   "$defs": {
     "model": {
       "title": "DetailModel",
-      "description": "The record shown. `key` is the record key used for reveal (`{key, column}`) and by any form opened from the page. `updatedAt` is the record's version when the page was built (`common.schema.json#/$defs/instant`); a form opened from the page carries its own `model.updatedAt` as the lock token (Q22).",
+      "description": "The record shown. `key` is the record key used for reveal (`{key, column}`) and by any form opened from the page. `updatedAt` is the record's version when the page was built (`common.schema.json#/$defs/instant`); a form opened from the page carries its own `model.updatedAt` (or `model.version`, D67) as the lock token (Q22); the detail `model` has no `version`.",
       "type": "object",
       "required": [
         "key"
