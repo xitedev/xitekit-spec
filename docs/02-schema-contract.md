@@ -372,3 +372,9 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 
 ### 8.17 Версіонування spec
 Semver: patch — виправлення схем/фікстур без зміни поведінки; minor — нові типи/ключі зі зворотною сумісністю; major — breaking (після 1.0.0). **Для лінії 0.x джерело правди — [`docs/versioning.md`](versioning.md):** breaking це minor bump плюс позначка в `CHANGELOG.md`, не major. Кожен PR зі зміною контракту оновлює `CHANGELOG.md` spec. Ворота G2: 4 тижні без breaking у spec.
+
+### 8.18 Сторінка запису і значення stat (0.4.0-alpha.0)
+
+`kind: "detail"` — сторінка одного запису лише для читання (D54, `docs/detail.md`, `schema/detail.schema.json`): компонент `Xitekit`, props `schema`, `xk`, `errors`, без `data`. Значення згруповані в секції (`{id, title?, columns?, items}`, без вкладення), кожне значення — комірка таблиці (`table-data.schema.json#/$defs/cell`): приховане відсутнє, масковане — замаскована комірка, reveal — `POST {endpoint}/reveal` з `{key: model.key, column: name}`. `endpoint` сторінки називає запис; команди — `scope: "global"` (`link`, `modal`, `action`), `action` йде на `endpoint + "/buttons/" + key` з `globalButtonRequest` і отримує відповіді D40 (Inertia-візит — 303 назад на сторінку запису). Редагування — лише через форму. Пов'язані списки й цифри — віджети дашборду. Запис поза скоупом — 404.
+
+Stat дашборду може мати `valueType` (`text`, `date`, `datetime`, `badge`, `link`; D55): без нього — число чи гроші за D19, як і раніше; з ним — без `delta`, а `value` може бути `null` (картка показує `ui.dashboard.no_value`). Лінивий stat (D56) несе `url` замість `value`: `GET {url}` з `X-Xitekit: 1` повертає `{valueType?, value, delta?}` (`statWidgetResponse`), стани — skeleton, `forbidden`, `not_found`, `error` з повтором; один запит на візит сторінки плюс повтор лише на дію користувача, без поллінгу.

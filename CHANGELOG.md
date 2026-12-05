@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.0-alpha.0] - 2026-12-05
+
+A detail page for one record, stat values beyond number and money, and lazy stats (SPEC-1), written down as decisions D54–D56 in `docs/decisions.md`. They implement the proposal of D49 (`docs/proposals/0001-detail-page-and-stat-values.md`) and answer its open choices. Every change is additive: no payload that validated against 0.3.0-alpha.2 is rejected, every existing fixture keeps its verdict and expected output, and no behaviour of an existing call changes. A new page kind is new schema surface, so this is a new minor pre-release, not Breaking (`docs/versioning.md`). Consumers re-pin to use the new kinds; a renderer that does not know them yet keeps working for every page it already renders.
+
+### Added
+
+- **D54, detail page:** `schema/detail.schema.json` and `docs/detail.md`. `kind: "detail"` with `endpoint`, `model: {key, updatedAt?}`, `back`, `breadcrumbs`, `sections` of labelled values in the table cell shape (hidden values absent, masked values as masked cells, reveal with `{key: model.key, column: name}`), `buttons` of `scope: "global"` commands posted to the record's `endpoint` with `globalButtonRequest` and answered as D40 with the detail page in place of the table page, and dashboard `widgets` for relations. `page.schema.json#/$defs/payload` accepts it (props `schema`, `xk`, `errors`, no `data`). `check:schema` checks unique section ids and item names, item spans within section columns, and the dashboard widget rules (`scripts/lib.mjs` `detailProblems`). Types: `Detail`, `DetailModel`, `DetailSection`, `DetailItem`.
+- **D55, stat value types:** `stat.valueType` `text | date | datetime | badge | link` (`dashboard.schema.json#/$defs/statValueType`, `statText`, `statLink`, `anyStatValue`, `statValueRules`). Without `valueType` a stat is unchanged. With it: no `delta`, `value` may be `null` (shown as `ui.dashboard.no_value`), and a `link` stat has no card `href`. New dictionary key `ui.dashboard.no_value` in all four locales.
+- **D56, lazy stats:** `stat.url` (a `widgetUrl`) instead of `value`, loaded with the lazy widget transport and answered with `dashboard.schema.json#/$defs/statWidgetResponse` (`{valueType?, value, delta?}`). Loading, 400/403/404/429/401/419 and error states, a no-hammering rule (one load per page visit, retries only on a user action) and caching are in `docs/dashboard.md`. `check:schema` checks the money scale of a lazy answer and of `dashboard/defs/stat` fixtures (`statMoneyProblems`).
+- Fixtures: `detail/{valid,invalid}/`, `dashboard/valid/{stat-values,lazy-stat}.json`, `dashboard/defs/stat/{valid,invalid}/` (new variants), `dashboard/defs/statWidgetResponse/{valid,invalid}/`, `dashboard/invalid/stat-{value-and-url,link-absolute,text-money-scale}.json`, `page/valid/detail{,-command-error}.json`, `page/invalid/detail-{with-data,duplicate-item-name}.json`. The detail page, the stat values page, the lazy stat page and a lazy stat answer are pinned in `REQUIRED_FIXTURES`.
+- Gates: dropping each detail rule, the page-level detail rule, and the money rule for lazy stat answers and stat defs fails `check:schema`; a text stat without its `valueType` fails; deleting the pinned detail fixture fails.
+
+### Changed
+
+- Open questions 20 and 21 are resolved (D54, D55); open questions 5 and 6 now point to D56 and D55. D49 is marked implemented, and so is the proposal document. `docs/dashboard.md`, `docs/02-schema-contract.md` (§8.18), `docs/fixtures.md` and the README describe the new kinds.
+
+### Known gaps
+
+- The case DSL cannot declare a detail page or a lazy stat yet, so no access case runs them (scope, 404 outside the scope, masked values and reveal on a detail page; the statuses of a lazy stat URL). The unit fixtures and the documents carry the rules.
+
 ## [0.3.0-alpha.2] - 2026-12-05
 
 Answers to the owner's questions U1–U5, the open questions of the xitekit-rs R2c and xitekit-vue R1.4a rounds, open questions 14 and 16, the questions INT-a–INT-f raised during the release, and the questions of the xitekit-vue R3.0 and xitekit-rs R3.0 rounds that repinned the renderer and the backend onto 0.3.0-alpha.1 (VR1–VR10, RR1–RR13), written down as decisions D35–D53 in `docs/decisions.md` (with a question map). Every change to the schemas is additive or a widening: no payload that validated against 0.3.0-alpha.1 is rejected, every fixture of 0.3.0-alpha.1 keeps its verdict and its expected output, and no existing fixture was edited. Rules that JSON Schema cannot express without rejecting payloads that validated before (D36 default validity, D39 unique command keys, D41 unique filter names, D52 reorder keys unique by `String(key)` and at most 500) are documented, not machine-checked (open questions 15, 18 and 22).

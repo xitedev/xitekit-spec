@@ -50,7 +50,7 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | Id | Title | Priority | Dependencies | Can start |
 | --- | --- | --- | --- | --- |
 | *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **Done** when `SPEC_VERSION` on `main` is `0.3.0-alpha.2`. Until then: do not start a second copy. |
-| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | Prefer after XIT-077, so the branches do not collide. XIT-077 treats this as a later stage: it ships a proposal (D49, `docs/proposals/0001-detail-page-and-stat-values.md`), not wire rules. | When `SPEC_VERSION` on `main` is `0.3.0-alpha.2`, unless the owner parks that work first |
+| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | — | **Done** in `0.4.0-alpha.0` (XIT-088): D54 detail page, D55 stat value types, D56 lazy stats. Follow-up: access cases once the case DSL can declare them. |
 | SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | Not as one PR; pick a single question after D35+ is on `main` |
 | — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
