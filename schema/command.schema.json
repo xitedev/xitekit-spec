@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/command.schema.json",
   "title": "Command",
-  "description": "Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique among all commands of its table, across `buttons.global`, `buttons.row` and `actions` (D39; not machine-checked).",
+  "description": "Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; not machine-checked).",
   "type": "object",
   "required": [
     "key",
@@ -149,7 +149,7 @@
   "$defs": {
     "buttonRequest": {
       "title": "RowCommandRequest",
-      "description": "`POST {endpoint}/buttons/{key}` (exactly `endpoint + \"/buttons/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it. A row command posted without `rowKey` is 422 with the key `rowKey`. A global `action` command posts `#/$defs/globalButtonRequest` to the same path (D39); the answers are D40's (`#/$defs/buttonResponse`).",
+      "description": "`POST {endpoint}/buttons/{key}` (exactly `endpoint + \"/buttons/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it. A row command posted without `rowKey` is 422 with the key `rowKey`. An optional `return` is the table page URL the 303 lands on (D40). A global `action` command posts `#/$defs/globalButtonRequest` to the same path (D39); the answers are D40's (`#/$defs/buttonResponse`).",
       "type": "object",
       "required": [
         "rowKey"
@@ -157,15 +157,24 @@
       "properties": {
         "rowKey": {
           "$ref": "common.schema.json#/$defs/key"
+        },
+        "return": {
+          "description": "Optional. The table page URL the client is on, including its query (`filter`, `sort`, `page`, `search`, `perPage`), so a 303 can land back there (D40). MUST be a `localHref` whose path is the table page's path (same origin is implied by `localHref`); a value that is not, or whose path differs, is ignored, as is an absent `return`. A server MUST NOT read the `Referer` (or a previous-URL session value) to build `Location`. JSON clients and widget actions do not use it (they never answer 303).",
+          "$ref": "common.schema.json#/$defs/localHref"
         }
       },
       "additionalProperties": false
     },
     "globalButtonRequest": {
       "title": "GlobalCommandRequest",
-      "description": "`POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) for a `scope: \"global\"`, `kind: \"action\"` command (D39): the body is `{}`, with no `rowKey` and no other key. A server MUST ignore any key in the body (a `rowKey` included) and re-checks the command's ability for the actor; there is no row to load, and the table scope applies to everything the handler touches. A key that is not an `action` command of scope `row` or `global` is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).",
+      "description": "`POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) for a `scope: \"global\"`, `kind: \"action\"` command (D39): the body has no `rowKey`. An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any other key in the body (a `rowKey` included) and re-checks the command's ability for the actor; there is no row to load, and the table scope applies to everything the handler touches. The key is resolved with the scope: a body without `rowKey` is the global command of this key, a body with `rowKey` is the row command (D39). A key that is not an `action` command of the resolved scope is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).",
       "type": "object",
-      "properties": {},
+      "properties": {
+        "return": {
+          "description": "Optional. The table page URL the client is on, including its query (`filter`, `sort`, `page`, `search`, `perPage`), so a 303 can land back there (D40). MUST be a `localHref` whose path is the table page's path (same origin is implied by `localHref`); a value that is not, or whose path differs, is ignored, as is an absent `return`. A server MUST NOT read the `Referer` (or a previous-URL session value) to build `Location`. JSON clients and widget actions do not use it (they never answer 303).",
+          "$ref": "common.schema.json#/$defs/localHref"
+        }
+      },
       "additionalProperties": false
     },
     "buttonResponse": {

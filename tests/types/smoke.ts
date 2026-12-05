@@ -66,7 +66,8 @@ export const bothSources: LazyTableWidget = { type: "table", id: "t", url: "/_xk
 // @ts-expect-error delta direction is up, down or flat
 export const sideways: Dashboard["widgets"][number] = { type: "stat", id: "s", label: "S", value: 1, delta: { value: "1", direction: "sideways" } };
 
-// D39: the body of a global action is exactly `{}`.
+// D39 / D40: a global action has no rowKey; `return` is optional.
 export const globalRequest: GlobalCommandRequest = {};
-// @ts-expect-error a global action carries no rowKey (globalButtonRequest is a closed empty object)
+export const globalRequestWithReturn: GlobalCommandRequest = { return: "/items?page=2" };
+// @ts-expect-error a global action carries no rowKey
 export const globalRequestWithRowKey: GlobalCommandRequest = { rowKey: 1 };

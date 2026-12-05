@@ -184,7 +184,7 @@ export type FieldBase = {
   prepend?: PlainText | null;
   append?: PlainText | null;
   /**
-   * Explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`.
+   * Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete="current-password"` itself on the password input named `current_password`, and `autocomplete="new-password"` on a password input of a form that creates or changes a password, when the field has no `autocomplete`. If the field does send `autocomplete` for `current_password`, it MUST be `current-password` (D51).
    */
   autocomplete?: string;
 };
@@ -1005,7 +1005,7 @@ export type ComponentColumn = ColumnBase & {
   props?: {};
 };
 /**
- * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique among all commands of its table, across `buttons.global`, `buttons.row` and `actions` (D39; not machine-checked).
+ * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; not machine-checked).
  */
 export type Command = {
   key: string;
@@ -1050,6 +1050,14 @@ export type Confirm =
       cancelLabel?: PlainText;
       danger?: boolean;
     };
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref4 = string;
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref5 = string;
 /**
  * Calendar date without time.
  *
@@ -1395,7 +1403,7 @@ export type Menu = MenuEntry[];
 export type XitekitPage = InertiaPageEnvelope & {
   component: "Xitekit";
   props: XitekitPageProps | XitekitPartialProps;
-  url: LocalHref4;
+  url: LocalHref6;
 };
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -1419,7 +1427,7 @@ export type XitekitPagePayload = Form | Table | Dashboard;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref4 = string;
+export type LocalHref6 = string;
 
 /**
  * Index of every root schema; not a wire type.
@@ -2352,21 +2360,24 @@ export interface TextFormatOptions {
   asLink?: boolean;
 }
 /**
- * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it. A row command posted without `rowKey` is 422 with the key `rowKey`. A global `action` command posts `#/$defs/globalButtonRequest` to the same path (D39); the answers are D40's (`#/$defs/buttonResponse`).
+ * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it. A row command posted without `rowKey` is 422 with the key `rowKey`. An optional `return` is the table page URL the 303 lands on (D40). A global `action` command posts `#/$defs/globalButtonRequest` to the same path (D39); the answers are D40's (`#/$defs/buttonResponse`).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "buttonRequest".
  */
 export interface RowCommandRequest {
   rowKey: Key;
+  return?: LocalHref4;
 }
 /**
- * `POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) for a `scope: "global"`, `kind: "action"` command (D39): the body is `{}`, with no `rowKey` and no other key. A server MUST ignore any key in the body (a `rowKey` included) and re-checks the command's ability for the actor; there is no row to load, and the table scope applies to everything the handler touches. A key that is not an `action` command of scope `row` or `global` is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).
+ * `POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) for a `scope: "global"`, `kind: "action"` command (D39): the body has no `rowKey`. An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any other key in the body (a `rowKey` included) and re-checks the command's ability for the actor; there is no row to load, and the table scope applies to everything the handler touches. The key is resolved with the scope: a body without `rowKey` is the global command of this key, a body with `rowKey` is the row command (D39). A key that is not an `action` command of the resolved scope is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "globalButtonRequest".
  */
-export type GlobalCommandRequest = Record<string, never>;
+export interface GlobalCommandRequest {
+  return?: LocalHref5;
+}
 /**
  * Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, including every row or global action of a dashboard widget table: `200` with `{redirect?, notify?}`, or `204` without a body, which a renderer reads as `{}` (D40). Bulk `actions/{key}` calls answer `runStarted` instead. The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows (an embedded widget table by a full Inertia visit of the dashboard page). An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26).
  *
@@ -2514,7 +2525,7 @@ export interface Table {
   sort?: TableSort;
   pagination?: TablePagination;
   /**
-   * Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within the table across `buttons.global`, `buttons.row` and `actions`: `buttons/{key}` serves row and global `action` commands, and `can`, error keys and row `links` name a command by its key alone (D39; not machine-checked, open question 15).
+   * Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body: with `rowKey` it is the row command, without it the global command; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43), the error key of D40, `rows[].links[key]` and a command `throttle` key apply to the command of the matching scope.
    */
   buttons?: {
     global?: (Command & {
@@ -2525,7 +2536,7 @@ export interface Table {
     })[];
   };
   /**
-   * Bulk commands. Their `key`s are unique across `buttons.global`, `buttons.row` and `actions` (D39).
+   * Bulk commands. Their `key`s MUST be unique within `actions` (D39). The same `key` MAY also appear on a row or global command; `POST {endpoint}/actions/{key}` always runs the bulk command.
    */
   actions?: (Command & {
     scope?: "bulk";

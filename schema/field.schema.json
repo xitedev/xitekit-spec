@@ -210,7 +210,7 @@
           ]
         },
         "autocomplete": {
-          "description": "Explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`.",
+          "description": "Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete=\"current-password\"` itself on the password input named `current_password`, and `autocomplete=\"new-password\"` on a password input of a form that creates or changes a password, when the field has no `autocomplete`. If the field does send `autocomplete` for `current_password`, it MUST be `current-password` (D51).",
           "type": "string",
           "pattern": "^[a-z0-9 -]+$"
         }

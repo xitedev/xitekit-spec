@@ -250,7 +250,7 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | Field | Key |
 | --- | --- |
 | a password input (`type: "text"`, `inputType: "password"`) with `autocomplete: "new-password"` (`auth.register`, `auth.reset`, `profile.password`) | `ui.password.new` |
-| a `password` input with `autocomplete: "current-password"` named `currentPassword` or `current_password` | `ui.password.current` |
+| the password input named `current_password` (the single canonical name; `currentPassword` is not a match). A renderer SHOULD set `autocomplete="current-password"` itself when the field omits `autocomplete`; if the field sends `autocomplete`, it MUST be `current-password` (D51) | `ui.password.current` |
 | the confirmation input of a field with `confirmation: true` | `ui.password.confirm` |
 | any other field, when the key exists: in the shared dictionaries `code`, `email`, `name`, `password`, `remember`; or a row the server sends in `xk.i18n` for that page | `auth.field.<name>` |
 
@@ -260,6 +260,6 @@ A `title` or `label` on the wire is server-localized text and always wins.
 
 **Remember-me (D31).** `remember` is optional in `auth.login`: a login form without the field and without its value conforms (`auth/valid/login-without-remember.json`). When present it is a `type: "boolean"` field with a boolean value.
 
-**Autocomplete.** The sign-up email is the account name, so `auth/valid/register.json` uses `autocomplete: "username"` on it, as login and reset do; password managers pair `username` with `new-password`.
+**Autocomplete.** The sign-up email is the account name, so `auth/valid/register.json` uses `autocomplete: "username"` on it, as login and reset do; password managers pair `username` with `new-password`. A renderer SHOULD set `autocomplete="current-password"` on `current_password`, and `autocomplete="new-password"` on a password input of a form that creates or changes a password, when the field does not send `autocomplete` (D51).
 
 The fixtures `auth/valid/{register,forgot,reset,verify,profile-edit}.json` carry no `title` and no `submit.label`, so they exercise the dictionary path; `auth/valid/login.json` carries both, plus both `links`.
