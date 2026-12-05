@@ -458,7 +458,10 @@ export type ComponentField = FieldBase & {
  */
 export type ComponentName = string;
 /**
- * Informational: after this instant the server no longer resolves the token; a client reloads instead of sending it (D66).
+ * UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "instant".
  */
 export type Instant1 = string;
 /**
@@ -483,13 +486,6 @@ export type FormPreset =
  * via the `definition` "navHref".
  */
 export type NavHref = LocalHref;
-/**
- * UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).
- *
- * This interface was referenced by `Common`'s JSON-Schema
- * via the `definition` "instant".
- */
-export type Instant2 = string;
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "ability".
@@ -680,7 +676,7 @@ export type ScenarioCase = CaseHead & {
    * @minItems 1
    */
   actors: [Name, ...Name[]];
-  clock: Instant3;
+  clock: Instant2;
   /**
    * Values that must not occur anywhere the listed actors can read: expected schema, rows and step bodies here, and the actual response bodies (error bodies included) when a runner executes the case. A value is matched as a substring; a value with at least 7 digits (more than any mask `keep`) is also matched on digits only, so formatted forms such as `+380 50 123 4567` or `050 123 4567` count as leaks.
    */
@@ -703,7 +699,7 @@ export type Date = string;
 /**
  * UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).
  */
-export type Instant3 = string;
+export type Instant2 = string;
 /**
  * Builds the table from `input`, loads `seed`, applies the actor scope, filters and search from `url` in one SELECT, and compares the matching primary keys with `expected_ids` as a set.
  */
@@ -1157,7 +1153,7 @@ export type StatValueRules = {
 /**
  * The value, embedded in the page. Its encoding depends on `valueType` (`#/$defs/statValueRules`). Exactly one of `value` and `url`.
  */
-export type AnyStatValue = StatValue | StatText | Date1 | Instant2 | Badge | StatLink | null;
+export type AnyStatValue = StatValue | StatText | Date1 | Instant1 | Badge | StatLink | null;
 /**
  * The figure, in exactly one encoding (docs/decisions.md, D19): an integer is a JSON number within the safe range (`common.schema.json#/$defs/safeInteger`); a non-integral figure is a canonical decimal string (`common.schema.json#/$defs/decimal`: `"3.75"`; `"128"`, `"128.0"` and `"3.750"` are invalid); money is `{amount, currency}` with the amount at the canonical currency scale (ISO 4217 minor unit, decision S4; a stat has no `precision`). A fractional JSON number, an integer above 2^53-1 and exponent forms are invalid.
  *
@@ -1418,7 +1414,7 @@ export type GridSize3 = number;
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "anyStatValue".
  */
-export type AnyStatValue1 = StatValue | StatText | Date1 | Instant2 | Badge | StatLink | null;
+export type AnyStatValue1 = StatValue | StatText | Date1 | Instant1 | Badge | StatLink | null;
 /**
  * A zero magnitude in any allowed encoding: `0` or a money amount such as `"0"` or `"0.00"`.
  *
@@ -1893,7 +1889,7 @@ export interface FormSubmit {
   method?: "post" | "put";
 }
 /**
- * Opaque, server-signed handle for state the client must not change (§8.3.1): the selection, the action being run and its parameters, or locked form values. The client returns the token unchanged. The server reads the locked values from its own storage, scoped to table id and actor, never from the request body or the Referer. Issued only by the backend that owns the table or form, as a handle (at least 128 random bits or a signed reference), bound to actor, target and use; the client keeps the latest one in memory for the visit only and returns it unchanged. A token the server cannot resolve is answered as no locked state, never by trusting the body (D66).
+ * Opaque handle for state the client must not change (§8.3.1): table state (the selection and the run on it) or locked form values. The server reads that state from its own storage, scoped to the table or form id and the actor, never from the request body or the Referer. Issued only by the backend that owns the table or form, as at least 128 random bits or a server-MACed reference, bound to actor, session, target and use; the client keeps the latest one (no localStorage, sessionStorage, cookie or URL) and returns it unchanged. `expiresAt` is a hint; the server is authoritative. Without a token the server uses its stored state; a token it cannot resolve is refused (422, or the Inertia 303 with `props.errors`), never answered by trusting the body (D66).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "lockedState".
@@ -1925,14 +1921,14 @@ export interface FormPresetRules {
   fields?: {}[];
 }
 /**
- * `POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). The update target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` (D25): the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`. Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).
+ * `POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). The update target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` (D25): the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`. Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20). `locked`, when the form carried it, is returned unchanged; a token the server cannot resolve fails the save like a 422 (D66), never a 409.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "saveRequest".
  */
 export interface FormSaveRequest {
   values: {};
-  updatedAt?: Instant2;
+  updatedAt?: Instant1;
   locked?: LockedState;
 }
 /**
@@ -1947,7 +1943,7 @@ export interface FormSaveResponse {
   model?: {
     key: Key;
     label: PlainText;
-    updatedAt?: Instant2;
+    updatedAt?: Instant1;
   };
   redirect?: LocalHref;
 }
@@ -1960,7 +1956,7 @@ export interface FormSaveResponse {
 export interface FormConflictResponse {
   conflict: true;
   message?: PlainText;
-  updatedAt?: Instant2;
+  updatedAt?: Instant1;
 }
 /**
  * `POST {endpoint}/resolve` (exactly `endpoint + "/resolve"`, D25) after a field with dependents changed.
@@ -2412,7 +2408,7 @@ export interface AuditEntry {
   resource: Identifier;
   key: Key;
   column?: Name;
-  at: Instant2;
+  at: Instant1;
 }
 /**
  * `request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.
@@ -2571,7 +2567,7 @@ export interface Toast {
   timeout?: number | null;
 }
 /**
- * `POST {endpoint}/actions/{key}` (exactly `endpoint + "/actions/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored.
+ * `POST {endpoint}/actions/{key}` (exactly `endpoint + "/actions/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored. `state`, when sent, MUST resolve to that stored table state; a token the server cannot resolve refuses the run (D66).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "runRequest".
@@ -2809,7 +2805,7 @@ export interface TableMeta {
   ignored: IgnoredParam[];
 }
 /**
- * Server-side selection state (§3, §8.3.1), scoped by table id and actor, never by Referer. Response of `POST {endpoint}/selection` (exactly `endpoint + "/selection"`, D25) and `meta.selection`. Keys outside the actor scope are dropped; `all` selects within the scope and the current filters.
+ * Server-side selection state (§3, §8.3.1), scoped by table id and actor, never by Referer. Response of `POST {endpoint}/selection` (exactly `endpoint + "/selection"`, D25) and `meta.selection`. Keys outside the actor scope are dropped; `all` selects within the scope and the current filters. `state` is the table-state token of D66, also sent with the run.
  */
 export interface Selection {
   count: number;
@@ -2910,7 +2906,7 @@ export interface Detail {
  */
 export interface DetailModel {
   key: Key;
-  updatedAt?: Instant2;
+  updatedAt?: Instant1;
 }
 /**
  * A titled group of values. Sections do not nest.
@@ -3104,7 +3100,7 @@ export interface Notification {
    */
   url?: LocalHref | null;
   read: boolean;
-  createdAt: Instant2;
+  createdAt: Instant1;
 }
 /**
  * This interface was referenced by `NotificationsPage`'s JSON-Schema

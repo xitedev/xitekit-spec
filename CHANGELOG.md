@@ -6,11 +6,15 @@ Locked state tokens (D66, answers Q16). No JSON shape changes and no fixture cha
 
 ### Behaviour to adopt
 
-- **D66:** only the backend that owns a table or form issues a `lockedState` token: a handle (at least 128 random bits or a signed reference to server-stored state), never the state, bound to actor, target and use. A client keeps the latest token in memory for the visit and returns it unchanged. A server MAY rotate it in any answer, MUST revoke an actor's tokens on session re-identification, and answers an unresolvable token as no locked state (empty selection; for a locked form a 409 `errorBody` or the Inertia 303 with `props.errors`), never by trusting the body.
+- **D66:** only the backend that owns a table or form issues a `lockedState` token: a handle (at least 128 random bits or a server-MACed reference), never the state, bound to actor, session, target and use (two uses: table state, locked form values). Sign-in and sign-out revoke the session's tokens; rotation keeps the old token until expiry; `expiresAt` is a hint. A client returns the latest token unchanged and never persists it outside the Inertia page object. The token is not a credential (session, CSRF, ability and scope come first). Without a token the stored state is used as before; a token the server cannot resolve is refused: a run by the D40 answers (303 or 422 under the command key), a form submit like a failed save (303 of D20 or 422), never a 409.
 
 ### Changed
 
-- The `lockedState` and `expiresAt` descriptions in `common.schema.json` (and the generated `types/index.d.ts`), `docs/02-schema-contract.md` §8.3; Q16 is resolved (also in `docs/backlog.md`).
+- The `lockedState` description in `common.schema.json`, the `runRequest`, `selection` and `saveRequest` descriptions (and the generated `types/index.d.ts`), `docs/02-schema-contract.md` §5 and §8.3, the Q list intro of `docs/decisions.md`; Q16 is resolved (also in `docs/backlog.md`).
+
+### Known gaps
+
+- No access case covers an unresolvable, cross-actor or cross-table token yet: the case DSL cannot issue or capture a token between steps.
 
 ## [0.5.0-alpha.8] - 2026-12-05
 
