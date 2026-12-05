@@ -402,7 +402,7 @@ A `boolean` filter has three client states, and each has one rule:
 - A server that wants a "has no value" choice MUST declare `options` (D32) and handle those option values itself (`strategy: "custom"`), for example `{value: "none", label: "Not set"}`.
 - The control SHOULD offer all three states (any, yes, no). A renderer MAY render a two-state switch (yes, no) only when the filter is not `nullable` and has a `default`.
 - `default: true` and `default: false` are valid on a boolean filter without `options` (D36).
-- `nullable` on a filter of another type is not interpreted by this decision; that stays open (open question 17).
+- `nullable` on a filter of another type: the same rule, by D61 (open question 17).
 
 **Behaviour to adopt.** A backend that matched NULL rows for `filter[x]=0` on a `nullable` boolean filter (reading "no" as false or NULL) now matches false only; a "not set" choice needs `options`. A renderer that offered a two-state switch for a `nullable` filter, or one without a `default`, SHOULD offer the three states (a two-state switch only when the filter is not `nullable` and has a `default`). No JSON shape changes.
 
@@ -945,6 +945,23 @@ Answers Q18 (`tags` and `text_list` as string arrays). Additive; both field type
 
 Fixtures: `field/defs/stringListValue/{valid,invalid}/` (valid: two labels, `[]`, duplicates, a 255-character item; invalid: a joined string, a number, an object item, a 256-character item, `null`, 1001 items), `field/valid/tags-closed.json` (`allowCreate: false`), `field/invalid/text-list-unknown-key.json`.
 
+## Filters (0.5.0-alpha.4)
+
+### D61. `nullable` on every filter type
+
+Answers open question 17. D35 settled `nullable` for `boolean` filters; the same rule now holds for every type, so `nullable` means one thing everywhere.
+
+- **Informational only.** `nullable: true` declares that the underlying value can be NULL. It adds no wire value and no option, on any filter type, and a renderer adds no "not set" choice because of it.
+- **NULL never matches an applied filter.** A `select` or `async_select` value (single or `multiple`), a `text` term, a `number` or `date` value, and either bound of a `number_range` or `date_range` never match a row whose value is NULL. A NULL row appears only when the filter is not applied (*any*: no parameter without a `default`, or a blank one, D36, D37). An open range bound (`from` without `to`) does not match NULL either.
+- **A "not set" choice** is an explicit option the server declares and handles (`options` with, for example, `{value: "none", label: "Not set"}` and `strategy: "custom"`), as D35 says for booleans. It is never a blank or empty value: a blank parameter means "not applied" (D37).
+- **Unchanged:** the boolean rule of D35, the two-state switch rule (only without `nullable` and with a `default`), D36 defaults, D37 blanks, D38 `meta.filters`.
+
+**Behaviour to adopt.** A backend that matched NULL rows for some value of a `nullable` filter of another type (an empty `select` value, a range with one bound) now matches only non-NULL values; a "not set" choice needs an explicit option. A renderer that added a "not set" option for `nullable` filters drops it unless the server sends the option. No JSON shape changes.
+
+**Why.** The SQL comparisons behind every filter (`=`, `IN`, `LIKE`, `>=`, `<=`) do not match NULL, so backends agree without special cases, and one wire value per state keeps bookmarks and `meta.filters` unambiguous (as D35).
+
+No schema change beyond the `nullable` description. Fixture: `filter/valid/select-nullable-not-set.json` (a nullable select with an explicit "not set" option and `strategy: "custom"`).
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -978,7 +995,7 @@ New in 0.3.0-alpha.1:
 
 New in 0.3.0-alpha.2:
 
-17. **`nullable` on filters other than `boolean`** (D35). `filter.schema.json` allows `nullable` on every filter type, but only the boolean case is defined. Does it add a "no value" choice to a `select` or a range, and on which wire value?
+17. ~~`nullable` on filters other than `boolean`~~ (D35). Resolved by D61: informational on every type; NULL never matches an applied filter; a "not set" choice is an explicit option.
 18. **Machine check of filter `default` validity** (D36). `check:schema` could reject a filter whose `default` does not fit its `type`, `options` and `state` (a string on a boolean filter without `options`, a value outside the `options`). That rejects tables that validated before, so it waits for a breaking release.
 19. **`attrs` allowlist for `select`** (D45). The `attrs` allowlist was written for text inputs; a select has no defined `attrs` in this version. Which attributes, if any, should a select accept?
 20. ~~A detail page kind~~ (D49, not Q20). Resolved by D54: `kind: "detail"`, `docs/detail.md`.

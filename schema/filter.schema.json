@@ -58,7 +58,7 @@
       "type": "boolean"
     },
     "nullable": {
-      "description": "The underlying value can be NULL. On a `boolean` filter this adds no wire value: `0` matches false only, `1` true only, and NULL matches neither; a \"not set\" choice needs `options` and `strategy: \"custom\"` (D35). Not interpreted for other filter types (open question 17).",
+      "description": "The underlying value can be NULL. Informational on every filter type (D35, D61): it adds no wire value and no option, and never makes a value match NULL. `0` on a `boolean` filter matches false only; a `select` value, a text term and a `number`/`date` value or range bound never match a NULL row, which appears only when the filter is not applied. A \"not set\" choice needs an explicit option and `strategy: \"custom\"`.",
       "type": "boolean"
     },
     "fillOnCreate": {
