@@ -4,7 +4,7 @@
 
 Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open; they are listed at the end with the questions this release adds.
 
-`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire), and `D20`–`D25` after the later review rounds (page-form errors, navigation links, the Inertia protocol of preset endpoints, the error bag shape, the `X-Xitekit` header, computed target URLs). `D26`–`D34` are decided for `0.3.0-alpha.1` on 2026-12-05; they answer the questions of the xitekit-rs R2b round (a backend built against a downstream app) and question 1 of the xitekit-vue R1.3b table round, and confirm the reorder request shape. They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`. `D35`–`D47` are decided for `0.3.0-alpha.2` on 2026-12-05; they answer the owner's questions U1–U5, the questions of the xitekit-rs R2c round (RS1–RS12) and of the xitekit-vue R1.4a round (VUE1–VUE17), and open questions 14 and 16 of 0.3.0-alpha.1.
+`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire), and `D20`–`D25` after the later review rounds (page-form errors, navigation links, the Inertia protocol of preset endpoints, the error bag shape, the `X-Xitekit` header, computed target URLs). `D26`–`D34` are decided for `0.3.0-alpha.1` on 2026-12-05; they answer the questions of the xitekit-rs R2b round (a backend built against a downstream app) and question 1 of the xitekit-vue R1.3b table round, and confirm the reorder request shape. They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`. `D35`–`D49` are decided for `0.3.0-alpha.2` on 2026-12-05; they answer the owner's questions U1–U5, the questions of the xitekit-rs R2c round (RS1–RS12) and of the xitekit-vue R1.4a round (VUE1–VUE17), open questions 14 and 16 of 0.3.0-alpha.1, and three questions raised during the release (INT-a, INT-b, INT-c; D42 was amended for INT-a, D48 and D49 are new).
 
 ## Wire shapes
 
@@ -287,7 +287,7 @@ A page-form or preset endpoint (the submit of any `mode: "page"` form, `/_xk/aut
 
 **Why.** An Inertia page cannot show a plain 429 response (Inertia shows any non-Inertia response in a modal), and the error bag is where the form already looks for messages, so the Inertia path follows D20. A JSON client gets the standard status and the time to back off.
 
-**Status tables and fixtures.** 429 is added to the S3 rule for steps without a body (`case-protocol.schema.json`), with one difference from 400, 403 and 404: a 429 always has its body, so a 429 step without `body` expects exactly `{message}`, whose text is not compared. It is also added to the `errorBody` description, the case-protocol status enum and §5 of `docs/02-schema-contract.md`. The case DSL cannot express the scenario yet: a protocol step compares no response header except `Location`, so `Retry-After` cannot be pinned, and `input.json` cannot declare a rate limit (new open question 14). `check:cases` enforces what the formats can carry: an Inertia submit of a page form is never answered 429, and a 429 step names no body schema other than `common.schema.json#/$defs/errorBody`, carries no body file, and an inline body is exactly `{message}`. Fixtures: `page/valid/auth-login-throttled.json` (the visit after the 303: the message under `email`, the email kept, the password empty) and `common/defs/errorBody/valid/too-many-attempts.json` (the 429 body).
+**Status tables and fixtures.** 429 is added to the S3 rule for steps without a body (`case-protocol.schema.json`), with one difference from 400, 403 and 404: a 429 always has its body, so a 429 step without `body` expects exactly `{message}`, whose text is not compared. It is also added to the `errorBody` description, the case-protocol status enum and §5 of `docs/02-schema-contract.md`. The case DSL cannot express the scenario yet: a protocol step compares no response header except `Location`, so `Retry-After` cannot be pinned, and `input.json` cannot declare a rate limit (new open question 14, resolved by D47). `check:cases` enforces what the formats can carry: an Inertia submit of a page form is never answered 429, and a 429 step names no body schema other than `common.schema.json#/$defs/errorBody`, carries no body file, and an inline body is exactly `{message}`. Fixtures: `page/valid/auth-login-throttled.json` (the visit after the 303: the message under `email`, the email kept, the password empty) and `common/defs/errorBody/valid/too-many-attempts.json` (the 429 body).
 
 ### D27. The key that carries the throttle message, and errors without a field
 
@@ -381,9 +381,9 @@ Owner decision. Closes open question 3.
 
 ## Answers to the open questions (0.3.0-alpha.2)
 
-Question ids: **U1**–**U5** are the owner's questions; **RS1**–**RS12** are the questions of the xitekit-rs R2c round (table query, filters, options, JSON answers); **VUE1**–**VUE17** are the questions of the xitekit-vue R1.4a round (table commands, `meta.ignored`, `select`); **SP14**–**SP16** are open questions 14–16 of 0.3.0-alpha.1. VUE7, VUE14 and VUE16 were notes, not questions; VUE16 is answered in passing by D40. The table "Question map" at the end of this section lists every id with its decision.
+Question ids: **U1**–**U5** are the owner's questions; **RS1**–**RS12** are the questions of the xitekit-rs R2c round (table query, filters, options, JSON answers); **VUE1**–**VUE17** are the questions of the xitekit-vue R1.4a round (table commands, `meta.ignored`, `select`); **SP14**–**SP16** are open questions 14–16 of 0.3.0-alpha.1; **INT-a**–**INT-c** were raised by the owner during this release (a `perPage` the table does not offer, invalid filters on Inertia visits, a detail page). VUE7, VUE14 and VUE16 were notes, not questions; VUE16 is answered in passing by D40. The table "Question map" at the end of this section lists every id with its decision.
 
-No previously valid JSON becomes invalid in this release, and no fixture of 0.3.0-alpha.1 changes its verdict or its expected output. Two decisions change what implementations do, without changing any JSON shape: D36 (the server applies a filter `default`) and D40 (the answers to row and global action calls, widget actions as JSON calls). `CHANGELOG.md` lists them under "Behaviour to adopt".
+No previously valid JSON becomes invalid in this release, and no fixture of 0.3.0-alpha.1 changes its verdict or its expected output. Four decisions change what implementations do, without changing any JSON shape: D36 (the server applies a filter `default`), D40 (the answers to row and global action calls, widget actions as JSON calls), D42 (a `perPage` the table does not offer is reported as `not_allowed`) and D48 (an Inertia visit with an invalid filter gets the page with `props.errors`, not a 422). `CHANGELOG.md` lists them under "Behaviour to adopt".
 
 ### D35. Boolean filter: three states
 
@@ -628,9 +628,70 @@ Owner decision. Answers RS6 and RS10.
 
 No schema change; the descriptions of `form.schema.json#/$defs/saveResponse` and the back links say it.
 
+### D47. Response headers and rate limits in the case DSL
+
+Owner decision. Answers SP14 (open question 14, resolved).
+
+The case formats are extended additively, so D26 has conformance cases:
+
+- **Expected response headers.** A step of `expected.<actor>.protocol.json` may carry `headers` (`case-protocol.schema.json`): an object of expected response headers. Names compare case-insensitively, values exactly; only the listed headers are compared. A value is a string, or `null` for a header that must be absent: "no `Retry-After` on the 303" (D26) is a rule about an absent header, which a list of expected values alone could not say. `Location` is not listed here (the schema rejects it); it stays the step's own `location`. `Retry-After` is whole seconds, at least 1, computed against the case's frozen `clock`.
+- **Declared rate limits.** A form or command of `input.json` may carry `throttle: {maxAttempts, decaySeconds, key?}` (`case-input.schema.json#/$defs/throttle`): the endpoint accepts at most `maxAttempts` calls per actor within `decaySeconds`; every call counts, whatever its answer, and Inertia and JSON calls share the count. The next call is refused per D26. `key` is the error key of the message on the Inertia path: `email` by default (the `auth.*` presets, D27); a form without a preset names the key its backend chooses (D27 leaves it to the server, and a case must pin it), and a command uses its command key (D40). With the clock frozen, `Retry-After` is exactly `decaySeconds`.
+
+`check:cases` checks: a listed `Retry-After` is whole seconds and only on a 429; for a declared `throttle`, calls up to `maxAttempts` are never answered 429, and each later call is answered 429 with `Retry-After` equal to `decaySeconds` (a JSON client) or 303 with `"Retry-After": null` (an Inertia visit), and for a page form the next visit carries `key` in `props.errors`. `check:gates` tests each rule both ways.
+
+The access case `access/rate-limited-submit` (required) declares `throttle: {maxAttempts: 1, decaySeconds: 60, key: "current_password"}` on `profile.password`: the first Inertia submit fails validation (303, the error in the next visit); the second is over the limit (303 without `Retry-After`, the throttle message under `current_password` in the next visit, its text not compared through `ignore`); a JSON client posting next gets 429 with `Retry-After: 60` and exactly `{message}`. No submitted password comes back.
+
+No previously valid case is rejected: `headers` and `throttle` are new optional keys, and the new lints only look at them.
+
+**Why.** D26 fixed the answers but the cases could not pin the header that makes the 429 useful or the limit that triggers it; a rate limit that conformance never reaches is a rule nobody tests.
+
+### D49. Proposal, not a decision: a detail page and richer stat values
+
+Owner decision to defer. Answers INT-c (raised during this release: a single-record detail page kind, and stat values beyond number and money such as text, dates, badges and links).
+
+Too large for this release: a new page kind, a new stat value model, and renderer and backend work. No schema, fixture or type is added. `docs/proposals/0001-detail-page-and-stat-values.md` is a non-normative proposal: a `kind: "detail"` page (sections of labelled read-only values in the cell shape, commands reusing `command.schema.json` and D39/D40, relation tables as dashboard table widgets, `back`, `model.updatedAt`, 404 outside the scope, masked and hidden values as Q3/B1), and stat variants (`text`, `date`/`datetime`, `badge`, `link` with `localHref`) that keep today's stats valid. New open questions 20 and 21 track it.
+
+### Question map (0.3.0-alpha.2)
+
+| Question | Decision |
+| --- | --- |
+| U1 nullable boolean filter (any / 1 / 0) | D35 |
+| U2, RS4 who validates and who applies a filter `default` | D36 |
+| U3, RS7 blank `filter[x]=` versus missing | D37 |
+| U4, VUE1 global `action` commands | D39 |
+| U5, VUE2, VUE3 answers to an action call, canonical error shapes | D40 |
+| VUE4 where an action of a dashboard widget lands | D40 (widget actions are JSON calls) |
+| RS1 an `invalid` reason instead of 422 | D41 (confirms S9 and D32: 422 only) |
+| RS2 unique filter names | D41 (documented, open question 15) |
+| RS3, INT-a a `perPage` the table does not offer | D42 (amended: fallback, reported as `not_allowed`) |
+| RS5, SP16 `meta.filters` of a boolean filter | D38 |
+| RS6 `page.back.href`: `href` or `localHref` | D46 (stays `href`) |
+| RS8 values of an `async_select` filter | D38 (strings as sent), D41 (255 characters, control characters) |
+| RS9 leniency of the options request | D42 |
+| RS10 JSON answer of a non-preset form that redirects | D46 |
+| RS11 `filter[k]` for a visible column's sort or filter key | D41 (`not_allowed`) |
+| RS12 control characters in filter values and search terms | D41 |
+| VUE5 `can` and command keys | D43 |
+| VUE6 row link precedence and refusal | D43 |
+| VUE7 commands the renderer does not show yet | note, no decision |
+| VUE8 empty `confirm` | D43 |
+| VUE9 broken `confirm` | D43 (fail closed) |
+| VUE10 `meta.ignored` notice and dictionary keys | D44 |
+| VUE11 select `nullable` and `multiple`, `[]` | D45 |
+| VUE12 select value outside the options | D45 |
+| VUE13 `attrs` on a select | D45 (open question 19) |
+| VUE14 field types not registered | note, no decision |
+| VUE15 `link` commands with `confirm` | D43 |
+| VUE16 one action at a time across widgets | note; D40 allows parallel widget actions |
+| VUE17 the §2.3 example | D43 |
+| SP14 response headers and rate limits in the case DSL | D47 |
+| SP15 machine check of unique input names | stays open (15); D41 adds filter names |
+| INT-b invalid filter values on Inertia visits | D48 |
+| INT-c detail page, richer stat values | D49 (proposal only; open questions 20, 21) |
+
 ## Still open
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation).
 
 New in 0.2.0-alpha.0:
 
@@ -649,10 +710,18 @@ New in 0.3.0-alpha.0:
 10. **Fractional and large numbers outside the dashboard.** D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to`; `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only); `common.schema.json#/$defs/key` integer keys, which have no bound, so `model.key: 9007199254740993` reaches a JavaScript client as `9007199254740992` and `PUT {endpoint}/{key}` targets the wrong record. Until then, ids that can exceed 2^53-1 must be string keys; bounding the integer branch to `safeInteger` would be Breaking and is not done now. Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
 11. ~~Inertia error bag values.~~ Resolved by D23: one string per key in `props.errors`, lists in the 422 body.
 12. **Widget width without `span`.** The renderer picks it. Should the contract fix a default (one column, the full row, or a per-type default)?
-13. **Display links that may leave the app.** Auth `links` and notification `url` are resolved by D21 (`navHref`, `localHref`). Menu items, stat cards, cells, breadcrumbs, media and brand keep `href`, which allows `https:`, `mailto:` and `tel:`. Should any of them be narrowed later?
+13. **Display links that may leave the app.** Auth `links` and notification `url` are resolved by D21 (`navHref`, `localHref`). Menu items, stat cards, cells, breadcrumbs, media and brand keep `href`, which allows `https:`, `mailto:` and `tel:`. Should any of them be narrowed later? D46 confirms that the back links (`page.back`, layout `back`) stay `href` until this is decided.
 
 New in 0.3.0-alpha.1:
 
-14. **Response headers and rate limits in the case DSL** (D26). A protocol step compares no response header except `Location`, and `input.json` cannot declare a rate limit, so the 429 with `Retry-After` and the throttled 303 have no access case. Expressing them needs expected response headers on a step (at least `Retry-After`, compared after the frozen `clock`) and a DSL key such as `form.throttle: {maxAttempts, decaySeconds}`.
-15. **Machine check for unique input names** (D28). `check:schema` could reject a form whose input names repeat (including `<name>_confirmation`), wherever a form appears. That rejects payloads that validated before, so it waits for a breaking release.
-16. **Applied state of a boolean filter** (D32). The wire value is `1`/`0`; whether `meta.filters` reports `true`/`false` (the typed state, like a filter `default`) or the strings `"1"`/`"0"` is open, and so is a fixture for it.
+14. ~~Response headers and rate limits in the case DSL.~~ Resolved by D47: expected response `headers` on a protocol step (`null` for an absent header) and `throttle: {maxAttempts, decaySeconds, key?}` on forms and commands; `access/rate-limited-submit` runs the 429 with `Retry-After` and the throttled 303.
+15. **Machine check for unique names** (D28, D41). `check:schema` could reject a form whose input names repeat (including `<name>_confirmation`), wherever a form appears, and a table whose filter `name`s repeat. That rejects payloads that validated before, so it waits for a breaking release.
+16. ~~Applied state of a boolean filter.~~ Resolved by D38: `meta.filters` reports the typed state (`true`/`false` for a boolean filter without `options`), the shape of a filter `default`; `table-data/valid/typed-filters.json`.
+
+New in 0.3.0-alpha.2:
+
+17. **`nullable` on filters other than `boolean`** (D35). `filter.schema.json` allows `nullable` on every filter type, but only the boolean case is defined. Does it add a "no value" choice to a `select` or a range, and on which wire value?
+18. **Machine check of filter `default` validity** (D36). `check:schema` could reject a filter whose `default` does not fit its `type`, `options` and `state` (a string on a boolean filter without `options`, a value outside the `options`). That rejects tables that validated before, so it waits for a breaking release.
+19. **`attrs` allowlist for `select`** (D45). The `attrs` allowlist was written for text inputs; a select has no defined `attrs` in this version. Which attributes, if any, should a select accept?
+20. **A detail page kind** (D49). A `kind: "detail"` page for one record: sections of read-only values, commands, relation widgets (`docs/proposals/0001-detail-page-and-stat-values.md`).
+21. **Stat value types** (D49). `text`, `date`/`datetime`, `badge` and `link` stats next to today's number and money stats, without invalidating them (same proposal).
