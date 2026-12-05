@@ -1004,6 +1004,16 @@ A renderer MAY bind fewer names or none, as D45 allowed. A server SHOULD NOT sen
 
 **Why.** A select is not a text input: `inputmode` or `pattern` mean nothing on it, the ARIA state of a combobox is the renderer's to keep consistent (a server value for `aria-expanded` would lie the moment the menu opens), and id references and accessible names belong to the rendered form, which the server does not see. A plain-text description (`aria-description`), test and analytics hooks (`data-*`) and a tooltip (`title`) are what a server legitimately needs, and none of them can change the value, the identity or the wiring of the control. `tabindex` is left out because a server cannot know the focus order of the rendered form; `dir` and `lang` because the menu, usually rendered elsewhere in the page, would not inherit them.
 
+## Delta period (0.5.0-alpha.7)
+
+### D64. `delta.label`
+
+Answers open question 8. A stat `delta` (embedded, or in a lazy stat answer) may carry `label`: the comparison period as server-localized plain text, 1 to 60 characters (`"vs last month"`, `"vs same day last week"`). A renderer shows it escaped, after the change, and appends it to the delta's accessible text (the direction label of D19, the change, then `label`). Without `label` nothing changes: the stat `label` names the period if the server wants it named.
+
+**Behaviour to adopt.** Additive: `label` is a new optional key on `dashboard.schema.json#/$defs/delta`; every delta that validated before still validates. A renderer that does not know the key yet drops the period text, which is what it showed before. Fixtures: `dashboard/defs/stat/valid/delta-label.json`, `dashboard/defs/statWidgetResponse/valid/delta-label.json`, `dashboard/defs/stat/invalid/delta-label-{empty,too-long}.json`.
+
+**Why.** "+12 %" without "vs last month" is ambiguous, and squeezing the period into the stat label ("Revenue (vs last month)") puts it on the wrong line. A structured `period` (`month`, `week`, ...) was not chosen: the server already knows the period and localizes every other text, and a structured value would need calendar rules (calendar month or 30 days, week start) and translations the client does not have. 60 characters fit under a stat card in the default width (D62).
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1022,7 +1032,7 @@ New in 0.3.0-alpha.0:
 5. **Widget refresh** (deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs. Lazy stats (D56) already load once per page visit and on an explicit retry only; a refresh rule would extend that.
 6. **More widget types** (deferred). Charts, lists and progress are not defined. Charts need a data shape that stays value-only on the wire. Lazy stats are defined by D56, and stats with text, date, instant, badge and link values by D55.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
-8. **Delta comparison period.** The delta carries no "vs last month" text; today the stat `label` has to say it. A `delta.label` or `period` key is possible later.
+8. ~~Delta comparison period.~~ Resolved by D64: optional `delta.label`, server-localized plain text.
 9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
 10. **Fractional and large numbers outside the dashboard.** Keys are resolved by D57 (safe integers, large ids as strings); the rest below stays open. D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to` (D38 reports integer `number` filters as JSON numbers within `safeInteger` and leaves the rest to this question); `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only). (`common.schema.json#/$defs/key` was on this list until D57 bounded integer keys to `safeInteger`.) Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
 11. ~~Inertia error bag values.~~ Resolved by D23: one string per key in `props.errors`, lists in the 422 body.

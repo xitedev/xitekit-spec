@@ -1180,7 +1180,7 @@ export type StatValueType = "text" | "date" | "datetime" | "badge" | "link";
  */
 export type WidgetUrl1 = Endpoint;
 /**
- * Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`"430.00"` USD). With `unit: "percent"` the value is a percentage (`"12.5"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: "error"`.
+ * Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`"430.00"` USD). With `unit: "percent"` the value is a percentage (`"12.5"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: "error"`. `label` names the comparison period in server-localized plain text ("vs last month"); without it the stat `label` has to say it (D64).
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "delta".
@@ -1192,6 +1192,10 @@ export type StatDelta = {
   direction: "up" | "down" | "flat";
   tone?: Tone;
   unit?: "percent";
+  /**
+   * Comparison period, server-localized plain text, 1 to 60 characters, rendered escaped after the change ("vs last month"). D64.
+   */
+  label?: PlainText;
 };
 /**
  * Non-negative magnitude of a delta: a safe integer, a canonical decimal string, or a money amount string. The stat narrows it (`#/$defs/stat`).

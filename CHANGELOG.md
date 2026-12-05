@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0-alpha.7] - 2026-12-05
+
+Delta comparison period (D64, answers open question 8). Additive.
+
+### Added
+
+- **D64:** optional `label` on `dashboard.schema.json#/$defs/delta` (embedded stats and lazy stat answers): the comparison period as server-localized plain text, 1 to 60 characters, shown escaped after the change and appended to the delta's accessible text.
+- Fixtures `dashboard/defs/stat/valid/delta-label.json`, `dashboard/defs/statWidgetResponse/valid/delta-label.json`, `dashboard/defs/stat/invalid/delta-label-{empty,too-long}.json`.
+
+### Changed
+
+- `docs/dashboard.md` (Delta), `docs/02-schema-contract.md` §8.23, the generated `types/index.d.ts`; open question 8 is resolved (also in `docs/backlog.md`).
+
 ## [0.5.0-alpha.6] - 2026-12-05
 
 Attributes on select fields (D63, answers open question 19). No JSON shape changes and no fixture changes its verdict.
