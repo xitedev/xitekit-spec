@@ -1,11 +1,5 @@
 # Changelog
 
-## [Unreleased]
-
-### Added
-
-- `docs/backlog.md`: planned work after 0.3.0-alpha.1, as self-sufficient briefs (D35+ is tracked as in flight; a detail page, richer stats and a lazy stat widget are the next contract slice).
-
 ## [0.3.0-alpha.2] - 2026-12-05
 
 Answers to the owner's questions U1–U5, the open questions of the xitekit-rs R2c and xitekit-vue R1.4a rounds, open questions 14 and 16, the questions INT-a–INT-f raised during the release, and the questions of the xitekit-vue R3.0 and xitekit-rs R3.0 rounds that repinned the renderer and the backend onto 0.3.0-alpha.1 (VR1–VR10, RR1–RR13), written down as decisions D35–D53 in `docs/decisions.md` (with a question map). Every change to the schemas is additive or a widening: no payload that validated against 0.3.0-alpha.1 is rejected, every fixture of 0.3.0-alpha.1 keeps its verdict and its expected output, and no existing fixture was edited. Rules that JSON Schema cannot express without rejecting payloads that validated before (D36 default validity, D39 unique command keys, D41 unique filter names, D52 reorder keys unique by `String(key)` and at most 500) are documented, not machine-checked (open questions 15, 18 and 22).
@@ -34,6 +28,7 @@ No JSON shape changes, but implementations that did the following change behavio
 
 ### Added
 
+- `docs/backlog.md`: planned work as self-sufficient briefs (introduced on `main` before this release; this version records the D35–D53 answers and keeps the detail page, richer stats and a lazy stat widget as the next contract slice, SPEC-1 / D49).
 - D35, boolean filter states: *any* (a blank parameter, or no parameter when the filter has no `default`), *yes* (`1`), *no* (`0`); `nullable` adds no wire value and `0` never matches NULL; a "not set" choice needs `options` and `strategy: "custom"`. Described on `filter.schema.json` (`nullable` gains a description). Fixtures `filter/valid/{boolean-nullable,boolean-default}.json`.
 - D36, filter `default`: MUST be a valid value for its filter, checked by the server when it builds the schema (never a 422, never dropped silently); applied by the server when the parameter is missing, on page tables and widget tables with `features.filters`. A renderer keeps sending the blank form of a filter the user cleared (its control is shown) that has a `default` while the filter is absent from `meta.filters`. Described on `filter.schema.json` `default`.
 - D37, blank filter values (empty or whitespace: the value, both range bounds, every list item) mean no value: nothing applied, nothing ignored, no 422; text values are trimmed of Unicode White_Space (the set of N3, not an ASCII-only trim), others read as sent; a range with one bound is half-open; the blank test runs on the value as sent, then text is trimmed, then the control-character test runs; a blank parameter of any shape is blank; with widget `features.filters` off every `filter[...]` is `disabled`.
