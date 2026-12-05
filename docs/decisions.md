@@ -569,7 +569,6 @@ The answer follows the client, as in D20, D24, D26 and D40.
 
 "A JSON client" in D20, D22, D26 and D40 is the plain-JSON class.
 
-
 1. **Inertia visits and document requests.** A request for a table page that is an Inertia visit (`X-Inertia: true`, a full visit or a partial reload) or a document request is NEVER answered 422 for an invalid filter value, or for any other invalid table query parameter. The server renders the page (`200`; the Inertia page object, or HTML, as for any page), **drops each invalid filter** as if it had been blank (nothing applied; a declared `default` does not come back for it, because the parameter was present, D36), and reports it in `props.errors` under the Q7 keys (`filter.x`, `filter.x.from`, `filter.x.to`, `filter.x` for an inverted range), one string per key (D23). `meta.filters` shows the effective state, without the dropped filter (D38).
    - These `errors` belong to this response only: stateless, nothing is flashed to the session, and the next response without a bad value has `errors: {}` (D33).
    - No redirect: a `GET` is idempotent, and a redirect to a cleaned URL would need session state and could loop. The URL keeps the bad parameter. A renderer SHOULD show the errors in the table's own error area (D33) and MAY offer to clear the filter.
