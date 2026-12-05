@@ -54,7 +54,7 @@ A dashboard is a page payload like a table or a form: the same `$v`, a `kind`, a
     { "type": "stat", "id": "orders-today", "label": "Orders today", "value": 128, "span": 3 },
     { "type": "stat", "id": "revenue", "label": "Revenue",
       "value": { "amount": "10250.00", "currency": "USD" },
-      "delta": { "value": "430.00", "direction": "down", "tone": "danger" }, "span": 3 },
+      "delta": { "value": "430.00", "direction": "down", "tone": "danger", "label": "vs last month" }, "span": 3 },
     { "type": "table", "id": "top-products", "title": "Top products", "span": 6,
       "url": "/_xk/dashboard/admin.dashboard/widgets/top-products" }
   ]
@@ -89,7 +89,7 @@ Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:
 | `value` | one of | embedded: an integer (JSON number), a decimal string, or money `{amount, currency}`; with `valueType`, the encoding of that type (D55); see below |
 | `url` | one of | lazy: a `GET` path under `/_xk/` that answers the value (D56), see "Lazy stats" |
 | `valueType` | no | `text`, `date`, `datetime`, `badge` or `link` (D55); absent for a number or money |
-| `delta` | no | change against a comparison period, see below; only on an embedded stat without `valueType` |
+| `delta` | no | change against a comparison period, see below; only without `valueType` (on an embedded stat or in a lazy stat answer) |
 | `icon` | no | icon token (`common.schema.json#/$defs/icon`) |
 | `href` | no | link of the card (`common.schema.json#/$defs/href`); not with `valueType: "link"` |
 | `span` | no | grid columns, `1 <= span <= grid.cols`; default `ceil(cols / 4)` for a stat, `cols` for a table (D62) |
@@ -102,12 +102,13 @@ Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:
 
 A fractional JSON number, an integer outside the safe range and exponent forms (`1e21`) are invalid (`dashboard/invalid/stat-value-*.json`). The client formats with the display locale (`shared.xk.locale`) through `Intl.NumberFormat`, a decimal string without converting it through a float (string input), money as currency with the CLDR display scale and HALF_UP rounding, as for money cells. Because formatting happens on the client, two clients with different CLDR versions may show different text for the same stat. Fixtures therefore pin the value, never the display string.
 
-**Delta.** `{value, direction, tone?, unit?}`:
+**Delta.** `{value, direction, tone?, unit?, label?}`:
 
 - `value` is the magnitude of the change, never negative; the sign lives in `direction`, so there is one way to write each change. It follows the value rule: a non-negative safe integer (`2`, `0`) or a positive canonical decimal string (`"12.5"`). For a money stat without `unit`, the delta is an amount in the stat's currency and is written like a money amount: a non-negative string at the canonical currency scale (`"430.00"` USD, `"300"` JPY), never a JSON number.
 - `direction` is `up`, `down` or `flat`. The client shows it as an arrow (or none for `flat`) with the accessible label `ui.dashboard.delta_up`, `ui.dashboard.delta_down` or `ui.dashboard.delta_flat`. `up` and `down` need a non-zero magnitude: `up` with `0` (or `"0.00"`) is invalid. `flat` is the server's call: it may send `flat` for a change it considers negligible, with that change as `value`.
 - `tone` is `success`, `danger`, `warning`, `neutral` or `info`, default `neutral`. It says whether the change is good or bad, independently of the direction: more revenue is `up` + `success`, more open tickets is `up` + `warning`. The renderer maps tones to its palette; there are no raw colors. `danger` is the tone of notification `type: "error"`.
 - `unit: "percent"` means `value` is a percentage (`"12.5"` is 12.5 %), under the number rule also on a money stat. Without `unit`, `value` is in the unit of the stat value.
+- `label` (D64): a server MAY name the comparison period here, in server-localized plain text on one line, 1 to 60 code points, not blank and without control characters: `"vs last month"`, `"vs same day last week"`. It names the period only and SHOULD NOT carry figures such as the previous value (the client formats figures, D19). A renderer MUST show it escaped as visible text in the delta, after the change, exposed to assistive technology once, in the order direction label, change, `label`; never only in a tooltip or `title`, and wrapped rather than cut. When the period is not obvious a server SHOULD name it here or in the stat `label`. The same holds for the `delta` of a lazy stat answer. Fixtures: `dashboard/defs/stat/valid/{delta-label,delta-label-max}.json`, `dashboard/defs/stat/invalid/delta-label-{empty,blank,too-long,newline}.json`, `dashboard/defs/statWidgetResponse/{valid,invalid}/delta-label*.json`.
 
 **Masking.** Stats are hidden, never masked, in this version. A stat whose figure the actor may not see, or would only see masked (for example a sum over a masked column), is absent from `widgets`. There is no masked form of a stat: a `masked` key and mask strings are each invalid on their own (`dashboard/invalid/masked-flag-stat.json`, `mask-string-stat.json`), so a stat cannot leak the formatted form of a value the masked-cell rules (B1, Q3) would withhold.
 
@@ -157,7 +158,7 @@ A stat may carry `url` instead of `value`: a heavy aggregate (a sum over a large
 
 **Caching.** A server MAY answer with `Cache-Control: private, max-age=N` when a figure may be a little stale, and SHOULD send `Cache-Control: no-store` otherwise. A client relies on the browser's HTTP cache only and keeps no cache of its own across page visits. `ETag` and conditional requests are allowed but not required.
 
-Fixtures: `dashboard/valid/lazy-stat.json`, `dashboard/defs/stat/valid/{lazy,lazy-datetime}.json`, `dashboard/defs/statWidgetResponse/valid/{money,integer,datetime,date-null,badge}.json`, `dashboard/defs/statWidgetResponse/invalid/*.json` (including the money scale of the value and of a money delta, which `check:schema` checks).
+Fixtures: `dashboard/valid/lazy-stat.json`, `dashboard/defs/stat/valid/{lazy,lazy-datetime}.json`, `dashboard/defs/statWidgetResponse/valid/{money,integer,datetime,date-null,badge,delta-label}.json`, `dashboard/defs/statWidgetResponse/invalid/*.json` (including the money scale of the value and of a money delta, which `check:schema` checks).
 
 ### `table`
 

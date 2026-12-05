@@ -44,7 +44,7 @@ export const dashboard: Dashboard = {
   id: "admin.dashboard",
   widgets: [
     { type: "stat", id: "orders", label: "Orders", value: 128 },
-    { type: "stat", id: "revenue", label: "Revenue", value: cost, delta: { value: "4.5", direction: "down", tone: "danger", unit: "percent" } },
+    { type: "stat", id: "revenue", label: "Revenue", value: cost, delta: { value: "4.5", direction: "down", tone: "danger", unit: "percent", label: "vs last month" } },
     { type: "table", id: "recent", url: "/_xk/dashboard/admin.dashboard/widgets/recent" },
   ],
 };
