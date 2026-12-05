@@ -370,6 +370,7 @@
     },
     "select": {
       "title": "SelectField",
+      "description": "Select field. The value of a `multiple` select is always an array, `[]` when nothing is chosen (also when the field is not `nullable`; a server validates any minimum); a single select holds one option `value`, and a `nullable` one clears to `null` (a non-nullable single select has no clear control). A value that is not one of the `options` (exact JSON value: `\"1\"` is not `1`) SHOULD NOT be sent; a renderer shows the placeholder, keeps and sends back such a single value unchanged until the user picks one, and drops outside values from a list when the user changes the selection. `attrs` has no defined effect on a select in this version; a renderer MAY ignore it (open question 19). D45.",
       "type": "object",
       "required": [
         "options"

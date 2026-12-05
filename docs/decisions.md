@@ -605,6 +605,29 @@ A renderer SHOULD tell the user that parameters of the address were not applied:
 
 `check:i18n` checks the four locales and the `{param}` placeholder. The `ignored` description of `table-data.schema.json` points to the notice.
 
+### D45. Values of a `select` field
+
+Owner decision. Answers VUE11, VUE12 and VUE13.
+
+1. **`multiple` and `nullable`.** The value of a `multiple` select is always an array, and `[]` means nothing chosen, also when the field is not `nullable`. `nullable` applies to a single select, whose cleared value is `null`; a non-nullable single select has no clear control. A non-nullable `multiple` select MAY be cleared to `[]`; the server validates any minimum (`required`, a minimum count) like any other rule (VUE11).
+2. **A value outside the options.** A value that is not one of the `options` is compared by exact JSON value (`"1"` is not `1`). A server SHOULD NOT send one (for example the value of an option that was disabled and then removed). A renderer shows the placeholder, keeps a single value as it is and sends it back unchanged until the user picks something, and drops outside values from a list when the user changes the selection (VUE12).
+3. **`attrs` on a `select`** has no defined effect in this version: the `attrs` allowlist was written for text inputs. A renderer MAY ignore it until a select-specific allowlist exists (new open question 19) (VUE13).
+
+**Why.** One "nothing chosen" per shape (`[]` for a list, `null` for a single value) keeps the submitted values and the server's validation simple. Keeping an unknown single value avoids silently overwriting data the user never touched; dropping unknown list items only on change follows the user's own edit.
+
+No schema change: `field.schema.json#/$defs/select` gains a description. No fixture: these are rules on values in `values`, which the schema does not tie to the field's options.
+
+### D46. Two confirmations
+
+Owner decision. Answers RS6 and RS10.
+
+1. **Back links stay display links.** `page.back.href` of a form page and `back` of `layout.schema.json#/$defs/page` stay `common.schema.json#/$defs/href` (a display link that may leave the app, like breadcrumbs). Narrowing them to `localHref` is part of open question 13 and would be breaking (RS6).
+2. **JSON answers of non-preset forms.** A form without a `preset` submitted by a JSON client answers `form.schema.json#/$defs/saveResponse` with its `status` (`created` or `updated`, as the route declares), never a bare `{redirect}`, even when the handler only redirects. `{redirect}` alone stays what the `auth.*` and `profile.*` presets answer (`auth.schema.json#/$defs/response`, D22) (RS10).
+
+**Why.** Both confirm what the schemas and xitekit-rs already do. A `status` lets a JSON client tell a create from an update without parsing the redirect.
+
+No schema change; the descriptions of `form.schema.json#/$defs/saveResponse` and the back links say it.
+
 ## Still open
 
 From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).

@@ -135,6 +135,7 @@
           }
         },
         "back": {
+          "description": "Explicit back link of the page. A display link (`common.schema.json#/$defs/href`), which may leave the app like a breadcrumb; narrowing it to `localHref` is open question 13 and would be breaking (D46).",
           "anyOf": [
             {
               "type": "object",

@@ -229,6 +229,9 @@ export type BooleanField = FieldBase & {
   type?: "boolean";
   variant?: "switch" | "checkbox";
 };
+/**
+ * Select field. The value of a `multiple` select is always an array, `[]` when nothing is chosen (also when the field is not `nullable`; a server validates any minimum); a single select holds one option `value`, and a `nullable` one clears to `null` (a non-nullable single select has no clear control). A value that is not one of the `options` (exact JSON value: `"1"` is not `1`) SHOULD NOT be sent; a renderer shows the placeholder, keeps and sends back such a single value unchanged until the user picks one, and drops outside values from a list when the user changes the selection. `attrs` has no defined effect on a select in this version; a renderer MAY ignore it (open question 19). D45.
+ */
 export type SelectField = FieldBase & {
   type?: "select";
   options: Option[];
@@ -1516,6 +1519,9 @@ export interface ModalOptions {
 export interface FormPage {
   redirectAfterSave?: LocalHref;
   breadcrumbs?: Breadcrumb[];
+  /**
+   * Explicit back link of the page. A display link (`common.schema.json#/$defs/href`), which may leave the app like a breadcrumb; narrowing it to `localHref` is open question 13 and would be breaking (D46).
+   */
   back?: {
     href: Href;
   } | null;
@@ -1758,6 +1764,8 @@ export interface FormSaveRequest {
   locked?: LockedState;
 }
 /**
+ * JSON answer of a successful save: always with `status` (`created` or `updated`, as the route declares), also for a page form without a preset submitted by a JSON client whose handler only redirects; a bare `{redirect}` is only the answer of the `auth.*` and `profile.*` presets (`auth.schema.json#/$defs/response`, D22, D46). An Inertia visit gets a 303 instead (D20).
+ *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "saveResponse".
  */
@@ -2726,6 +2734,9 @@ export interface TopbarItem {
  */
 export interface PageChrome {
   breadcrumbs: Breadcrumb[];
+  /**
+   * Explicit back link of the page. A display link (`common.schema.json#/$defs/href`), which may leave the app like a breadcrumb; narrowing it to `localHref` is open question 13 and would be breaking (D46).
+   */
   back: {
     href: Href;
   } | null;
