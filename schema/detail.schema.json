@@ -47,14 +47,14 @@
       "$ref": "#/$defs/model"
     },
     "back": {
-      "description": "Back link of the page, a display link (`href`, D46), as on a form page.",
+      "description": "Back link of the page, a same-origin `localHref` (D68), as on a form page.",
       "type": "object",
       "required": [
         "href"
       ],
       "properties": {
         "href": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/localHref"
         }
       },
       "additionalProperties": false

@@ -11,12 +11,17 @@
     "value": {
       "anyOf": [
         {
-          "type": [
-            "string",
-            "integer",
-            "number",
-            "boolean",
-            "null"
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "boolean",
+                "null"
+              ]
+            },
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            }
           ]
         },
         {

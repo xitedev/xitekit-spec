@@ -57,7 +57,7 @@ export type Endpoint = string;
  */
 export type Key = SafeInteger | string;
 /**
- * A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Used by dashboard stats; older number-typed keys are listed in open question 10.
+ * A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Since D68 this holds for every JSON number in the wire schemas (scalars, attrs, fill, cells, filter values, field limits, reveal and diff values).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "safeInteger".
@@ -82,12 +82,9 @@ export type LockVersion = string;
  */
 export type LocalHref = string;
 /**
- * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
- *
- * This interface was referenced by `Common`'s JSON-Schema
- * via the `definition` "href".
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type Href = string;
+export type LocalHref1 = string;
 /**
  * Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.
  */
@@ -117,9 +114,18 @@ export type Field =
 export type TextField = FieldBase & {
   type?: "text";
   inputType?: "text" | "email" | "url" | "tel" | "number" | "password" | "hidden" | "search";
-  min?: number;
-  max?: number;
-  step?: number;
+  /**
+   * Lower bound: a safe integer or a decimal string (D68).
+   */
+  min?: SafeInteger | Decimal;
+  /**
+   * Upper bound: a safe integer or a decimal string (D68).
+   */
+  max?: SafeInteger | Decimal;
+  /**
+   * Positive step: a safe integer of at least 1 or a positive decimal string (`"0.01"`, D68).
+   */
+  step?: SafeInteger | Decimal;
   minLength?: number;
   maxLength?: number;
   /**
@@ -230,6 +236,13 @@ export type CssClass = string;
  * via the `definition` "locale".
  */
 export type Locale = string;
+/**
+ * Non-integral decimal string in canonical form: optional minus, digits, `.`, at least one fractional digit, last fractional digit non-zero (`"3.75"`, `"-0.5"`). No exponent, no grouping, no leading `+`, no leading zeros, no trailing zeros. An integer is never a decimal string (`"128"` and `"128.0"` are invalid; send `128`), so every figure has exactly one encoding. Money keeps its own rule (`money.schema.json#/$defs/amount`, canonical currency scale).
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "decimal".
+ */
+export type Decimal = string;
 export type TextareaField = FieldBase & {
   type?: "textarea";
   rows?: number;
@@ -419,6 +432,13 @@ export type FileField = FieldBase & {
   maxSize?: number;
   existing?: Media[];
 };
+/**
+ * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "href".
+ */
+export type Href = string;
 export type MediaGalleryField = FieldBase & {
   type?: "media_gallery";
   collection?: Name;
@@ -547,8 +567,8 @@ export type Ability1 = string;
  * The filter's `default` (D36), sent in the table schema and applied by the server when a step's URL has no `filter[name]` parameter of any shape; a blank parameter clears it (D37).
  */
 export type FilterValue =
-  | (string | number | boolean)
-  | [string | number | number | boolean, ...(string | number | number | boolean)[]]
+  | ((string | boolean) | SafeInteger)
+  | [(string | boolean) | SafeInteger, ...((string | boolean) | SafeInteger)[]]
   | FilterRange;
 /**
  * Comma-separated `sort=` keys, e.g. `-createdAt,name`.
@@ -571,7 +591,7 @@ export type CaseForm = {
   id: Identifier;
   title?: string;
   endpoint: Endpoint;
-  url?: LocalHref1;
+  url?: LocalHref2;
   mode: "modal" | "page";
   save?: Ability2;
   /**
@@ -583,7 +603,7 @@ export type CaseForm = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref1 = string;
+export type LocalHref2 = string;
 /**
  * Ability required to save.
  */
@@ -642,7 +662,7 @@ export type CaseProtocolStep = {
 } & {
   id: string;
   status: 200 | 201 | 204 | 302 | 303 | 400 | 403 | 404 | 409 | 422 | 429;
-  location?: LocalHref2;
+  location?: LocalHref3;
   /**
    * Expected response headers, by name (compared case-insensitively). Only the listed headers are compared: a string value must equal the header's value exactly, `null` means the header must be absent. `Location` is not listed here; it is `location`. `Retry-After` is whole seconds (`"60"`), computed against the case's frozen `clock`; a 429 to a rate-limited plain-JSON call carries it, the 303 to an Inertia visit must not (`"Retry-After": null`, D26, D47).
    */
@@ -668,7 +688,7 @@ export type CaseProtocolStep = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref2 = string;
+export type LocalHref3 = string;
 /**
  * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors.
  */
@@ -1040,7 +1060,7 @@ export type Command = {
   description?: InlineText;
   color?: Color;
   class?: CssClass;
-  href?: LocalHref3;
+  href?: LocalHref4;
   target?: "_self" | "_blank";
   modal?: FormRef;
   confirm?: Confirm;
@@ -1058,7 +1078,7 @@ export type Command = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref3 = string;
+export type LocalHref4 = string;
 /**
  * Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `""` still shows the dialog (title only); a server that wants no confirmation sends no `confirm` (D43). A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43).
  *
@@ -1077,11 +1097,11 @@ export type Confirm =
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref4 = string;
+export type LocalHref5 = string;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref5 = string;
+export type LocalHref6 = string;
 /**
  * Calendar date without time.
  *
@@ -1090,17 +1110,12 @@ export type LocalHref5 = string;
  */
 export type Date1 = string;
 /**
+ * A string, a boolean or a safe integer (D68); a fractional value is a decimal string.
+ *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "scalar".
  */
-export type Scalar = string | number | boolean;
-/**
- * Non-integral decimal string in canonical form: optional minus, digits, `.`, at least one fractional digit, last fractional digit non-zero (`"3.75"`, `"-0.5"`). No exponent, no grouping, no leading `+`, no leading zeros, no trailing zeros. An integer is never a decimal string (`"128"` and `"128.0"` are invalid; send `128`), so every figure has exactly one encoding. Money keeps its own rule (`money.schema.json#/$defs/amount`, canonical currency scale).
- *
- * This interface was referenced by `Common`'s JSON-Schema
- * via the `definition` "decimal".
- */
-export type Decimal = string;
+export type Scalar = (string | boolean) | SafeInteger;
 /**
  * Navigate to a same-origin URL (`#/$defs/localHref`) or emit a named client event. Exactly one of the two.
  *
@@ -1145,7 +1160,7 @@ export type StatWidget = {} & {
     url?: WidgetUrl1;
     delta?: StatDelta;
     icon?: Icon;
-    href?: Href1;
+    href?: LocalHref7;
     span?: GridSize1;
   };
 /**
@@ -1233,9 +1248,9 @@ export type MoneyMagnitude = DecimalAmount;
  */
 export type Tone = "success" | "danger" | "warning" | "neutral" | "info";
 /**
- * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type Href1 = string;
+export type LocalHref7 = string;
 /**
  * Width on a 12-column grid.
  */
@@ -1302,8 +1317,8 @@ export type Filter = {
  * Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it, and a renderer keeps sending that blank form on later requests while the filter is absent from `meta.filters`, for a filter the user cleared (its control is shown: a page table, or a widget table with `features.filters` on; a widget with `filters` off sends no `filter[...]` parameter at all). It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`, an integer within `safeInteger` for `number`, fractional values being open question 10); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (open question 18). D36.
  */
 export type FilterValue1 =
-  | (string | number | boolean)
-  | [string | number | number | boolean, ...(string | number | number | boolean)[]]
+  | ((string | boolean) | SafeInteger)
+  | [(string | boolean) | SafeInteger, ...((string | boolean) | SafeInteger)[]]
   | FilterRange;
 /**
  * Typed filter state: scalar, list of scalars, or a range with at least one bound.
@@ -1312,8 +1327,8 @@ export type FilterValue1 =
  * via the `definition` "value".
  */
 export type FilterValue2 =
-  | (string | number | boolean)
-  | [string | number | number | boolean, ...(string | number | number | boolean)[]]
+  | ((string | boolean) | SafeInteger)
+  | [(string | boolean) | SafeInteger, ...((string | boolean) | SafeInteger)[]]
   | FilterRange;
 /**
  * One `sort=` key: a column sort key, `-` prefix for descending.
@@ -1323,7 +1338,7 @@ export type FilterValue2 =
  */
 export type SortKey = string;
 /**
- * `POST {endpoint}/reorder` (exactly `endpoint + "/reorder"`, D25) for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Checks, in this order (D52): `X-Xitekit: 1` missing is 400 (D24); a body that breaks this definition, or names one row twice by `String(key)` (`[1, "1"]`), is 400 with `{message}` (not 422, the input never quoted); a table without `sortableRows` is 404; every key is loaded through the actor scope (any key outside it is 404 and nothing changes); then the reorder ability is checked (403). Success is 204 without a body. A client sends at most 500 `keys` and a server MAY refuse more with 400 (no `maxItems`, open question 22); string keys are compared exactly as sent, never trimmed.
+ * `POST {endpoint}/reorder` (exactly `endpoint + "/reorder"`, D25) for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Checks, in this order (D52): `X-Xitekit: 1` missing is 400 (D24); a body that breaks this definition, or names one row twice by `String(key)` (`[1, "1"]`), is 400 with `{message}` (not 422, the input never quoted); a table without `sortableRows` is 404; every key is loaded through the actor scope (any key outside it is 404 and nothing changes); then the reorder ability is checked (403). Success is 204 without a body. At most 500 `keys` (`maxItems`, D68; more is a 400 like any body that breaks this definition); string keys are compared exactly as sent, never trimmed.
  *
  * This interface was referenced by `Table`'s JSON-Schema
  * via the `definition` "reorderRequest".
@@ -1337,6 +1352,7 @@ export type ReorderRequest =
       op: "order";
       /**
        * @minItems 2
+       * @maxItems 500
        */
       keys: [Key, Key, ...Key[]];
     };
@@ -1353,7 +1369,11 @@ export type ReorderRequest =
  * via the `definition` "cell".
  */
 export type Cell = {
-  v?: (string | number | boolean | null) | Money | Phone | (string | number | boolean)[];
+  v?:
+    | ((string | boolean | null) | SafeInteger)
+    | Money
+    | Phone
+    | ((string | boolean) | SafeInteger)[];
   text?: PlainText;
   format?: TextFormat;
   formatted?: PlainText;
@@ -1452,7 +1472,11 @@ export type Endpoint4 = string;
  * One cell. `v` is the raw value (scalar, money, phone, or null), already masked when the column is masked. `text` is server-formatted display text; `formatted` is the server display string for client formats (always present for money). A masked cell (`masked: true`) is `{v: mask}` plus at most `class`, `color` and `icon`; every key that could carry or rebuild the raw value (`formatted`, `text`, `href`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `media`, `props`, `id`, ...) is rejected (§6a.3).
  */
 export type Cell1 = {
-  v?: (string | number | boolean | null) | Money | Phone | (string | number | boolean)[];
+  v?:
+    | ((string | boolean | null) | SafeInteger)
+    | Money
+    | Phone
+    | ((string | boolean) | SafeInteger)[];
   text?: PlainText;
   format?: TextFormat;
   formatted?: PlainText;
@@ -1521,6 +1545,10 @@ export type Layout = {
   topbar?: TopbarItem[];
 };
 /**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref8 = string;
+/**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "slot".
  *
@@ -1530,10 +1558,25 @@ export type Layout = {
 export type LayoutSlot =
   "brand" | "sidebar" | "headerLeft" | "topbar" | "breadcrumbs" | "actions" | "footer";
 export type MenuEntry = MenuItem | MenuGroup | MenuDivider;
+export type MenuItem = {
+  [k: string]: unknown | undefined;
+} & {
+  type: "item";
+  id: Identifier;
+  title: PlainText;
+  icon?: Icon;
+  href: Href1;
+  external?: boolean;
+  method?: "get" | "post";
+  target?: ("_self" | "_blank") | null;
+  badge?: Badge;
+  active?: boolean;
+  children?: MenuEntry[];
+};
 /**
  * Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).
  */
-export type Href2 = string;
+export type Href1 = string;
 /**
  * `shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.
  */
@@ -1544,7 +1587,7 @@ export type Menu = MenuEntry[];
 export type XitekitPage = InertiaPageEnvelope & {
   component: "Xitekit";
   props: XitekitPageProps | XitekitPartialProps;
-  url: LocalHref6;
+  url: LocalHref9;
 };
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -1582,7 +1625,7 @@ export type Layout1 = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref6 = string;
+export type LocalHref9 = string;
 
 /**
  * Index of every root schema; not a wire type.
@@ -1692,10 +1735,10 @@ export interface FormPage {
   redirectAfterSave?: LocalHref;
   breadcrumbs?: Breadcrumb[];
   /**
-   * Explicit back link of the page. A display link (`common.schema.json#/$defs/href`), which may leave the app like a breadcrumb; narrowing it to `localHref` is open question 13 and would be breaking (D46).
+   * Explicit back link of the page: a same-origin `localHref` (D68; was a display link, D46). `null` hides it.
    */
   back?: {
-    href: Href;
+    href: LocalHref;
   } | null;
 }
 /**
@@ -1704,7 +1747,7 @@ export interface FormPage {
  */
 export interface Breadcrumb {
   title: PlainText;
-  href?: Href;
+  href?: LocalHref1;
 }
 /**
  * Extra input attributes. Event-handler names (`on*`) and `style` are rejected.
@@ -1713,7 +1756,7 @@ export interface Breadcrumb {
  * via the `definition` "attrs".
  */
 export interface Attrs {
-  [k: string]: string | number | boolean | undefined;
+  [k: string]: string | boolean | SafeInteger | undefined;
 }
 /**
  * UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7). `can.<commandKey>: false` hides the table command with that key; `can` never shows a command the server did not send (D43). Keys follow the command `key` pattern (a `-` is allowed after the first character, e.g. `mark-paid`), so every command key can be named.
@@ -1867,7 +1910,7 @@ export interface FormRef {
    * Prefill map, sent as `fill[<name>]=<v>` on the load request with the encoding of D58 (booleans `1`/`0`, `null` empty). `$q` is replaced by the current search text. The server still applies its fill allowlist (§6a.6): names the form does not have, read-only, hidden and masked fields are ignored.
    */
   fill?: {
-    [k: string]: string | number | boolean | null | undefined;
+    [k: string]: string | boolean | null | SafeInteger | undefined;
   };
 }
 /**
@@ -2217,8 +2260,8 @@ export interface CaseFilter {
  * via the `definition` "range".
  */
 export interface FilterRange {
-  from?: string | number;
-  to?: string | number;
+  from?: string | SafeInteger;
+  to?: string | SafeInteger;
 }
 /**
  * This interface was referenced by `Table`'s JSON-Schema
@@ -2543,7 +2586,7 @@ export interface TextFormatOptions {
  */
 export interface RowCommandRequest {
   rowKey: Key;
-  return?: LocalHref4;
+  return?: LocalHref5;
 }
 /**
  * `POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) with no `rowKey`, for the case that resolves to a `scope: "global"`, `kind: "action"` command (D39). An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any key in the body other than `return`. How a body with `rowKey` is routed is defined on `#/$defs/buttonRequest` and in D39. A key that resolves to no command is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).
@@ -2552,7 +2595,7 @@ export interface RowCommandRequest {
  * via the `definition` "globalButtonRequest".
  */
 export interface GlobalCommandRequest {
-  return?: LocalHref5;
+  return?: LocalHref6;
 }
 /**
  * Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, including every row or global action of a dashboard widget table: `200` with `{redirect?, notify?}`, or `204` without a body, which a renderer reads as `{}` (D40). Bulk `actions/{key}` calls answer `runStarted` instead. The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows (an embedded widget table by a full Inertia visit of the dashboard page). An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26).
@@ -2886,10 +2929,10 @@ export interface Detail {
   endpoint: Endpoint4;
   model: DetailModel;
   /**
-   * Back link of the page, a display link (`href`, D46), as on a form page.
+   * Back link of the page, a same-origin `localHref` (D68), as on a form page.
    */
   back?: {
-    href: Href;
+    href: LocalHref;
   };
   breadcrumbs?: Breadcrumb[];
   /**
@@ -2990,7 +3033,14 @@ export interface Diff {
  */
 export interface DiffValues {
   [k: string]:
-    string | number | boolean | null | Money | Phone | (string | number | boolean)[] | undefined;
+    | string
+    | boolean
+    | null
+    | SafeInteger
+    | Money
+    | Phone
+    | ((string | boolean) | SafeInteger)[]
+    | undefined;
 }
 /**
  * Minimal Inertia page object. The four core keys are required; additional protocol fields are allowed so later optional keys can be added without a breaking bump.
@@ -3029,7 +3079,7 @@ export interface I18NDictionary {
 export interface LayoutBrand {
   title: PlainText;
   logo?: Href;
-  href?: Href;
+  href?: LocalHref8;
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -3057,24 +3107,11 @@ export interface TopbarItem {
 export interface PageChrome {
   breadcrumbs: Breadcrumb[];
   /**
-   * Explicit back link of the page. A display link (`common.schema.json#/$defs/href`), which may leave the app like a breadcrumb; narrowing it to `localHref` is open question 13 and would be breaking (D46).
+   * Explicit back link of the page: a same-origin `localHref` (D68; was a display link, D46). `null` hides it.
    */
   back: {
-    href: Href;
+    href: LocalHref;
   } | null;
-}
-export interface MenuItem {
-  type: "item";
-  id: Identifier;
-  title: PlainText;
-  icon?: Icon;
-  href: Href2;
-  external?: boolean;
-  method?: "get" | "post";
-  target?: ("_self" | "_blank") | null;
-  badge?: Badge;
-  active?: boolean;
-  children?: MenuEntry[];
 }
 export interface MenuGroup {
   type: "group";
@@ -3213,20 +3250,20 @@ export interface XitekitPageErrors {
   [k: string]: string | undefined;
 }
 /**
- * Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props (and `errors`, D33), so `schema` and `xk` are absent. A partial response carries `data` (a table page re-queried with `only: ["data"]`) and/or `errors`, nothing else, and at least one of them. A server SHOULD send `errors` (`{}` when there are none) in every response, partial reloads included; a renderer MUST NOT treat an absent `errors` on a partial reload as "no change" for the table's own error area, where it counts as `{}` (docs/decisions.md, D33). A full visit is validated against `#/$defs/props`.
+ * Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props and always `errors` (`{}` when there are none; required since D68), so `schema` and `xk` are absent. A partial response carries `errors` and, when asked for, `data` (a table page re-queried with `only: ["data"]`), nothing else. A full visit is validated against `#/$defs/props`.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "partialProps".
  */
 export interface XitekitPartialProps {
   data?: TableData1;
-  errors?: XitekitPageErrors;
+  errors: XitekitPageErrors;
 }
 /**
  * Reveal v1 (§6a.5, §8.16): `POST {endpoint}/reveal {key, column}` (exactly `endpoint + "/reveal"`, D25) returns the raw value only when the actor holds the reveal right for that column. The row is loaded through the actor scope first (out of scope is 404), then the right is checked (403). Every successful call writes an audit entry (common.schema.json#/$defs/auditEntry). This is the only way a client receives a raw sensitive value.
  */
 export interface RevealResponse {
-  value: (string | number | boolean | null) | Money | Phone;
+  value: ((string | boolean | null) | SafeInteger) | Money | Phone;
 }
 /**
  * This interface was referenced by `RevealResponse`'s JSON-Schema

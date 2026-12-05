@@ -124,8 +124,8 @@
           "$ref": "common.schema.json#/$defs/icon"
         },
         "href": {
-          "description": "Where the card links to, e.g. the filtered table behind the figure. Not allowed with `valueType: \"link\"`, whose value is the link (no link inside a link).",
-          "$ref": "common.schema.json#/$defs/href"
+          "description": "Where the card links to, a same-origin `localHref` (D68), e.g. the filtered table behind the figure. Not allowed with `valueType: \"link\"`, whose value is the link (no link inside a link).",
+          "$ref": "common.schema.json#/$defs/localHref"
         },
         "span": {
           "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the width is the default of D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row (`cols`).",

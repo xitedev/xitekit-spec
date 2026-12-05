@@ -286,14 +286,53 @@
           ]
         },
         "min": {
-          "type": "number"
+          "description": "Lower bound: a safe integer or a decimal string (D68).",
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/decimal"
+            }
+          ]
         },
         "max": {
-          "type": "number"
+          "description": "Upper bound: a safe integer or a decimal string (D68).",
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/decimal"
+            }
+          ]
         },
         "step": {
-          "type": "number",
-          "exclusiveMinimum": 0
+          "description": "Positive step: a safe integer of at least 1 or a positive decimal string (`\"0.01\"`, D68).",
+          "anyOf": [
+            {
+              "allOf": [
+                {
+                  "$ref": "common.schema.json#/$defs/safeInteger"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            {
+              "allOf": [
+                {
+                  "$ref": "common.schema.json#/$defs/decimal"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^-]"
+                }
+              ]
+            }
+          ]
         },
         "minLength": {
           "type": "integer",

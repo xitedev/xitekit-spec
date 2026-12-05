@@ -67,12 +67,17 @@
       "additionalProperties": {
         "anyOf": [
           {
-            "type": [
-              "string",
-              "integer",
-              "number",
-              "boolean",
-              "null"
+            "anyOf": [
+              {
+                "type": [
+                  "string",
+                  "boolean",
+                  "null"
+                ]
+              },
+              {
+                "$ref": "common.schema.json#/$defs/safeInteger"
+              }
             ]
           },
           {
@@ -84,11 +89,16 @@
           {
             "type": "array",
             "items": {
-              "type": [
-                "string",
-                "integer",
-                "number",
-                "boolean"
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "boolean"
+                  ]
+                },
+                {
+                  "$ref": "common.schema.json#/$defs/safeInteger"
+                }
               ]
             }
           }

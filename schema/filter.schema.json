@@ -152,22 +152,32 @@
       "description": "Typed filter state: scalar, list of scalars, or a range with at least one bound.",
       "anyOf": [
         {
-          "type": [
-            "string",
-            "integer",
-            "number",
-            "boolean"
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "boolean"
+              ]
+            },
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            }
           ]
         },
         {
           "type": "array",
           "minItems": 1,
           "items": {
-            "type": [
-              "string",
-              "integer",
-              "number",
-              "boolean"
+            "anyOf": [
+              {
+                "type": [
+                  "string",
+                  "boolean"
+                ]
+              },
+              {
+                "$ref": "common.schema.json#/$defs/safeInteger"
+              }
             ]
           }
         },
@@ -182,15 +192,23 @@
       "minProperties": 1,
       "properties": {
         "from": {
-          "type": [
-            "string",
-            "number"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            }
           ]
         },
         "to": {
-          "type": [
-            "string",
-            "number"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            }
           ]
         }
       },

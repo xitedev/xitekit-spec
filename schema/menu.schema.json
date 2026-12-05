@@ -45,7 +45,7 @@
           "$ref": "common.schema.json#/$defs/icon"
         },
         "href": {
-          "description": "URL; a named route is resolved by the server.",
+          "description": "URL; a named route is resolved by the server. Without `external: true` a same-origin `localHref`; with it any display link (`href`: `https:`, `mailto:`, `tel:` too), D68.",
           "$ref": "common.schema.json#/$defs/href"
         },
         "external": {
@@ -83,7 +83,33 @@
           }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "D68: a menu link leaves the app only when it says so with `external: true`.",
+          "if": {
+            "type": "object",
+            "not": {
+              "required": [
+                "external"
+              ],
+              "properties": {
+                "external": {
+                  "const": true
+                }
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "href": {
+                "$ref": "common.schema.json#/$defs/localHref"
+              }
+            }
+          }
+        }
+      ]
     },
     "group": {
       "title": "MenuGroup",

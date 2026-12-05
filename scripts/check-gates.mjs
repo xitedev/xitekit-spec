@@ -428,16 +428,16 @@ mustFail("page: auth.login preset without xk.layout (D18)", "schema", [PAGE_LOGI
   delete page.props.xk.layout;
 }), "expected valid, but failed: page/valid/auth-login.json");
 // v2 S6: partial reloads carry data and/or errors only.
-const PAGE_PARTIAL = "fixtures/page/valid/partial-data.json";
+const PAGE_PARTIAL = "fixtures/page/valid/partial-data-with-errors.json";
 mustFail("page: partial reload with an unknown prop", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
   page.props.flash = { message: "Saved." };
-}), "expected valid, but failed: page/valid/partial-data.json");
+}), "expected valid, but failed: page/valid/partial-data-with-errors.json");
 mustFail("page: partial reload with empty props", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
   page.props = {};
-}), "expected valid, but failed: page/valid/partial-data.json");
+}), "expected valid, but failed: page/valid/partial-data-with-errors.json");
 mustFail("page: partial reload with xk but no schema", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
   page.props.xk = { i18n: {}, locale: "en" };
-}), "expected valid, but failed: page/valid/partial-data.json");
+}), "expected valid, but failed: page/valid/partial-data-with-errors.json");
 // v2 S1: the payload rules apply inside a Xitekit page.
 mustFail("page: dashboard span wider than grid.cols inside a valid page", "schema", [PAGE_DASH], () => editJson(PAGE_DASH, (page) => {
   page.props.schema.grid.cols = 2;

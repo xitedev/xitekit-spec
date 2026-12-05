@@ -158,16 +158,22 @@
     },
     "scalar": {
       "title": "Scalar",
-      "type": [
-        "string",
-        "integer",
-        "number",
-        "boolean"
+      "description": "A string, a boolean or a safe integer (D68); a fractional value is a decimal string.",
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "boolean"
+          ]
+        },
+        {
+          "$ref": "#/$defs/safeInteger"
+        }
       ]
     },
     "safeInteger": {
       "title": "SafeInteger",
-      "description": "A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Used by dashboard stats; older number-typed keys are listed in open question 10.",
+      "description": "A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Since D68 this holds for every JSON number in the wire schemas (scalars, attrs, fill, cells, filter values, field limits, reveal and diff values).",
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
@@ -237,11 +243,16 @@
         "pattern": "^(?![oO][nN])(?![sS][tT][yY][lL][eE]$)[A-Za-z][A-Za-z0-9_:-]*$"
       },
       "additionalProperties": {
-        "type": [
-          "string",
-          "integer",
-          "number",
-          "boolean"
+        "anyOf": [
+          {
+            "type": [
+              "string",
+              "boolean"
+            ]
+          },
+          {
+            "$ref": "#/$defs/safeInteger"
+          }
         ]
       }
     },
@@ -379,12 +390,17 @@
             "$ref": "#/$defs/name"
           },
           "additionalProperties": {
-            "type": [
-              "string",
-              "integer",
-              "number",
-              "boolean",
-              "null"
+            "anyOf": [
+              {
+                "type": [
+                  "string",
+                  "boolean",
+                  "null"
+                ]
+              },
+              {
+                "$ref": "#/$defs/safeInteger"
+              }
             ]
           }
         }
@@ -402,7 +418,8 @@
           "$ref": "#/$defs/plainText"
         },
         "href": {
-          "$ref": "#/$defs/href"
+          "description": "Same-origin link (`localHref`, D68).",
+          "$ref": "#/$defs/localHref"
         }
       },
       "additionalProperties": false

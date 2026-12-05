@@ -245,7 +245,7 @@ export function dashboardProblems(page) {
     if (tableId !== undefined) {
       if (tableIds.has(tableId)) problems.push(`embedded table id ${tableId} is not unique`);
       tableIds.add(tableId);
-      problems.push(...searchSpecProblems(widget.table.search).map((p) => `widget ${widget.id}: ${p}`));
+      problems.push(...tableProblems(widget.table).map((p) => `widget ${widget.id}: ${p}`));
     }
     if (widget?.type === "stat") problems.push(...statMoneyProblems(`widget ${widget.id}`, widget));
   }
@@ -352,4 +352,93 @@ export function modelTargetProblems(form) {
   return isLocalHref(target)
     ? []
     : [`update target ${JSON.stringify(target)} (endpoint + "/" + encodeURIComponent(String(model.key))) is not a localHref (D25)`];
+}
+
+/**
+ * D28 (machine-checked since D68): the input names of a form are unique: every field `name`, plus
+ * `<name>_confirmation` for a `text` field with `confirmation: true`.
+ */
+export function inputNameProblems(form) {
+  if (!form || typeof form !== "object" || !Array.isArray(form.fields)) return [];
+  const problems = [];
+  const seen = new Set();
+  for (const field of form.fields) {
+    const names = typeof field?.name === "string" ? [field.name] : [];
+    if (field?.type === "text" && field.confirmation === true && names.length) names.push(`${field.name}_confirmation`);
+    for (const name of names) {
+      if (seen.has(name)) problems.push(`input name ${name} is not unique (D28)`);
+      seen.add(name);
+    }
+  }
+  return problems;
+}
+
+const DECIMAL = /^-?(0|[1-9][0-9]*)\.[0-9]*[1-9]$/;
+const isSafeInteger = (v) => Number.isSafeInteger(v);
+const isNumberValue = (v) => isSafeInteger(v) || (typeof v === "string" && DECIMAL.test(v));
+
+function sameJson(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function scalarFits(filter, value) {
+  if (filter.type === "number") return isNumberValue(value);
+  if (filter.type === "boolean") return typeof value === "boolean";
+  return typeof value === "string";
+}
+
+/**
+ * D36 (machine-checked since D68): a filter `default` is a valid value for its filter: one of the
+ * `options` (exact JSON value, a non-empty list of them for `multiple`), `true`/`false` for a
+ * boolean without options, a range with fitting bounds, otherwise a scalar or non-empty list of
+ * the filter's type (numbers: safe integers or decimal strings, D68).
+ */
+export function filterDefaultProblems(filter) {
+  if (!filter || typeof filter !== "object" || filter.default === undefined) return [];
+  const value = filter.default;
+  const where = `filter ${filter.name}: default`;
+  const list = filter.multiple === true || filter.state === "list";
+  const range = filter.state === "range" || filter.type === "date_range" || filter.type === "number_range";
+  if (Array.isArray(filter.options) && filter.options.length > 0 && !range) {
+    const allowed = filter.options.map((option) => option?.value);
+    const isOption = (v) => allowed.some((a) => sameJson(a, v));
+    if (list) {
+      return Array.isArray(value) && value.length > 0 && value.every(isOption) ? [] : [`${where} is not a non-empty list of option values (D36)`];
+    }
+    return isOption(value) ? [] : [`${where} is not one of the option values (D36)`];
+  }
+  if (range) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return [`${where} is not a range (D36)`];
+    const fits = filter.type === "number_range" ? isNumberValue : (v) => typeof v === "string";
+    return ["from", "to"].every((k) => value[k] === undefined || fits(value[k])) ? [] : [`${where} has a bound that does not fit the filter type (D36)`];
+  }
+  if (list) {
+    return Array.isArray(value) && value.length > 0 && value.every((v) => scalarFits(filter, v)) ? [] : [`${where} is not a non-empty list of the filter type (D36)`];
+  }
+  return scalarFits(filter, value) ? [] : [`${where} does not fit the filter type (D36)`];
+}
+
+/**
+ * D39, D41 (machine-checked since D68): filter names are unique within a table; command keys are
+ * unique within each of `buttons.global`, `buttons.row` and `actions`. Plus D36 filter defaults and
+ * the search spec rules.
+ */
+export function tableProblems(table) {
+  if (!table || typeof table !== "object") return [];
+  const problems = [...searchSpecProblems(table.search)];
+  const unique = (items, what, key) => {
+    const seen = new Set();
+    for (const item of Array.isArray(items) ? items : []) {
+      const id = item?.[key];
+      if (id === undefined) continue;
+      if (seen.has(id)) problems.push(`${what} ${id} is not unique`);
+      seen.add(id);
+    }
+  };
+  unique(table.filters, "filter name", "name");
+  unique(table.buttons?.global, "buttons.global key", "key");
+  unique(table.buttons?.row, "buttons.row key", "key");
+  unique(table.actions, "actions key", "key");
+  for (const filter of Array.isArray(table.filters) ? table.filters : []) problems.push(...filterDefaultProblems(filter));
+  return problems;
 }

@@ -75,7 +75,8 @@
           "$ref": "common.schema.json#/$defs/href"
         },
         "href": {
-          "$ref": "common.schema.json#/$defs/href"
+          "description": "Where the brand links to: a same-origin `localHref` (D68).",
+          "$ref": "common.schema.json#/$defs/localHref"
         }
       },
       "additionalProperties": false
@@ -135,7 +136,7 @@
           }
         },
         "back": {
-          "description": "Explicit back link of the page. A display link (`common.schema.json#/$defs/href`), which may leave the app like a breadcrumb; narrowing it to `localHref` is open question 13 and would be breaking (D46).",
+          "description": "Explicit back link of the page: a same-origin `localHref` (D68; was a display link, D46). `null` hides it.",
           "anyOf": [
             {
               "type": "object",
@@ -144,7 +145,7 @@
               ],
               "properties": {
                 "href": {
-                  "$ref": "common.schema.json#/$defs/href"
+                  "$ref": "common.schema.json#/$defs/localHref"
                 }
               },
               "additionalProperties": false
