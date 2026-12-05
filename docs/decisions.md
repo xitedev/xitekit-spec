@@ -217,7 +217,7 @@ Which answer a failed submit gets depends on how the form was submitted, not on 
 | Submitted by | Failed submit answers | Errors arrive in |
 | --- | --- | --- |
 | an Inertia visit of a page-mode form (`mode: "page"`, every `auth.*` and `profile.*` preset, any page form without a preset) | `303 See Other`, `Location` = the URL of the page that showed the form (its Inertia `url`, a `localHref`) | `props.errors` of the page visit that follows the redirect (`page.schema.json`) |
-| a modal or drawer form, live validation (`/validate`), a table filter (for plain-JSON clients, D48), or any JSON client (no `X-Inertia`) | `422` with `validation-error.schema.json` (Q7), unchanged | the 422 body |
+| a modal or drawer form, live validation (`/validate`), a table filter (for plain-JSON clients, D48), or any plain-JSON client (`X-Xitekit: 1` without `X-Inertia`; the client classes of D48) | `422` with `validation-error.schema.json` (Q7), unchanged | the 422 body |
 
 - **303 for every method.** `POST`, `PUT` and `DELETE` alike answer 303, so the browser follows with a `GET`. A 302 is not conformant; Laravel's default for a failed `POST` is 302 (Inertia's middleware upgrades only `PUT`, `PATCH` and `DELETE`), so a Laravel adapter sets 303 itself.
 - **Same path.** `Location` is the page URL the server served the form at, never the endpoint (`/_xk/auth/login` → `/login`) and never an unchecked `Referer`. It follows the same-origin rule below.
@@ -559,9 +559,18 @@ Fixtures: `access/table-query-rules` declares `perPageOptions: [25, 50]` (the ca
 
 Owner decision. Answers INT-b (raised during this release: an Inertia visit, full or partial, or a bookmark opened in the browser, that carries a bad `filter[x]` received the raw 422 JSON of S9, which the Inertia client shows in its "invalid response" modal and a document request cannot show at all).
 
-The answer follows the client, as in D20, D24, D26 and D40:
+The answer follows the client, as in D20, D24, D26 and D40.
 
-1. **Inertia visits and document requests.** A request for a table page that is an Inertia visit (`X-Inertia: true`, a full visit or a partial reload) or a document (HTML) request is NEVER answered 422 for an invalid filter value, or for any other invalid table query parameter. The server renders the page (`200`; the Inertia page object, or HTML, as for any page), **drops each invalid filter** as if it had been blank (nothing applied; a declared `default` does not come back for it, because the parameter was present, D36), and reports it in `props.errors` under the Q7 keys (`filter.x`, `filter.x.from`, `filter.x.to`, `filter.x` for an inverted range), one string per key (D23). `meta.filters` shows the effective state, without the dropped filter (D38).
+**Client classes.** A server classifies every request by its headers, in this order, and by nothing else (not by `Accept`, not by the path):
+
+- `X-Inertia: true` → an **Inertia visit** (a full visit or a partial reload), whatever other headers it carries;
+- otherwise `X-Xitekit: 1` → a **plain-JSON client** (D24);
+- otherwise → a **document request** (a browser navigation, a bookmark, a link opened in a new tab). Under `/_xk/` such a request is the 400 of D24; on a page URL it gets the page as HTML.
+
+"A JSON client" in D20, D22, D26 and D40 is the plain-JSON class.
+
+
+1. **Inertia visits and document requests.** A request for a table page that is an Inertia visit (`X-Inertia: true`, a full visit or a partial reload) or a document request is NEVER answered 422 for an invalid filter value, or for any other invalid table query parameter. The server renders the page (`200`; the Inertia page object, or HTML, as for any page), **drops each invalid filter** as if it had been blank (nothing applied; a declared `default` does not come back for it, because the parameter was present, D36), and reports it in `props.errors` under the Q7 keys (`filter.x`, `filter.x.from`, `filter.x.to`, `filter.x` for an inverted range), one string per key (D23). `meta.filters` shows the effective state, without the dropped filter (D38).
    - These `errors` belong to this response only: stateless, nothing is flashed to the session, and the next response without a bad value has `errors: {}` (D33).
    - No redirect: a `GET` is idempotent, and a redirect to a cleaned URL would need session state and could loop. The URL keeps the bad parameter. A renderer SHOULD show the errors in the table's own error area (D33) and MAY offer to clear the filter.
 2. **Plain-JSON clients** (`X-Xitekit: 1`, D24: lazy widget tables and any other non-Inertia JSON call) keep the `422` with `validation-error.schema.json` exactly as S9 says.
@@ -574,7 +583,7 @@ The D20 table row "a table filter" and S9's first bullet now read "for plain-JSO
 
 **Why.** S9 was written for the JSON data call, where a 422 body is the natural answer; on an Inertia visit or a bookmark the same body breaks the page, and the user can only fix the filter if the page is there. Dropping only the invalid filter keeps the rest of the query, and stateless errors keep the answer a pure function of the URL.
 
-**Conflict noted, not changed.** The access cases write table data steps as a `GET` of the page URL without `headers` (`access/filter-invalid-422` expects 422 there). A runner sends no extra header on a page URL (D24), so such a step is, on the wire, neither an Inertia visit nor a plain-JSON call. Those steps keep their meaning: a table step on the page URL without `headers` stands for the plain-JSON table data call, which a runner may send with `Accept: application/json` and `X-Xitekit: 1` or run against the table handler directly; D48 applies to steps that send `X-Inertia: true` (`case-request.schema.json` `headers`, `docs/fixtures.md`). No fixture was changed.
+**Conflict resolved for the case runner.** The access cases write table data steps as a `GET` of the page URL without `headers` (`access/filter-invalid-422` expects 422 there, `access/table-query-rules` expects 422 or rows). Read by the client classes above, a headerless request would be a document request and get the page, so the runner rule is now explicit: a step that `GET`s the case's `table.url` without `headers` is a plain-JSON table data call, and a runner MUST send it with `Accept: application/json` and `X-Xitekit: 1` (a runner that calls the table handler in process MUST give it the plain-JSON class); the answer is the table data and the 422 of S9. A step without `headers` on any other page URL (the `dashboard.url` of a dashboard case) is the page visit and a runner MUST send it as an Inertia visit (`X-Inertia: true`, plus `X-Inertia-Version`, D30); it is compared on the page payload. D48 is tested by steps that set `X-Inertia: true` (`case-request.schema.json` `headers`, `docs/fixtures.md`). No fixture was changed: every existing step keeps the answer it expects.
 
 Fixtures: `access/table-query-rules` sends `filter[updatedAt][from]=2026-13-45` as a full Inertia visit and as a partial reload (`X-Inertia-Partial-Data: data`): both answer 200, the first with the whole Xitekit page, the second with `{data, errors}`; `errors` is `{"filter.updatedAt.from": "Updated: invalid value."}`, `meta.filters` keeps only the `status` default. The same bad date as a plain-JSON call stays the 422 of `access/filter-invalid-422`. `page/valid/partial-data-with-filter-errors.json` is the partial answer as a unit fixture. `check:cases` fails an Inertia `GET` of a table page answered 422 (D48).
 
