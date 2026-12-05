@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.4.0-alpha.0. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.5.0-alpha.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -50,12 +50,19 @@ export type InlineText = string;
  */
 export type Endpoint = string;
 /**
- * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + "/" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key travels as a JSON number, so one above 2^53-1 can reach a JavaScript client as a different id; large ids are string keys (open question 10).
+ * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + "/" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key is a JSON number within the IEEE 754 safe range, |n| <= 2^53-1 (`#/$defs/safeInteger`, D57): a larger number reaches a JavaScript client as a different id, so `PUT {endpoint}/{key}` could target another record. An id that can exceed 2^53-1 is sent as a string key of its decimal digits (`"9007199254740993"`), never as a number. A client sends a key back with the JSON type it received.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "key".
  */
-export type Key = number | string;
+export type Key = SafeInteger | string;
+/**
+ * A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Used by dashboard stats; older number-typed keys are listed in open question 10.
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "safeInteger".
+ */
+export type SafeInteger = number;
 /**
  * Optimistic-lock token returned on save; a mismatch is 409.
  */
@@ -1071,13 +1078,6 @@ export type Date1 = string;
  */
 export type Scalar = string | number | boolean;
 /**
- * A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Used by dashboard stats; older number-typed keys are listed in open question 10.
- *
- * This interface was referenced by `Common`'s JSON-Schema
- * via the `definition` "safeInteger".
- */
-export type SafeInteger = number;
-/**
  * Non-integral decimal string in canonical form: optional minus, digits, `.`, at least one fractional digit, last fractional digit non-zero (`"3.75"`, `"-0.5"`). No exponent, no grouping, no leading `+`, no leading zeros, no trailing zeros. An integer is never a decimal string (`"128"` and `"128.0"` are invalid; send `128`), so every figure has exactly one encoding. Money keeps its own rule (`money.schema.json#/$defs/amount`, canonical currency scale).
  *
  * This interface was referenced by `Common`'s JSON-Schema
@@ -1387,9 +1387,9 @@ export type Cell = {
   props?: {};
 };
 /**
- * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + "/" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key travels as a JSON number, so one above 2^53-1 can reach a JavaScript client as a different id; large ids are string keys (open question 10).
+ * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + "/" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key is a JSON number within the IEEE 754 safe range, |n| <= 2^53-1 (`#/$defs/safeInteger`, D57): a larger number reaches a JavaScript client as a different id, so `PUT {endpoint}/{key}` could target another record. An id that can exceed 2^53-1 is sent as a string key of its decimal digits (`"9007199254740993"`), never as a number. A client sends a key back with the JSON type it received.
  */
-export type Key1 = number | string;
+export type Key1 = SafeInteger | string;
 /**
  * Width on a 12-column grid.
  */
