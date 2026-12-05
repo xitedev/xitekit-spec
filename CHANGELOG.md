@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.1] - 2026-12-05
+
+The query-string form of dependency values in an options request (D58), a gap found while the Vue renderer implemented dependent fields. No JSON shape changes and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D58:** an `async_select` with `dependsOn` sends the current values of those fields with every options request as `values[<name>]=…` (lists as `values[<name>][]=…`, booleans `1`/`0`, `null` and empty as an empty value, objects not sent). A backend reads only the field's dependencies, treats a missing one as empty, scopes each value, and answers an invalid one with empty `items`, never 422.
+
+### Added
+
+- Fixture `options/defs/request/valid/dependency-values.json`.
+
+### Changed
+
+- Descriptions of `OptionsRequest.values` and field `dependsOn` state the rule.
+
 ## [0.5.0-alpha.0] - 2026-12-05
 
 Integer keys within the safe integer range (SPEC-2, the key part of open question 10), written down as D57 in `docs/decisions.md`.
