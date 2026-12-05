@@ -35,27 +35,69 @@
       "status": 400
     },
     {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
       "id": "unknown-op",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
       "status": 400
     },
     {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
       "id": "key-and-keys",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
       "status": 400
     },
     {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
       "id": "one-key",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
       "status": 400
     },
     {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
       "id": "same-row-twice",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
       "status": 400
     },
     {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
       "id": "path-key",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
       "status": 400
     },
     {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
       "id": "foreign-unknown-op",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
       "status": 400
     },
     {
