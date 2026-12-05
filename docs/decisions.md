@@ -4,7 +4,7 @@
 
 Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open; they are listed at the end with the questions this release adds.
 
-`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire), and `D20`–`D25` after the later review rounds (page-form errors, navigation links, the Inertia protocol of preset endpoints, the error bag shape, the `X-Xitekit` header, computed target URLs). `D26`–`D34` are decided for `0.3.0-alpha.1` on 2026-12-05; they answer the questions of the xitekit-rs R2b round (a backend built against a downstream app) and question 1 of the xitekit-vue R1.3b table round, and confirm the reorder request shape. They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`.
+`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire), and `D20`–`D25` after the later review rounds (page-form errors, navigation links, the Inertia protocol of preset endpoints, the error bag shape, the `X-Xitekit` header, computed target URLs). `D26`–`D34` are decided for `0.3.0-alpha.1` on 2026-12-05; they answer the questions of the xitekit-rs R2b round (a backend built against a downstream app) and question 1 of the xitekit-vue R1.3b table round, and confirm the reorder request shape. They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`. `D35`–`D53` are decided for `0.3.0-alpha.2` on 2026-12-05; they answer the owner's questions U1–U5, the questions of the xitekit-rs R2c round (RS1–RS12) and of the xitekit-vue R1.4a round (VUE1–VUE17), open questions 14 and 16 of 0.3.0-alpha.1, six questions raised during the release (INT-a–INT-f; D42 was amended for INT-a, D48 and D49 are new), and the questions of the xitekit-vue R3.0 and xitekit-rs R3.0 rounds that repinned the renderer and the backend onto 0.3.0-alpha.1 (VR1–VR10, RR1–RR13; D50–D53).
 
 ## Wire shapes
 
@@ -71,7 +71,7 @@ Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, 
 
 ### Q13. `meta.ignored`
 
-`{param, value?, reason}` with `reason` one of `unknown`, `masked`, `not_allowed`, `disabled`, in query-string order; `value` is echoed only for unbracketed parameters (`sort`, `strict`, `search`, the legacy `filter` string). A hidden column is reported as `unknown`, exactly like a column that does not exist, so the response is not an oracle for hidden columns (§6a.2). `masked` reveals nothing new, because a masked column is in the schema. Confirmed.
+`{param, value?, reason}` with `reason` one of `unknown`, `masked`, `not_allowed`, `disabled`, in query-string order; `value` is echoed only for unbracketed parameters (`sort`, `strict`, `search`, the legacy `filter` string; `page` and `perPage` are unbracketed too, and are echoed where D14 and D42 report them). A hidden column is reported as `unknown`, exactly like a column that does not exist, so the response is not an oracle for hidden columns (§6a.2). `masked` reveals nothing new, because a masked column is in the schema. Confirmed.
 
 ### Q17. Selection scope is table id + actor
 
@@ -90,7 +90,7 @@ Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, 
 - §6a.5 and §8.16 show `{value}` as a string. The reveal body is `{value}` where `value` has the wire shape of the column type: `{number, country}` for a phone, `{amount, currency}` for money, a string or number otherwise.
 - §8.9 `poll_ms` is `pollMs` (Q8).
 - §8.14 `SearchSpec` has two keys the draft lacks: `allowlist` (without it there is no `search[key]=` at all) and `driver` (`"sql"`, reserved for external engines).
-- §8.10 says about 80 `ui.*` keys; the dictionaries have 110. The dictionaries in `i18n/` are the source.
+- §8.10 says about 80 `ui.*` keys; the dictionaries had 110 then (120 since 0.3.0-alpha.2, D44). The dictionaries in `i18n/` are the source.
 - §7 `expected.protocol.http` is a JSON file per actor, `expected.<actor>.protocol.json` (`docs/fixtures.md`).
 
 ## Search (§8.14)
@@ -137,13 +137,13 @@ The canonical scale of an amount is the ISO 4217 minor unit (List One, edition r
 
 ### S3. Steps without a body
 
-A protocol step without `body` and `bodyFile` expects no body: empty for 204 and 302; for 403 and 404 either empty or exactly `{message}` (`common.schema.json#/$defs/errorBody`), whose text is not compared. A 429 (D26) always has that body: a 429 step without `body` expects exactly `{message}`. A 409 from a form save has its own body (`form.schema.json#/$defs/conflictResponse`) and is written out in full. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
+A protocol step without `body` and `bodyFile` expects no body: empty for 204, 302 and 303; for 400, 403 and 404 either empty or exactly `{message}` (`common.schema.json#/$defs/errorBody`), whose text is not compared. A 429 (D26) always has that body: a 429 step without `body` expects exactly `{message}`. A 409 from a form save has its own body (`form.schema.json#/$defs/conflictResponse`) and is written out in full. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
 
 ### S9. Invalid filters, the legacy filter string, reorder
 
-- Invalid filter values are 422 with the Q7 keys (`access/filter-invalid-422`).
+- Invalid filter values are 422 with the Q7 keys, for plain-JSON clients (D48; an Inertia visit or a document request gets the page with the errors in `props.errors`) (`access/filter-invalid-422`).
 - The legacy `filter=a:1;b:2` string is **ignored, not 422**: it is an unknown parameter like any other (§8.1), reported as `{param: "filter", value: "a:1;b:2", reason: "unknown"}`, and the page is the unfiltered list inside the scope. A 422 would turn every old bookmark into an error page; a converter for old bookmarks stays outside the core.
-- Reorder, moveUp and moveDown are `POST {endpoint}/reorder` (`table.schema.json#/$defs/reorderRequest`), checked on every call: every key through the actor scope (404, nothing changes), then the reorder ability (403); success is 204 (`access/reorder-policy`). The request shape was new in 0.2.0-alpha.0 and is confirmed by D34 (open question 3, resolved).
+- Reorder, moveUp and moveDown are `POST {endpoint}/reorder` (`table.schema.json#/$defs/reorderRequest`), checked on every call in the order of D52: `X-Xitekit: 1` missing (400, D24), a body that breaks `reorderRequest` or names one key twice (400 with `{message}`), a table without `sortableRows` (404), every key through the actor scope (404, nothing changes), then the reorder ability (403); success is 204 (`access/reorder-policy`, `access/reorder-invalid`). The request shape was new in 0.2.0-alpha.0 and is confirmed by D34 (open question 3, resolved).
 
 ### N8. Mask kinds
 
@@ -217,7 +217,7 @@ Which answer a failed submit gets depends on how the form was submitted, not on 
 | Submitted by | Failed submit answers | Errors arrive in |
 | --- | --- | --- |
 | an Inertia visit of a page-mode form (`mode: "page"`, every `auth.*` and `profile.*` preset, any page form without a preset) | `303 See Other`, `Location` = the URL of the page that showed the form (its Inertia `url`, a `localHref`) | `props.errors` of the page visit that follows the redirect (`page.schema.json`) |
-| a modal or drawer form, live validation (`/validate`), a table filter, or any JSON client (no `X-Inertia`) | `422` with `validation-error.schema.json` (Q7), unchanged | the 422 body |
+| a modal or drawer form, live validation (`/validate`), a table filter (for plain-JSON clients, D48), or any plain-JSON client (`X-Xitekit: 1` without `X-Inertia`; the client classes of D48) | `422` with `validation-error.schema.json` (Q7), unchanged | the 422 body |
 
 - **303 for every method.** `POST`, `PUT` and `DELETE` alike answer 303, so the browser follows with a `GET`. A 302 is not conformant; Laravel's default for a failed `POST` is 302 (Inertia's middleware upgrades only `PUT`, `PATCH` and `DELETE`), so a Laravel adapter sets 303 itself.
 - **Same path.** `Location` is the page URL the server served the form at, never the endpoint (`/_xk/auth/login` → `/login`) and never an unchecked `Referer`. It follows the same-origin rule below.
@@ -251,7 +251,7 @@ The two shapes differ on purpose: each follows the convention of its transport. 
 
 Owner decision. Every plain-JSON request the client makes under `/_xk/` carries `X-Xitekit: 1`: table data, options, selection, actions (button, bulk, runs), reorder, reveal, form load, resolve, validate and the JSON save, lazy widgets, the command palette, the notifications poll, uploads. The server answers **400** (empty body or `{message}`) to a request under `/_xk/` without it, before routing and before any access check, so one middleware on the prefix does it. Unaffected: page URLs and Inertia visits (`X-Inertia: true`), including Inertia submits to the preset endpoints; a JSON client of a preset endpoint sends the header (D22). The header guards against cross-site and navigation requests on top of the session's CSRF token; it is not an authorization.
 
-In conformance cases a runner sends `Accept: application/json` and `X-Xitekit: 1` on every step under `/_xk/` that has no `headers`. A step with `headers` sends exactly those, and a step under `/_xk/` that sets headers without `X-Xitekit: 1` and without `X-Inertia` must expect 400 (`check:cases`; header names compare case-insensitively). This widens the widget-only scope of the lazy transport (D14) and answers fix-round-1 question 4 and re-review should 5.
+In conformance cases a runner sends `Accept: application/json` and `X-Xitekit: 1` on every step under `/_xk/` that has no `headers`. A step with `headers` sends exactly those, and a step under `/_xk/` that sets headers without `X-Xitekit: 1` and without `X-Inertia` must expect 400 (`check:cases`; header names compare case-insensitively). This widens the widget-only scope of the lazy transport (D14) and answers fix-round-1 question 4 and re-review should 5. Steps on page URLs without `headers` are never sent bare either: D48 sends a `GET` of the case's `table.url` as a plain-JSON call and one of any other page URL as an Inertia visit.
 
 ### D25. Computed target URLs
 
@@ -283,20 +283,20 @@ A page-form or preset endpoint (the submit of any `mode: "page"` form, `/_xk/aut
 - **The 429 body** is `{message}` and nothing else: no `errors`, not a `validation-error.schema.json` body. The text is server-localized plain text and not part of the contract (it may say how long to wait). Other headers, such as a framework's `X-RateLimit-*`, are allowed and not part of the contract.
 - **Passwords are never echoed** in either answer: the D20 rule applies to the 303 and the next visit (no password in `values`, in a message or in any prop), and the 429 body never quotes the input either.
 - The Inertia path needs no special handling in a renderer: the next visit is a page with `props.errors`, shown like any other error (D27).
-- Which endpoints are limited, how many attempts are allowed and what the limit is keyed on (for example email plus IP address) is the backend's choice; this decision fixes only the answer. Rate limits on other calls are not covered.
+- Which endpoints are limited, how many attempts are allowed and what the limit is keyed on (for example email plus IP address) is the backend's choice; this decision fixes only the answer. Rate limits on the other plain-JSON calls under `/_xk/` (lazy widgets, options, actions, reorder and the rest) get the same 429 answer (D50).
 
 **Why.** An Inertia page cannot show a plain 429 response (Inertia shows any non-Inertia response in a modal), and the error bag is where the form already looks for messages, so the Inertia path follows D20. A JSON client gets the standard status and the time to back off.
 
-**Status tables and fixtures.** 429 is added to the S3 rule for steps without a body (`case-protocol.schema.json`), with one difference from 400, 403 and 404: a 429 always has its body, so a 429 step without `body` expects exactly `{message}`, whose text is not compared. It is also added to the `errorBody` description, the case-protocol status enum and §5 of `docs/02-schema-contract.md`. The case DSL cannot express the scenario yet: a protocol step compares no response header except `Location`, so `Retry-After` cannot be pinned, and `input.json` cannot declare a rate limit (new open question 14). `check:cases` enforces what the formats can carry: an Inertia submit of a page form is never answered 429, and a 429 step names no body schema other than `common.schema.json#/$defs/errorBody`, carries no body file, and an inline body is exactly `{message}`. Fixtures: `page/valid/auth-login-throttled.json` (the visit after the 303: the message under `email`, the email kept, the password empty) and `common/defs/errorBody/valid/too-many-attempts.json` (the 429 body).
+**Status tables and fixtures.** 429 is added to the S3 rule for steps without a body (`case-protocol.schema.json`), with one difference from 400, 403 and 404: a 429 always has its body, so a 429 step without `body` expects exactly `{message}`, whose text is not compared. It is also added to the `errorBody` description, the case-protocol status enum and §5 of `docs/02-schema-contract.md`. The case DSL cannot express the scenario yet: a protocol step compares no response header except `Location`, so `Retry-After` cannot be pinned, and `input.json` cannot declare a rate limit (new open question 14, resolved by D47). `check:cases` enforces what the formats can carry: an Inertia submit of a page form is never answered 429, and a 429 step names no body schema other than `common.schema.json#/$defs/errorBody`, carries no body file, and an inline body is exactly `{message}`. Fixtures: `page/valid/auth-login-throttled.json` (the visit after the 303: the message under `email` and the password empty; it illustrates the recommended answer, the email kept in `values`, which is a SHOULD, not a rule: D50 (5)) and `common/defs/errorBody/valid/too-many-attempts.json` (the 429 body).
 
 ### D27. The key that carries the throttle message, and errors without a field
 
 Owner decision. Answers R2b-2.
 
 - On `auth.*` presets the D26 message is under the key `email`, the login field of the `auth.*` presets and the key under which a failed login is reported (`page/valid/auth-login-errors.json`). A preset form without an `email` field (`auth.verify`, `auth.twofactor`) gets the same key, and the rule below shows it.
-- On other forms the server chooses the key. It is a dotted field path under the key pattern of `validation-error.schema.json` (the pattern of `page.schema.json#/$defs/errors`); it need not name a rendered field.
-- No form-level key is added: there is no reserved key such as `_form` or `""`, and the key pattern is unchanged.
-- **Renderer rule.** A renderer MUST show every error whose key matches no rendered field of the form in the form-level error alert, as escaped plain text. A key matches a rendered field when it is the field's `name`, the `<name>_confirmation` input of a field with `confirmation: true`, or a path below the name (`name.uk`, `items.0.name`). Hidden inputs (`inputType: "hidden"`) and fields with `visible: false` are not rendered. This holds for `props.errors` and for a 422 body alike, so a message is never dropped and a failed submit never looks like a reset form. The Vue renderer already does this.
+- On other forms the server chooses the key. It is a dotted field path under the key pattern of `validation-error.schema.json` (the pattern of `page.schema.json#/$defs/errors`); it need not name a rendered field. On a `profile.*` preset it SHOULD be the field of the preset the user was submitting, `current_password` for `profile.password`; a backend library MAY accept only a subset of the pattern for a non-preset form's key, as long as it accepts the keys named here (D50 (3), (4)).
+- No form-level key is added: there is no reserved key such as `_form` or `""`, and the key pattern is unchanged (D40 later widened its first segment to allow `-`, for command keys).
+- **Renderer rule.** A renderer MUST show every error whose key matches no rendered field of the form in the form-level error alert, as escaped plain text. A key matches a rendered field when it is the field's `name`, the `<name>_confirmation` input of a field with `confirmation: true`, or a path below the name (`name.uk`, `items.0.name`). Hidden inputs (`inputType: "hidden"`) and fields with `visible: false` are not rendered. This holds for `props.errors` and for a 422 body alike, so a message is never dropped and a failed submit never looks like a reset form. A key below the name of a built-in, non-translatable field (`username.0`) MAY be shown next to the field or in the form-level alert, but MUST NOT be dropped (D51 (3)). The Vue renderer already does this.
 
 **Why.** `email` is where a backend already reports a failed login, so the throttle message lands where the user looks. A reserved form-level key would add vocabulary to both error shapes; the alert rule covers it and every other key without a field (a hidden `token`, a field the server hid). No schema change; `page/valid/auth-login-throttled.json` carries the key.
 
@@ -304,7 +304,7 @@ Owner decision. Answers R2b-2.
 
 Owner decision. Answers R2b-3.
 
-The input names of one form MUST be unique. The input names are the `name` of every entry of `fields`, plus `<name>_confirmation` for every `text` field with `confirmation: true`: a field that asks for a confirmation owns that second input, and no other field may use the name. This holds for every form a client receives, including the fields a server adds to or replaces on a preset form (§8.6).
+The input names of one form MUST be unique. The input names are the `name` of every entry of `fields`, plus `<name>_confirmation` for every `text` field with `confirmation: true`: a field that asks for a confirmation owns that second input, and no other field may use the name. This holds for every form a client receives, including the fields a server adds to or replaces on a preset form (§8.6). A renderer that receives a form whose input names repeat fails closed: it renders no input and nothing that can submit (D51 (1)).
 
 **Why.** Values (`values`, the submitted `{values}`), errors (`props.errors`, the 422 body) and re-sent input are all keyed by name, so two inputs with one name would share one value and one error, and the server could not tell which input a message belongs to. The password rule of D20 also finds password inputs by name.
 
@@ -326,7 +326,7 @@ Two `email` fields in one form, for example an application field `email` added t
 
 Owner decision. Answers R2b-4.
 
-A renderer labels the fields of a preset form from its dictionaries (D15; the table "Field labels" in `docs/dashboard.md`: `ui.password.new`, `ui.password.current`, `ui.password.confirm`, `auth.field.<name>`). A field the server adds to a preset form (§8.6) that none of those rows labels, i.e. a field that is not one of the password inputs the `ui.password.*` rows cover and whose `name` has no `auth.field.<name>` key in the shared dictionaries (today `code`, `email`, `name`, `password`, `remember`), MUST carry `label` (server-localized plain text). A renderer that receives such a field without `label` falls back to the field name (it MAY humanize it, `first_name` → "First name") and MAY warn in development; it never fails the page.
+A renderer labels the fields of a preset form from its dictionaries (D15; the table "Field labels" in `docs/dashboard.md`: `ui.password.new`, `ui.password.current`, `ui.password.confirm`, `auth.field.<name>`). A field the server adds to a preset form (§8.6) that none of those rows labels, i.e. a field that is not one of the password inputs the `ui.password.*` rows cover and whose `name` has no `auth.field.<name>` key in the shared dictionaries (today `code`, `email`, `name`, `password`, `remember`), MUST carry `label` (server-localized plain text). A renderer that receives such a field without `label` falls back to the field name (it MAY humanize it, `first_name` → "First name") and MAY warn in development; it never fails the page. D51 (2) adds the details: a whitespace-only `label` counts as none, a server's own `auth.field.<name>` row in `xk.i18n` also labels a field, hidden, `visible: false` and gated fields need no label, the humanizing is not locale-aware, and the complete list of dictionary rows is the one table in `docs/dashboard.md`.
 
 **Why.** The renderer has no dictionary entry for a name the application chose, and only the server knows the localized text.
 
@@ -336,8 +336,9 @@ Not machine-checked: the rule depends on the dictionaries, and rejecting such fo
 
 Owner decision; it restates the Inertia protocol for xitekit pages. Answers R2b-5. Documentation only, no schema change.
 
-- Every Inertia `GET` visit of a xitekit page, full visits and partial reloads alike, sends `X-Inertia-Version` with the asset version the client has: the `version` of the last page object it received (`page.schema.json`; `""` when the backend has no versioned build).
-- When that version differs from the server's current asset version, the server answers `409 Conflict` with `X-Inertia-Location` set to the requested URL and no page, and the client does a full page load of that URL. Only `GET` visits are checked.
+- Every Inertia `GET` visit of a xitekit page, full visits and partial reloads alike, sends `X-Inertia-Version` with the asset version the client has: the `version` of the last page object it received (`page.schema.json`). A backend without a versioned build sends and expects the version `""`.
+- Inertia clients send `X-Inertia-Version` only when that version is truthy, so with `version: ""` the header is absent. A backend without a versioned build MUST treat an absent `X-Inertia-Version` (and `""`) as a match (D53 (2)).
+- A backend with a versioned build answers a `GET` Inertia visit whose header is absent or differs from its current asset version with `409 Conflict`, `X-Inertia-Location` set to the requested URL and no page, and the client does a full page load of that URL. Only `GET` visits are checked.
 - Backends document how they compute the asset version (for example a hash of the build manifest); the contract does not fix it.
 - Tests that act as Inertia clients (backend test helpers, conformance runners) MUST send `X-Inertia-Version` with the backend's current asset version on every Inertia `GET`; without it a backend with a versioned build answers 409. The expected pages of the access cases pin `version: ""`, so conformance runs use a backend without an asset version, where the header changes nothing.
 - This 409 is the Inertia protocol's answer to a `GET` visit. It is not the 409 of a form save (Q22, `form.schema.json#/$defs/conflictResponse`), and it is not a case-protocol status.
@@ -357,10 +358,10 @@ An `auth.login` form without the `remember` field and without a `remember` value
 Owner decision. Answers R1.3b-1.
 
 - A `boolean` filter without `options` is sent as `filter[x]=1` for true and `filter[x]=0` for false. The Vue renderer offers the two values with the labels `ui.common.yes` and `ui.common.no`.
-- Any other value of `filter[x]` for such a filter (`true`, `false`, `yes`, `2`, a list `filter[x][]=1`, a range) is an invalid filter value: the server answers 422 with the key `filter.x` and the `table.filter.invalid` message (S9, §8.1), like any other invalid filter value. It is not ignored: `meta.ignored` is for parameters the table does not accept at all (Q13), and its reasons (`unknown`, `masked`, `not_allowed`, `disabled`) have no "invalid".
+- Any other value of `filter[x]` for such a filter (`true`, `false`, `yes`, `2`, a list `filter[x][]=1`, a range) is an invalid filter value: the server answers 422 with the key `filter.x` and the `table.filter.invalid` message (S9, §8.1), like any other invalid filter value (for a plain-JSON client; an Inertia visit gets the page with `props.errors`, D48). A blank value (`filter[x]=`, empty or only whitespace) is not one of them: it is no value, not a 422 (D37, D53 (3)). It is not ignored: `meta.ignored` is for parameters the table does not accept at all (Q13), and its reasons (`unknown`, `masked`, `not_allowed`, `disabled`) have no "invalid".
 - A `boolean` filter with declared `options` sends the `value` of the chosen option, like a `select` filter; a value that is not one of the options is a 422 in the same way.
 - **Why.** `1`/`0` is what the Vue renderer already sends, is short and is the same in every backend language; answering other values with 422 keeps one rule for invalid filter values (S9).
-- The applied state that `meta.filters` reports for a boolean filter (`true` or `"1"`) is not fixed by this decision (new open question 16). The wire value lives in the query string, which unit fixtures cannot carry; `filter/valid/{boolean,boolean-options}.json` show the two declarations.
+- The applied state that `meta.filters` reports for a boolean filter (`true` or `"1"`) was not fixed by this decision (open question 16, resolved by D38): a server MUST emit the typed `true`/`false`; a renderer SHOULD also read `"1"`/`"0"` (D53 (3)). The wire value lives in the query string, which unit fixtures cannot carry; `filter/valid/{boolean,boolean-options}.json` show the two declarations.
 
 ### D33. `errors` on partial reloads
 
@@ -368,20 +369,465 @@ Owner decision.
 
 - A server SHOULD include `errors` (`{}` when there are none) in every Inertia response of a xitekit page, partial reloads included, whatever `only` asks for, as Laravel's adapter does with `Inertia::always`. `page/valid/partial-data-with-errors.json` is the recommended answer to `only: ["data"]`; `page/valid/partial-data.json`, without `errors`, stays valid.
 - **Why.** Inertia merges the props of a partial reload into the current page, and a prop the answer leaves out keeps its old value. An old error bag would stay in the page props and in history, and the client would raise error events again for an earlier request.
-- **Renderer rule.** A renderer MUST NOT treat an absent `errors` on a partial reload as "no change" for the table's own error area (the messages it shows above the rows): for that area an absent `errors` counts as `{}`, so messages from an earlier answer are cleared when new `data` arrives. The Vue renderer already does this: when new `data` arrives with the `errors` object it already had, it treats those messages as stale and does not show them.
+- **Renderer rule.** A renderer MUST NOT treat an absent `errors` on a partial reload as "no change" for the table's own error area (the messages it shows above the rows): for that area an absent `errors` counts as `{}`, so messages from an earlier answer are cleared when new `data` arrives. After Inertia's merge a client may not be able to tell an absent `errors` from an unchanged one (the merge keeps the old object, and a bag sent again unchanged can be swapped for the old, deep-equal one), so for the table's own error area it MUST decide on the raw answer, before the merge (a visit response interceptor or an equivalent): an absent `errors` on a partial reload is `{}`, and a bag the server sends again, even unchanged, is shown as new (D53 (1)). Making `errors` required on partial reloads is open question 23.
 - `errors` stays optional in `page.schema.json#/$defs/partialProps`: requiring it would reject partial reloads that validated before.
 
 ### D34. Reorder request shape confirmed
 
 Owner decision. Closes open question 3.
 
-`table.schema.json#/$defs/reorderRequest` stays as it is: `{op: "up" | "down", key}` (moveUp, moveDown: swap with the neighbour among the rows the actor can see; nothing changes at the edge) and `{op: "order", keys}` (drag and drop, at least two unique keys: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order). Every call is checked as S9 says: every key through the actor scope first (404 for the whole call, nothing changes), then the reorder ability (403); success is 204 without a body (`access/reorder-policy`). Backends may build on it.
+`table.schema.json#/$defs/reorderRequest` stays as it is: `{op: "up" | "down", key}` (moveUp, moveDown: swap with the neighbour among the rows the actor can see; nothing changes at the edge) and `{op: "order", keys}` (drag and drop, at least two unique keys: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order). Every call is checked as S9 says: every key through the actor scope first (404 for the whole call, nothing changes), then the reorder ability (403); success is 204 without a body (`access/reorder-policy`). D52 puts the 400 of a missing `X-Xitekit` or a broken body and the 404 of a table without `sortableRows` before those checks, makes keys unique by `String(key)` and bounds `keys` at 500. Backends may build on it.
 
 **Why.** The shape is the one the access case already pins, and reassigning existing order values keeps the order column's gaps and offsets the backend's business, with no index arithmetic on the client. No schema or fixture change.
 
+## Answers to the open questions (0.3.0-alpha.2)
+
+Question ids: **U1**–**U5** are the owner's questions; **RS1**–**RS12** are the questions of the xitekit-rs R2c round (table query, filters, options, JSON answers); **VUE1**–**VUE17** are the questions of the xitekit-vue R1.4a round (table commands, `meta.ignored`, `select`); **SP14**–**SP16** are open questions 14–16 of 0.3.0-alpha.1; **INT-a**–**INT-f** were raised by the owner during this release (a `perPage` the table does not offer, invalid filters on Inertia visits, a detail page, `date` stats, a lazy stat, a fixed widget sort); **VR1**–**VR10** and **RR1**–**RR13** are the questions of the xitekit-vue R3.0 and xitekit-rs R3.0 rounds, which repinned the renderer and the backend onto 0.3.0-alpha.1 (rate limits, form rules, reorder failures, text corrections; D50–D53). VUE7, VUE14 and VUE16 were notes, not questions; VUE16 is answered in passing by D40. VR9 and RR13 are notes too, answered by D53 (4). The table "Question map" at the end of this section lists every id with its decision.
+
+No previously valid JSON becomes invalid in this release, and no fixture of 0.3.0-alpha.1 changes its verdict or its expected output. Seventeen decisions change what implementations do, without changing any JSON shape: D35 (`0` never matches NULL on a boolean filter), D36 (the server applies a filter `default`), D37 (a blank parameter of any shape is no value), D38 (`meta.filters` reports the typed state), D39 (global `action` commands are posted to `buttons/{key}` without `rowKey`; keys unique within each scope, disambiguated by the body and the commands the table has), D40 (the answers to row and global action calls, `return` for the `Location` of the 303, a renderer SHOULD send `return` on an Inertia visit of a page table, widget actions as JSON calls), D41 (control characters in filter values are a 422, in search terms cleaned; `not_allowed` for a column's own filter key), D42 (a `perPage` the table does not offer is reported as `not_allowed`, `disabled` without `perPageOptions`; a lenient options request), D43 (a renderer drops a command that does not validate and never exposes a confirmed `link` as a plain anchor), D44 (`meta.ignored` lines shown as escaped text), D45 (`[]` for an empty `multiple` select, values outside the options kept), D47 (case runners compare listed headers and declared throttles), D48 (an Inertia visit with an invalid filter gets the page with `props.errors`, not a 422), D50 (a 429 with `Retry-After` and `{message}` on every rate-limited plain-JSON call under `/_xk/`), D51 (a renderer fails closed on repeated input names; servers ignore `X-Inertia-Error-Bag`; `ui.password.current` matches only the input named `current_password`; `autocomplete` on that input is `current-password` or absent), D52 (a malformed reorder body is a 400, a table without `sortableRows` a 404, before the scope and ability checks) and D53 (an unversioned backend treats an absent `X-Inertia-Version` as a match; a renderer decides on the raw `errors` before Inertia's merge). D46 confirms what the schemas and xitekit-rs already do, and D49 is a proposal. `CHANGELOG.md` lists them under "Behaviour to adopt", a pre-release category defined in `docs/versioning.md`.
+
+### D35. Boolean filter: three states
+
+Owner decision. Answers U1.
+
+A `boolean` filter has three client states, and each has one rule:
+
+| State | Query | Rows |
+| --- | --- | --- |
+| *any* | a blank `filter[x]` parameter (D37); or no parameter when the filter has no `default` (a missing parameter applies the `default`, D36) | not restricted by this filter |
+| *yes* | `filter[x]=1` | rows whose value is true |
+| *no* | `filter[x]=0` | rows whose value is false |
+
+- `nullable: true` on a boolean filter only declares that the underlying value can be NULL. It adds no wire value and never makes `0` match NULL: `0` matches rows whose value is false, `1` rows whose value is true, and a NULL row matches neither; it appears only under *any*.
+- A server that wants a "has no value" choice MUST declare `options` (D32) and handle those option values itself (`strategy: "custom"`), for example `{value: "none", label: "Not set"}`.
+- The control SHOULD offer all three states (any, yes, no). A renderer MAY render a two-state switch (yes, no) only when the filter is not `nullable` and has a `default`.
+- `default: true` and `default: false` are valid on a boolean filter without `options` (D36).
+- `nullable` on a filter of another type is not interpreted by this decision; that stays open (open question 17).
+
+**Behaviour to adopt.** A backend that matched NULL rows for `filter[x]=0` on a `nullable` boolean filter (reading "no" as false or NULL) now matches false only; a "not set" choice needs `options`. A renderer that offered a two-state switch for a `nullable` filter, or one without a `default`, SHOULD offer the three states (a two-state switch only when the filter is not `nullable` and has a `default`). No JSON shape changes.
+
+**Why.** One wire value per state keeps the query string, `meta.filters` (D38) and bookmarks unambiguous. A `0` that also matched NULL would make "no" mean two things, and the SQL comparison `col = false` does not match NULL in any database, so backends agree without special cases. A "not set" choice is a product decision, and `options` (D32) already carries such choices.
+
+No schema change: the `filter.schema.json` description and the `nullable` description say it. Fixtures: `filter/valid/boolean-nullable.json`, `filter/valid/boolean-default.json`. No invalid fixture: the combinations this decision rules out are behaviour, not shapes JSON Schema could reject without rejecting filters that validated before.
+
+### D36. Filter `default`: validated by the server when it builds the schema, applied by the server when the parameter is missing
+
+Owner decision. Answers U2 and RS4.
+
+**(a) Validity.** A filter `default` MUST be a valid value for its filter, under the same rules as a value in the query string:
+
+| Filter | Valid `default` |
+| --- | --- |
+| `boolean` without `options` | `true` or `false` |
+| `select`, `boolean` with `options`, any filter with `options` | one of the `options` values, exactly as declared (type included); a list of them for `multiple` |
+| `state: "scalar"` | one scalar of the filter's type |
+| `state: "list"` (with `multiple`) | a non-empty list |
+| `state: "range"`, `date_range`, `number_range` | a range with at least one bound |
+| `text`, `date`, `async_select` | strings, as the query string would carry them; a list of strings for a `multiple` one |
+| `number` | a JSON number (an integer within `safeInteger`, D19; fractional values: open question 10) |
+
+The **server** checks the default when it builds the table schema, not per request. An invalid `default` is a server configuration error: the server MUST NOT send that schema; it fails the build, the startup or the response that would carry the schema, and never answers the user with a 422 and never drops the default silently. A renderer does not validate `default`; it MAY ignore a `default` that does not fit its control.
+
+JSON Schema cannot express the cross-key check (a `default` against the same filter's `type`, `options` and `state`) without rejecting filters that validated before, which would tighten validation (`docs/versioning.md`). So it is a documented server rule (`docs/fixtures.md`, "requirements on servers and renderers that no checker enforces yet"), and a machine check is new open question 18.
+
+**(b) Application.** When the request carries **no** `filter[x]` parameter of any shape (neither a value nor a blank one, D37), and the filter `x` is declared and sent to the actor, the server applies its `default` exactly as if the client had sent it, and `meta.filters.x` reports it (`meta` is the effective state, D38).
+
+- A client that sends `filter[x]=` (blank, D37) gets no filter `x`: that is how a user clears a default. A reset (`GET` without parameters) therefore restores every default.
+- A filter that is not sent to the actor (gated away by a policy) has no default applied.
+- A default applies on every table surface, per the query the server receives: page tables and the lazy tables of dashboard widgets whose `features.filters` is on. A widget with `features.filters` off applies no filter at all, its defaults included (`docs/dashboard.md`).
+- A renderer MUST therefore send the blank form that matches the filter's `state` (`filter[x]=`, `filter[x][]=`, `filter[x][from]=&filter[x][to]=`, D37) when the user clears a filter that has a `default`, and SHOULD omit the parameter when the user clears a filter without one.
+- The blank form persists. A renderer that takes its control state from `meta` (D38, D40 "Location of the 303") sees a cleared filter only as an absent `meta.filters.x` (D37), the same as a filter whose invalid value was dropped (D48). For a filter the user cleared (its control is shown: a page table, or a widget table with `features.filters` on) that has a `default` and is absent from `meta.filters`, the renderer MUST keep sending the blank form on every later request of the table (sort, page, search, other filters) until the user sets a value or resets; otherwise the next request carries no parameter and the server applies the default again.
+
+**Behaviour to adopt.** This changes what a backend that ignored `default` did: xitekit-rs (R2c) serializes and checks `default` but does not apply it. The spec has no released version, so this is recorded as an owner decision in the pre-release, and `CHANGELOG.md` lists it under "Behaviour to adopt". No JSON shape changes.
+
+**Why.** `meta` already reports the effective state, so a default that the client had to send would either be missing from the first page (an Inertia page load carries no filter) or would appear in every URL. A server-side default keeps bookmarks short and makes reset mean "the table as designed". Blank versus missing is the only way to tell "the user cleared it" from "the user never touched it" in a query string.
+
+Fixtures: `filter/valid/boolean-default.json`; the access case `access/table-query-rules` (below) has a `select` filter with `default: "draft"`: without the parameter the default is applied and reported in `meta.filters`, with `filter[status]=` nothing is applied, and a blank parameter of another filter leaves the default in place. The case DSL gains `table.filters[].default`, and `check:cases` checks, for every table step of such a case, that `meta.filters` carries the default exactly when the step's URL has no parameter for that filter and that the expected table schema sends the default.
+
+### D37. Blank filter values
+
+Owner decision. Answers U3 and RS7.
+
+A filter parameter whose every value is **blank** means *no value*: nothing is applied, nothing is reported in `meta.ignored`, there is no 422, and the filter does not appear in `meta.filters`. A value is blank when it is the empty string or only whitespace (Unicode White_Space, as for search terms, N3). It applies to every shape: the one value of a scalar filter, each bound of a range, each item of a list.
+
+- **Text is trimmed, other values are read as sent.** The values of `text` filters and the bounds of a text range are trimmed before use: leading and trailing Unicode White_Space is removed, the same set as the blank test and as search terms (N3; listed on `search.schema.json`: U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF). An ASCII-only trim (or PHP's `trim()` with its default characters) is not conformant: `filter[name]=%C2%A0Alpha` is the text `Alpha`, not `"\u00A0Alpha"`. Values of other types are not: `filter[qty]=%205` (a leading space) is an invalid number and a 422 (S9).
+- **Order of the steps.** A server reads each value of a declared filter in this order: (1) the blank test, on the value as sent (after URL decoding); a blank value stops here; (2) the trim of `text` values and text range bounds; (3) the type check and the control-character test of D41 (4), on the trimmed value (on the value as sent for every other type). U+0009–U+000D (tab, LF, VT, FF, CR) and U+0085 are both White_Space and control characters, so the order decides: `filter[name]=%09` is blank (no 422), `filter[name]=%09Alpha%0A` is the text `Alpha`, and `filter[name]=Al%09pha` is a 422 (`access/table-query-rules`, steps `tab-blank`, `tab-trimmed`, `nbsp-trimmed` (U+00A0 and U+3000 trimmed), `control-inside`).
+- **Lists.** Blank items of a list are dropped; a list whose every item is blank is blank.
+- **Ranges.** A range with only `from` or only `to` (the other bound missing or blank) is a half-open range. A range whose both bounds are blank is blank.
+- **Missing versus blank** differ only for a filter that has a `default` (D36): missing → the default applies; blank → no filter.
+- The blank wire forms are `filter[x]=`, `filter[x][]=` and `filter[x][from]=&filter[x][to]=` (either bound blank is fine; one blank bound next to a value is a half-open range). A renderer sends the form that matches the filter's `state`: `filter[x]=` for `scalar`, `filter[x][]=` for `list`, `filter[x][from]=&filter[x][to]=` for `range`.
+- **Any shape.** A server treats a parameter whose every value is blank as blank whatever its shape, also a shape the filter does not take (`filter[flag][]=` on a scalar boolean filter, `filter[status][from]=` on a `select`): the blank test runs before the shape check of S9 and D32, so clearing a control never fails. A shape the filter does not take with a value that is not blank stays a 422.
+- Blank applies to a filter that is declared and sent to the actor. A parameter that names no such filter is reported in `meta.ignored` as Q13 and D41 say, whatever its value.
+- **Filters switched off.** On a lazy dashboard table widget whose `features.filters` is off, every `filter[...]` parameter, blank or not, is ignored with reason `disabled` (D14, `docs/dashboard.md`): D37 applies only where filters are read.
+
+**Behaviour to adopt.** A backend that answered a blank value (or a blank parameter of a shape the filter does not take) with a 422, or listed it in `meta.ignored`, now treats it as no value. No JSON shape changes.
+
+**Why.** A renderer sends empty values when a control is cleared, and a 422 or an `ignored` entry for that would punish an ordinary click. Trimming only text keeps "invalid stays invalid" for numbers and dates (S9).
+
+Unit fixtures cannot carry a query string. The access case `access/table-query-rules` sends `filter[status]=` (blank, the default is not applied) and `filter[updatedAt][from]=&filter[updatedAt][to]=` (a blank range: nothing applied, nothing ignored, the `status` default still applied because its parameter is missing).
+
+### D38. `meta.filters` reports the typed state
+
+Owner decision. Answers RS5, RS8 (the type of an `async_select` value) and SP16 (open question 16, resolved).
+
+`meta.filters` reports each applied filter in its **typed** state, the same shape as a filter `default` (`filter.schema.json#/$defs/value`), never the raw query string:
+
+| Filter | `meta.filters.x` |
+| --- | --- |
+| `boolean` without `options` | `true` / `false` (not `"1"` / `"0"`) |
+| any filter with `options` (`select`, `boolean` with `options`) | the option's `value` exactly as declared, type preserved (`3`, not `"3"`); a list of them for `multiple` |
+| `number`, `number_range` | JSON integers within `common.schema.json#/$defs/safeInteger` (a range `{from?, to?}` of them); how a fractional value or one above 2^53−1 is reported stays open question 10 |
+| `date`, `date_range`, `text` | strings (text trimmed, D37); a range `{from?, to?}` of strings |
+| `async_select` | strings exactly as sent: the server cannot know the option type, so `filter[owner]=12` is `"12"`, and the application checks the value against its scope when it loads the rows; a `multiple` one is an array of strings |
+
+A filter that applies nothing (blank, D37) is absent. A default the server applied (D36) is reported like a sent value.
+
+**Behaviour to adopt.** A backend that reported the raw query strings in `meta.filters` (`"1"` for a boolean, `"3"` for an integer option) now reports the typed state; an `async_select` value stays the string as sent. No JSON shape changes.
+
+**Why.** `meta` is the effective state after the server parsed and cleaned the query (Q13), so it carries the parsed values; a renderer can feed them straight back into its controls and compare them with `options` by exact JSON value (D45). It matches what xitekit-rs already sends for booleans (RS5).
+
+No schema change: `meta.filters` already takes `filter.schema.json#/$defs/value`, which accepts both typed and string values, and rejecting `"1"` would need the table schema next to the data. The rule is described on `table-data.schema.json` `meta.filters`. Fixture: `table-data/valid/typed-filters.json` (a boolean `true`, a declared integer option, a number range, a date range, an `async_select` `"12"`, a multiple `async_select` `["12", "15"]`, a trimmed text); the access case `access/table-query-rules` reports `"draft"` (a string option) and a trimmed text.
+
+### D39. Global `action` commands
+
+Owner decision. Answers U4 and VUE1.
+
+A command with `scope: "global"` and `kind: "action"` (a toolbar button such as "Recalculate all") is run by `POST {endpoint}/buttons/{key}`, the path of row `action` commands. The target follows D25: exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`, a `localHref`. The body is `command.schema.json#/$defs/globalButtonRequest` (title `GlobalCommandRequest`): no `rowKey`, and an optional `return` (D40). `buttonRequest` is `{rowKey}` with the same optional `return`.
+
+- The path `buttons/{key}` serves row and global `action` commands; bulk commands keep `actions/{key}` (`runRequest`).
+- A server MUST ignore any key in the body other than `rowKey` and `return`, as for `runRequest`. How `rowKey` selects the command is in the uniqueness rule below.
+- The server re-checks the command's ability for the actor on every call. There is no row to load; the table scope applies to everything the handler touches.
+- A key that resolves to no row or global `action` command of this table is 404. A body without `rowKey` that reaches a key that has only a row command is 422 with the key `rowKey` (step 2 below).
+- **Command keys are unique within a scope, not across the table.** The `key`s of `buttons.row` MUST be unique within that list, those of `buttons.global` within that list, and those of `actions` within that list. The same `key` MAY appear in more than one list (a row `archive` and a global `archive` is allowed). The key is resolved together with the scope, so routing stays unambiguous without putting `scope` in the URL. For `POST {endpoint}/buttons/{key}` the body is inspected first, then the commands this table actually has:
+  1. A body **with** `rowKey`: run the **row** `action` of that key if the table has one; otherwise ignore `rowKey` and run the **global** `action` of that key if the table has one; otherwise 404.
+  2. A body **without** `rowKey`: run the **global** `action` of that key if the table has one; otherwise, if the table has a row `action` of that key, 422 with the key `rowKey`; otherwise 404.
+  3. `POST {endpoint}/actions/{key}` is the **bulk** command of that key (`runRequest`), never a row or global command (404 if this table has no bulk command of that key).
+  - `can.<key>` (D43) hides every command of that key, in every scope it appears in (a `can.archive: false` hides a row `archive` and a global `archive` if both exist; a server that wants them gated separately uses two keys, or simply leaves out the command the actor may not use). The error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.
+  Like D28 and D41 (2) uniqueness within a scope is documented, not machine-checked: JSON Schema cannot compare a property across the items of an array, and a `check:schema` rule would reject tables that validated before (`docs/fixtures.md`, open question 15).
+- The answers are D40's.
+
+**Behaviour to adopt.** A backend routes `POST {endpoint}/buttons/{key}` without `rowKey` to a global `action` command (before, such a command had no target) and a renderer posts it there, optionally with `return` (D40). A table may use the same `key` in more than one scope; a backend that rejected that, or that ran the wrong command when both existed, now disambiguates by the body (`rowKey` present or not) and by the path (`actions/{key}` for bulk). The optional `return` is a new key (additive; `{}` and `{rowKey}` stay valid).
+
+**Why.** One path for single commands keeps one handler, one route and one D25 rule; the body, not a second URL, says whether a row is involved. Uniqueness within a scope is enough for that rule, and it does not force a server to rename a row `archive` just because a toolbar `archive` already exists. A global action could not be rendered without a target (VUE1), and disallowing it in the schema would reject commands that validated before.
+
+Fixtures: `command/valid/global-action.json` (with `confirm`), `command/defs/globalButtonRequest/valid/{empty,with-return}.json`, `command/defs/globalButtonRequest/invalid/{row-key,fields,return-https-absolute}.json`, `command/defs/buttonRequest/valid/{row,row-with-return}.json`, `command/defs/buttonRequest/invalid/{missing-row,with-keys,return-https-absolute,return-protocol-relative}.json`. Types: `GlobalCommandRequest`. §2.3 and the §3 protocol table of `docs/02-schema-contract.md` show the call.
+
+### D40. Answers to row and global action calls
+
+Owner decision. Answers U5, VUE2, VUE3 and VUE4.
+
+The answer depends on the client, as for forms (D20, D22) and rate limits (D26). It covers `POST {endpoint}/buttons/{key}` for row and global `action` commands (D39).
+
+| Client | Success | A refusal the user must read: a 422 (`rowKey`, or a domain refusal with a message), a 409 conflict, a 429 rate limit | 403, 404 and anything not user-fixable |
+| --- | --- | --- | --- |
+| an Inertia visit (`X-Inertia: true`; page tables only) | `303 See Other`, `Location` = the table page URL built as below ("Location of the 303"), or the `redirect` the handler asks for when it is a `localHref`; the toasts in the shared `xk.notify` of the next visit (flash) | `303` to the same table page, no `Retry-After` on the redirect (as D26); the message in `props.errors` of the next visit under ONE key, the command `key` (one string, D23) | the status, with `common.schema.json#/$defs/errorBody` (or no body, S3) as plain JSON; never an HTML or Inertia error page, never a `Location` |
+| any other client (plain JSON with `X-Xitekit: 1`, D24) | `200` with `command.schema.json#/$defs/buttonResponse` (`{redirect?, notify?}`) | 422 with `validation-error.schema.json` (key `rowKey` or the command key), 409 with `errorBody`, 429 with `Retry-After` and `errorBody` (D26) | 403 / 404 with `errorBody` or no body (S3) |
+
+- **Location of the 303.** On an Inertia visit of a page table, a renderer SHOULD send the table's current page `url` (the Inertia page URL, including its query: `filter`, `sort`, `page`, `search`, `perPage`) in an optional body field `return` (`buttonRequest` and `globalButtonRequest`). JSON clients and widget actions do not send `return` (a server that receives one from them ignores it). The server builds `Location` (of the success and of the refusal alike) as follows: if `return` is present and is a `localHref` (D25) whose path equals the table page's path, `Location` is that `return` (path plus its query and fragment); otherwise, and when `return` is absent, `Location` is the table page's path without a query. A `return` that is not a `localHref` (an absolute URL, a protocol-relative URL, a path that leaves the app) or whose path is not the table page's path is ignored, never followed. The result MUST be a `localHref`. The server MUST NOT read the `Referer` header, and MUST NOT use a previous URL kept in the session, to build `Location` (D20: an unchecked `Referer` is never a redirect target; this decision drops even a checked one, so a missing or stripped `Referer` cannot change the landing page). When the handler asks for a `redirect` that is a `localHref`, that `redirect` wins over `return`. A renderer takes the state its controls show from the `meta` of the page it lands on (the effective state, D38), never from the state it had before the visit. JSON clients and widget actions never answer 303.
+- **403 and 404** are a policy refusal, or a key or row outside the actor's scope; a hidden row is 404 (§6a.2). A renderer MUST show them as an error message (`ui.state.forbidden`, `ui.state.not_found`) and MUST NOT render the response as a page. 401 and 419 are the framework's session answers; the renderer hands them to its session-expiry handling.
+- **The error bag** of the refused Inertia visit carries the message under the command `key`. The table has no field with that name, so the renderer shows it in the table's error area, which shows every key (D33). Command keys may contain `-` (`publish-selected`), so the key pattern of `page.schema.json#/$defs/errors` and `validation-error.schema.json` now allows `-` in the first segment (a widening; no payload that validated before is rejected).
+- **No content.** A JSON success with nothing to say MAY be `204 No Content`, which a renderer treats as `{}`; `access/action-per-row-policy` (unchanged since 0.2.0-alpha.0) answers a successful row action that way.
+- **Passwords and secrets** are never echoed in any answer.
+- **The general rule** behind this table is D48 (4): an Inertia request never receives a non-Inertia 4xx JSON body for a problem the user can correct.
+- **Widgets.** Row and global commands of a dashboard widget table (`docs/dashboard.md`) are ALWAYS plain JSON calls (`X-Xitekit: 1`) and get the JSON answers above; they never answer 303, so an action never leaves the dashboard. After the answer the renderer applies `notify`, follows `redirect` if present, and otherwise refreshes the widget: a lazy widget re-requests its `url` with its current query; an embedded widget (`table` + `data`) has no URL of its own, so the renderer reloads the dashboard page with a full Inertia visit of the current page URL (a partial reload carries only `data` and `errors`, D33, and a dashboard has no `data`). A server MUST NOT answer an action of a widget table with a 303 to the table's own page. Because widget actions are JSON calls, a renderer MAY run actions of different widgets at the same time; one action at a time per page table (an Inertia visit cancels the one before it) remains a renderer behaviour (VUE16).
+
+**Behaviour to adopt.** An Inertia visit that is refused for a reason the user must read now gets the 303 with the message in `props.errors`, not a plain 422, 409 or 429 (a backend that answered those, and a renderer that only handled them as JSON, change). Widget actions are JSON calls (a renderer that sent them as Inertia visits, and a backend that redirected them to the table's own page, change). The `Location` of the 303 is the optional `return` in the body when it is a `localHref` of the table page, otherwise the bare page path (a backend that built `Location` from a `Referer` or a session previous-URL, or that always redirected to the bare path, changes). A renderer that did not send `return` on an Inertia visit of a page table now SHOULD send the current page `url`. The `return` field is additive. No previously valid body becomes invalid.
+
+**Why.** An Inertia page cannot show a plain 4xx body (Inertia shows any non-Inertia response in a modal), so a refusal the user can act on travels the way a failed form submit does; a 403 or 404 is not fixable by the user, and turning it into a redirect would hide it, so it keeps its status. Widgets live on a page that is not the table's, and a redirect would leave it.
+
+`check:cases` enforces what the cases can carry: a `POST {endpoint}/buttons/{key}` step sent as an Inertia visit is answered 303 (never to the endpoint), 403 or 404, never 200, 204, 302, 409, 422 or 429; a JSON step is never answered 302 or 303, its 200 names `command.schema.json#/$defs/buttonResponse` and its 422 `validation-error.schema.json`; and a step to the `buttons/` or `actions/` path of a dashboard widget table is never an Inertia visit and never answered 303. The case formats cannot yet describe the toasts or the table page a successful Inertia visit lands on, so no access case runs the Inertia path (`CHANGELOG.md`, "Known gaps"). Unit fixtures: `page/valid/table-command-error.json` (the visit after a refused action, the message under the command key), `validation-error/valid/command-key.json` (the JSON client's 422 under a key with `-`), `command/defs/buttonResponse/valid/{notify,redirect}.json`, `common/defs/errorBody/valid/message.json`, `command/defs/buttonRequest/valid/row-with-return.json`, `command/defs/buttonRequest/invalid/return-{https-absolute,protocol-relative}.json`, `command/defs/globalButtonRequest/valid/with-return.json`.
+
+### D41. Filter query rules
+
+Owner decision. Answers RS1, RS2, RS8 (length of an `async_select` value), RS11 and RS12.
+
+1. **Invalid values are 422, never `ignored`.** An invalid filter value is a `422` with the Q7 keys (for a plain-JSON client; an Inertia visit or a document request gets the page with the errors, D48), never a `meta.ignored` entry. No `invalid` reason is added: S9 and D32 stand (RS1).
+2. **Filter names are unique.** The `name`s of the filters of one table MUST be unique: the query (`filter[name]`) and `meta.filters` are keyed by name, so two filters with one name could neither both be applied nor both be reported. Like D28 this is documented, not machine-checked: JSON Schema cannot compare a property across array items, and a `check:schema` rule would reject tables that validated before (`docs/fixtures.md`, open question 15) (RS2).
+3. **`not_allowed` for a column's filter key.** A query key `filter[k]` where `k` is a sort or filter field of a **visible column that is not masked** (its `name`, or a sort or filter key the column declares) and the table has no filter `k` sent to the actor is ignored with reason `not_allowed`; a gated filter and a filter that was never declared give the same answer. The reasons are tried in the order of Q13: a `k` that names nothing visible stays `unknown` (a hidden column is `unknown`), a `k` of a masked column stays `masked` (`access/masked-sort-blocked`), and only then `not_allowed` (RS11).
+4. **Control characters.** A control character is U+0000–U+001F or U+007F–U+009F.
+   - A value of a `text` filter, of a text range bound, or of an `async_select` filter that contains one after the blank test and the trim of D37 (in that order; a value that is only whitespace is blank, not a 422) is a `422` with the filter's key (`filter.x`, `filter.x.from`, `filter.x.to`). An `async_select` value longer than 255 characters is a 422 too (RS8). A static option value is matched exactly, so a value with a control character is already a 422 unless the application declared such an option.
+   - A search term (`search`, `search[key]`, the options request's `search`) is never a 422: each control character is replaced with a space, then the term is trimmed (N3). Servers SHOULD bound its length; 255 characters is the recommended limit, a longer term is cut.
+   - An options `cursor` that contains one is dropped (the first page, D42).
+   - Values echoed in `meta.ignored` are not changed; they are JSON-escaped and never handed to the application as accepted values (RS12). JSON escaping is not HTML escaping: a renderer shows them as escaped plain text (D44).
+
+**Behaviour to adopt.** A backend that answered a control character in a filter value with a 500, or applied the value, now answers 422; a backend that refused a control character in a search term now cleans it. A backend that answered `filter[k]` for a sort or filter key of a visible, unmasked column without a filter `k` with `unknown` now answers `not_allowed` (3). No JSON shape changes.
+
+**Why.** Stores such as PostgreSQL reject U+0000 in a bound text parameter (SQLSTATE 22021), so an application that binds a filter value as documented would answer 500; "invalid → 422, never 500" needs a rule that makes it testable. Search is free text a user types, so it is cleaned instead of refused. `not_allowed` for a column's own filter key tells a client that the column exists but cannot be filtered this way, which a visible column already reveals; it is what xitekit-rs sends.
+
+Fixtures: the access case `access/table-query-rules` sends `filter[id]=1` (`id` is a visible, unmasked, sortable column without a filter: `not_allowed`), `filter[nope]=1` (`unknown`), `filter[name]=%00` and `filter[name]=Al%09pha` (422 with `filter.name`), `filter[name]=%09` (blank) and `filter[name]=%09Alpha%0A` (`Alpha`); `access/masked-sort-blocked` keeps `masked` for `filter[phone]`. The descriptions of `filter.schema.json`, `table.schema.json` `filters`, `table-data.schema.json` `ignored` and `search.schema.json` say it.
+
+### D42. `perPage` and the options request
+
+Owner decision, amended by the owner during this release (its first wording fell back silently). Answers RS3 and RS9.
+
+1. **`perPage`.** A `perPage` that the table does not accept (not one of its `perPageOptions` and not its own `pagination.perPage`, or not a positive integer) is never a 422: a stale bookmark must not become an error page, the reason S9 gives for the legacy `filter` string. The server falls back to the table's `perPage` and MUST list the parameter in `meta.ignored` as `{param: "perPage", value: "<as sent>", reason: "not_allowed"}` (`perPage` is unbracketed, so Q13 echoes its value). `meta.perPage` reports the effective size. When the table has no `perPageOptions`, or its widget `features` switch pagination off, any `perPage` (the table's own size included) is ignored with reason `disabled`. Before this release `disabled` for `perPage` was defined only for a widget with pagination off; for a page table without `perPageOptions` it is new ("Behaviour to adopt" below). A renderer SHOULD NOT send `perPage` for a table without `perPageOptions` (it offers no size control), so such a table does not show a `disabled` notice (D44) on every request.
+   - **Q13 extended.** `not_allowed` now covers "a value the table does not offer for this parameter" as well as "a visible column that is not filterable, sortable or searchable". It is not a new enum value; `table-data.schema.json` `ignored` keeps its four reasons.
+2. **The options request** (`options.schema.json#/$defs/request`, Q6) is lenient and bounded and never answers 422 for its own parameters: a `limit` that is not an integer (non-numeric, fractional, empty) or is below 1 is the default 20, and a `limit` above 100 is 100; a `cursor` longer than 512 characters, malformed, or with a control character (D41) is the first page; `search` is cleaned (D41), trimmed and cut at 255 characters. The old spelling `q=` and `page=` is not read. The request schema keeps describing what a conforming client sends.
+
+**Behaviour to adopt.** A backend that fell back silently for a `perPage` it does not offer (xitekit-rs R2c) now reports it in `meta.ignored`. A backend that ignored `perPage` silently on a page table without `perPageOptions`, or reported only sizes other than the table's own, now reports every `perPage` there as `disabled`. A backend that answered 422 to a parameter of the options request now applies the lenient defaults of (2).
+
+**Why.** A page size is chosen from a list the table shows; an unknown size is a stale link, not an error, but a client that asked for it should see why it got another size, the same as for a sort key or filter the table does not offer. The options endpoint is called while the user types; refusing a request there would only show an empty dropdown.
+
+Fixtures: `access/table-query-rules` declares `perPageOptions: [25, 50]` (the case DSL gains `table.perPageOptions`): `perPage=50` is applied, `perPage=7` falls back to 25 and is reported as `not_allowed` with value `"7"`; `access/dashboard-widgets` keeps `disabled` for a widget with pagination off. The options request has no case format (it runs inside a field or filter, without rows to compare); its leniency is described on `options.schema.json#/$defs/request`.
+
+### D48. Invalid filter values and Inertia visits
+
+Owner decision. Answers INT-b (raised during this release: an Inertia visit, full or partial, or a bookmark opened in the browser, that carries a bad `filter[x]` received the raw 422 JSON of S9, which the Inertia client shows in its "invalid response" modal and a document request cannot show at all).
+
+The answer follows the client, as in D20, D24, D26 and D40.
+
+**Client classes.** A server classifies every request by its headers, in this order, and by nothing else (not by `Accept`, not by the path):
+
+- `X-Inertia: true` → an **Inertia visit** (a full visit or a partial reload), whatever other headers it carries;
+- otherwise `X-Xitekit: 1` → a **plain-JSON client** (D24);
+- otherwise → a **document request** (a browser navigation, a bookmark, a link opened in a new tab). Under `/_xk/` such a request is the 400 of D24; on a page URL it gets the page as HTML.
+
+"A JSON client" in D20, D22, D26 and D40 is the plain-JSON class.
+
+1. **Inertia visits and document requests.** A request for a table page that is an Inertia visit (`X-Inertia: true`, a full visit or a partial reload) or a document request is NEVER answered 422 for an invalid filter value, or for any other invalid table query parameter. The server renders the page (`200`; the Inertia page object, or HTML, as for any page), **drops each invalid filter** as if it had been blank (nothing applied; a declared `default` does not come back for it, because the parameter was present, D36), and reports it in `props.errors` under the Q7 keys (`filter.x`, `filter.x.from`, `filter.x.to`, `filter.x` for an inverted range), one string per key (D23). `meta.filters` shows the effective state, without the dropped filter (D38).
+   - These `errors` belong to this response only: stateless, nothing is flashed to the session, and the next response without a bad value has `errors: {}` (D33).
+   - No redirect: a `GET` is idempotent, and a redirect to a cleaned URL would need session state and could loop. The URL keeps the bad parameter. A renderer SHOULD show the errors in the table's own error area (D33) and MAY offer to clear the filter.
+2. **Plain-JSON clients** (`X-Xitekit: 1`, D24: lazy widget tables and any other non-Inertia JSON call) keep the `422` with `validation-error.schema.json` exactly as S9 says.
+3. **Partial reloads** are Inertia visits: `only: ["data"]` over a bad filter gets the page response of (1), a partial page with `data` and `errors` (D33, `page.schema.json#/$defs/partialProps`), not a 422.
+4. **The general rule.** An Inertia request never receives a non-Inertia 4xx JSON body for a problem the user can correct. For an idempotent `GET` (nothing changed) the page is rendered with `props.errors`; for `POST`, `PUT`, `PATCH` and `DELETE` the answer is `303` back with `props.errors` (D20, D26, D40). Statuses that are not user-correctable (403 and 404) keep their status and `errorBody`. A 409 of an action call is a refusal the user must read (D40): an Inertia visit gets the `303` with the message in `props.errors`, and only a plain-JSON client gets the 409 with `errorBody`.
+
+The D20 table row "a table filter" and S9's first bullet now read "for plain-JSON clients (D48)".
+
+**Behaviour to adopt.** A backend that answered an Inertia or document request for a table page with the 422 of S9 now renders the page with `props.errors`; a renderer shows those errors in the table's error area.
+
+**Why.** S9 was written for the JSON data call, where a 422 body is the natural answer; on an Inertia visit or a bookmark the same body breaks the page, and the user can only fix the filter if the page is there. Dropping only the invalid filter keeps the rest of the query, and stateless errors keep the answer a pure function of the URL.
+
+**Conflict resolved for the case runner.** The access cases write table data steps as a `GET` of the page URL without `headers` (`access/filter-invalid-422` expects 422 there, `access/table-query-rules` expects 422 or rows). Read by the client classes above, a headerless request would be a document request and get the page, so the runner rule is now explicit: a step that `GET`s the case's `table.url` without `headers` is a plain-JSON table data call, and a runner MUST send it with `Accept: application/json` and `X-Xitekit: 1` (a runner that calls the table handler in process MUST give it the plain-JSON class); the answer is the table data and the 422 of S9. A step without `headers` on any other page URL (the `dashboard.url` of a dashboard case) is the page visit and a runner MUST send it as an Inertia visit (`X-Inertia: true`, plus `X-Inertia-Version`, D30); it is compared on the page payload. D48 is tested by steps that set `X-Inertia: true` (`case-request.schema.json` `headers`, `docs/fixtures.md`). No fixture was changed: every existing step keeps the answer it expects.
+
+Fixtures: `access/table-query-rules` sends `filter[updatedAt][from]=2026-13-45` as a full Inertia visit and as a partial reload (`X-Inertia-Partial-Data: data`): both answer 200, the first with the whole Xitekit page, the second with `{data, errors}`; `errors` is `{"filter.updatedAt.from": "Updated: invalid value."}`, `meta.filters` keeps only the `status` default. The same bad date as a plain-JSON call stays the 422 of `access/filter-invalid-422`. `page/valid/partial-data-with-filter-errors.json` is the partial answer as a unit fixture. `check:cases` fails an Inertia `GET` of a table page answered 422 (D48).
+
+### D43. Commands in the renderer
+
+Owner decision. Answers VUE5, VUE6, VUE8, VUE9, VUE15 and VUE17.
+
+1. **Fail closed.** A renderer MUST NOT show or run a command that does not validate against `command.schema.json` for its scope (`table.schema.json` `buttons.global`, `buttons.row`, `actions`): any unknown key (such as `action` or `global`), `fields`, `backgroundOnly` or `realtime` on a non-bulk command, a global `link` without `href`, a malformed `confirm`. The whole command is dropped, so a confirmation can never be skipped (VUE9, VUE17).
+2. **`can` and command keys.** `table.can.<commandKey>: false` hides the command with that key (a `can.<key>: false` hides every command of that key, in every scope it appears in, D39). The key pattern of `common.schema.json#/$defs/can` is widened to the command `key` pattern (`^[a-z][A-Za-z0-9_-]*$`, a `-` allowed after the first character) so that every command key can be named, `mark-paid` included; a widening like D40's error keys (fixtures `common/defs/can/{valid,invalid}`). `can` never shows a command the server did not send, and other `can` keys are not command-related. The server SHOULD simply leave out the commands the actor may not use; visibility is a UI hint and every call is checked again (§6a.7) (VUE5).
+3. **Row links.** `rows[].links[key]` wins over the command `href`. A row link that is present but not a `localHref` drops the command for that row, with no fallback to `href` (which might lead elsewhere). A row `link` command with neither is not shown for that row. A `links` key without a command is ignored (VUE6).
+4. **Empty `confirm`.** `confirm: ""` is present, so the confirmation dialog IS shown (title only, `ui.confirm.title`). A server SHOULD NOT send it: no confirmation is no `confirm` (VUE8).
+5. **`link` with `confirm`.** A renderer shows the confirmation dialog before navigating and MUST NOT expose the link as a plain anchor that bypasses it (a middle click or "open in new tab" would skip the dialog). Cancel goes nowhere. Confirmed: the same tab makes an Inertia visit of `href`; `target: "_blank"` opens the URL with `noopener,noreferrer` (VUE15).
+6. **The §2.3 example** of `docs/02-schema-contract.md` showed the old command shape (`global: false`, `"action": {"method", "confirm"}`), which `command.schema.json` rejects (`command/invalid/{global-flag,inline-method}.json`). It now shows the schema shape: `scope`, `kind`, a top-level `confirm`, no `global` or `action` key (VUE17).
+
+**Behaviour to adopt.** A renderer that showed or repaired a command that does not validate now drops it (1); one that fell back to `href` for a row link that is not a `localHref` now drops the command for that row (3); one that read `confirm: ""` as "no confirmation" now asks (4); one that rendered a `link` with `confirm` as a plain anchor now shows the dialog before navigating and exposes no anchor (5). This applies to every renderer, not only the Vue one whose questions it answers. No JSON shape changes.
+
+**Why.** A renderer that tried to repair a command it does not understand could post an action without the confirmation the server wanted. Row links are computed per row because the generic `href` may be wrong for that row, so a broken row link must not fall back to it. An empty string is still a value; reading it as "no confirmation" would make the two spellings of "ask" and "don't ask" depend on string length.
+
+No schema change: the descriptions of `common.schema.json#/$defs/confirm` and `#/$defs/can`, `command.schema.json` and `table-data.schema.json` row `links` say it. These are renderer rules on valid payloads; no fixture can express them beyond the existing invalid commands.
+
+### D44. The `meta.ignored` notice and its dictionary keys
+
+Owner decision. Answers VUE10.
+
+A renderer SHOULD tell the user that parameters of the address were not applied: a small, dismissible notice that is not `role="alert"` (it is diagnostic, not an error), with one line per `meta.ignored` entry, showing `param`, or `param=value` when `value` is echoed; at most 20 entries, each line cut at 120 characters. `param` and `value` come from the address, so anyone can put them in a crafted link: the renderer MUST show each line as escaped plain text (a text node), never as HTML, never through an i18n call that interpolates HTML (such as `v-html` over a translated string), and never as a link; the D27 rule for error messages applies to these lines too. The texts are shared dictionary keys, in all four locales:
+
+| Key | en |
+| --- | --- |
+| `ui.table.ignored.title` | Some parameters in the address were not applied |
+| `ui.table.ignored.unknown` | {param}: not a column, filter or search field of this table |
+| `ui.table.ignored.masked` | {param}: a masked column cannot be searched, sorted or filtered |
+| `ui.table.ignored.not_allowed` | {param}: not allowed for this table |
+| `ui.table.ignored.disabled` | {param}: switched off for this table |
+
+`{param}` is the line described above. The owner's first text of `not_allowed` said "for this column"; it became "for this table" because D42 (amended) also reports a `perPage` value as `not_allowed`, which is not a column. In uk, ru and ka, "masked" is translated as masked (замаскований, замаскированный, დაფარული), never as hidden: a hidden column is absent and reported as `unknown` (Q13). The uk and ru texts are translations of the en ones; the ka texts are a best translation awaiting native review (Q21 of the 0.1.0-alpha.1 list, extended; not open question 21). With these keys the dictionaries have 149 keys, 120 of them under `ui.*`.
+
+**Behaviour to adopt.** A renderer SHOULD show the notice; one that already showed `meta.ignored` entries as HTML, or through an i18n call that interpolates HTML, now shows them as escaped plain text. No JSON shape changes; the dictionaries gain five keys.
+
+**Why.** A bookmark or a hand-edited URL that silently shows another list than asked for looks like a bug; a quiet notice explains it without blocking the table. The keys move from a renderer dictionary into the shared ones, so every renderer and the server-side i18n prop use the same text.
+
+`check:i18n` checks the four locales and the `{param}` placeholder. The `ignored` description of `table-data.schema.json` points to the notice.
+
+### D45. Values of a `select` field
+
+Owner decision. Answers VUE11, VUE12 and VUE13.
+
+1. **`multiple` and `nullable`.** The value of a `multiple` select is always an array, and `[]` means nothing chosen, also when the field is not `nullable`. `nullable` applies to a single select, whose cleared value is `null`; a non-nullable single select has no clear control. A non-nullable `multiple` select MAY be cleared to `[]`; the server validates any minimum (`required`, a minimum count) like any other rule (VUE11).
+2. **A value outside the options.** A value that is not one of the `options` is compared by exact JSON value (`"1"` is not `1`). A server SHOULD NOT send one (for example the value of an option that was disabled and then removed). A renderer shows the placeholder, keeps a single value as it is and sends it back unchanged until the user picks something, and drops outside values from a list when the user changes the selection (VUE12).
+3. **`attrs` on a `select`** has no defined effect in this version: the `attrs` allowlist was written for text inputs. A renderer MAY ignore it until a select-specific allowlist exists (new open question 19) (VUE13).
+
+**Behaviour to adopt.** A renderer that sent `null` for an empty `multiple` select now sends `[]`; one that cleared a single value outside the options on load now keeps it until the user picks; one that compared option values loosely (`"1"` equal to `1`) now compares exact JSON values. No JSON shape changes.
+
+**Why.** One "nothing chosen" per shape (`[]` for a list, `null` for a single value) keeps the submitted values and the server's validation simple. Keeping an unknown single value avoids silently overwriting data the user never touched; dropping unknown list items only on change follows the user's own edit.
+
+No schema change: `field.schema.json#/$defs/select` gains a description. No fixture: these are rules on values in `values`, which the schema does not tie to the field's options.
+
+### D46. Two confirmations
+
+Owner decision. Answers RS6 and RS10.
+
+1. **Back links stay display links.** `page.back.href` of a form page and `back` of `layout.schema.json#/$defs/page` stay `common.schema.json#/$defs/href` (a display link that may leave the app, like breadcrumbs). Narrowing them to `localHref` is part of open question 13 and would be breaking (RS6).
+2. **JSON answers of non-preset forms.** A form without a `preset` submitted by a JSON client answers `form.schema.json#/$defs/saveResponse` with its `status` (`created` or `updated`, as the route declares), never a bare `{redirect}`, even when the handler only redirects. `{redirect}` alone stays what the `auth.*` and `profile.*` presets answer (`auth.schema.json#/$defs/response`, D22) (RS10).
+
+**Why.** Both confirm what the schemas and xitekit-rs already do. A `status` lets a JSON client tell a create from an update without parsing the redirect.
+
+No schema change; the descriptions of `form.schema.json#/$defs/saveResponse` and the back links say it.
+
+### D47. Response headers and rate limits in the case DSL
+
+Owner decision. Answers SP14 (open question 14, resolved).
+
+The case formats are extended additively, so D26 has conformance cases:
+
+- **Expected response headers.** A step of `expected.<actor>.protocol.json` may carry `headers` (`case-protocol.schema.json`): an object of expected response headers. Names compare case-insensitively, values exactly; only the listed headers are compared. A value is a string, or `null` for a header that must be absent: "no `Retry-After` on the 303" (D26) is a rule about an absent header, which a list of expected values alone could not say. `Location` is not listed here (the schema rejects it); it stays the step's own `location`. `Retry-After` is whole seconds, at least 1, computed against the case's frozen `clock`.
+- **Declared rate limits.** A form or command of `input.json` may carry `throttle: {maxAttempts, decaySeconds, key?}` (`case-input.schema.json#/$defs/throttle`): the endpoint accepts at most `maxAttempts` calls per actor within `decaySeconds`; every call counts, whatever its answer, and Inertia and JSON calls share the count. The next call is refused per D26. `key` is the error key of the message on the Inertia path: `email` by default (the `auth.*` presets, D27); a form without a preset names the key its backend chooses (D27 leaves it to the server, and a case must pin it), and a command uses its command key (D40). With the clock frozen, `Retry-After` is exactly `decaySeconds`.
+
+`check:cases` checks: a listed `Retry-After` is whole seconds and only on a 429; for a declared `throttle`, calls up to `maxAttempts` are never answered 429, and each later call is answered 429 with `Retry-After` equal to `decaySeconds` (a JSON client) or 303 with `"Retry-After": null` (an Inertia visit), and for a page form the next visit carries `key` in `props.errors`. `check:gates` tests each rule both ways.
+
+The access case `access/rate-limited-submit` (required) declares `throttle: {maxAttempts: 1, decaySeconds: 60, key: "current_password"}` on `profile.password`: the first Inertia submit fails validation (303, the error in the next visit); the second is over the limit (303 without `Retry-After`, the throttle message under `current_password` in the next visit, its text not compared through `ignore`); a JSON client posting next gets 429 with `Retry-After: 60` and exactly `{message}`. No submitted password comes back.
+
+No previously valid case is rejected: `headers` and `throttle` are new optional keys, and the new lints only look at them.
+
+**Behaviour to adopt.** A case runner compares the `headers` a step lists (an absent header for `null`) and builds a declared `throttle` into the form or command it serves; a backend must pass the new required case `access/rate-limited-submit`. No JSON shape of a payload changes.
+
+**Why.** D26 fixed the answers but the cases could not pin the header that makes the 429 useful or the limit that triggers it; a rate limit that conformance never reaches is a rule nobody tests.
+
+### D49. Proposal, not a decision: a detail page and richer stat values
+
+Owner decision to defer. Answers INT-c (raised during this release: a single-record detail page kind, and stat values beyond number and money such as text, dates, badges and links), INT-d (a `date`/`datetime` stat for "most recent record" cards), INT-e (a lazy stat) and INT-f (a fixed sort for a lazy table widget).
+
+Too large for this release: a new page kind, a new stat value model, and renderer and backend work. No schema, fixture or type is added. `docs/proposals/0001-detail-page-and-stat-values.md` is a non-normative proposal: a `kind: "detail"` page (sections of labelled read-only values in the cell shape, commands reusing `command.schema.json` and the existing requests: row commands with `rowKey`, or global commands with `{}` on an endpoint that names the record, relation tables as dashboard table widgets, `back`, `model.updatedAt`, 404 outside the scope, masked and hidden values as Q3/B1), stat variants (`date`/`datetime` first, then `text`, `badge`, `link` with `localHref`) that keep today's stats valid, and a lazy stat (`url` instead of `value`, loaded like a lazy table widget: plain JSON under `/_xk/` with `X-Xitekit: 1`, the answer exactly `{value, delta?}`, a skeleton while loading, the widget error state on failure, no polling). It also records that a fixed sort for a lazy table widget needs no spec change: `table.sort.default` with `features.sort` off already gives it (`docs/dashboard.md`, "Features"). Open questions 6, 20 and 21 (the numbered list below) track it.
+
+### D50. Rate limits beyond submits; the throttle key; a kept email
+
+Owner decision. Answers VR1, VR2, VR10, RR7 and RR8.
+
+1. **Every plain-JSON call under `/_xk/`.** D26 is extended from submits to every plain-JSON call under `/_xk/` (D24): lazy widget tables, options requests, the locale switch (`POST /_xk/locale`), row and global actions (D40), bulk actions, reorder (D52), selection, reveal, and the form load, resolve and validate calls. A server that rate-limits one of them answers `429 Too Many Requests` with `Retry-After` (whole seconds, the remaining wait rounded up, at least `1`) and the body `common.schema.json#/$defs/errorBody` (`{message}`), exactly as D26 says for submits. A renderer treats the 429 as that call's failed state (the widget or options error state with its retry, an error message for an action or the locale switch), MUST show or keep the message as escaped plain text (D27), SHOULD NOT retry the call by itself before `Retry-After` has passed, and never follows a `Location` on a 429. Inertia visits keep their answers (the 303 of D26 and D40); an Inertia `GET` visit of a page that meets a generic framework throttle is out of scope (framework behaviour, not a xitekit answer).
+2. **No countdown in the contract.** A countdown, or disabling the submit or the control for `Retry-After` seconds, is a renderer MAY. No dictionary keys are added: the server's `{message}` already says how long to wait (VR1).
+3. **The throttle key on `profile.*` (D27).** On `auth.*` presets the key stays `email`. On `profile.*` presets it is a field path the server chooses and SHOULD be the field of the preset the user was submitting: `current_password` for `profile.password` (the key `access/rate-limited-submit` declares). A key that matches no rendered field shows in the form-level alert (D27) (VR10).
+4. **A narrower key set in a library.** A backend library MAY accept only a subset of the key pattern of `validation-error.schema.json` for the throttle key of a non-preset form (for example plain field paths), as long as it accepts every key D27 and (3) name (RR8).
+5. **The kept email.** After a throttled Inertia submit, keeping the submitted non-password values in the form's `values` (D20) is a SHOULD; not keeping them conforms. `page/valid/auth-login-throttled.json` illustrates the recommended answer (the email kept); D26 now says so instead of describing the kept email as part of the rule (RR7).
+
+**Behaviour to adopt.** A backend that answered a rate-limited plain-JSON call other than a submit with another status or body (a framework's HTML page, a JSON body other than `{message}`, no `Retry-After`) now answers 429 with `Retry-After` and `{message}`; a renderer that retried such a call at once now waits for `Retry-After`. No JSON shape changes.
+
+**Why.** A generic throttle reaches every endpoint, not only submits, and one answer for all of them lets a renderer handle a 429 in one place. The field being submitted is where the user looks, and `profile.password` has no `email` field.
+
+No schema change: the `errorBody` description names every 429. No new fixture: `common/defs/errorBody/valid/too-many-attempts.json` is the body, and the case DSL declares `throttle` on forms and commands only (D47); a throttle on other calls has no case format (`CHANGELOG.md`, "Known gaps").
+
+### D51. Form rules for renderers and backends
+
+Owner decision. Answers VR3, VR4, VR5, RR1, RR2 and RR11.
+
+1. **D28 on a renderer.** A renderer MUST NOT render a form whose input names are not unique. It fails closed: an invalid-payload error in place of the form, no input and nothing that can submit; development builds SHOULD warn and name the repeated names. The names counted are every field `name` (hidden inputs and `visible: false` fields included) plus `<name>_confirmation` of a `type: "text"` field with `confirmation: true` (not of fields of other types). A backend library MAY enforce D28 and D29 both when it writes and when it reads a form: stricter than the schema is allowed, but such a check is not a spec requirement and no other implementation may depend on it (VR3, RR1).
+2. **D29 details.** A field of a preset form is labelled when it has a non-blank `label` (an empty or whitespace-only `label` counts as none) or when a dictionary row labels it. The rows are the table "Field labels" in `docs/dashboard.md`, the one place implementations copy the list from: `ui.password.new` for a password input (`type: "text"`, `inputType: "password"`) with `autocomplete: "new-password"`; `ui.password.current` for the password input named `current_password` (the single canonical name; an input named `currentPassword` is not a match); `ui.password.confirm` for the `<name>_confirmation` input of a field with `confirmation: true`; `auth.field.<name>` for the names the shared dictionaries carry (`code`, `email`, `name`, `password`, `remember`).
+   - A renderer SHOULD set `autocomplete="current-password"` itself on the password input named `current_password` when the field does not send `autocomplete`. The schema does not require the server to send `autocomplete`. If a `current_password` field does send `autocomplete`, it MUST be `current-password` (any other token is a server error; a renderer MAY still set `current-password` and SHOULD warn in development). Label rows in the "Field labels" table match the value on the wire, not a value the renderer fills in.
+   - A row the server itself sends in `xk.i18n` for that page (`auth.field.<name>`) also labels the field, so a server may satisfy D29 with `label` or with its own dictionary row; `label` is RECOMMENDED.
+   - Hidden inputs, `visible: false` fields and fields not sent to the actor need no label.
+   - Humanizing the name in the fallback is not locale-aware: `_`, `.` and `-` become spaces and the first letter is upper-cased, with no locale rules. A server sends `label` for anything a user reads.
+   - A renderer MAY warn in development for every form with a `preset`, `profile.*` included (VR4, RR2).
+3. **D27 below a name.** A key below the name of a built-in, non-translatable field (`username.0`) MAY be shown next to the field or in the form-level alert, but MUST NOT be dropped (VR5).
+4. **Named error bags.** A xitekit page never uses a named Inertia error bag. Renderers do not send `X-Inertia-Error-Bag`; a server MUST ignore the header for xitekit pages and send `errors` flat (`page.schema.json#/$defs/errors`), never nested under a bag name (RR11).
+
+**Behaviour to adopt.** A renderer that rendered a form with repeated input names (for example the first occurrence of each) now refuses it. A server whose adapter nests the error bag under the name a client asks for now ignores that header on xitekit pages. A renderer that labelled `ui.password.current` by `autocomplete: "current-password"`, or by an input named `currentPassword`, now matches the input name `current_password` only. A server that sent an unlabelled application field named `currentPassword` on a preset form now MUST give it `label` (or an `auth.field.currentPassword` row), because that name no longer has a dictionary row. A server that sent an `autocomplete` other than `current-password` on `current_password` now sends `current-password` or omits the key. No JSON shape changes.
+
+**Why.** Values and errors are keyed by name: a form with a clear-text field named `password_confirmation` next to `password` with `confirmation: true` would display the typed confirmation, and a renderer that guessed which input wins could submit the wrong value. The dictionary list moves to one table so a backend that checks D29 and a renderer that labels fields agree on it. A nested bag would hide every message from a renderer that reads `errors` flat.
+
+The descriptions of `form.schema.json` `fields`, `page.schema.json#/$defs/errors` and `field.schema.json` `autocomplete` say it. No new fixture: D28 is not machine-checked (open question 15), and the other rules are renderer behaviour on valid payloads. Tightening `autocomplete` to the token `current-password` on `current_password` is documented, not machine-checked, so previously valid fields keep validating (open question 15).
+
+### D52. Reorder request failures
+
+Owner decision. Answers RR3, RR4, RR5, RR6 and RR12. Extends D34 and S9.
+
+1. **Order of checks.** `POST {endpoint}/reorder` is checked in this order; the first check that fails answers:
+   1. `X-Xitekit: 1` missing → `400` (D24).
+   2. A body that breaks `table.schema.json#/$defs/reorderRequest` (not JSON, an unknown `op`, `key` together with `keys`, an `order` with fewer than 2 keys, a key that breaks `common.schema.json#/$defs/key`), or one that breaks (2) below, or more keys than (3) allows when the server refuses them → `400` with `errorBody` `{message}`. Not 422: there is no field to put an error on. The message never quotes the input.
+   3. A table without `sortableRows` → `404` with `errorBody` (no such target). `sortableRows` is the table's declared property, never derived from the actor's ability: the `403` of `access/reorder-policy` for an actor without the ability stays `403`.
+   4. Every key through the actor scope; any key outside it → `404`, nothing changes.
+   5. The reorder ability → `403`.
+   6. Success → `204` without a body.
+2. **Keys are unique by `String(key)`.** `[1, "1"]` in one `order` is a `400`: both name the same row once the key is in a URL or a database lookup, so one row would be moved twice. JSON Schema's `uniqueItems` compares JSON values and accepts it, so this is documented, not machine-checked (`docs/fixtures.md`).
+3. **At most 500 keys.** A client MUST NOT send more than 500 keys in one `order`: a drag and drop reorders one page, and `table.schema.json` already bounds `perPage` and `perPageOptions` at 500. A server MAY refuse more with `400`. `maxItems: 500` on `keys` would reject requests that validated before, so it waits for a breaking release (open question 22).
+4. **String keys are compared exactly as sent:** no trimming, no case folding. A server SHOULD NOT let a framework input transform (such as a middleware that trims every string) change a key; a backend that cannot avoid it documents the deviation.
+
+**Behaviour to adopt.** A backend that answered a malformed reorder body with 422 or 404, or checked the scope or the ability before the body, now answers 400 first; a backend that accepted `[1, "1"]` now refuses it. No JSON shape changes.
+
+**Why.** A body that is not a reorder request names no row to check, so scope and ability have nothing to say about it, and answering it first keeps the order of checks the same in every backend. A table without `sortableRows` has no reorder target, which is a 404 like any other missing target; deriving it from the ability would turn the 403 of `access/reorder-policy` into a 404.
+
+`table.schema.json#/$defs/reorderRequest` gains a description of the order; `case-protocol` already allows 400. The access case `access/reorder-invalid` (required) sends an unknown `op`, `key` with `keys`, one key, `[1, "1"]`, a path-like key and a request without `X-Xitekit: 1`, each answered 400 for every actor (the actor without the reorder ability and the actor for whom the key is outside the scope included; every 400 for a broken body expects `{message}` with its text ignored, and `check:cases` requires that shape), and an in-scope `up` at the edge (204, or 403 without the ability); nothing changes. A body that is not JSON (request bodies are JSON values), more than 500 keys (a server MAY refuse them, so no answer is fixed) and a table without `sortableRows` (the DSL declares reorder per table) have no step.
+
+### D53. Text corrections to earlier decisions
+
+Owner decision. Answers VR6, VR7, VR8, VR9, RR9, RR10 and RR13.
+
+1. **D33, the renderer text (VR6).** D33 described the Vue renderer's identity check ("the `errors` object it already had"), which does not work: after Inertia's merge an absent `errors` keeps the old object, and a bag the server sends again unchanged is deep-equal to the old one and can be swapped for it. D33 now says: a client may not be able to tell an absent `errors` from an unchanged one after the merge, so for the table's own error area it MUST decide on the raw answer, before the merge (a visit response interceptor or an equivalent), treating an absent `errors` of a partial reload as `{}` and showing a repeated bag as new. Making `errors` required on partial reloads is open question 23, for the next breaking release.
+2. **D30, an unversioned backend (VR7).** A backend without a versioned build sends and expects the version `""`. Inertia clients send `X-Inertia-Version` only when the version is truthy, so such a backend MUST treat an absent `X-Inertia-Version` as a match. A versioned backend answers `409` with `X-Inertia-Location` to a `GET` Inertia visit whose header is absent or differs.
+3. **D32 with D37 and D38 (RR9, RR10, VR8).** A blank value of a boolean filter is no value (D37), not a 422; the applied state is `true`/`false` (D38): a server MUST emit the typed form, and a renderer SHOULD also read `"1"`/`"0"`. D32 now says both where it mentions S9 and open question 16.
+4. **Case fixtures (VR9, RR13).** `case-protocol/invalid/too-many-requests-with-location.json` and the other case fixtures are conformance inputs for implementations that run the case DSL. A renderer or a backend library without a case reader conforms by its behaviour: it never follows a `Location` on a 429, or never sends one. `docs/fixtures.md` says so (informative).
+
+**Behaviour to adopt.** A backend without a versioned build that answered a missing `X-Inertia-Version` with 409 now treats it as a match. A renderer that decided about the table's error area after Inertia's merge (by object identity or deep equality) now decides on the raw answer (1). A server that emitted `"1"`/`"0"` for an applied boolean filter emits `true`/`false` (3, D38). No JSON shape changes.
+
+**Why.** Each corrected text described something the implementations found to be wrong or missing; none changes a rule a conforming implementation relied on.
+
+No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures.md` carry the corrected texts.
+
+### Question map (0.3.0-alpha.2)
+
+| Question | Decision |
+| --- | --- |
+| U1 nullable boolean filter (any / 1 / 0) | D35 |
+| U2, RS4 who validates and who applies a filter `default` | D36 |
+| U3, RS7 blank `filter[x]=` versus missing | D37 |
+| U4, VUE1 global `action` commands | D39 (keys unique within a scope; `buttons/{key}` disambiguated by `rowKey`) |
+| U5, VUE2, VUE3 answers to an action call, canonical error shapes | D40 (`return` for the 303 `Location`; never `Referer`) |
+| VUE4 where an action of a dashboard widget lands | D40 (widget actions are JSON calls) |
+| RS1 an `invalid` reason instead of 422 | D41 (confirms S9 and D32: 422 only) |
+| RS2 unique filter names | D41 (documented, open question 15) |
+| RS3, INT-a a `perPage` the table does not offer | D42 (amended: fallback, reported as `not_allowed`) |
+| RS5, SP16 `meta.filters` of a boolean filter | D38 |
+| RS6 `page.back.href`: `href` or `localHref` | D46 (stays `href`) |
+| RS8 values of an `async_select` filter | D38 (strings as sent), D41 (255 characters, control characters) |
+| RS9 leniency of the options request | D42 |
+| RS10 JSON answer of a non-preset form that redirects | D46 |
+| RS11 `filter[k]` for a visible column's sort or filter key | D41 (`not_allowed`) |
+| RS12 control characters in filter values and search terms | D41 |
+| VUE5 `can` and command keys | D43 |
+| VUE6 row link precedence and refusal | D43 |
+| VUE7 commands the renderer does not show yet | note, no decision |
+| VUE8 empty `confirm` | D43 |
+| VUE9 broken `confirm` | D43 (fail closed) |
+| VUE10 `meta.ignored` notice and dictionary keys | D44 |
+| VUE11 select `nullable` and `multiple`, `[]` | D45 |
+| VUE12 select value outside the options | D45 |
+| VUE13 `attrs` on a select | D45 (open question 19) |
+| VUE14 field types not registered | note, no decision |
+| VUE15 `link` commands with `confirm` | D43 |
+| VUE16 one action at a time across widgets | note; D40 allows parallel widget actions |
+| VUE17 the §2.3 example | D43 |
+| SP14 response headers and rate limits in the case DSL | D47 |
+| SP15 machine check of unique input names | stays open (15); D41 adds filter names |
+| INT-b invalid filter values on Inertia visits | D48 |
+| INT-c detail page, richer stat values | D49 (proposal only; open questions 20, 21) |
+| INT-d `date`/`datetime` stat ("most recent record") | D49 (proposal only, first-priority variant; open question 21) |
+| INT-e lazy stat | D49 (proposal only; open question 6) |
+| INT-f fixed sort for a lazy table widget | no spec change: `table.sort.default` with `features.sort` off (D49 records it) |
+| VR1 a countdown after a 429 | D50 (renderer MAY; no dictionary keys) |
+| VR2 a 429 on plain-JSON calls that are not submits | D50 (every plain-JSON call under `/_xk/`) |
+| VR3 a form with repeated input names in the renderer | D51 (fail closed) |
+| VR4 the D29 fallback: humanizing, which forms warn | D51 |
+| VR5 a key below a built-in field's name | D51 (next to the field or in the alert, never dropped) |
+| VR6 an absent and an unchanged `errors` after Inertia's merge | D53 (D33 corrected; open question 23) |
+| VR7 an empty asset version | D53 (D30: an absent header is a match for an unversioned backend) |
+| VR8, RR10 the applied state of a boolean filter | D38 (typed), cross-referenced by D53 |
+| VR9, RR13 case fixtures an implementation does not read | note, D53 (informative text in `docs/fixtures.md`) |
+| VR10, RR8 the throttle key on `profile.*` and non-preset forms | D50 |
+| RR1 a library that enforces D28 and D29 on read and write | D51 (allowed, not required) |
+| RR2 the D29 dictionary list, `ui.password.current`, a server's `xk.i18n` rows | D51 (one table in `docs/dashboard.md`; `current_password` only; renderer sets autocomplete) |
+| RR3 a body that is not a reorder request | D52 (400 before scope and ability) |
+| RR4 a table without `sortableRows` | D52 (404 after the header and body checks) |
+| RR5 an upper bound on `keys` | D52 (500, documented; `maxItems` is open question 22) |
+| RR6 `1` and `"1"` in one `order` | D52 (unique by `String(key)`, 400) |
+| RR7 the email kept after a throttled Inertia submit | D50 (a SHOULD) |
+| RR9 an empty boolean filter value | D37 (no value), cross-referenced by D53 |
+| RR11 `X-Inertia-Error-Bag` | D51 (never used; servers ignore it) |
+| RR12 string keys and input trimming | D52 (compared exactly as sent) |
+
 ## Still open
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).
+Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
+
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation).
 
 New in 0.2.0-alpha.0:
 
@@ -393,17 +839,27 @@ New in 0.2.0-alpha.0:
 New in 0.3.0-alpha.0:
 
 5. **Widget refresh** (deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs.
-6. **More widget types** (deferred). Charts, lists, progress, and lazy stats (`url` on a stat) are not defined. Charts need a data shape that stays value-only on the wire.
+6. **More widget types** (deferred). Charts, lists and progress are not defined. Charts need a data shape that stays value-only on the wire. Lazy stats (`url` on a stat) are sketched in `docs/proposals/0001-detail-page-and-stat-values.md` (D49, section 3): loaded like a lazy table widget, the answer exactly `{value, delta?}`; not part of the contract yet.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
 8. **Delta comparison period.** The delta carries no "vs last month" text; today the stat `label` has to say it. A `delta.label` or `period` key is possible later.
 9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
-10. **Fractional and large numbers outside the dashboard.** D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to`; `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only); `common.schema.json#/$defs/key` integer keys, which have no bound, so `model.key: 9007199254740993` reaches a JavaScript client as `9007199254740992` and `PUT {endpoint}/{key}` targets the wrong record. Until then, ids that can exceed 2^53-1 must be string keys; bounding the integer branch to `safeInteger` would be Breaking and is not done now. Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
+10. **Fractional and large numbers outside the dashboard.** D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to` (D38 reports integer `number` filters as JSON numbers within `safeInteger` and leaves the rest to this question); `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only); `common.schema.json#/$defs/key` integer keys, which have no bound, so `model.key: 9007199254740993` reaches a JavaScript client as `9007199254740992` and `PUT {endpoint}/{key}` targets the wrong record. Until then, ids that can exceed 2^53-1 must be string keys; bounding the integer branch to `safeInteger` would be Breaking and is not done now. Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
 11. ~~Inertia error bag values.~~ Resolved by D23: one string per key in `props.errors`, lists in the 422 body.
 12. **Widget width without `span`.** The renderer picks it. Should the contract fix a default (one column, the full row, or a per-type default)?
-13. **Display links that may leave the app.** Auth `links` and notification `url` are resolved by D21 (`navHref`, `localHref`). Menu items, stat cards, cells, breadcrumbs, media and brand keep `href`, which allows `https:`, `mailto:` and `tel:`. Should any of them be narrowed later?
+13. **Display links that may leave the app.** Auth `links` and notification `url` are resolved by D21 (`navHref`, `localHref`). Menu items, stat cards, cells, breadcrumbs, media and brand keep `href`, which allows `https:`, `mailto:` and `tel:`. Should any of them be narrowed later? D46 confirms that the back links (`page.back`, layout `back`) stay `href` until this is decided.
 
 New in 0.3.0-alpha.1:
 
-14. **Response headers and rate limits in the case DSL** (D26). A protocol step compares no response header except `Location`, and `input.json` cannot declare a rate limit, so the 429 with `Retry-After` and the throttled 303 have no access case. Expressing them needs expected response headers on a step (at least `Retry-After`, compared after the frozen `clock`) and a DSL key such as `form.throttle: {maxAttempts, decaySeconds}`.
-15. **Machine check for unique input names** (D28). `check:schema` could reject a form whose input names repeat (including `<name>_confirmation`), wherever a form appears. That rejects payloads that validated before, so it waits for a breaking release.
-16. **Applied state of a boolean filter** (D32). The wire value is `1`/`0`; whether `meta.filters` reports `true`/`false` (the typed state, like a filter `default`) or the strings `"1"`/`"0"` is open, and so is a fixture for it.
+14. ~~Response headers and rate limits in the case DSL.~~ Resolved by D47: expected response `headers` on a protocol step (`null` for an absent header) and `throttle: {maxAttempts, decaySeconds, key?}` on forms and commands; `access/rate-limited-submit` runs the 429 with `Retry-After` and the throttled 303.
+15. **Machine check for unique names** (D28, D39, D41). `check:schema` could reject a form whose input names repeat (including `<name>_confirmation`), wherever a form appears, a table whose filter `name`s repeat, and a table whose command `key`s repeat within `buttons.global`, within `buttons.row` or within `actions`. That rejects payloads that validated before, so it waits for a breaking release.
+16. ~~Applied state of a boolean filter.~~ Resolved by D38: `meta.filters` reports the typed state (`true`/`false` for a boolean filter without `options`), the shape of a filter `default`; `table-data/valid/typed-filters.json`.
+
+New in 0.3.0-alpha.2:
+
+17. **`nullable` on filters other than `boolean`** (D35). `filter.schema.json` allows `nullable` on every filter type, but only the boolean case is defined. Does it add a "no value" choice to a `select` or a range, and on which wire value?
+18. **Machine check of filter `default` validity** (D36). `check:schema` could reject a filter whose `default` does not fit its `type`, `options` and `state` (a string on a boolean filter without `options`, a value outside the `options`). That rejects tables that validated before, so it waits for a breaking release.
+19. **`attrs` allowlist for `select`** (D45). The `attrs` allowlist was written for text inputs; a select has no defined `attrs` in this version. Which attributes, if any, should a select accept?
+20. **A detail page kind** (D49, not Q20). A `kind: "detail"` page for one record: sections of read-only values, commands, relation widgets (`docs/proposals/0001-detail-page-and-stat-values.md`).
+21. **Stat value types** (D49, not Q21). `date`/`datetime` first ("most recent record" cards), then `text`, `badge` and `link` stats, next to today's number and money stats, without invalidating them (same proposal).
+22. **An upper bound on reorder `keys`** (D52). Clients send at most 500 keys and a server may refuse more; `maxItems: 500` on `reorderRequest.keys` would reject requests that validated before, so it waits for a breaking release.
+23. **`errors` required on partial reloads** (D33, D53). A renderer must read the raw answer before Inertia's merge to tell an absent `errors` from an unchanged one; requiring `errors` in `page.schema.json#/$defs/partialProps` would make that unnecessary, but rejects partial reloads that validated before, so it waits for a breaking release.

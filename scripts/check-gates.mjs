@@ -147,6 +147,9 @@ mustFail("S2 reveal-audit directory deleted", "cases", ["fixtures/access/reveal-
 mustFail("S2 reorder-policy directory deleted", "cases", ["fixtures/access/reorder-policy"], () => {
   rmSync(at("fixtures/access/reorder-policy"), { recursive: true });
 }, "required access case is missing");
+mustFail("S2 reorder-invalid directory deleted", "cases", ["fixtures/access/reorder-invalid"], () => {
+  rmSync(at("fixtures/access/reorder-invalid"), { recursive: true });
+}, "required access case is missing");
 
 // should 8: dashboard access case. A widget the actor may not see is absent, stats count
 // inside the scope, widget tables have their own id (D17), the lazy URL re-checks access.
@@ -725,6 +728,239 @@ mustPass("D26 case: JSON client answered 429 without a body", "cases", [PFE_PROT
 }));
 mustFail("S2 page-form-errors directory deleted", "cases", [PFE], () => {
   rmSync(at(PFE), { recursive: true });
+}, "required access case is missing");
+
+// D40: answers to row and global action calls depend on the client; widget actions are JSON calls.
+const APR = "fixtures/access/action-per-row-policy";
+const aprStep = (value, id) => value.steps.find((step) => step.id === id);
+mustFail("D40 case: an Inertia action visit answered 422", "cases", [`${APR}/request.json`, `${APR}/expected.admin.protocol.json`], () => {
+  editJson(`${APR}/request.json`, (request) => {
+    aprStep(request, "publish-published").headers = { "X-Inertia": "true" };
+  });
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-published"), { status: 422, schema: "validation-error.schema.json", body: { errors: { publish: ["Only drafts."] } } });
+  });
+}, "step publish-published: an action sent as an Inertia visit is answered 303 (success or a refusal with the message in the next visit), 403 or 404, never 422, for admin");
+mustFail("D40 case: an Inertia action visit redirected to the endpoint", "cases", [`${APR}/request.json`, `${APR}/expected.admin.protocol.json`], () => {
+  editJson(`${APR}/request.json`, (request) => {
+    aprStep(request, "publish-foreign").headers = { "X-Inertia": "true" };
+  });
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 303, location: "/_xk/table/items" });
+  });
+}, "step publish-foreign: an action's 303 goes to the table page or the handler's redirect, never to the endpoint");
+mustPass("D40 case: an Inertia action visit keeps 403 and 404 and succeeds with 303 to the table page", "cases", [`${APR}/request.json`, `${APR}/expected.admin.protocol.json`], () => {
+  editJson(`${APR}/request.json`, (request) => {
+    aprStep(request, "publish-published").headers = { "x-inertia": "true" };
+    aprStep(request, "publish-foreign").headers = { "X-Inertia": "true" };
+  });
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 303, location: "/items" });
+  });
+});
+mustFail("D40 case: a JSON client of an action redirected", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 303, location: "/items" });
+  }), "step publish-foreign: a JSON client of an action is never redirected (303)");
+mustFail("D40 case: a JSON 200 without buttonResponse", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 200, body: {}, schema: "common.schema.json#/$defs/errorBody" });
+  }), "step publish-foreign: a 200 to an action carries command.schema.json#/$defs/buttonResponse, for admin");
+mustPass("D40 case: a JSON 200 with buttonResponse", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 200, body: {}, schema: "command.schema.json#/$defs/buttonResponse" });
+  }));
+mustFail("D40 case: a widget action sent as an Inertia visit", "cases", [`${DW}/request.json`, `${DW}/expected.admin.protocol.json`, `${DW}/expected.manager.protocol.json`, `${DW}/expected.readonly.protocol.json`], () => {
+  const endpoint = readJson(`${DW}/input.json`).dashboard.widgets.find((w) => w.type === "table").endpoint;
+  editJson(`${DW}/request.json`, (request) => {
+    request.steps.push({ body: { rowKey: 1 }, headers: { "X-Inertia": "true" }, id: "widget-action", method: "POST", url: `${endpoint}/buttons/publish` });
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${DW}/expected.${actor}.protocol.json`, (protocol) => {
+      protocol.steps.push({ id: "widget-action", location: "/items", status: 303 });
+    });
+  }
+}, "step widget-action: an action of a dashboard widget table is a plain JSON call and never answered 303, for admin");
+/** Adds a plain-JSON row action of the widget table to every actor of dashboard-widgets, answered as `answer` gives. */
+const widgetJsonAction = (answer) => {
+  const endpoint = readJson(`${DW}/input.json`).dashboard.widgets.find((w) => w.type === "table").endpoint;
+  editJson(`${DW}/request.json`, (request) => {
+    request.steps.push({ body: { rowKey: 1 }, headers: { Accept: "application/json", "X-Xitekit": "1" }, id: "widget-action", method: "POST", url: `${endpoint}/buttons/publish` });
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${DW}/expected.${actor}.protocol.json`, (protocol) => {
+      protocol.steps.push({ id: "widget-action", ...answer });
+    });
+  }
+};
+const DW_ACTION = [`${DW}/request.json`, `${DW}/expected.admin.protocol.json`, `${DW}/expected.manager.protocol.json`, `${DW}/expected.readonly.protocol.json`];
+mustFail("D40 case: a plain-JSON widget action answered 303", "cases", DW_ACTION, () => widgetJsonAction({ location: "/dashboard", status: 303 }),
+  "step widget-action: an action of a dashboard widget table is a plain JSON call and never answered 303, for admin");
+mustFail("D40 case: a plain-JSON widget action answered 200 without buttonResponse", "cases", DW_ACTION, () =>
+  widgetJsonAction({ body: { message: "Published." }, schema: "common.schema.json#/$defs/errorBody", status: 200 }),
+  "step widget-action: a 200 to an action carries command.schema.json#/$defs/buttonResponse, for admin");
+mustPass("D40 case: a plain-JSON widget action answered 200 with buttonResponse", "cases", DW_ACTION, () =>
+  widgetJsonAction({ body: {}, schema: "command.schema.json#/$defs/buttonResponse", status: 200 }));
+
+mustFail("D40 case: a JSON 422 to an action without a validation-error body", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-published"), { status: 422, schema: "common.schema.json#/$defs/errorBody", body: { message: "Only drafts." } });
+  }), "step publish-published: a 422 to an action carries a validation-error.schema.json body, for admin");
+mustPass("D40 case: a JSON 422 to an action with a validation-error body under the command key", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-published"), { status: 422, schema: "validation-error.schema.json", body: { errors: { publish: ["Only drafts."] } } });
+  }));
+
+// D36, D37: a filter default applies when the parameter is missing; a blank parameter clears it.
+const TQR = "fixtures/access/table-query-rules";
+mustFail("D36 case: default not applied without the parameter", "cases", [`${TQR}/expected.admin.default.rows.json`], () =>
+  editJson(`${TQR}/expected.admin.default.rows.json`, (rows) => {
+    rows.meta.filters = {};
+  }), "step default: no filter[status] parameter, so meta.filters.status must be the default \"draft\" for admin");
+mustFail("D36 case: default not sent in the table schema", "cases", [`${TQR}/expected.manager.schema.json`], () =>
+  editJson(`${TQR}/expected.manager.schema.json`, (schema) => {
+    delete schema.filters.find((f) => f.name === "status").default;
+  }), "filter status: the table schema must send default \"draft\" to manager");
+mustFail("D37 case: a blank parameter still reported as the default", "cases", [`${TQR}/expected.admin.cleared.rows.json`], () =>
+  editJson(`${TQR}/expected.admin.cleared.rows.json`, (rows) => {
+    rows.meta.filters = { status: "draft" };
+  }), "step cleared: a blank filter[status] clears the filter, so meta.filters.status must be absent for admin");
+mustPass("D37 case: a whitespace-only, percent-encoded blank parameter clears the default", "cases", [`${TQR}/request.json`], () =>
+  editJson(`${TQR}/request.json`, (request) => {
+    request.steps.find((step) => step.id === "cleared").url = "/items?sort=id&filter%5Bstatus%5D=%20";
+  }));
+mustPass("D36 case: a filter gated away from the actor applies no default", "cases", [`${TQR}/input.json`, `${TQR}/expected.manager.schema.json`, `${TQR}/expected.manager.default.rows.json`], () => {
+  editJson(`${TQR}/input.json`, (input) => {
+    input.table.filters.find((f) => f.name === "status").see = "items.view_any";
+  });
+  editJson(`${TQR}/expected.manager.schema.json`, (schema) => {
+    schema.filters = schema.filters.filter((f) => f.name !== "status");
+  });
+  editJson(`${TQR}/expected.manager.default.rows.json`, (rows) => {
+    rows.meta.filters = {};
+  });
+});
+// D48: an Inertia visit of a table page over a bad filter is rendered with props.errors, never 422.
+mustFail("D48 case: an Inertia visit over a bad filter answered 422", "cases", [`${TQR}/expected.admin.protocol.json`], () =>
+  editJson(`${TQR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(protocol.steps.find((step) => step.id === "bad-filter-partial"), {
+      status: 422, schema: "validation-error.schema.json", body: { errors: { "filter.updatedAt.from": ["Updated: invalid value."] } },
+    });
+  }), "step bad-filter-partial: an Inertia visit of the table page is never answered 422");
+mustFail("D36 case: the page of an Inertia visit drops the default", "cases", [`${TQR}/expected.manager.protocol.json`], () =>
+  editJson(`${TQR}/expected.manager.protocol.json`, (protocol) => {
+    protocol.steps.find((step) => step.id === "bad-filter-visit").body.props.data.meta.filters = {};
+  }), "step bad-filter-visit: no filter[status] parameter, so meta.filters.status must be the default \"draft\" for manager");
+mustFail("D48 case: an Inertia visit of the table page answered with table data", "cases", [`${TQR}/expected.admin.protocol.json`], () =>
+  editJson(`${TQR}/expected.admin.protocol.json`, (protocol) => {
+    const step = protocol.steps.find((s) => s.id === "bad-filter-visit");
+    Object.assign(step, { schema: "table-data.schema.json", body: step.body.props.data });
+  }), "step bad-filter-visit: an Inertia visit of the table page answers a Xitekit page (page.schema.json), for admin");
+// D37 with D41: the blank test runs on the value as sent, then text is trimmed, then control characters are refused.
+mustFail("D37 case: a tab-only text value answered 422", "cases", [`${TQR}/expected.manager.protocol.json`], () =>
+  editJson(`${TQR}/expected.manager.protocol.json`, (protocol) => {
+    const step = protocol.steps.find((s) => s.id === "tab-blank");
+    for (const key of Object.keys(step)) if (key !== "id") delete step[key];
+    Object.assign(step, { status: 422, schema: "validation-error.schema.json", body: { errors: { "filter.name": ["Name: invalid value."] } } });
+  }), "step tab-blank: filter[name] is blank, which is no value and never a 422 (filter.name), for manager");
+mustPass("D48 case: the same bad filter as a plain-JSON call stays 422", "cases", [`${TQR}/request.json`, `${TQR}/expected.admin.protocol.json`, `${TQR}/expected.manager.protocol.json`], () => {
+  editJson(`${TQR}/request.json`, (request) => {
+    delete request.steps.find((step) => step.id === "bad-filter-partial").headers;
+  });
+  for (const actor of ["admin", "manager"]) {
+    editJson(`${TQR}/expected.${actor}.protocol.json`, (protocol) => {
+      const step = protocol.steps.find((s) => s.id === "bad-filter-partial");
+      Object.assign(step, { status: 422, schema: "validation-error.schema.json", body: { errors: { "filter.updatedAt.from": ["Updated: invalid value."] } } });
+    });
+  }
+});
+mustFail("S2 table-query-rules directory deleted", "cases", [TQR], () => {
+  rmSync(at(TQR), { recursive: true });
+}, "required access case is missing");
+
+// D47: expected response headers and declared rate limits in the case DSL.
+const RLS = "fixtures/access/rate-limited-submit";
+const RLS_PROTOCOL = `${RLS}/expected.member.protocol.json`;
+const rlsStep = (protocol, id) => protocol.steps.find((step) => step.id === id);
+mustFail("D47 case: JSON client over the limit answered 422", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  Object.assign(rlsStep(protocol, "save-json-client"), { status: 422, schema: "validation-error.schema.json", body: { errors: { password: ["New password is required."] } } });
+  delete rlsStep(protocol, "save-json-client").headers;
+}), "step save-json-client: call 3 of form profile.password is over maxAttempts 1: a JSON client gets 429 with Retry-After 60, for member");
+mustFail("D47 case: Retry-After not equal to decaySeconds", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-json-client").headers = { "Retry-After": "59" };
+}), "step save-json-client: call 3 of form profile.password is over maxAttempts 1");
+mustFail("D47 case: Retry-After that is not whole seconds", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-json-client").headers = { "Retry-After": "Fri, 04 Dec 2026 12:01:00 GMT" };
+}), "step save-json-client: Retry-After is whole seconds, at least 1");
+mustFail("D47 case: the throttled 303 carries Retry-After", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-throttled").headers = { "Retry-After": "60" };
+}), "step save-throttled: only a 429 carries Retry-After, not a 303, for member");
+mustFail("D47 case: the throttled 303 does not pin the missing Retry-After", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  delete rlsStep(protocol, "save-throttled").headers;
+}), "step save-throttled: call 2 of form profile.password is over maxAttempts 1: an Inertia visit gets 303 and the step pins \"Retry-After\": null");
+mustFail("D47 case: the visit after the throttled submit lacks the throttle key", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  const step = rlsStep(protocol, "after-throttled");
+  step.body.props.errors = { password: "Too many attempts." };
+  step.ignore = ["/props/errors/password"];
+}), "step after-throttled: the visit after a rate-limited submit of form profile.password carries the message under current_password");
+mustFail("D47 case: a call within maxAttempts answered 429", "cases", [`${RLS}/input.json`], () => editJson(`${RLS}/input.json`, (input) => {
+  input.form.throttle.maxAttempts = 3;
+}), "step save-json-client: call 3 of form profile.password is within maxAttempts 3, so it is not rate-limited");
+mustFail("D47 case: Location listed in the expected headers", "schema", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-throttled").headers = { "Retry-After": null, Location: "/profile/password" };
+}), "expected valid, but failed: access/rate-limited-submit/expected.member.protocol.json");
+mustPass("D47 case: lower-case expected header names", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-throttled").headers = { "retry-after": null };
+  rlsStep(protocol, "save-json-client").headers = { "retry-after": "60" };
+}));
+mustFail("D47 case: a throttled command whose JSON call over the limit is not 429", "cases", [`${APR}/input.json`], () => editJson(`${APR}/input.json`, (input) => {
+  input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, maxAttempts: 1 };
+}), "step publish-foreign: call 2 of command publish is over maxAttempts 1: a JSON client gets 429 with Retry-After 30, for admin");
+mustPass("D47 case: a throttled command answered 429 with Retry-After", "cases", [`${APR}/input.json`, `${APR}/expected.admin.protocol.json`, `${APR}/expected.manager.protocol.json`, `${APR}/expected.readonly.protocol.json`], () => {
+  editJson(`${APR}/input.json`, (input) => {
+    input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, maxAttempts: 1 };
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${APR}/expected.${actor}.protocol.json`, (protocol) => {
+      const step = aprStep(protocol, "publish-foreign");
+      for (const key of Object.keys(step)) if (key !== "id") delete step[key];
+      Object.assign(step, { status: 429, headers: { "Retry-After": "30" } });
+    });
+  }
+});
+mustFail("D26 case: a 429 that pins Retry-After absent", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-json-client").headers = { "Retry-After": null };
+}), "step save-json-client: a 429 always carries Retry-After, so it cannot pin it absent (null), for member");
+mustFail("D47 case: a command throttle with a key other than the command key", "cases", [`${APR}/input.json`], () => editJson(`${APR}/input.json`, (input) => {
+  input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, key: "email", maxAttempts: 5 };
+}), "command publish: the throttle message of a command is under its command key, not \"email\"");
+mustPass("D47 case: a command throttle that names its own command key", "cases", [`${APR}/input.json`], () => editJson(`${APR}/input.json`, (input) => {
+  input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, key: "publish", maxAttempts: 5 };
+}));
+// D52 (1): a reorder body that breaks reorderRequest is 400 with {message}, its text not compared.
+const RI_PROTOCOL = "fixtures/access/reorder-invalid/expected.manager.protocol.json";
+const riStep = (protocol, id) => protocol.steps.find((step) => step.id === id);
+mustFail("D52 case: a reorder 400 for a broken body without a body", "cases", [RI_PROTOCOL], () => editJson(RI_PROTOCOL, (protocol) => {
+  const step = riStep(protocol, "unknown-op");
+  delete step.body;
+  delete step.ignore;
+  delete step.schema;
+}), "step unknown-op: a reorder body refused with 400 carries {message}");
+mustFail("D52 case: a reorder 400 that compares the message text", "cases", [RI_PROTOCOL], () => editJson(RI_PROTOCOL, (protocol) => {
+  delete riStep(protocol, "same-row-twice").ignore;
+}), "step same-row-twice: a reorder body refused with 400 carries {message}");
+mustFail("D52 case: a reorder 400 with a body other than {message}", "cases", [RI_PROTOCOL], () => editJson(RI_PROTOCOL, (protocol) => {
+  const step = riStep(protocol, "path-key");
+  step.body = { errors: { keys: ["The keys are not valid."] }, message: "The reorder request is not valid." };
+  delete step.schema;
+}), "step path-key: a reorder body refused with 400 carries {message}");
+mustPass("D52 case: the 400 without X-Xitekit stays without a body (D24)", "cases", [RI_PROTOCOL], () => editJson(RI_PROTOCOL, (protocol) => {
+  const step = riStep(protocol, "no-header");
+  delete step.body;
+  delete step.ignore;
+}));
+mustFail("S2 rate-limited-submit directory deleted", "cases", [RLS], () => {
+  rmSync(at(RLS), { recursive: true });
 }, "required access case is missing");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);

@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fixturesDir, listFiles, loadJson, passwordFieldNames, readText, rel, root } from "./lib.mjs";
 
-// §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4); every backend must pass all of them, so losing one is a failure.
+// §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
   "action-per-row-policy",
   "column-hidden",
@@ -17,9 +17,12 @@ const REQUIRED_ACCESS_CASES = [
   "locked-selection",
   "masked-sort-blocked",
   "page-form-errors",
+  "reorder-invalid",
   "reorder-policy",
   "reveal-audit",
+  "rate-limited-submit",
   "scoping",
+  "table-query-rules",
 ];
 // A leaked digit run must be longer than any mask `keep`, so the mask itself never matches.
 const MIN_LEAK_DIGITS = 7;
@@ -347,6 +350,27 @@ function lintXitekitHeader(where, request, actorName, protocol) {
   }
 }
 /**
+ * D52 (1): a reorder call that carries `X-Xitekit: 1` and is refused with 400 has a body that
+ * breaks `reorderRequest`, and that 400 carries `{message}` (`common.schema.json#/$defs/errorBody`).
+ * Its text is not part of the contract, so the step ignores `/message`. A 400 without the header
+ * (D24) may be empty and is not linted here.
+ */
+function lintReorderBadBody(where, request, actorName, protocol) {
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    if (step.method !== "POST" || !path.startsWith("/_xk/") || !path.endsWith("/reorder")) continue;
+    if (step.headers !== undefined && headerOf(step, "X-Xitekit") !== "1") continue;
+    const answer = answers.get(step.id);
+    if (!answer || answer.status !== 400) continue;
+    const body = answer.body;
+    const isErrorBody = body !== null && typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 1 && typeof body.message === "string";
+    if (answer.bodyFile !== undefined || !isErrorBody || !(answer.ignore ?? []).includes("/message")) {
+      fail(where, `step ${step.id}: a reorder body refused with 400 carries {message} (${ERROR_BODY}) with "/message" in ignore, for ${actorName} (D52)`);
+    }
+  }
+}
+/**
  * D26: a 429 always carries exactly `{message}` (`common.schema.json#/$defs/errorBody`). A step
  * without a body expects that shape; a step with a body names no other schema and no body file.
  */
@@ -363,6 +387,243 @@ function lintRateLimited(where, actorName, protocol) {
     if (body !== undefined && !isErrorBody) {
       fail(where, `step ${step.id}: a 429 body is exactly {message} (${ERROR_BODY}) for ${actorName} (D26)`);
     }
+  }
+}
+
+/** Query parameters of a step URL as [decoded key, decoded value] pairs, in order. */
+function queryPairs(url) {
+  const query = url.split("#")[0].split("?")[1] ?? "";
+  const decode = (text) => {
+    try {
+      return decodeURIComponent(text.replace(/\+/g, " "));
+    } catch {
+      return text;
+    }
+  };
+  return query.split("&").filter((part) => part !== "").map((part) => {
+    const at = part.indexOf("=");
+    return at < 0 ? [decode(part), ""] : [decode(part.slice(0, at)), decode(part.slice(at + 1))];
+  });
+}
+const isBlank = (value) => /^[\p{White_Space}]*$/u.test(value);
+
+/**
+ * D36, D37: a filter `default` declared in input.json is sent in the table schema (to an actor
+ * the filter is visible to) and applied when a table step's URL carries no `filter[name]`
+ * parameter of any shape; `meta.filters` then reports exactly the default. A parameter whose
+ * every value is blank clears it: the filter is absent from `meta.filters`.
+ */
+function lintFilterDefaults(where, input, request, actorName, actor, schema, protocol, files) {
+  const table = input?.table;
+  const defaults = (table?.filters ?? []).filter((f) => f.default !== undefined && (!f.see || (actor.abilities ?? []).includes(f.see)));
+  if (defaults.length === 0 || schema?.kind !== "table") return;
+  for (const filter of defaults) {
+    const sent = schema.filters.find((f) => f.name === filter.name);
+    if (!sent || JSON.stringify(sent.default) !== JSON.stringify(filter.default)) {
+      fail(where, `filter ${filter.name}: the table schema must send default ${JSON.stringify(filter.default)} to ${actorName} (D36)`);
+    }
+  }
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (step.method !== "GET" || answer?.status !== 200) continue;
+    // Rows in a body file (a table data step), or inside an inline Xitekit page (an Inertia visit, D48).
+    const meta = answer.bodyFile?.endsWith(".rows.json") ? files.get(answer.bodyFile)?.meta : answer.body?.props?.data?.meta;
+    if (!meta) continue;
+    const pairs = queryPairs(step.url);
+    for (const filter of defaults) {
+      const own = pairs.filter(([key]) => key === `filter[${filter.name}]` || key.startsWith(`filter[${filter.name}][`));
+      const applied = meta.filters?.[filter.name];
+      if (own.length === 0) {
+        if (JSON.stringify(applied) !== JSON.stringify(filter.default)) {
+          fail(where, `step ${step.id}: no filter[${filter.name}] parameter, so meta.filters.${filter.name} must be the default ${JSON.stringify(filter.default)} for ${actorName}, is ${JSON.stringify(applied)} (D36)`);
+        }
+      } else if (own.every(([, value]) => isBlank(value)) && applied !== undefined) {
+        fail(where, `step ${step.id}: a blank filter[${filter.name}] clears the filter, so meta.filters.${filter.name} must be absent for ${actorName}, is ${JSON.stringify(applied)} (D37)`);
+      }
+    }
+  }
+}
+
+/**
+ * D39, D40: answers to row and global action calls, `POST {endpoint}/buttons/{key}`.
+ * - An Inertia visit (`X-Inertia: true`) of a page table is answered 303 (success, or a refusal
+ *   the user must read, with the message in the next visit; never to the endpoint), or keeps
+ *   403/404 as plain JSON; never 200, 204, 302, 409, 422 or 429.
+ * - A JSON client is never redirected: success is 200 with `buttonResponse` (or 204 without a
+ *   body), a 422 carries `validation-error.schema.json`.
+ * - Actions of a dashboard widget table (`buttons/` and `actions/` under the widget endpoint) are
+ *   always JSON calls and never answered 303; their `buttons/` answers are then checked like a JSON
+ *   client's.
+ */
+const BUTTON_RESPONSE = "command.schema.json#/$defs/buttonResponse";
+function lintCommandCalls(where, input, request, actorName, protocol) {
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const table = input?.table;
+  const widgetEndpoints = (input?.dashboard?.widgets ?? []).filter((w) => w.type === "table").map((w) => w.endpoint);
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer || step.method !== "POST") continue;
+    const path = pathOf(step.url);
+    const inertia = headerOf(step, "X-Inertia") === "true";
+    const widget = widgetEndpoints.find((endpoint) => path.startsWith(`${endpoint}/buttons/`) || path.startsWith(`${endpoint}/actions/`));
+    if (widget !== undefined) {
+      if (inertia || answer.status === 303) {
+        fail(where, `step ${step.id}: an action of a dashboard widget table is a plain JSON call and never answered 303, for ${actorName} (D40)`);
+        continue;
+      }
+      // A row or global action of a widget table is then checked like any JSON client below.
+      if (!path.startsWith(`${widget}/buttons/`)) continue;
+    } else if (!table || !path.startsWith(`${table.endpoint}/buttons/`)) {
+      continue;
+    } else if (inertia) {
+      if (![303, 403, 404].includes(answer.status)) {
+        fail(where, `step ${step.id}: an action sent as an Inertia visit is answered 303 (success or a refusal with the message in the next visit), 403 or 404, never ${answer.status}, for ${actorName} (D40)`);
+      } else if (answer.status === 303 && (pathOf(answer.location) === table.endpoint || pathOf(answer.location).startsWith(`${table.endpoint}/`))) {
+        fail(where, `step ${step.id}: an action's 303 goes to the table page or the handler's redirect, never to the endpoint ${answer.location} (D40)`);
+      }
+      continue;
+    }
+    if (answer.status === 302 || answer.status === 303) {
+      fail(where, `step ${step.id}: a JSON client of an action is never redirected (${answer.status}); success is 200 with ${BUTTON_RESPONSE}, for ${actorName} (D40)`);
+    } else if (answer.status === 200 && answer.schema !== BUTTON_RESPONSE) {
+      fail(where, `step ${step.id}: a 200 to an action carries ${BUTTON_RESPONSE}, for ${actorName} (D40)`);
+    } else if (answer.status === 422 && answer.schema !== "validation-error.schema.json") {
+      fail(where, `step ${step.id}: a 422 to an action carries a validation-error.schema.json body, for ${actorName} (D40)`);
+    }
+  }
+}
+
+/**
+ * D48: an Inertia visit of a table page (full or partial) is never answered 422 for an invalid
+ * filter or query parameter; the page is rendered (200) with the errors in `props.errors`.
+ */
+function lintTableVisits(where, input, request, actorName, protocol) {
+  const url = input?.table?.url;
+  if (!url) return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer || step.method !== "GET" || pathOf(step.url) !== url || headerOf(step, "X-Inertia") !== "true") continue;
+    if (answer.status === 422) {
+      fail(where, `step ${step.id}: an Inertia visit of the table page is never answered 422; the page is rendered with the errors in props.errors, for ${actorName} (D48)`);
+    } else if (answer.status === 200 && answer.schema !== "page.schema.json") {
+      fail(where, `step ${step.id}: an Inertia visit of the table page answers a Xitekit page (page.schema.json), for ${actorName} (D48)`);
+    }
+  }
+}
+
+/**
+ * D37: a filter parameter whose every value is blank is no value, so a 422 of a table step never
+ * names it: an error key `filter.<name>` (or `.from`, `.to`) needs a `filter[name]` parameter that
+ * is not blank. The blank test runs on the value as sent, before any trim, so a tab-only value is
+ * blank too (D37, D41).
+ */
+function lintBlankFilters(where, input, request, actorName, protocol) {
+  const url = input?.table?.url;
+  if (!url) return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer || step.method !== "GET" || pathOf(step.url) !== url || answer.status !== 422) continue;
+    const pairs = queryPairs(step.url);
+    for (const key of Object.keys(answer.body?.errors ?? {})) {
+      const name = /^filter\.([^.]+)/.exec(key)?.[1];
+      if (name === undefined) continue;
+      const own = pairs.filter(([k]) => k === `filter[${name}]` || k.startsWith(`filter[${name}][`));
+      if (own.length > 0 && own.every(([, value]) => isBlank(value))) {
+        fail(where, `step ${step.id}: filter[${name}] is blank, which is no value and never a 422 (${key}), for ${actorName} (D37)`);
+      }
+    }
+  }
+}
+
+/** Expected response header of a protocol step, by case-insensitive name: a string, `null` (must be absent) or undefined (not compared). */
+const expectedHeader = (step, name) => {
+  const entry = Object.entries(step.headers ?? {}).find(([key]) => key.toLowerCase() === name.toLowerCase());
+  return entry?.[1];
+};
+
+/**
+ * D26, D47: `Retry-After` in expected response headers is whole seconds, at least 1, and only on
+ * a 429; a 303 never carries one (it may pin its absence with `null`), and a 429 never pins it absent.
+ */
+function lintRetryAfter(where, actorName, protocol) {
+  for (const step of protocol.steps) {
+    const value = expectedHeader(step, "Retry-After");
+    if (value === null && step.status === 429) {
+      fail(where, `step ${step.id}: a 429 always carries Retry-After, so it cannot pin it absent (null), for ${actorName} (D26)`);
+      continue;
+    }
+    if (typeof value !== "string") continue;
+    if (step.status !== 429) {
+      fail(where, `step ${step.id}: only a 429 carries Retry-After, not a ${step.status}, for ${actorName} (D26)`);
+    } else if (!/^[1-9][0-9]*$/.test(value)) {
+      fail(where, `step ${step.id}: Retry-After is whole seconds, at least 1, not ${JSON.stringify(value)}, for ${actorName} (D26)`);
+    }
+  }
+}
+
+/**
+ * D26, D47: a declared `throttle` ({maxAttempts, decaySeconds, key?}) on the form or a command.
+ * Calls to its endpoint are counted per actor in step order, every answer included; the calls
+ * after `maxAttempts` are refused: an Inertia visit gets 303 that pins `Retry-After: null`, and a
+ * form's next step is the visit whose `props.errors` has `key` (default `email`; on a command
+ * always the command key, D40); a JSON client gets 429 with `Retry-After` equal to `decaySeconds`
+ * (the clock is frozen). Earlier calls are never answered 429.
+ */
+function lintThrottle(where, input, request, actorName, protocol) {
+  const limits = [];
+  const form = input?.form;
+  if (form?.throttle) {
+    limits.push({
+      what: `form ${form.id}`,
+      throttle: form.throttle,
+      page: form.mode === "page" ? form.url : undefined,
+      key: form.throttle.key ?? "email",
+      matches: (step) => (step.method === "POST" && pathOf(step.url) === form.endpoint) || (step.method === "PUT" && pathOf(step.url).startsWith(`${form.endpoint}/`)),
+    });
+  }
+  const table = input?.table;
+  for (const command of table?.commands ?? []) {
+    if (!command.throttle) continue;
+    if (command.throttle.key !== undefined && command.throttle.key !== command.key) {
+      fail(where, `command ${command.key}: the throttle message of a command is under its command key, not ${JSON.stringify(command.throttle.key)} (D40, D47)`);
+    }
+    const suffix = command.scope === "bulk" ? "actions" : "buttons";
+    const target = `${table.endpoint}/${suffix}/${encodeURIComponent(command.key)}`;
+    limits.push({ what: `command ${command.key}`, throttle: command.throttle, key: command.key, matches: (step) => step.method === "POST" && pathOf(step.url) === target });
+  }
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const { what, throttle, page, key, matches } of limits) {
+    let calls = 0;
+    request.steps.forEach((step, i) => {
+      if (!matches(step)) return;
+      calls += 1;
+      const answer = answers.get(step.id);
+      if (!answer) return;
+      const inertia = headerOf(step, "X-Inertia") === "true";
+      if (calls <= throttle.maxAttempts) {
+        if (answer.status === 429) fail(where, `step ${step.id}: call ${calls} of ${what} is within maxAttempts ${throttle.maxAttempts}, so it is not rate-limited, for ${actorName} (D47)`);
+        return;
+      }
+      if (!inertia) {
+        if (answer.status !== 429 || expectedHeader(answer, "Retry-After") !== String(throttle.decaySeconds)) {
+          fail(where, `step ${step.id}: call ${calls} of ${what} is over maxAttempts ${throttle.maxAttempts}: a JSON client gets 429 with Retry-After ${throttle.decaySeconds}, for ${actorName} (D26, D47)`);
+        }
+        return;
+      }
+      if (answer.status !== 303 || expectedHeader(answer, "Retry-After") !== null) {
+        fail(where, `step ${step.id}: call ${calls} of ${what} is over maxAttempts ${throttle.maxAttempts}: an Inertia visit gets 303 and the step pins "Retry-After": null, for ${actorName} (D26, D47)`);
+        return;
+      }
+      if (page === undefined || answer.location !== page) return;
+      const next = request.steps[i + 1];
+      const visit = next && answers.get(next.id);
+      if (!visit?.body?.props?.errors || !(key in visit.body.props.errors)) {
+        fail(where, `step ${next?.id ?? step.id}: the visit after a rate-limited submit of ${what} carries the message under ${key} in props.errors, for ${actorName} (D26, D27)`);
+      }
+    });
   }
 }
 
@@ -491,6 +752,13 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     }
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
+    lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
+    lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
+    lintTableVisits(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
+    lintBlankFilters(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
+    lintRetryAfter(`${where}/expected.${actor}.protocol.json`, actor, protocol);
+    lintThrottle(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
+    lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }
