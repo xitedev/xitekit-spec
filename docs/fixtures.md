@@ -14,12 +14,12 @@ There are two kinds of fixtures: **unit fixtures** that pin one schema, and **ca
 
 `valid*.json` and `invalid*.json` directly under `fixtures/<schema>/` work too. Every schema needs at least one valid and one invalid fixture (`npm run check:schema` fails otherwise). Some fixtures are pinned by name because the renderer and backends test against them (`REQUIRED_FIXTURES` in `scripts/validate.mjs`: the dashboard pages, every auth preset, `auth.login` without remember-me (D31), the auth layout); deleting or renaming one fails `check:schema`.
 
-Rules JSON Schema cannot express are checked in `check:schema` too, and a fixture that breaks one counts as invalid: SearchSpec keys must be declared (wherever a SearchSpec appears, including tables inside dashboards), a dashboard's widget ids and embedded `table.id` values are unique, a password input on a form carries no value (D20), and the update target of a form with a `model`, exactly `endpoint + "/" + encodeURIComponent(String(model.key))`, matches `localHref` (D25).
+Rules JSON Schema cannot express are checked in `check:schema` too, and a fixture that breaks one counts as invalid: SearchSpec keys must be declared (wherever a SearchSpec appears, including tables inside dashboards), a dashboard's widget ids and embedded `table.id` values are unique, a password input on a form carries no value (D20), and the update target of a form with a `model`, exactly `endpoint + "/" + encodeURIComponent(String(model.key))`, matches `localHref` (D25). Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
 
 Some rules are requirements on servers and renderers that no checker enforces yet, because enforcing them would reject payloads that validated before (`docs/versioning.md`):
 
 - **Unique input names (D28).** The input names of a form (every field `name`, plus `<name>_confirmation` for a `text` field with `confirmation: true`) are unique. A fixture or a backend's output with `password` (`confirmation: true`) next to a field named `password_confirmation`, or two `email` fields, is wrong even though `check:schema` passes it. Open question 15.
-- **Labels of application fields (D29).** A field a server adds to a preset form carries `label` unless the dictionaries label it. Invalid fixtures are exempt from the UTC datetime rule, so they can show rejected offsets; byte canonicality still applies.
+- **Labels of application fields (D29).** A field a server adds to a preset form carries `label` unless the dictionaries label it.
 
 ## Cases
 

@@ -356,7 +356,7 @@ An `auth.login` form without the `remember` field and without a `remember` value
 
 Owner decision. Answers R1.3b-1.
 
-- A `boolean` filter without `options` is sent as `filter[x]=1` for true and `filter[x]=0` for false. Without the parameter the filter is not applied. The Vue renderer offers the two values with the labels `ui.common.yes` and `ui.common.no`.
+- A `boolean` filter without `options` is sent as `filter[x]=1` for true and `filter[x]=0` for false. The Vue renderer offers the two values with the labels `ui.common.yes` and `ui.common.no`.
 - Any other value of `filter[x]` for such a filter (`true`, `false`, `yes`, `2`, a list `filter[x][]=1`, a range) is an invalid filter value: the server answers 422 with the key `filter.x` and the `table.filter.invalid` message (S9, §8.1), like any other invalid filter value. It is not ignored: `meta.ignored` is for parameters the table does not accept at all (Q13), and its reasons (`unknown`, `masked`, `not_allowed`, `disabled`) have no "invalid".
 - A `boolean` filter with declared `options` sends the `value` of the chosen option, like a `select` filter; a value that is not one of the options is a 422 in the same way.
 - **Why.** `1`/`0` is what the Vue renderer already sends, is short and is the same in every backend language; answering other values with 422 keeps one rule for invalid filter values (S9).
