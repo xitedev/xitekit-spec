@@ -15,7 +15,7 @@ Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-v
 
 Already on `main`: the contract through D34 (rate limits, unique input names, remember-me, boolean filters `1`/`0`, reorder request shape, `errors` on Inertia responses, and the rest of D16–D34). Auth, dashboard, table filters, row commands, buttons and `select` are implemented in the Vue renderer and the Rust crates against this pin.
 
-**In flight — do not start a second copy.** [XIT-077](https://github.com/xitedev/tasks) (`xit-077-spec-d35`) is writing decisions D35+ for the open questions listed below. Do not edit that branch, do not rebase it, and do not open a competing D35+ PR. When it merges, re-pin vue and rs (see their `docs/backlog.md`) and only then start SPEC-1 if that PR left the detail-page work as a later stage.
+**D35+ is written, in review.** [XIT-077](https://github.com/xitedev/tasks) (`xit-077-spec-d35`, `SPEC_VERSION` `0.3.0-alpha.2`) decides the open questions listed below as D35–D53 and adds a non-normative proposal for the detail page and richer stats (`docs/proposals/0001-detail-page-and-stat-values.md`, D49). Until that PR merges, `main` still says `0.3.0-alpha.1` and the questions below are open on `main`; do not decide them in another PR and do not open a competing D35+ PR. When it merges, re-pin vue and rs (see their `docs/backlog.md`) and then start SPEC-1 from the proposal.
 
 Re-read `origin/main` and `docs/decisions.md` before starting. The SHAs above were current when this file landed; they will move.
 
@@ -46,8 +46,8 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 
 | Id | Title | Priority | Dependencies | Can start |
 | --- | --- | --- | --- | --- |
-| *(XIT-077)* | D35+: answers to the open questions | P0 | — | **No.** Already in flight on `xit-077-spec-d35`. |
-| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | Prefer after XIT-077 merges, so the branches do not collide. The in-progress work has treated this as a later stage (a proposal, not the D35+ wire rules). | After XIT-077, unless the owner parks that branch first |
+| *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **No.** Written on `xit-077-spec-d35`; waits for review and the owner's merge word. |
+| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | Prefer after XIT-077 merges, so the branches do not collide. XIT-077 treats this as a later stage: it ships a proposal (D49, `docs/proposals/0001-detail-page-and-stat-values.md`), not wire rules. | After XIT-077, unless the owner parks that branch first |
 | SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | Not as one PR; pick a single question after D35+ is on `main` |
 | — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
@@ -57,40 +57,40 @@ The `git+ssh` record that npm writes into a consumer `package-lock.json` is alre
 
 ## Open questions and their status
 
-Status is relative to **`main` at 0.3.0-alpha.1**. Rows marked **pending D35+** are in scope for XIT-077; do not decide them in another PR, and do not implement them in vue/rs as if they were already on `main`. Proposed D-numbers from that in-flight branch may still change; when you implement after the merge, follow the merged `docs/decisions.md`, not this table's "proposed" column.
+Status is relative to **`main` at 0.3.0-alpha.1**. The last column says where XIT-077 (0.3.0-alpha.2) decides each row; it becomes the contract when that PR merges. After the merge follow the merged `docs/decisions.md`, not this table, and re-pin vue and rs. A row that stays open says so.
 
 Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14–16 (SP14–SP16); questions filed from xitekit-vue (R1.4a, R3.0) and xitekit-rs (R2c, R3.0); downstream gaps from a consumer of the Rust crates (INT-*).
 
-| Source | Question | Status on `main` | Proposed home in XIT-077 |
+| Source | Question | Status on `main` | Decided in XIT-077 (D35+) |
 | --- | --- | --- | --- |
-| U1 | Nullable boolean filter (any / `1` / `0`) | Open | pending D35+ (proposed D35) |
-| U2 / RS4 | Who validates a filter `default`, and who applies it | Open | pending D35+ (proposed D36) |
-| U3 / RS7 / RR9 | Empty `filter[x]=` vs a missing filter | Open | pending D35+ (proposed D37) |
-| U4 / VUE1 | Global table `action`: method, payload, response | Open | pending D35+ (proposed D39) |
-| U5 / VUE2 / VUE3 | Canonical success and error shape of an action visit | Open | pending D35+ (proposed D40) |
-| VUE4 | Where the 303 goes when the action ran in a dashboard widget | Open | pending D35+ (proposed D40; widgets may use plain JSON) |
-| RS1 | A reason `invalid` in `meta.ignored` instead of 422 for a bad filter value | Closed by S9 + D32 (422 only) | confirm / cross-link only |
-| RS2 | Filter names unique? | Open | pending D35+ (proposed D41) |
-| RS3 / INT-a | `perPage` not in the table's options: silent fallback, `meta.ignored`, or 422 | Open (crates fall back silently when options exist) | pending D35+ (proposed D42: fallback **and** `meta.ignored`, not 422) |
-| RS5 / SP16 / VR8 | `meta.filters` state of a boolean filter (`true`/`false` vs `"1"`/`"0"`) | Open (question 16) | pending D35+ (proposed D38) |
-| RS6 | `page.back.href`: `href` or `localHref` | Open | pending D35+ (proposed D46) |
-| RS8 | Values of an `async_select` filter (string vs integer) | Open | pending D35+ (proposed D38 / D41) |
-| RS9 | Leniency of the options request (`limit`, `cursor`) | Open | pending D35+ (proposed D42) |
-| RS10 | JSON answer to a non-preset form's plain redirect | Open | pending D35+ (proposed D46) |
-| RS11 | Reason for `filter[k]` when `k` is a visible column's `filterable_by` key | Open | pending D35+ (proposed D41) |
-| RS12 | Control characters in filter values and search terms | Open | pending D35+ (proposed D41) |
-| VUE5–VUE6, VUE8–VUE9, VUE15, VUE17 | `can` vs command keys; row link precedence; empty or broken `confirm`; confirmed links; §2.3 prose example still shows the old command shape | Open (VUE7, VUE14, VUE16 are notes, not decisions) | pending D35+ (proposed D43) |
-| VUE10 | `meta.ignored` notice and dictionary keys | Open | pending D35+ (proposed D44) |
-| VUE11–VUE13 | Select `nullable` / `multiple` / `[]`; a value outside the options; `field.attrs` on a select | Open | pending D35+ (proposed D45) |
-| SP14 / Q14 | Response headers and rate limits in the case DSL | Open | pending D35+ (proposed D47) |
-| SP15 / Q15 | Machine check of unique input names (D28) | Open (would be breaking) | may stay open; D35+ may extend the note to filter names |
-| INT-b | 422 on a bad filter during a full document or Inertia visit returns raw JSON, not a page | Open | pending D35+ (proposed D48: render the page with `props.errors`, drop the bad filter; 422 stays for plain-JSON clients) |
-| INT-c, INT-d, INT-e | Detail page kind; stat values beyond number/money (text, date, datetime, badge, link); lazy stat widget | Open (still-open items 5–6 overlap) | **Not** a D35+ wire rule. Later stage: SPEC-1 (proposed as a proposal doc / D49) |
-| INT-f | Fixed sort for a lazy table widget | No spec change: `table.sort.default` + `features.sort: false` already define it | Backend API in xitekit-rs (RS-4) |
-| VR1, VR2, VR10, RR7, RR8 | 429 countdown; 429 on non-submit `/_xk/` JSON calls; throttle key on `profile.*` / non-preset forms; keeping email after a throttled Inertia submit | Open | pending D35+ (proposed D50) |
-| VR3–VR5, RR1, RR2, RR11 | D28 renderer fail-closed; D29 humanize / warn / dictionary list / `xk.i18n`; D27 key below a built-in name; D29 enforced by a library on read; `X-Inertia-Error-Bag` | Open | pending D35+ (proposed D51) |
-| RR3–RR6, RR12 | Invalid reorder body (400 vs 422, order of checks); table without `sortableRows`; upper bound on `keys`; `1` vs `"1"`; string key trimming | Open | pending D35+ (proposed D52) |
-| VR6, VR7, VR9 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | pending D35+ (proposed D53) |
+| U1 | Nullable boolean filter (any / `1` / `0`) | Open | **Decided:** D35 |
+| U2 / RS4 | Who validates a filter `default`, and who applies it | Open | **Decided:** D36 |
+| U3 / RS7 / RR9 | Empty `filter[x]=` vs a missing filter | Open | **Decided:** D37 |
+| U4 / VUE1 | Global table `action`: method, payload, response | Open | **Decided:** D39 |
+| U5 / VUE2 / VUE3 | Canonical success and error shape of an action visit | Open | **Decided:** D40 |
+| VUE4 | Where the 303 goes when the action ran in a dashboard widget | Open | **Decided:** D40 (widgets may use plain JSON) |
+| RS1 | A reason `invalid` in `meta.ignored` instead of 422 for a bad filter value | Closed by S9 + D32 (422 only) | **Confirmed** in D41 |
+| RS2 | Filter names unique? | Open | **Decided:** D41 |
+| RS3 / INT-a | `perPage` not in the table's options: silent fallback, `meta.ignored`, or 422 | Open (crates fall back silently when options exist) | **Decided:** D42 (fallback **and** `meta.ignored` as `not_allowed`, never 422) |
+| RS5 / SP16 / VR8 | `meta.filters` state of a boolean filter (`true`/`false` vs `"1"`/`"0"`) | Open (question 16) | **Decided:** D38 |
+| RS6 | `page.back.href`: `href` or `localHref` | Open | **Decided:** D46 |
+| RS8 | Values of an `async_select` filter (string vs integer) | Open | **Decided:** D38 / D41 |
+| RS9 | Leniency of the options request (`limit`, `cursor`) | Open | **Decided:** D42 |
+| RS10 | JSON answer to a non-preset form's plain redirect | Open | **Decided:** D46 |
+| RS11 | Reason for `filter[k]` when `k` is a visible column's `filterable_by` key | Open | **Decided:** D41 |
+| RS12 | Control characters in filter values and search terms | Open | **Decided:** D41 |
+| VUE5–VUE6, VUE8–VUE9, VUE15, VUE17 | `can` vs command keys; row link precedence; empty or broken `confirm`; confirmed links; §2.3 prose example still shows the old command shape | Open (VUE7, VUE14, VUE16 are notes, not decisions) | **Decided:** D43 |
+| VUE10 | `meta.ignored` notice and dictionary keys | Open | **Decided:** D44 |
+| VUE11–VUE13 | Select `nullable` / `multiple` / `[]`; a value outside the options; `field.attrs` on a select | Open | **Decided:** D45 |
+| SP14 / Q14 | Response headers and rate limits in the case DSL | Open | **Decided:** D47 |
+| SP15 / Q15 | Machine check of unique input names (D28) | Open (would be breaking) | **Stays open** (would be breaking); D41 adds filter names and D52 `String(key)` uniqueness and a `keys` bound to the same "documented, not machine-checked" list |
+| INT-b | 422 on a bad filter during a full document or Inertia visit returns raw JSON, not a page | Open | **Decided:** D48 (the page is rendered with `props.errors` and the bad filter dropped; 422 stays for plain-JSON clients) |
+| INT-c, INT-d, INT-e | Detail page kind; stat values beyond number/money (text, date, datetime, badge, link); lazy stat widget | Open (still-open items 5–6 overlap) | **Proposal only** (D49, `docs/proposals/0001-detail-page-and-stat-values.md`), not a wire rule. Later stage: SPEC-1 |
+| INT-f | Fixed sort for a lazy table widget | No spec change: `table.sort.default` + `features.sort: false` already define it | Backend API in xitekit-rs (RS-4); noted in the D49 proposal |
+| VR1, VR2, VR10, RR7, RR8 | 429 countdown; 429 on non-submit `/_xk/` JSON calls; throttle key on `profile.*` / non-preset forms; keeping email after a throttled Inertia submit | Open | **Decided:** D50 |
+| VR3–VR5, RR1, RR2, RR11 | D28 renderer fail-closed; D29 humanize / warn / dictionary list / `xk.i18n`; D27 key below a built-in name; D29 enforced by a library on read; `X-Inertia-Error-Bag` | Open | **Decided:** D51 |
+| RR3–RR6, RR12 | Invalid reorder body (400 vs 422, order of checks); table without `sortableRows`; upper bound on `keys`; `1` vs `"1"`; string key trimming | Open | **Decided:** D52 |
+| VR6, VR7, VR9 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | **Decided:** D53 |
 
 Still open on `main` and **not** scheduled as a launch task (see SPEC-2): Q16 (`state.token` issue and rotation), Q18 (`tags` / `text_list` as string arrays), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), 2 (optimistic lock precision), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), 8 (delta comparison period), 9 (layout without `shared.xk.layout` on non-auth pages), 10 (fractional and large numbers, including integer keys above 2^53−1), 12 (widget width without `span`), 13 (which display links may leave the app).
 
@@ -164,4 +164,4 @@ Suggested order if the owner wants a sequence: (a) question 10 / integer keys ab
 
 ### Out of scope here
 
-Anything already listed as pending D35+ or as SPEC-1. The PHP package.
+Anything XIT-077 decides (D35–D53) or SPEC-1 covers. The PHP package.
