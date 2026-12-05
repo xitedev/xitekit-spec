@@ -930,11 +930,25 @@ Answers how a renderer runs a `kind: "modal"` command (on a table row or toolbar
 
 Fixtures: `common/defs/formRef/valid/{id-only,with-endpoint}.json`, `common/defs/formRef/invalid/{endpoint-absolute,endpoint-protocol-relative,endpoint-trailing-slash,endpoint-with-query,missing-form,unknown-mode}.json`, `form/defs/loadRequest/{valid,invalid}/`, `command/valid/row-modal.json`.
 
+## Field values (0.5.0-alpha.3)
+
+### D60. `tags` and `text_list` values
+
+Answers Q18 (`tags` and `text_list` as string arrays). Additive; both field types lose their "provisional" mark.
+
+- **Wire value.** The value of both fields, in form `values`, a save body and a resolve patch, is a JSON array of strings (`field.schema.json#/$defs/stringListValue`): never a joined string (`"a,b"`), never objects (`{value, label}`). Empty is `[]`; a server reads a `null` or absent value from a client as `[]`. Items are at most 255 characters, and a request carries at most 1000 items (a bound against oversized bodies; a field's `maxItems` is the user-facing limit).
+- **`tags`** is a set of labels shown in the order given. The server trims each item (Unicode White_Space, as D37), drops empty items and exact duplicates (the first occurrence wins, compared after the trim, case-sensitively) and keeps the order. `allowCreate: false` accepts only labels in `suggestions` (an item outside them is 422 under `<name>.<index>`, the index in the list as sent); without `allowCreate`, or with `true`, any label is accepted and `suggestions` are only offered. `suggestions` SHOULD be unique, not empty and at most 255 characters (documented, not machine-checked: tightening it would reject fields that validated before).
+- **`text_list`** is an ordered list of short texts (aliases, lines). The server trims each item and drops empty items; duplicates are kept and the order is significant.
+- **Limits.** More items than `maxItems` (after empty items are dropped) is 422 under `<name>`; an item over 255 characters, or one that is not a string, is 422 under `<name>.<index>`. Field `rules` add to these.
+- **Renderers** send the array as edited (they MAY trim and drop empty items first); a `tags` input offers `suggestions` and, unless `allowCreate` is `false`, accepts new labels. Table cells keep their own shape (`v` may already be a string array).
+
+Fixtures: `field/defs/stringListValue/{valid,invalid}/` (a joined string, a number, an object item, a 256-character item, `null`), `field/valid/tags-closed.json`, `field/invalid/{tags-max-items-zero,text-list-unknown-key}.json`.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), ~~**Q18**~~ (`tags` and `text_list` as string arrays; resolved by D60), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
 
 New in 0.2.0-alpha.0:
 
