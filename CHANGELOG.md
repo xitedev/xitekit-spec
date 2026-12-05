@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0-alpha.10] - 2026-12-05
+
+Optimistic lock version (D67, answers open question 2). Additive.
+
+### Added
+
+- **D67:** `form.schema.json#/$defs/lockVersion` and an optional `version` on `model`, `saveRequest`, `saveResponse.model` and `conflictResponse`: an opaque concurrency token (1 to 128 characters of `[A-Za-z0-9._~-]`). When the loaded model has it, it is the lock instead of `updatedAt`; an update without it is not applied unlocked (409). The client returns it unchanged and reloads after a 409. Content-derived tokens MUST be a keyed MAC when any input is hidden or masked. The objects stay closed: send it only to clients on 0.5.0-alpha.10 or later.
+- Fixtures `form/valid/{model-version,model-version-only}.json`, `form/invalid/model-version-{empty,bad-char,too-long}.json`, `form/defs/saveRequest/{valid/with-version,invalid/version-number}.json`, `form/defs/conflictResponse/{valid/with-version,invalid/version-empty}.json`, `form/defs/saveResponse/valid/updated-with-version.json`.
+
+### Changed
+
+- The `model.updatedAt` and `conflictResponse` descriptions, the detail `model` description (and the generated `types/index.d.ts`), Q22, D54, D59 and D66 notes, `docs/detail.md`, `docs/02-schema-contract.md` §5 and §8.24; open question 2 is resolved (also in `docs/backlog.md`).
+
+### Known gaps
+
+- No access case for `version`: the case DSL resource declares only an `updatedAt` column.
+
 ## [0.5.0-alpha.9] - 2026-12-05
 
 Locked state tokens (D66, answers Q16). No JSON shape changes and no fixture changes its verdict.
