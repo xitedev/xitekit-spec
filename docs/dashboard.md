@@ -225,7 +225,7 @@ No password comes back in either answer (D20). `page/valid/auth-login-throttled.
 
 **Errors without a field (D27).** A renderer MUST show every error whose key matches no rendered field (the field's `name`, the `<name>_confirmation` input of a field with `confirmation: true`, or a path below the name such as `name.uk`) in the form-level error alert, as escaped plain text; hidden inputs and `visible: false` fields count as not rendered. There is no reserved form-level key. So the throttle message under `email` is visible on an `auth.twofactor` form, which has no `email` field.
 
-**Unique input names (D28).** Input names are unique within a form: no two fields share a `name`, and a field with `confirmation: true` owns `<name>_confirmation`, which no other field may use. This matters when a server adds fields to a preset (§8.6): an application field `email` on a `profile.edit` that has one, or a `password_confirmation` field next to `password` with `confirmation: true` on `auth.register`, makes values and errors ambiguous. JSON Schema cannot check it, and `check:schema` does not yet (open question 15).
+**Unique input names (D28).** Input names MUST be unique within a form: no two fields share a `name`, and a field with `confirmation: true` owns `<name>_confirmation`, which no other field may use. This matters when a server adds fields to a preset (§8.6): an application field `email` on a `profile.edit` that has one, or a `password_confirmation` field next to `password` with `confirmation: true` on `auth.register`, makes values and errors ambiguous. JSON Schema cannot check it, and `check:schema` does not yet (open question 15).
 
 ### Preset titles, submit labels and field labels
 

@@ -1445,7 +1445,7 @@ export interface FormBody {
    */
   values: {};
   /**
-   * Input names are unique within a form: no two fields share a `name`, and a `text` field with `confirmation: true` also owns `<name>_confirmation`, which no other field may use (docs/decisions.md, D28). Values, errors and re-sent input are keyed by name. JSON Schema cannot express this across items; it is a backend and renderer requirement.
+   * Input names MUST be unique within a form: no two fields share a `name`, and a `text` field with `confirmation: true` also owns `<name>_confirmation`, which no other field may use (docs/decisions.md, D28). Values, errors and re-sent input are keyed by name. JSON Schema cannot express this across items; it is a backend and renderer requirement.
    */
   fields: Field[];
   /**
@@ -1712,7 +1712,7 @@ export interface AuthLinks {
   register?: NavHref;
 }
 /**
- * Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset: an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). A field the server adds whose name has no dictionary label carries `label` (D29).
+ * Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset: an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). A field the server adds that no dictionary row labels (docs/dashboard.md, "Field labels") MUST carry `label` (D29).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "presetRules".
@@ -2838,7 +2838,7 @@ export interface XitekitPageErrors {
   [k: string]: string | undefined;
 }
 /**
- * Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props (and `errors`, D33), so `schema` and `xk` are absent. A partial response carries `data` (a table page re-queried with `only: ["data"]`) and/or `errors`, nothing else, and at least one of them. A server SHOULD send `errors` (`{}` when there are none) in every response, partial reloads included; a renderer treats an absent `errors` on a partial reload as `{}` for the table's own error area, never as "no change" (docs/decisions.md, D33). A full visit is validated against `#/$defs/props`.
+ * Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props (and `errors`, D33), so `schema` and `xk` are absent. A partial response carries `data` (a table page re-queried with `only: ["data"]`) and/or `errors`, nothing else, and at least one of them. A server SHOULD send `errors` (`{}` when there are none) in every response, partial reloads included; a renderer MUST NOT treat an absent `errors` on a partial reload as "no change" for the table's own error area, where it counts as `{}` (docs/decisions.md, D33). A full visit is validated against `#/$defs/props`.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "partialProps".
