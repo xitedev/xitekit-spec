@@ -616,7 +616,7 @@ A renderer SHOULD tell the user that parameters of the address were not applied:
 | `ui.table.ignored.not_allowed` | {param}: not allowed for this table |
 | `ui.table.ignored.disabled` | {param}: switched off for this table |
 
-`{param}` is the line described above. The owner's first text of `not_allowed` said "for this column"; it became "for this table" because D42 (amended) also reports a `perPage` value as `not_allowed`, which is not a column. In uk, ru and ka, "masked" is translated as masked (замаскований, замаскированный, დაფარული), never as hidden: a hidden column is absent and reported as `unknown` (Q13). The uk and ru texts are translations of the en ones; the ka texts are a best translation awaiting native review (Q21, extended). With these keys the dictionaries have 149 keys, 120 of them under `ui.*`.
+`{param}` is the line described above. The owner's first text of `not_allowed` said "for this column"; it became "for this table" because D42 (amended) also reports a `perPage` value as `not_allowed`, which is not a column. In uk, ru and ka, "masked" is translated as masked (замаскований, замаскированный, დაფარული), never as hidden: a hidden column is absent and reported as `unknown` (Q13). The uk and ru texts are translations of the en ones; the ka texts are a best translation awaiting native review (Q21 of the 0.1.0-alpha.1 list, extended; not open question 21). With these keys the dictionaries have 149 keys, 120 of them under `ui.*`.
 
 **Why.** A bookmark or a hand-edited URL that silently shows another list than asked for looks like a bug; a quiet notice explains it without blocking the table. The keys move from a renderer dictionary into the shared ones, so every renderer and the server-side i18n prop use the same text.
 
@@ -664,9 +664,9 @@ No previously valid case is rejected: `headers` and `throttle` are new optional 
 
 ### D49. Proposal, not a decision: a detail page and richer stat values
 
-Owner decision to defer. Answers INT-c (raised during this release: a single-record detail page kind, and stat values beyond number and money such as text, dates, badges and links).
+Owner decision to defer. Answers INT-c (raised during this release: a single-record detail page kind, and stat values beyond number and money such as text, dates, badges and links), INT-d (a `date`/`datetime` stat for "most recent record" cards), INT-e (a lazy stat) and INT-f (a fixed sort for a lazy table widget).
 
-Too large for this release: a new page kind, a new stat value model, and renderer and backend work. No schema, fixture or type is added. `docs/proposals/0001-detail-page-and-stat-values.md` is a non-normative proposal: a `kind: "detail"` page (sections of labelled read-only values in the cell shape, commands reusing `command.schema.json` and D39/D40, relation tables as dashboard table widgets, `back`, `model.updatedAt`, 404 outside the scope, masked and hidden values as Q3/B1), and stat variants (`text`, `date`/`datetime`, `badge`, `link` with `localHref`) that keep today's stats valid. New open questions 20 and 21 track it.
+Too large for this release: a new page kind, a new stat value model, and renderer and backend work. No schema, fixture or type is added. `docs/proposals/0001-detail-page-and-stat-values.md` is a non-normative proposal: a `kind: "detail"` page (sections of labelled read-only values in the cell shape, commands reusing `command.schema.json` and the existing requests: row commands with `rowKey`, or global commands with `{}` on an endpoint that names the record, relation tables as dashboard table widgets, `back`, `model.updatedAt`, 404 outside the scope, masked and hidden values as Q3/B1), stat variants (`date`/`datetime` first, then `text`, `badge`, `link` with `localHref`) that keep today's stats valid, and a lazy stat (`url` instead of `value`, loaded like a lazy table widget: plain JSON under `/_xk/` with `X-Xitekit: 1`, the answer exactly `{value, delta?}`, a skeleton while loading, the widget error state on failure, no polling). It also records that a fixed sort for a lazy table widget needs no spec change: `table.sort.default` with `features.sort` off already gives it (`docs/dashboard.md`, "Features"). Open questions 6, 20 and 21 (the numbered list below) track it.
 
 ### Question map (0.3.0-alpha.2)
 
@@ -705,8 +705,13 @@ Too large for this release: a new page kind, a new stat value model, and rendere
 | SP15 machine check of unique input names | stays open (15); D41 adds filter names |
 | INT-b invalid filter values on Inertia visits | D48 |
 | INT-c detail page, richer stat values | D49 (proposal only; open questions 20, 21) |
+| INT-d `date`/`datetime` stat ("most recent record") | D49 (proposal only, first-priority variant; open question 21) |
+| INT-e lazy stat | D49 (proposal only; open question 6) |
+| INT-f fixed sort for a lazy table widget | no spec change: `table.sort.default` with `features.sort` off (D49 records it) |
 
 ## Still open
+
+Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–21 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
 
 From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation).
 
@@ -720,7 +725,7 @@ New in 0.2.0-alpha.0:
 New in 0.3.0-alpha.0:
 
 5. **Widget refresh** (deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs.
-6. **More widget types** (deferred). Charts, lists, progress, and lazy stats (`url` on a stat) are not defined. Charts need a data shape that stays value-only on the wire.
+6. **More widget types** (deferred). Charts, lists and progress are not defined. Charts need a data shape that stays value-only on the wire. Lazy stats (`url` on a stat) are sketched in `docs/proposals/0001-detail-page-and-stat-values.md` (D49, section 3): loaded like a lazy table widget, the answer exactly `{value, delta?}`; not part of the contract yet.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
 8. **Delta comparison period.** The delta carries no "vs last month" text; today the stat `label` has to say it. A `delta.label` or `period` key is possible later.
 9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
@@ -740,5 +745,5 @@ New in 0.3.0-alpha.2:
 17. **`nullable` on filters other than `boolean`** (D35). `filter.schema.json` allows `nullable` on every filter type, but only the boolean case is defined. Does it add a "no value" choice to a `select` or a range, and on which wire value?
 18. **Machine check of filter `default` validity** (D36). `check:schema` could reject a filter whose `default` does not fit its `type`, `options` and `state` (a string on a boolean filter without `options`, a value outside the `options`). That rejects tables that validated before, so it waits for a breaking release.
 19. **`attrs` allowlist for `select`** (D45). The `attrs` allowlist was written for text inputs; a select has no defined `attrs` in this version. Which attributes, if any, should a select accept?
-20. **A detail page kind** (D49). A `kind: "detail"` page for one record: sections of read-only values, commands, relation widgets (`docs/proposals/0001-detail-page-and-stat-values.md`).
-21. **Stat value types** (D49). `text`, `date`/`datetime`, `badge` and `link` stats next to today's number and money stats, without invalidating them (same proposal).
+20. **A detail page kind** (D49, not Q20). A `kind: "detail"` page for one record: sections of read-only values, commands, relation widgets (`docs/proposals/0001-detail-page-and-stat-values.md`).
+21. **Stat value types** (D49, not Q21). `date`/`datetime` first ("most recent record" cards), then `text`, `badge` and `link` stats, next to today's number and money stats, without invalidating them (same proposal).
