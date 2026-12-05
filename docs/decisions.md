@@ -1147,6 +1147,36 @@ The draft said only that `POST {endpoint}/upload/{name}` "returns a temporary to
 
 **Why.** Objects for both kinds of item keep the value unambiguous whatever the key type (a numeric or string media id never looks like a token), and keep it open for later keys. One file per request keeps progress, failure and retry per file. Reusing D66's handle, binding and refusal rules gives upload tokens the same hygiene as locked-state tokens; binding to login session, form and field makes a copied token useless elsewhere. Treating an absent field as "untouched" and requiring every kept id to be listed means no client or server shortcut can detach media silently.
 
+## Live validation and translatable values (0.6.0-alpha.2)
+
+### D70. The record of a live validation
+
+`validateRequest` was `{values, field}` only, so on an edit form the server could not tell which record the values belong to, and a record-aware rule (a `unique` rule that must ignore the record itself, a rule that compares with the stored value) reported a false error that the save would not. Additive in the schema; like D64 and D67, `validateRequest` stays a closed object, so a renderer sends `key` only to a backend pinned on 0.6.0-alpha.2 or later.
+
+1. **Request.** `validateRequest` gains an optional `key` (`common.schema.json#/$defs/key`). A client sends the form's `model.key`, with the JSON type it received, when the form has a `model`; no `key` for a form that creates. Nothing else of the model travels (no `updatedAt`, `version` or `locked`): a validation never writes. The server resolves `12` and `"12"` exactly as `PUT {endpoint}/{key}` would.
+2. **Order.** `400` without `X-Xitekit` (D24), then session and CSRF (`401`, `419`), then the throttle (`429`, D50), then the record: the server loads it through the actor's scope as the modal load (D59) and the save do, scope first (`404` outside it or for an unknown key), then the form's ability (`403`), both with an empty body or `errorBody`. A `key` that is not a valid key (an object, `..`, an unsafe integer) is the same `404` as an unknown key, never a `422` that names it. No rule runs before the record is loaded.
+3. **What is validated.** The server validates `field` only when the save of that record by this actor would write it. For a field that is absent for the actor, `masked`, `readonly` or `visible: false`, it answers `{errors: {}}` and runs no rule. Values sent for fields the save would ignore (§6a.6) are replaced by the stored ones before cross-field rules run, so validation is never an oracle for a value the actor cannot see. Locked values (D66) come from the stored state for (form, actor, `key`); when that state is ambiguous, rules that depend on them are skipped, never refused.
+4. **Without `key`.** The server behaves as before D70: it authorizes against the form (never the create ability alone), MAY skip record-aware rules, and MUST NOT answer `403` or `404` only because `key` is absent. A form that cannot edit a record (a create-only form, the `auth.*` and profile presets) MUST ignore `key` and load nothing. A server that runs no record-aware rule MAY skip the load; it then answers as without `key`.
+5. **Answers.** Unchanged: `200` with `validateResponse`, or `422` with `validation-error.schema.json`. A renderer that gets `403` or `404` from a live validation shows no field error, keeps the form open, and stops live validation for that form; it MAY say once that the record is gone or forbidden.
+
+**Behaviour to adopt.** Renderers send `key` with live validation on edit forms, to peers on 0.6.0-alpha.2 or later; servers that validate live resolve it with the rules above. A request without `key` keeps its meaning. Fixtures: `form/defs/validateRequest/valid/{edit-key,edit-string-key}.json`; `form/defs/validateRequest/invalid/{key-object,key-null,key-dot-dot,key-above-safe,key-empty-string}.json`. No access case: the case DSL has no record-aware validation rule to express the unique-ignores-itself answer.
+
+**Why.** The URL of `/validate` carries no key (unlike `PUT {endpoint}/{key}`), and the body is the only place left. Reusing the scope rules of the load, and validating only what the save would write, keeps a key from being a way to probe records or hidden values. `/resolve` and options requests have the same gap; they are open question 24.
+
+### D71. Translatable values of every field type
+
+`field.schema.json` said a translatable value "becomes `{locale: text}`", which fits text-like fields only, while `translatable` sits on the base of every field type. Additive: no schema shape changes.
+
+1. **Types.** `translatable` is defined for `text` (not a password, hidden or number input, no `confirmation`), `textarea`, `rich_text`, `markdown`, `tags`, `text_list`, `select`, `radio`, `checkbox` and `key_value`. Servers SHOULD NOT mark any other type translatable (`boolean`, `datetime`, `time`, `money`, `phone`, `async_select`, `file`, `media_gallery`, `component`, password, hidden and confirmation inputs).
+2. **Value.** An object keyed by the field's `translatable` locales, each holding a value of the field type itself: a string for the text types (as before), a string array for `tags` and `text_list` (D60 per locale), an object for `key_value`, the option value (or values, with `multiple`) for the option types. The server sends every listed locale, with the type's empty value (`""`, `[]`, `{}`, `null`) when it has none. A `masked` translatable field carries its mask string, not an object; a renderer shows it masked as a whole, with no locale switch.
+3. **Save.** The server ignores locales in a submitted value that `translatable` does not list and keeps the stored ones; a listed locale absent from the submitted object is left unchanged. A non-object value for a translatable field is a `422` under `<name>`, never stored as one locale or as the whole value. Cleaning, de-duplication and limits (D60's 1000 items, `maxItems`) apply per locale; `required` is the server's per locale, with `""`, `[]` and `{}` empty.
+4. **Errors.** Under `<name>.<locale>`; for `tags` and `text_list` an item is `<name>.<locale>.<index>` (D60's `<name>.<index>` per locale). `key_value` errors stay under `<name>.<locale>`, because its keys are not error-key segments. D27 matches all of them to the field.
+5. **Renderers.** A renderer edits each locale with the type's own control. A renderer that does not edit a type per locale MUST show the field read-only or unsupported and send the value back unchanged (or omit it); it MUST NOT send a non-object value. Dependent fields (`dependsOn`) depend on the whole value; resolve and validate send it whole, and an options request never sends it in `values[name]` (it is an object, D58), even when the type alone would be a list or a scalar.
+
+**Behaviour to adopt.** Renderers MAY extend per-locale editing to the listed types and MUST keep the floor of item 5; servers store and validate per locale as above. Fixtures: `field/valid/tags-translatable.json`; `form/valid/translatable-tags.json` (`{"en": ["a"], "uk": []}`); `validation-error/valid/translatable-item.json` (`keywords.uk.2`, `title.en-US`).
+
+**Why.** The base schema already allowed `translatable` everywhere; reading the value as "the type's own value per locale" keeps every existing text payload valid and gives the other types one meaning instead of none. The excluded types have no per-locale meaning, or a protocol (uploads, options labels) that is not per locale.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1187,3 +1217,7 @@ New in 0.3.0-alpha.2:
 21. ~~Stat value types~~ (D49, not Q21). Resolved by D55: `valueType` `text`, `date`, `datetime`, `badge`, `link`.
 22. ~~An upper bound on reorder `keys`~~ (D52). Resolved by D68 (5): `maxItems: 500`.
 23. ~~`errors` required on partial reloads~~ (D33, D53). Resolved by D68 (6).
+
+New in 0.6.0-alpha.2:
+
+24. **The record of `/resolve` and options requests** (D70). `resolveRequest` and `GET {endpoint}/options/{name}` carry no record either, so record-dependent `displayIf` / `isRequiredWhen`, options that exclude the record itself, and locked values keyed by record cannot be resolved on edit forms. An optional `key` with D70's rules is the likely answer.
