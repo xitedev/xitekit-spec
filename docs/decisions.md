@@ -137,7 +137,7 @@ The canonical scale of an amount is the ISO 4217 minor unit (List One, edition r
 
 ### S3. Steps without a body
 
-A protocol step without `body` and `bodyFile` expects no body: empty for 204 and 302; for 403 and 404 either empty or exactly `{message}` (`common.schema.json#/$defs/errorBody`), whose text is not compared. A 429 (D26) always has that body: a 429 step without `body` expects exactly `{message}`. A 409 from a form save has its own body (`form.schema.json#/$defs/conflictResponse`) and is written out in full. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
+A protocol step without `body` and `bodyFile` expects no body: empty for 204, 302 and 303; for 400, 403 and 404 either empty or exactly `{message}` (`common.schema.json#/$defs/errorBody`), whose text is not compared. A 429 (D26) always has that body: a 429 step without `body` expects exactly `{message}`. A 409 from a form save has its own body (`form.schema.json#/$defs/conflictResponse`) and is written out in full. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
 
 ### S9. Invalid filters, the legacy filter string, reorder
 
@@ -404,7 +404,7 @@ A `boolean` filter has three client states, and each has one rule:
 - `default: true` and `default: false` are valid on a boolean filter without `options` (D36).
 - `nullable` on a filter of another type is not interpreted by this decision; that stays open (open question 17).
 
-**Behaviour to adopt.** A backend that matched NULL rows for `filter[x]=0` on a `nullable` boolean filter (reading "no" as false or NULL) now matches false only; a "not set" choice needs `options`. A renderer that offered a two-state switch for a `nullable` filter, or one without a `default`, offers the three states. No JSON shape changes.
+**Behaviour to adopt.** A backend that matched NULL rows for `filter[x]=0` on a `nullable` boolean filter (reading "no" as false or NULL) now matches false only; a "not set" choice needs `options`. A renderer that offered a two-state switch for a `nullable` filter, or one without a `default`, SHOULD offer the three states (a two-state switch only when the filter is not `nullable` and has a `default`). No JSON shape changes.
 
 **Why.** One wire value per state keeps the query string, `meta.filters` (D38) and bookmarks unambiguous. A `0` that also matched NULL would make "no" mean two things, and the SQL comparison `col = false` does not match NULL in any database, so backends agree without special cases. A "not set" choice is a product decision, and `options` (D32) already carries such choices.
 
@@ -436,7 +436,7 @@ JSON Schema cannot express the cross-key check (a `default` against the same fil
 - A filter that is not sent to the actor (gated away by a policy) has no default applied.
 - A default applies on every table surface, per the query the server receives: page tables and the lazy tables of dashboard widgets whose `features.filters` is on. A widget with `features.filters` off applies no filter at all, its defaults included (`docs/dashboard.md`).
 - A renderer MUST therefore send the blank form that matches the filter's `state` (`filter[x]=`, `filter[x][]=`, `filter[x][from]=&filter[x][to]=`, D37) when the user clears a filter that has a `default`, and SHOULD omit the parameter when the user clears a filter without one.
-- The blank form persists. A renderer that takes its control state from `meta` (D38, D40 "Location of the 303") sees a cleared filter only as an absent `meta.filters.x` (D37), the same as a filter whose invalid value was dropped (D48). For a filter that has a `default` and is absent from `meta.filters`, the renderer MUST keep sending the blank form on every later request of the table (sort, page, search, other filters) until the user sets a value or resets; otherwise the next request carries no parameter and the server applies the default again.
+- The blank form persists. A renderer that takes its control state from `meta` (D38, D40 "Location of the 303") sees a cleared filter only as an absent `meta.filters.x` (D37), the same as a filter whose invalid value was dropped (D48). For a filter the user cleared (its control is shown: a page table, or a widget table with `features.filters` on) that has a `default` and is absent from `meta.filters`, the renderer MUST keep sending the blank form on every later request of the table (sort, page, search, other filters) until the user sets a value or resets; otherwise the next request carries no parameter and the server applies the default again.
 
 **Behaviour to adopt.** This changes what a backend that ignored `default` did: xitekit-rs (R2c) serializes and checks `default` but does not apply it. The spec has no released version, so this is recorded as an owner decision in the pre-release, and `CHANGELOG.md` lists it under "Behaviour to adopt". No JSON shape changes.
 
