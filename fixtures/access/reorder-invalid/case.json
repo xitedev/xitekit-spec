@@ -10,7 +10,7 @@
     "8.3.2",
     "6a.7"
   ],
-  "description": "A reorder call is checked in the order of D52: without X-Xitekit it is 400, and a body that is not a reorder request (an unknown op, key together with keys, an order with one key, the same row twice by String(key), a path-like key) is 400 with {message} or no body, for every actor, before the scope (404) and the ability (403) checks: the manager's call on a key of another team and the readonly actor's calls are 400 too. An in-scope up at the edge is 204 and changes nothing (403 without the reorder ability). effects.db holds the unchanged positions.",
+  "description": "A reorder call is checked in the order of D52: without X-Xitekit it is 400, and a body that is not a reorder request (an unknown op, key together with keys, an order with one key, the same row twice by String(key), a path-like key) is 400 with {message} (its text not compared), for every actor, before the scope (404) and the ability (403) checks: the manager's call on a key of another team and the readonly actor's calls are 400 too. An in-scope up at the edge is 204 and changes nothing (403 without the reorder ability). effects.db holds the unchanged positions.",
   "id": "access/reorder-invalid",
   "kind": "scenario",
   "leaks": [
