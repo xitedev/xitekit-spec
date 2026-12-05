@@ -83,7 +83,7 @@
       "uniqueItems": true
     },
     "default": {
-      "description": "Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it. It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`, an integer within `safeInteger` for `number`, fractional values being open question 10); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (open question 18). D36.",
+      "description": "Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it, and a renderer keeps sending that blank form on later requests while the filter is absent from `meta.filters`. It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`, an integer within `safeInteger` for `number`, fractional values being open question 10); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (open question 18). D36.",
       "$ref": "#/$defs/value"
     }
   },
