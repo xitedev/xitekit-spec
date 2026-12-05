@@ -108,6 +108,28 @@
               }
             }
           }
+        },
+        {
+          "description": "D68: an external link is a plain `get` anchor, never a POST or an Inertia visit.",
+          "if": {
+            "type": "object",
+            "required": [
+              "external"
+            ],
+            "properties": {
+              "external": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "get"
+              }
+            }
+          }
         }
       ]
     },

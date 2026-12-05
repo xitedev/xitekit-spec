@@ -6,16 +6,16 @@ The batch of deferred breaking rules (D68, owner decision), answering open quest
 
 ### Breaking
 
-- **D68 (1) numbers:** every JSON number in the wire schemas is a safe integer (`common.schema.json#/$defs/safeInteger`); fractions travel as canonical decimal strings, money as `money.schema.json`. Applies to `scalar`, `attrs` and `formRef.fill` values, cell `v`, filter values and range bounds (so `meta.filters` and filter `default`), reveal `value`, diff values, and text field `min`/`max` (safe integer or decimal) and `step` (integer at least 1 or positive decimal).
-- **D68 (2) links:** breadcrumbs, form/detail/layout `back`, the layout brand `href` and the stat card `href` are `localHref`; a menu item `href` is `localHref` unless the item has `external: true`.
-- **D68 (3) unique names**, machine-checked by `check:schema`: form input names (D28), table filter names (D41), command keys within `buttons.global`, `buttons.row`, `actions` and detail `buttons` (D39).
-- **D68 (4) filter defaults**, machine-checked by `check:schema` against type, `options` and `state` (D36).
+- **D68 (1) numbers:** every JSON number in the wire schemas is a safe integer (`common.schema.json#/$defs/safeInteger`); fractions travel as canonical decimal strings, money as `money.schema.json`. Applies to `scalar`, option `value`, `attrs` and `formRef.fill` values, cell `v`, filter values and range bounds (so `meta.filters` and filter `default`), reveal `value`, diff values, and text field `min`/`max` (safe integer or decimal) and `step` (integer at least 1 or positive decimal).
+- **D68 (2) links:** breadcrumbs, form/detail/layout `back`, the layout brand `href` and the stat card `href` are `localHref` (no external URL, `mailto:`, `tel:`, `?query`- or `#fragment`-only link, `#` placeholder, dot or encoded-separator segment); a menu item `href` is `localHref` unless the item has `external: true`, and an external item's `method` is `get`.
+- **D68 (3) unique names**, machine-checked by `check:schema`: form input names (D28, also resolve patches and case-DSL forms), table filter names (D41), command keys within `buttons.global`, `buttons.row`, `actions`, detail `buttons` and per DSL `scope` (D39).
+- **D68 (4) filter defaults**, machine-checked by `check:schema` against type, `options` and `state` (D36): numbers safe integer or decimal string, dates `YYYY-MM-DD`, text not blank, no control characters, at most 255 characters; a present `options` array is authoritative.
 - **D68 (5)** `reorderRequest.keys` has `maxItems: 500`.
 - **D68 (6)** `page.schema.json#/$defs/partialProps` requires `errors`. `page/valid/partial-data.json` moved to `page/invalid/partial-data-without-errors.json`.
 
 ### Added
 
-- Valid and invalid fixtures for each rule (listed under D68 in `docs/decisions.md`); `check:schema` semantic checks `inputNameProblems`, `tableProblems`, `filterDefaultProblems` and detail button keys; five new gates.
+- Valid and invalid fixtures for each rule (listed under D68 in `docs/decisions.md`); `check:schema` semantic checks `inputNameProblems`, `tableProblems`, `filterDefaultProblems`, `caseInputProblems` and detail button keys; eight new gates.
 
 ### Changed
 

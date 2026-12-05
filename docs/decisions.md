@@ -151,6 +151,8 @@ Only the `phone` mask is defined (`•••• •• ` plus the last `keep` di
 
 ### Same-origin action URLs (0.3.0-alpha.0)
 
+*Since 0.6.0 breadcrumbs, back links, the brand `href`, stat card `href` and menu items without `external: true` are `localHref` too (D68 (2)); the list of display links below describes 0.3.0.*
+
 Every URL the client calls or navigates to as the result of an action is same-origin and app-relative. Two shared definitions cover all of them:
 
 | Definition | For | Accepts |
@@ -434,7 +436,7 @@ Owner decision. Answers U2 and RS4.
 | `state: "list"` (with `multiple`) | a non-empty list |
 | `state: "range"`, `date_range`, `number_range` | a range with at least one bound |
 | `text`, `date`, `async_select` | strings, as the query string would carry them; a list of strings for a `multiple` one |
-| `number` | a JSON number (an integer within `safeInteger`, D19; fractional values: open question 10) |
+| `number` | an integer within `safeInteger` (D19) or, for a fractional value, a decimal string (D68 (1)) |
 
 The **server** checks the default when it builds the table schema, not per request. An invalid `default` is a server configuration error: the server MUST NOT send that schema; it fails the build, the startup or the response that would carry the schema, and never answers the user with a 422 and never drops the default silently. A renderer does not validate `default`; it MAY ignore a `default` that does not fit its control.
 
@@ -726,6 +728,8 @@ No schema change: the `errorBody` description names every 429. No new fixture: `
 
 ### D51. Form rules for renderers and backends
 
+*Since 0.6.0 `check:schema` checks D28 (D68 (3)).*
+
 Owner decision. Answers VR3, VR4, VR5, RR1, RR2 and RR11.
 
 1. **D28 on a renderer.** A renderer MUST NOT render a form whose input names are not unique. It fails closed: an invalid-payload error in place of the form, no input and nothing that can submit; development builds SHOULD warn and name the repeated names. The names counted are every field `name` (hidden inputs and `visible: false` fields included) plus `<name>_confirmation` of a `type: "text"` field with `confirmation: true` (not of fields of other types). A backend library MAY enforce D28 and D29 both when it writes and when it reads a form: stricter than the schema is allowed, but such a check is not a spec requirement and no other implementation may depend on it (VR3, RR1).
@@ -795,7 +799,7 @@ No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures
 | U5, VUE2, VUE3 answers to an action call, canonical error shapes | D40 (`return` for the 303 `Location`; never `Referer`) |
 | VUE4 where an action of a dashboard widget lands | D40 (widget actions are JSON calls) |
 | RS1 an `invalid` reason instead of 422 | D41 (confirms S9 and D32: 422 only) |
-| RS2 unique filter names | D41 (documented, open question 15) |
+| RS2 unique filter names | D41 (machine-checked since D68) |
 | RS3, INT-a a `perPage` the table does not offer | D42 (amended: fallback, reported as `not_allowed`) |
 | RS5, SP16 `meta.filters` of a boolean filter | D38 |
 | RS6 `page.back.href`: `href` or `localHref` | D46 (stays `href`) |
@@ -829,7 +833,7 @@ No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures
 | VR3 a form with repeated input names in the renderer | D51 (fail closed) |
 | VR4 the D29 fallback: humanizing, which forms warn | D51 |
 | VR5 a key below a built-in field's name | D51 (next to the field or in the alert, never dropped) |
-| VR6 an absent and an unchanged `errors` after Inertia's merge | D53 (D33 corrected; open question 23) |
+| VR6 an absent and an unchanged `errors` after Inertia's merge | D53 (D33 corrected; `errors` required on partial reloads since D68) |
 | VR7 an empty asset version | D53 (D30: an absent header is a match for an unversioned backend) |
 | VR8, RR10 the applied state of a boolean filter | D38 (typed), cross-referenced by D53 |
 | VR9, RR13 case fixtures an implementation does not read | note, D53 (informative text in `docs/fixtures.md`) |
@@ -838,7 +842,7 @@ No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures
 | RR2 the D29 dictionary list, `ui.password.current`, a server's `xk.i18n` rows | D51 (one table in `docs/dashboard.md`; `current_password` only; renderer sets autocomplete) |
 | RR3 a body that is not a reorder request | D52 (400 before scope and ability) |
 | RR4 a table without `sortableRows` | D52 (404 after the header and body checks) |
-| RR5 an upper bound on `keys` | D52 (500, documented; `maxItems` is open question 22) |
+| RR5 an upper bound on `keys` | D52 (500; `maxItems` since D68) |
 | RR6 `1` and `"1"` in one `order` | D52 (unique by `String(key)`, 400) |
 | RR7 the email kept after a throttled Inertia submit | D50 (a SHOULD) |
 | RR9 an empty boolean filter value | D37 (no value), cross-referenced by D53 |
@@ -850,6 +854,8 @@ No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures
 SPEC-1 turns the proposal of D49 (`docs/proposals/0001-detail-page-and-stat-values.md`) into contract. Each open choice of the proposal is answered below. Every change is additive: no payload that validated against 0.3.0-alpha.2 is rejected, no existing fixture changes its verdict or expected output, and no behaviour of an existing call changes. A new page kind is new schema surface, so the release starts a new minor pre-release, `0.4.0-alpha.0` (`docs/versioning.md`), without a Breaking mark.
 
 ### D54. Detail page kind
+
+*Since 0.6.0 `back` is a `localHref` (D68 (2)) and button keys are machine-checked (D68 (3)).*
 
 Answers INT-c and open question 20. `kind: "detail"` (`schema/detail.schema.json`, `docs/detail.md`) is a page payload for one record, read-only, carried by the `Xitekit` component like every other kind (D16): props `schema`, `xk`, `errors`, no `data`. `page.schema.json#/$defs/payload` gains it as a fourth branch.
 
@@ -892,6 +898,8 @@ The case DSL cannot declare a lazy stat or a detail page yet, so no access case 
 ## Keys within the safe integer range (0.5.0-alpha.0)
 
 ### D57. Integer keys are safe integers
+
+*The other number-typed keys are bounded by D68 (1) in 0.6.0.*
 
 Answers the key part of open question 10 (SPEC-2). **Breaking.**
 
@@ -1101,20 +1109,20 @@ Answers open question 2. `updatedAt` has second precision, so two saves within t
 
 Owner decision (the batch of deferred breaking rules). Answers open questions 10 (the rest), 13, 15, 18, 22 and 23. **Breaking.**
 
-1. **Numbers on the wire (open question 10).** Every JSON number in the wire schemas is an integer within `common.schema.json#/$defs/safeInteger`; a value with a fractional part travels as a canonical decimal string (`#/$defs/decimal`), money as `money.schema.json` (D19 extended from dashboard stats to the whole contract):
-   - `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values;
+1. **Numbers on the wire (open question 10).** Every figure the wire schemas type is a JSON integer within `common.schema.json#/$defs/safeInteger`; a value with a fractional part travels as a canonical decimal string (`#/$defs/decimal`), money as `money.schema.json` (D19 extended from dashboard stats to the whole contract):
+   - `common.schema.json#/$defs/scalar`, option `value`s, `attrs` values, `formRef.fill` values;
    - `table-data.schema.json` cell `v` and its list items; `filter.schema.json` filter values, list items and range `from`/`to` (so `meta.filters` and filter `default`); `reveal.schema.json` `value`; `diff.schema.json` values;
    - `field.schema.json` text `min` and `max` (a safe integer or a decimal string) and `step` (a safe integer of at least 1 or a positive decimal string, `"0.01"`).
-   The column, filter or field type gives a string its meaning: a decimal string in a `number` filter or a numeric cell is a number, compared and formatted as one. A client MUST NOT turn a decimal string into a binary float to compare or round it. `case-protocol` `effects.db` cells (harness only) are unchanged.
-2. **Display links (open question 13).** Links that navigate inside the app are `localHref` (same-origin): breadcrumbs (`common.schema.json#/$defs/breadcrumb`), `page.back` of a form page, the detail page `back`, `back` of `layout.schema.json#/$defs/page`, the layout brand `href` and the dashboard stat card `href`. A menu item leaves the app only with `external: true`: without it `href` is `localHref`, with it any display link (`href`, `https:`, `mailto:`, `tel:` too). Cell links, media URLs, the brand logo, avatars and stat `link` values (D55) keep `href`: they show data that may point outside. A server that wants an external target in a narrowed place puts an app page in front of it, as D21 says for notifications.
-3. **Machine checks for unique names (open question 15).** `check:schema` rejects a form whose input names repeat (D28: field `name`s plus `<name>_confirmation`), a table whose filter `name`s repeat (D41), and a table whose command `key`s repeat within `buttons.global`, within `buttons.row` or within `actions` (D39), wherever a table appears (page, embedded widget, lazy table answer, case input).
-4. **Machine check of filter `default` (open question 18).** `check:schema` rejects a filter whose `default` does not fit it under D36 (a): one of the `options` (exact JSON value; a non-empty list of them for `multiple`), `true`/`false` for a boolean without `options`, a range whose bounds fit the type, otherwise a scalar or non-empty list of the filter's type (numbers: safe integers or decimal strings by item 1).
+   The column, filter or field type gives a string its meaning: a decimal string in a `number` filter or a numeric cell is a number, compared and formatted as one; the schemas accept any string there and enforce the canonical decimal form only on field limits and (by `check:schema`) filter defaults. A client MUST NOT turn a decimal string into a binary float to compare or round it. The values of untyped maps (form `values` and the `values` of save, resolve and validate bodies, component `props`, run `fields`) follow the same rule by this decision, without a schema check: the value of a numeric field is a safe integer or a decimal string. Structural integers (counts, lengths, sizes, depths) are not figures and keep their own bounds. `case-protocol` `effects.db` cells (harness only) are unchanged.
+2. **Display links (open question 13).** Links that navigate inside the app are `localHref` (same-origin): breadcrumbs (`common.schema.json#/$defs/breadcrumb`), `page.back` of a form page, the detail page `back`, `back` of `layout.schema.json#/$defs/page`, the layout brand `href` and the dashboard stat card `href`. A menu item leaves the app only with `external: true`: without it `href` is `localHref`, with it any display link (`href`, `https:`, `mailto:`, `tel:` too). Cell links, media URLs, the brand logo and avatars keep `href`: they show data that may point outside (stat `link` values were already `localHref`, D55). A `localHref` also rejects `?query`-only and `#fragment`-only links, `mailto:` and `tel:`, empty or dot segments and percent-escaped `.`, `/` or `\`: a placeholder `#` on a menu item is invalid, and a parent entry without a target of its own is a `group`. An external menu item is a plain `get` anchor (`method` other than `get` is invalid with `external: true`). A server that wants an external target in a narrowed place puts an app page in front of it, as D21 says for notifications.
+3. **Machine checks for unique names (open question 15).** `check:schema` rejects a form whose input names repeat (D28: field `name`s plus `<name>_confirmation`), a table whose filter `name`s repeat (D41), and a table whose command `key`s repeat within `buttons.global`, within `buttons.row` or within `actions` (D39), wherever a table appears (page, embedded widget, lazy table answer), and command keys within a detail page's `buttons`. In the case DSL it checks form field names, filter names and command keys per `scope`; DSL filters carry no `options` or `state`, so their defaults are not checked. A renderer that receives a form whose input names repeat still fails closed (D51).
+4. **Machine check of filter `default` (open question 18).** `check:schema` rejects a filter whose `default` does not fit it under D36 (a): one of the `options` (exact JSON value; a non-empty list of them for `multiple`), `true`/`false` for a boolean without `options`, a range whose bounds fit the type, otherwise a scalar or non-empty list of the filter's type: numbers as safe integers or decimal strings (item 1), dates as `YYYY-MM-DD`, text and `async_select` values not blank, without control characters, at most 255 characters (D37, D41). A present `options` array, even an empty one, is authoritative.
 5. **Reorder bound (open question 22).** `reorderRequest.keys` has `maxItems: 500`; more is a 400 like any body that breaks the definition (D52).
 6. **`errors` on partial reloads (open question 23).** `page.schema.json#/$defs/partialProps` requires `errors` (`{}` when there are none). A renderer no longer has to tell an absent `errors` from an unchanged one (D33, D53): a partial answer always carries the current errors. A full visit keeps the SHOULD of D33.
 
-**Breaking.** Payloads that validated against 0.5.0-alpha.10 and are now rejected: a fractional or unsafe JSON number in any place of item 1 (send a decimal string or a safe integer); an external URL in a narrowed link of item 2 (use a local page, or `external: true` on a menu item); a form, table or filter that breaks items 3 or 4 (these were already MUST rules, now checked); a reorder with more than 500 keys; a partial reload without `errors` (`page/valid/partial-data.json` moved to `page/invalid/partial-data-without-errors.json`). Fixtures: `field/valid/text-decimal-limits.json`, `field/invalid/text-{step-fraction,step-negative,step-zero,max-unsafe,min-trailing-zero}.json`, `common/defs/attrs/invalid/{fraction-value,unsafe-integer}.json`, `reveal/{valid/decimal-string,invalid/fraction-number}.json`, `table-data/invalid/{cell-fraction-number,cell-unsafe-integer,filter-fraction-number}.json`, `table/defs/reorderRequest/{valid/order-500-keys,invalid/order-501-keys}.json`, `menu/{valid/external-href-with-flag,invalid/external-href-without-flag}.json`, `common/defs/breadcrumb/{valid/local,invalid/https}.json`, `dashboard/defs/stat/invalid/href-external.json`, `form/invalid/duplicate-input-name.json`, `table/invalid/{duplicate-filter-name,duplicate-global-key}.json`, `filter/{valid/number-default-decimal,invalid/boolean-default-string,invalid/default-outside-options,invalid/number-default-fraction}.json`.
+**Breaking.** Payloads that validated against 0.5.0-alpha.10 and are now rejected: a fractional or unsafe JSON number in any place of item 1 (send a decimal string or a safe integer); in a narrowed link of item 2 an external URL, `mailto:`, `tel:`, a `?query`- or `#fragment`-only link (`#` placeholders included) or a dot or encoded-separator segment (use a local page, a `group`, or `external: true` on a menu item); an external menu item with `method: "post"`; a form, table or filter that breaks items 3 or 4 (these were already MUST rules, now checked); a reorder with more than 500 keys; a partial reload without `errors` (`page/valid/partial-data.json` moved to `page/invalid/partial-data-without-errors.json`). Fixtures: `field/valid/text-decimal-limits.json`, `field/invalid/text-{step-fraction,step-negative,step-zero,max-unsafe,min-trailing-zero}.json`, `common/defs/attrs/invalid/{fraction-value,unsafe-integer}.json`, `reveal/{valid/decimal-string,invalid/fraction-number}.json`, `table-data/invalid/{cell-fraction-number,cell-unsafe-integer,filter-fraction-number}.json`, `table/defs/reorderRequest/{valid/order-500-keys,invalid/order-501-keys}.json`, `menu/{valid/external-href-with-flag,invalid/external-href-without-flag}.json`, `common/defs/breadcrumb/{valid/local,invalid/https}.json`, `dashboard/defs/stat/invalid/href-external.json`, `form/invalid/duplicate-input-name.json`, `table/invalid/{duplicate-filter-name,duplicate-global-key}.json`, `filter/{valid/number-default-decimal,invalid/boolean-default-string,invalid/default-outside-options,invalid/number-default-fraction}.json`.
 
-**Why.** Each rule was already the intended behaviour, deferred only because enforcing it rejects payloads that validated before. One downstream app is pinned today, so one breaking release now costs one repin; later it would cost one per adopter. Safe integers and decimal strings remove the last place where a JavaScript client could silently round a figure. Same-origin navigation links close the open-redirect and phishing surface of server-built chrome while keeping data links (cells, media) free.
+**Why.** Each rule was already the intended behaviour, deferred only because enforcing it rejects payloads that validated before. One downstream app is pinned today, so one breaking release now costs one repin; later it would cost one per adopter. Safe integers and decimal strings remove the typed places where a JavaScript client could silently round a figure. Same-origin navigation links close the open-redirect and phishing surface of server-built chrome while keeping data links (cells, media) free.
 
 ## Still open
 

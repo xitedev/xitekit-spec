@@ -42,7 +42,7 @@ A detail page is a page payload like `form`, `table` and `dashboard`, carried by
 | `description` | no | plain text |
 | `endpoint` | yes | the record's protocol endpoint (`common.schema.json#/$defs/endpoint`), e.g. `/_xk/items/12` |
 | `model` | yes | `{key, updatedAt?}`: the record key and its version when the page was built |
-| `back` | no | `{href}`, a display link (`href`, D46), as on a form page |
+| `back` | no | `{href}`, a same-origin `localHref` (D68), as on a form page |
 | `breadcrumbs` | no | as on a form page |
 | `sections` | yes | sections in display order, already filtered for the actor; may be empty |
 | `buttons` | no | the record's commands, see below |

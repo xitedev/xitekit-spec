@@ -999,6 +999,18 @@ mustFail("S2 rate-limited-submit directory deleted", "cases", [RLS], () => {
 }, "required access case is missing");
 
 // D68: machine checks that were documented rules before 0.6.0.
+mustFail("lib: D68 unique-name rule dropped for tables", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("if (seen.has(id)) problems.push(`${what} ${id} is not unique (${decision})`);", ""));
+}, "expected invalid, but passed: table/invalid/duplicate-action-key.json");
+mustFail("lib: D68 filter default rule dropped for tables", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("for (const filter of Array.isArray(table.filters) ? table.filters : []) problems.push(...filterDefaultProblems(filter));", ""));
+}, "expected invalid, but passed: table/invalid/filter-default-invalid.json");
+mustFail("lib: D68 detail button keys rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("if (keys.has(button.key)) problems.push(`button key ${button.key} is not unique (D39)`);", ""));
+}, "expected invalid, but passed: detail/invalid/duplicate-button-key.json");
 const D68_TABLE = "fixtures/table/valid/full.json";
 mustFail("D68: two filters with one name", "schema", [D68_TABLE], () => editJson(D68_TABLE, (table) => {
   table.filters.push({ ...table.filters[0] });

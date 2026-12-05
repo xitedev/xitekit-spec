@@ -163,7 +163,7 @@ Follow [How to run a task](#how-to-run-a-task) and [Security and contract checkl
 3. Write it as the next D-number, with schemas / fixtures / checkers only where the rule is machine-checkable, and a Breaking mark where it rejects previously valid JSON.
 4. Follow the process and checklist at the top of this file.
 
-Done: the key part of question 10 (D57, XIT-091), the options encoding (D58, XIT-096), modal commands (D59, XIT-097), Q18 (D60, XIT-099), filter `nullable` (D61, XIT-100), question 12 (D62, XIT-101), question 19 (D63, XIT-102), question 8 (D64, XIT-103), question 9 (D65, XIT-104), Q16 (D66, XIT-105), question 2 (D67, XIT-106), questions 10, 13, 15, 18, 22, 23 (D68, XIT-107, breaking); see the task index. Suggested order if the owner wants a sequence: (a) question 10 / integer keys above 2^53−1, because a JavaScript client can target the wrong record; (b) Q21 native review of `ka` / `ru` (human review, not a schema change); (c) the rest.
+Done: the key part of question 10 (D57, XIT-091), the options encoding (D58, XIT-096), modal commands (D59, XIT-097), Q18 (D60, XIT-099), filter `nullable` (D61, XIT-100), question 12 (D62, XIT-101), question 19 (D63, XIT-102), question 8 (D64, XIT-103), question 9 (D65, XIT-104), Q16 (D66, XIT-105), question 2 (D67, XIT-106), questions 10, 13, 15, 18, 22, 23 (D68, XIT-107, breaking); see the task index. Still open after D68: Q15 (the case DSL draft), Q20 (`include=`), Q21 (native review of `ka` / `ru`, human review, not a schema change), questions 1, 4, 5 and 6 (new features: non-geographic phones, mask kinds, widget refresh, more widget types).
 
 ### Out of scope here
 

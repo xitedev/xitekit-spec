@@ -380,17 +380,23 @@ export function inputNameProblems(form) {
 }
 
 const DECIMAL = /^-?(0|[1-9][0-9]*)\.[0-9]*[1-9]$/;
+const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const isSafeInteger = (v) => Number.isSafeInteger(v);
-const isNumberValue = (v) => isSafeInteger(v) || (typeof v === "string" && DECIMAL.test(v));
+const isNumberValue = (v) => isSafeInteger(v) || (typeof v === "string" && v.length <= 40 && DECIMAL.test(v));
+const isDateValue = (v) => typeof v === "string" && DATE.test(v);
+// A text value as the query would carry it: not blank (D37), no control character, at most 255 characters (D41).
+const isTextValue = (v) => typeof v === "string" && v.trim() !== "" && !CONTROL.test(v) && [...v].length <= 255;
 
 function sameJson(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
 function scalarFits(filter, value) {
-  if (filter.type === "number") return isNumberValue(value);
+  if (filter.type === "number" || filter.type === "number_range") return isNumberValue(value);
   if (filter.type === "boolean") return typeof value === "boolean";
-  return typeof value === "string";
+  if (filter.type === "date" || filter.type === "date_range") return isDateValue(value);
+  return isTextValue(value);
 }
 
 /**
@@ -405,7 +411,7 @@ export function filterDefaultProblems(filter) {
   const where = `filter ${filter.name}: default`;
   const list = filter.multiple === true || filter.state === "list";
   const range = filter.state === "range" || filter.type === "date_range" || filter.type === "number_range";
-  if (Array.isArray(filter.options) && filter.options.length > 0 && !range) {
+  if (Array.isArray(filter.options) && !range) {
     const allowed = filter.options.map((option) => option?.value);
     const isOption = (v) => allowed.some((a) => sameJson(a, v));
     if (list) {
@@ -415,8 +421,7 @@ export function filterDefaultProblems(filter) {
   }
   if (range) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return [`${where} is not a range (D36)`];
-    const fits = filter.type === "number_range" ? isNumberValue : (v) => typeof v === "string";
-    return ["from", "to"].every((k) => value[k] === undefined || fits(value[k])) ? [] : [`${where} has a bound that does not fit the filter type (D36)`];
+    return ["from", "to"].every((k) => value[k] === undefined || scalarFits(filter, value[k])) ? [] : [`${where} has a bound that does not fit the filter type (D36)`];
   }
   if (list) {
     return Array.isArray(value) && value.length > 0 && value.every((v) => scalarFits(filter, v)) ? [] : [`${where} is not a non-empty list of the filter type (D36)`];
@@ -432,19 +437,40 @@ export function filterDefaultProblems(filter) {
 export function tableProblems(table) {
   if (!table || typeof table !== "object") return [];
   const problems = [...searchSpecProblems(table.search)];
-  const unique = (items, what, key) => {
+  const unique = (items, what, key, decision) => {
     const seen = new Set();
     for (const item of Array.isArray(items) ? items : []) {
       const id = item?.[key];
       if (id === undefined) continue;
-      if (seen.has(id)) problems.push(`${what} ${id} is not unique`);
+      if (seen.has(id)) problems.push(`${what} ${id} is not unique (${decision})`);
       seen.add(id);
     }
   };
-  unique(table.filters, "filter name", "name");
-  unique(table.buttons?.global, "buttons.global key", "key");
-  unique(table.buttons?.row, "buttons.row key", "key");
-  unique(table.actions, "actions key", "key");
+  unique(table.filters, "filter name", "name", "D41");
+  unique(table.buttons?.global, "buttons.global key", "key", "D39");
+  unique(table.buttons?.row, "buttons.row key", "key", "D39");
+  unique(table.actions, "actions key", "key", "D39");
   for (const filter of Array.isArray(table.filters) ? table.filters : []) problems.push(...filterDefaultProblems(filter));
+  return problems;
+}
+
+/**
+ * D28, D39 in the case DSL (D68): form field names unique, command keys unique per `scope`, and the
+ * filter names of the table. DSL filters carry no `options`/`state`, so their defaults are not checked here.
+ */
+export function caseInputProblems(input) {
+  if (!input || typeof input !== "object") return [];
+  const problems = [...searchSpecProblems(input.table?.search), ...inputNameProblems(input.form)];
+  const filterNames = new Set();
+  for (const filter of Array.isArray(input.table?.filters) ? input.table.filters : []) {
+    if (filterNames.has(filter?.name)) problems.push(`filter name ${filter.name} is not unique (D41)`);
+    filterNames.add(filter?.name);
+  }
+  const keys = new Map();
+  for (const command of Array.isArray(input.table?.commands) ? input.table.commands : []) {
+    const id = `${command?.scope}:${command?.key}`;
+    if (keys.has(id)) problems.push(`command key ${command.key} is not unique in scope ${command.scope} (D39)`);
+    keys.set(id, true);
+  }
   return problems;
 }
