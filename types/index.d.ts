@@ -1180,7 +1180,7 @@ export type StatValueType = "text" | "date" | "datetime" | "badge" | "link";
  */
 export type WidgetUrl1 = Endpoint;
 /**
- * Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`"430.00"` USD). With `unit: "percent"` the value is a percentage (`"12.5"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: "error"`. `label` names the comparison period in server-localized plain text ("vs last month"); without it the stat `label` has to say it (D64).
+ * Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`"430.00"` USD). With `unit: "percent"` the value is a percentage (`"12.5"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: "error"`. A server MAY name the comparison period in `label` ("vs last month"); when the period is not obvious it SHOULD name it there or in the stat `label` (D64).
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "delta".
@@ -1193,7 +1193,7 @@ export type StatDelta = {
   tone?: Tone;
   unit?: "percent";
   /**
-   * Comparison period, server-localized plain text, 1 to 60 characters, rendered escaped after the change ("vs last month"). D64.
+   * Comparison period (D64): server-localized plain text on one line, 1 to 60 code points, not blank, no control characters, naming the period only (no figures; the client formats figures, D19). Rendered escaped as visible text after the change, read once, in the order direction, change, `label`; never only in a tooltip, wrapped rather than cut.
    */
   label?: PlainText;
 };

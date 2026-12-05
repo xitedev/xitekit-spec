@@ -6,12 +6,12 @@ Delta comparison period (D64, answers open question 8). Additive.
 
 ### Added
 
-- **D64:** optional `label` on `dashboard.schema.json#/$defs/delta` (embedded stats and lazy stat answers): the comparison period as server-localized plain text, 1 to 60 characters, shown escaped after the change and appended to the delta's accessible text.
-- Fixtures `dashboard/defs/stat/valid/delta-label.json`, `dashboard/defs/statWidgetResponse/valid/delta-label.json`, `dashboard/defs/stat/invalid/delta-label-{empty,too-long}.json`.
+- **D64:** optional `label` on `dashboard.schema.json#/$defs/delta` (embedded stats and lazy stat answers): the comparison period as server-localized plain text on one line, 1 to 60 code points, no figures. A renderer MUST show it escaped as visible text after the change, read once (direction, change, `label`). The object stays closed: send `label` only to renderers on 0.5.0-alpha.7 or later.
+- Fixtures `dashboard/defs/stat/valid/{delta-label,delta-label-max}.json`, `dashboard/defs/stat/invalid/delta-label-{empty,blank,too-long,newline}.json`, `dashboard/defs/statWidgetResponse/{valid,invalid}/delta-label*.json`.
 
 ### Changed
 
-- `docs/dashboard.md` (Delta), `docs/02-schema-contract.md` §8.23, the generated `types/index.d.ts`; open question 8 is resolved (also in `docs/backlog.md`).
+- The `delta` description in `dashboard.schema.json`, `docs/dashboard.md` (Delta, the `delta` row, the example), D14 and D55 forward notes, `docs/02-schema-contract.md` §8.23, `tests/types/smoke.ts`, the generated `types/index.d.ts`; open question 8 is resolved (also in `docs/backlog.md`).
 
 ## [0.5.0-alpha.6] - 2026-12-05
 
