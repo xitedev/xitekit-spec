@@ -203,8 +203,8 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | `rich_text` | RichTextField | `toolbar`, `minHeight` |
 | `markdown` | ToastUiField | `initialEditType`, `previewStyle`, `height`, `toolbarItems`, … |
 | `key_value` | KeyValueField | плейсхолдери і підписи |
-| `file` | FileUploadField | `existing` (media) |
-| `media_gallery` | MediaGalleryField | `collection`, `sortable`, `endpoint` |
+| `file` | FileUploadField | `multiple`, `accept`, `maxSize`, `maxFiles`, `existing` (media); значення — `null` / `{id}` / `{token}`, з `multiple` — список (D69) |
+| `media_gallery` | MediaGalleryField | `collection`, `sortable`, `maxFiles`, `existing`; значення — список `{id}` / `{token}` у порядку користувача; upload через `endpoint` форми (D69) |
 | `tags` | TagsField | `suggestions`, `allowCreate`, `maxItems` (D60) |
 | `text_list` | TextListField | `addLabel`, `maxItems` (D60) |
 | `component` | CustomLivewireField → CustomVueField | `component`, `props` |
@@ -221,7 +221,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | Збереження | `POST {endpoint}` (create) / `PUT {endpoint}/{key}` `{values, updatedAt, version?, locked?}` (`version` — непрозорий токен блокування, що замінює `updatedAt`, коли модель його має, D67; нерозпізнаний `locked` — як невдале збереження, не 409; D66) | 200 `{status, message, model:{key,label}, redirect?}` · 422 `{errors}` · 409 `{conflict:true}` (version або updated_at, D67) · 429 `{message}` + `Retry-After` (JSON-клієнт сторінкової форми/пресету понад rate limit, D26) |
 | Async options поля | `GET {endpoint}/options/{field}?search=&limit=&cursor=&values…` (`options.schema.json#/$defs/request`, Q6, D42) | `{items, hasMore, cursor?}` |
 | Створити пов'язане (createNewModel) | відкрити вкладену модалку `create.form` з `fill`; по `saved` повернути `{value,label}` у батьківське поле (аналог `fillParent.<id>`) | |
-| Upload | `POST {endpoint}/upload/{field}` (multipart) → тимчасовий токен; при save токени переводяться в media | |
+| Upload | `POST {endpoint}/upload/{field}` (multipart, одна частина `file`, один файл на запит) | 201 `{token, name?, mime?, size?}` (`upload.schema.json`) · 422 `{errors}` під `<name>` · 400 · 401 · 403 · 404 · 413 · 419 · 429; значення поля — `{id}` (збережене media з `existing`) або `{token}` (новий upload): одне для `file` без `multiple`, список у порядку користувача для `multiple` і `media_gallery`; при save токени переводяться в media, відсутні id відкріплюються (D69) |
 | Dirty close | клієнт порівнює `values` з початковими → confirm | |
 
 Ціль оновлення — рівно `endpoint + "/" + encodeURIComponent(String(model.key))`; так само `resolve`, `validate`, `options/{name}`, `upload/{name}`: рівно один вставлений `/`, без прибирання, додавання чи нормалізації слешів, а обчислений URL MUST відповідати `localHref` (D25 у `docs/decisions.md`; `check:schema` перевіряє ціль оновлення кожної форми з `model`).

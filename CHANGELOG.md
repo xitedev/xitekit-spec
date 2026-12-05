@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.1] - 2026-12-05
+
+File uploads (D69). Additive.
+
+### Added
+
+- **D69:** `schema/upload.schema.json`: the `201` answer of `POST {endpoint}/upload/{name}` (`{token, name?, mime?, size?}`, one multipart part `file` per request, `name` a base name, `mime` detected), the opaque single-use `token` (22 to 256 characters of `[A-Za-z0-9._~-]`, a D66 handle bound to actor, login session, form and field, consumed atomically by the successful save), and the field value: items `{id}` (kept `existing` media) or `{token}` (new upload); a single `file` is `null` or one item, a `multiple` file and a `media_gallery` a list (at most 1000, `maxFiles`) in the user's order (stored as the order when `sortable`). An absent field leaves media untouched; uniform refusal of unresolvable tokens; save errors under `<name>.<index>` or `<name>`; after a save that does not redirect the client reloads the form. Optional `maxFiles` on `file`. Fixtures under `fixtures/upload/` and `field/`.
+
+### Behaviour to adopt
+
+- **D69:** servers answer uploads with `UploadResponse` and accept file values in the D69 shape; renderers implement `file` and `media_gallery` on it (xitekit-vue next, xitekit-rs helpers to follow).
+
 ## [0.6.0-alpha.0] - 2026-12-05
 
 The batch of deferred breaking rules (D68, owner decision), answering open questions 10 (the rest), 13, 15, 18, 22 and 23.
