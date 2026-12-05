@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.5] - 2026-12-05
+
+Default widget width (D62, answers open question 12). No JSON shape changes and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D62:** a widget without `span` covers `ceil(cols / 4)` columns when it is a `stat` and the full row (`cols`) when it is a `table`, on dashboards and in detail page `widgets`.
+
+### Changed
+
+- The `span` descriptions in `dashboard.schema.json`, `detail.schema.json`, `docs/dashboard.md` and `docs/detail.md`; open question 12 is resolved (also in `docs/backlog.md`).
+
+### Added
+
+- Fixture `dashboard/valid/default-span.json`.
+
 ## [0.5.0-alpha.4] - 2026-12-05
 
 `nullable` on every filter type (D61, answers open question 17). No JSON shape changes and no fixture changes its verdict.

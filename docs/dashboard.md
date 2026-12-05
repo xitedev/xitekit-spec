@@ -75,7 +75,7 @@ Every object is closed (`additionalProperties: false`), keys are camelCase, and 
 
 Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:schema` checks it (`scripts/lib.mjs`, `dashboardProblems`); backends must guarantee it.
 
-**Grid and span.** `span` (on every widget type) is the number of grid columns the widget covers, counted in `grid.cols` columns (12 when `grid` is absent): `1 <= span <= cols`. A span wider than `cols` is invalid; `check:schema` rejects it (`dashboard/invalid/span-exceeds-cols.json`), because JSON Schema cannot compare two values at different levels. With `grid: {cols: 2}`, `span: 1` is half the row and `span: 2` the full row. Without `span` the renderer picks the width. On narrow screens the client may reflow to fewer columns, keeping the proportions.
+**Grid and span.** `span` (on every widget type) is the number of grid columns the widget covers, counted in `grid.cols` columns (12 when `grid` is absent): `1 <= span <= cols`. A span wider than `cols` is invalid; `check:schema` rejects it (`dashboard/invalid/span-exceeds-cols.json`), because JSON Schema cannot compare two values at different levels. With `grid: {cols: 2}`, `span: 1` is half the row and `span: 2` the full row. Without `span` the width is fixed by D62: a `stat` covers `ceil(cols / 4)` columns (3 of 12, 2 of 6 or 8, 1 of 1 to 4) and a `table` widget the full row (`cols`). The same default holds for the widgets of a detail page. Widgets flow left to right in array order and wrap when the next one does not fit in the row; leftover columns at the end of a row stay empty. The default is computed from the declared `cols`, before any reflow to fewer columns on narrow screens. On narrow screens the client may reflow to fewer columns, keeping the proportions.
 
 ## Widgets
 
@@ -92,7 +92,7 @@ Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:
 | `delta` | no | change against a comparison period, see below; only on an embedded stat without `valueType` |
 | `icon` | no | icon token (`common.schema.json#/$defs/icon`) |
 | `href` | no | link of the card (`common.schema.json#/$defs/href`); not with `valueType: "link"` |
-| `span` | no | grid columns, `1 <= span <= grid.cols` |
+| `span` | no | grid columns, `1 <= span <= grid.cols`; default `ceil(cols / 4)` for a stat, `cols` for a table (D62) |
 
 **Value: one encoding per figure (D19).** The wire carries the value, never display text; there is no `formatted` key. Each figure has exactly one valid encoding, so two backends produce the same bytes:
 
@@ -166,7 +166,7 @@ Fixtures: `dashboard/valid/lazy-stat.json`, `dashboard/defs/stat/valid/{lazy,laz
 | `type` | yes | `"table"` |
 | `id` | yes | identifier of the widget, unique within the page |
 | `title` | no | plain text, not empty |
-| `span` | no | grid columns, `1 <= span <= grid.cols` |
+| `span` | no | grid columns, `1 <= span <= grid.cols`; default `ceil(cols / 4)` for a stat, `cols` for a table (D62) |
 | `features` | no | opt-in controls, see below |
 | `table` + `data` | one of | embedded: the table schema (`table.schema.json`) and its first page (`table-data.schema.json`) |
 | `url` | one of | lazy: a `GET` path under `/_xk/` |

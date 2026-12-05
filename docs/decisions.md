@@ -171,7 +171,7 @@ Display links that may legitimately leave the app keep `#/$defs/href` (http(s), 
 
 - **`stat`**: `value` is an integer, a non-integral decimal string or money `{amount, currency}`, each figure in exactly one encoding (D19). The client formats it with the display locale; there is no `formatted`, so fixtures pin values only. `delta` is `{value, direction, tone?, unit?}`: `value` is the non-negative magnitude under the same rule (a money amount string for a money stat without `unit`), `direction` is `up | down | flat` and carries the sign (`up` and `down` need a non-zero magnitude), `tone` (`success | danger | warning | neutral | info`, default `neutral`) says good or bad independently of the direction, and `unit: "percent"` marks a percentage (otherwise the unit of the stat value). The contract had no tone enum (`color` is an open token), so `$defs/tone` is new. Notifications keep their own `type` vocabulary (`success | error | warning | info`); a renderer maps tone `danger` and notification `error` to the same palette entry, and `neutral` has no notification counterpart.
 - **`table`**: exactly one of `table` + `data` (embedded schema and first page) or `url` (lazy, a segment-checked path under `/_xk/`, loaded with a plain JSON `GET` and the `X-Xitekit: 1` header, answering the bare `{table, data}`, 400 without the header, or 403/404 with the S3 bodies; transport in `docs/dashboard.md`). `data` is required with `table` because a table schema alone has no rows; the brief listed only `table`. Every table rule applies unchanged, including selection scope by `table.id` + actor; widget tables have ids of their own (D17). Embedded table ids and widget ids are unique per page (`check:schema`); across lazy tables it is a backend requirement. Interactive controls are opt-in through `features` (`pagination`, `sort`, `filters`, `search`, `selection`, all `false` by default); a flag that is off means no control on the client, and the matching query parameters on the lazy URL are ignored with reason `disabled`. Embedded widgets may only enable `selection`.
-- **Grid**: `span` is measured in `grid.cols` columns, 12 without `grid`, and may not exceed it (`check:schema`).
+- **Grid**: `span` is measured in `grid.cols` columns, 12 without `grid`, and may not exceed it (`check:schema`). Without `span`: the default of D62.
 - **Access**: no access key on widgets. A widget the actor may not see is absent, as for columns, fields and menu entries (§6a.2, §8.4); the server enforces it. No second vocabulary (`ability`, `can`, `visible`) is introduced.
 - **Masking**: stats are hidden, never masked. A stat whose figure the actor would only see masked is absent; `masked` and mask strings are invalid on a stat.
 - **Texts**: `title` and `label` are server-localized plain text, the convention of every other title in the contract. The common schema has no "text or i18n key" definition, and adding one only for dashboards would give the renderer two rules for the same kind of key. Without `title` the client shows `ui.dashboard.title`.
@@ -965,6 +965,23 @@ Answers open question 17. D35 settled `nullable` for `boolean` filters; the same
 
 No schema change beyond descriptions. Fixtures: `filter/valid/select-nullable-not-set.json` (a nullable select with an explicit "not set" option, `strategy: "custom"` and that option as `default`), `filter/valid/multi-select-nullable.json` (`multiple`, `strategy: "in"`), `filter/valid/date-range-nullable.json` (`strategy: "range"`).
 
+## Widget width (0.5.0-alpha.5)
+
+### D62. Default widget `span`
+
+Answers open question 12. A widget without `span` (on a dashboard or in the `widgets` of a detail page) covers, on wide screens:
+
+| Widget | Default span |
+| --- | --- |
+| `stat` (embedded or lazy, any `valueType`) | `ceil(cols / 4)`: 3 of 12, 2 of 6 or 8, 1 of 1 to 4 |
+| `table` (embedded or lazy) | `cols`, the full row |
+
+`cols` is `grid.cols`, 12 without `grid`. The default is never wider than `cols`, so the `check:schema` span rule is unaffected. Widgets flow left to right in array order and wrap when the next one does not fit in the row; leftover columns at the end of a row stay empty (with `cols` 5, two default stats fill four columns and the fifth stays empty; with 6 or 9, three stats fill a row). The default is computed from the declared `cols`; a renderer MAY then reflow to fewer columns on narrow screens, keeping the proportions (as before). A server that wants another width sends `span`.
+
+**Behaviour to adopt.** A renderer that picked its own width for a widget without `span` uses these defaults. No JSON shape changes and no fixture changes its verdict. Fixture: `dashboard/valid/default-span.json` (stats and a lazy table without `span`).
+
+**Why.** Four stats in a row (on the default 12 columns) and a full-width table is the common dashboard; a fixed default makes two renderers lay out the same payload the same way.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -987,7 +1004,7 @@ New in 0.3.0-alpha.0:
 9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
 10. **Fractional and large numbers outside the dashboard.** Keys are resolved by D57 (safe integers, large ids as strings); the rest below stays open. D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to` (D38 reports integer `number` filters as JSON numbers within `safeInteger` and leaves the rest to this question); `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only). (`common.schema.json#/$defs/key` was on this list until D57 bounded integer keys to `safeInteger`.) Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
 11. ~~Inertia error bag values.~~ Resolved by D23: one string per key in `props.errors`, lists in the 422 body.
-12. **Widget width without `span`.** The renderer picks it. Should the contract fix a default (one column, the full row, or a per-type default)?
+12. ~~Widget width without `span`.~~ Resolved by D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row.
 13. **Display links that may leave the app.** Auth `links` and notification `url` are resolved by D21 (`navHref`, `localHref`). Menu items, stat cards, cells, breadcrumbs, media and brand keep `href`, which allows `https:`, `mailto:` and `tel:`. Should any of them be narrowed later? D46 confirms that the back links (`page.back`, layout `back`) stay `href` until this is decided.
 
 New in 0.3.0-alpha.1:
