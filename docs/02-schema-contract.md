@@ -217,7 +217,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 |---|---|---|
 | Відкрити модалку | `GET {endpoint}?key=12&fill[x]=…&parent=…` (JSON, не Inertia-візит) | Form schema + values |
 | Зміна поля з залежними (`dependsOn`, `isRequiredWhen`, `displayIf`, `options` від іншого поля) | `POST {endpoint}/resolve` `{values, changed:"brand_id"}` (debounce 250 мс) | `{fields: [patch…], values: {patch}}`: лише змінені поля, з очищенням залежних |
-| Live-валідація поля | `POST {endpoint}/validate` `{values, field}` | `{errors}` |
+| Live-валідація поля | `POST {endpoint}/validate` `{values, field, key?}` (`key` — `model.key` форми редагування, D70) | `{errors}` |
 | Збереження | `POST {endpoint}` (create) / `PUT {endpoint}/{key}` `{values, updatedAt, version?, locked?}` (`version` — непрозорий токен блокування, що замінює `updatedAt`, коли модель його має, D67; нерозпізнаний `locked` — як невдале збереження, не 409; D66) | 200 `{status, message, model:{key,label}, redirect?}` · 422 `{errors}` · 409 `{conflict:true}` (version або updated_at, D67) · 429 `{message}` + `Retry-After` (JSON-клієнт сторінкової форми/пресету понад rate limit, D26) |
 | Async options поля | `GET {endpoint}/options/{field}?search=&limit=&cursor=&values…` (`options.schema.json#/$defs/request`, Q6, D42) | `{items, hasMore, cursor?}` |
 | Створити пов'язане (createNewModel) | відкрити вкладену модалку `create.form` з `fill`; по `saved` повернути `{value,label}` у батьківське поле (аналог `fillParent.<id>`) | |

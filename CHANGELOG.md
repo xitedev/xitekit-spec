@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0-alpha.2] - 2026-12-05
+
+Live validation of a stored record (D70) and translatable values of every field type (D71). Additive.
+
+### Added
+
+- **D70:** optional `key` in `form.schema.json#/$defs/validateRequest`: the form's `model.key` on an edit form, absent on a create form. The server loads the record through the actor's scope (404/403 as the modal load) and validates as that record's save would, so record-aware rules (`unique` ignoring the record) answer correctly. Fixtures `form/defs/validateRequest/{valid/edit-key,invalid/key-object}.json`.
+- **D71:** a translatable value is `{locale: value}` with a value of the field type itself per locale (string, string array for `tags`/`text_list`, object for `key_value`, option values, ...); errors under `<name>.<locale>` and below; servers SHOULD NOT mark password, confirmation, hidden, `file` or `media_gallery` fields translatable. Fixture `field/valid/tags-translatable.json`.
+
+### Behaviour to adopt
+
+- **D70:** renderers send `key` with live validation on edit forms; servers that validate live resolve it through the actor's scope.
+- **D71:** renderers MAY edit translatable fields of any type per locale; servers store and validate per locale.
+
 ## [0.6.0-alpha.1] - 2026-12-05
 
 File uploads (D69). Additive.

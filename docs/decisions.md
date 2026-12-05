@@ -1147,6 +1147,31 @@ The draft said only that `POST {endpoint}/upload/{name}` "returns a temporary to
 
 **Why.** Objects for both kinds of item keep the value unambiguous whatever the key type (a numeric or string media id never looks like a token), and keep it open for later keys. One file per request keeps progress, failure and retry per file. Reusing D66's handle, binding and refusal rules gives upload tokens the same hygiene as locked-state tokens; binding to login session, form and field makes a copied token useless elsewhere. Treating an absent field as "untouched" and requiring every kept id to be listed means no client or server shortcut can detach media silently.
 
+## Live validation and translatable values (0.6.0-alpha.2)
+
+### D70. The record of a live validation
+
+`validateRequest` was `{values, field}` only, so on an edit form the server could not tell which record the values belong to, and a record-aware rule (a `unique` rule that must ignore the record itself, a rule that compares with the stored value) reported a false error that the save would not. Additive.
+
+1. **Request.** `validateRequest` gains an optional `key` (`common.schema.json#/$defs/key`). A client sends the form's `model.key` with the JSON type it received when the form has a `model`, and no `key` for a form that creates. Nothing else of the model travels (no `updatedAt`, `version` or `locked`): a validation never writes.
+2. **Server.** With `key`, the server loads the record through the actor's scope, exactly as the modal load (D59) and the save do: `404` outside the scope or for an unknown key, `403` without the form's ability, both with an empty body or `errorBody`, never a validation answer. It then validates as the save of that record would. Without `key` it validates as a create. A server that has no record-aware rules MAY ignore `key`.
+3. **Answers.** Unchanged: `200` with `validateResponse`, or `422` with `validation-error.schema.json`, and the `429` of D50.
+
+**Behaviour to adopt.** Renderers send `key` on edit forms; servers that validate live resolve it. A request without `key` keeps its meaning, so no payload changes its verdict. Fixtures: `form/defs/validateRequest/valid/edit-key.json`, `form/defs/validateRequest/invalid/key-object.json`.
+
+**Why.** The URL of `/validate` carries no key (unlike `PUT {endpoint}/{key}`), and the body is the only place left. Reusing the scope rules of the load keeps a key from being a way to probe records the actor cannot open.
+
+### D71. Translatable values of every field type
+
+`field.schema.json` said a translatable value "becomes `{locale: text}`", which fits text-like fields only, while `translatable` sits on the base of every field type. Additive: no schema shape changes.
+
+1. **Value.** A translatable field's value is an object keyed by its `translatable` locales, each holding a value of the field type itself: a string for `text`, `textarea`, `rich_text` and `markdown` (as before); a string array for `tags` and `text_list` (D60 per locale); an object for `key_value`; the option value(s) for `select`, `radio`, `checkbox` and `async_select`; and so on. Locales the field does not list are kept as they came.
+2. **Errors.** Under `<name>.<locale>`, and below it for list and object types (`keywords.uk.2`). D27 matches them to the field.
+3. **Not translatable.** Servers SHOULD NOT mark password inputs, confirmation fields, hidden inputs, `file` or `media_gallery` fields translatable; a renderer MAY show such a field as unsupported and send its value back unchanged. `masked` fields stay masked as a whole.
+4. **Rendering.** A renderer edits each locale with the type's own control. Dependent fields (`dependsOn`) depend on the whole value; a resolve or validate call sends it whole.
+
+**Behaviour to adopt.** Renderers that edited only text-like translatable fields MAY extend per-locale editing to the other types; servers store and validate per locale. Fixture: `field/valid/tags-translatable.json`.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
