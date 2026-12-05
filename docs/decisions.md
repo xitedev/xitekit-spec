@@ -951,16 +951,19 @@ Fixtures: `field/defs/stringListValue/{valid,invalid}/` (valid: two labels, `[]`
 
 Answers open question 17. D35 settled `nullable` for `boolean` filters; the same rule now holds for every type, so `nullable` means one thing everywhere.
 
-- **Informational only.** `nullable: true` declares that the underlying value can be NULL. It adds no wire value and no option, on any filter type, and a renderer adds no "not set" choice because of it.
-- **NULL never matches an applied filter.** A `select` or `async_select` value (single or `multiple`), a `text` term, a `number` or `date` value, and either bound of a `number_range` or `date_range` never match a row whose value is NULL. A NULL row appears only when the filter is not applied (*any*: no parameter without a `default`, or a blank one, D36, D37). An open range bound (`from` without `to`) does not match NULL either.
-- **A "not set" choice** is an explicit option the server declares and handles (`options` with, for example, `{value: "none", label: "Not set"}` and `strategy: "custom"`), as D35 says for booleans. It is never a blank or empty value: a blank parameter means "not applied" (D37).
-- **Unchanged:** the boolean rule of D35, the two-state switch rule (only without `nullable` and with a `default`), D36 defaults, D37 blanks, D38 `meta.filters`.
+- **No wire value, no option.** `nullable: true` declares that the underlying value can be NULL. It adds no wire value and no option on any filter type. Its only renderer effect is the boolean switch rule of D35 (a two-state switch only without `nullable` and with a `default`); a renderer never adds a "not set" choice because of it.
+- **The declared comparisons never match NULL.** Under `strategy` `exact`, `prefix`, `in` and `range`, a `select` or `async_select` value (single or `multiple`), a `text` term, a `number` or `date` value, and either bound of a `number_range` or `date_range` (an open, one-bound range included) never match a row whose value is NULL. Such a row appears only when the filter is not applied: a blank parameter, or no parameter when the filter has no `default` (D36, D37). Under `strategy: "custom"` the server's named scope decides what each value matches.
+- **A "not set" choice** is a value the server declares and handles with `strategy: "custom"`. It is never a blank value: a blank parameter means "not applied" (D37).
+  - A `select` declares it in `options`, for example `{value: "none", label: "Not set"}`. With `multiple`, a list that combines it with other values means "NULL or one of those values", which the custom scope implements.
+  - An `async_select` returns it from its options source like any other option: a string value of at most 255 characters (D38, D41).
+  - A `text`, `number`, `date`, `number_range` or `date_range` filter has no "not set" value. A server that needs one adds a separate `select` (or a `boolean` with `options`, D35) filter for it.
+- **Unchanged:** the boolean rule of D35, D36 defaults (a `default` may be the "not set" option value), D37 blanks, D38 `meta.filters`.
 
-**Behaviour to adopt.** A backend that matched NULL rows for some value of a `nullable` filter of another type (an empty `select` value, a range with one bound) now matches only non-NULL values; a "not set" choice needs an explicit option. A renderer that added a "not set" option for `nullable` filters drops it unless the server sends the option. No JSON shape changes.
+**Behaviour to adopt.** A backend that matched NULL rows for some value of a `nullable` filter under `exact`, `prefix`, `in` or `range` (a range with one bound, a special sentinel value) now matches only non-NULL values; a "not set" choice needs a declared value and `strategy: "custom"`. A renderer that added a "not set" option for `nullable` filters drops it unless the server sends the option. No JSON shape changes.
 
-**Why.** The SQL comparisons behind every filter (`=`, `IN`, `LIKE`, `>=`, `<=`) do not match NULL, so backends agree without special cases, and one wire value per state keeps bookmarks and `meta.filters` unambiguous (as D35).
+**Why.** The SQL comparisons behind the declared strategies (`=`, `LIKE 'v%'`, `IN`, `>=`, `<=`) do not match NULL, so backends agree without special cases, and one wire value per state keeps bookmarks and `meta.filters` unambiguous (as D35).
 
-No schema change beyond the `nullable` description. Fixture: `filter/valid/select-nullable-not-set.json` (a nullable select with an explicit "not set" option and `strategy: "custom"`).
+No schema change beyond descriptions. Fixtures: `filter/valid/select-nullable-not-set.json` (a nullable select with an explicit "not set" option, `strategy: "custom"` and that option as `default`), `filter/valid/multi-select-nullable.json` (`multiple`, `strategy: "in"`), `filter/valid/date-range-nullable.json` (`strategy: "range"`).
 
 ## Still open
 

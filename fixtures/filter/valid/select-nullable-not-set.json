@@ -1,4 +1,5 @@
 {
+  "default": "none",
   "name": "category",
   "nullable": true,
   "options": [

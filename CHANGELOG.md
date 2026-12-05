@@ -6,11 +6,11 @@
 
 ### Behaviour to adopt
 
-- **D61:** `nullable` is informational on every filter type: no wire value, no implicit "not set" option, and NULL never matches an applied filter (select values, text terms, number and date values, either range bound). A "not set" choice is an explicit option with `strategy: "custom"`.
+- **D61:** `nullable` adds no wire value and no option on any filter type; under `exact`, `prefix`, `in` and `range` NULL never matches an applied value (select values, text terms, number and date values, either range bound); under `custom` the server scope decides. A "not set" choice is a declared value with `strategy: "custom"` (an option of a `select` or `async_select`; a separate filter for text, number, date and ranges).
 
 ### Added
 
-- Fixture `filter/valid/select-nullable-not-set.json`.
+- Fixtures `filter/valid/{select-nullable-not-set,multi-select-nullable,date-range-nullable}.json`.
 
 ### Changed
 
