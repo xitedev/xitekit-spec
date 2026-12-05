@@ -2,7 +2,7 @@
 
 `docs/02-schema-contract.md` is a draft written before the schemas. Where it disagrees with `schema/` and `fixtures/`, the decisions below are what the machine contract implements. The sections of `docs/02` are not rewritten to match (except §8.13, see Q11); this file is the record.
 
-Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open; they are listed at the end with the questions this release adds.
+Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open (Q18 since resolved by D60); they are listed at the end with the questions this release adds.
 
 `D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire), and `D20`–`D25` after the later review rounds (page-form errors, navigation links, the Inertia protocol of preset endpoints, the error bag shape, the `X-Xitekit` header, computed target URLs). `D26`–`D34` are decided for `0.3.0-alpha.1` on 2026-12-05; they answer the questions of the xitekit-rs R2b round (a backend built against a downstream app) and question 1 of the xitekit-vue R1.3b table round, and confirm the reorder request shape. They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`. `D35`–`D53` are decided for `0.3.0-alpha.2` on 2026-12-05; they answer the owner's questions U1–U5, the questions of the xitekit-rs R2c round (RS1–RS12) and of the xitekit-vue R1.4a round (VUE1–VUE17), open questions 14 and 16 of 0.3.0-alpha.1, six questions raised during the release (INT-a–INT-f; D42 was amended for INT-a, D48 and D49 are new), and the questions of the xitekit-vue R3.0 and xitekit-rs R3.0 rounds that repinned the renderer and the backend onto 0.3.0-alpha.1 (VR1–VR10, RR1–RR13; D50–D53).
 
@@ -930,11 +930,26 @@ Answers how a renderer runs a `kind: "modal"` command (on a table row or toolbar
 
 Fixtures: `common/defs/formRef/valid/{id-only,with-endpoint}.json`, `common/defs/formRef/invalid/{endpoint-absolute,endpoint-protocol-relative,endpoint-trailing-slash,endpoint-with-query,missing-form,unknown-mode}.json`, `form/defs/loadRequest/{valid,invalid}/`, `command/valid/row-modal.json`.
 
+## Field values (0.5.0-alpha.3)
+
+### D60. `tags` and `text_list` values
+
+Answers Q18 (`tags` and `text_list` as string arrays). Additive; both field types lose their "provisional" mark.
+
+- **Wire value.** The value of both fields, in form `values`, a save body and a resolve patch, is a JSON array of strings (`field.schema.json#/$defs/stringListValue`): never a joined string (`"a,b"`), never objects (`{value, label}`). Empty is `[]`. A server always sends `[]`, never `null` or an absent value, in `values`; it reads a `null` or absent value from a client as `[]`; a renderer reads a missing or `null` value as `[]`. `nullable` has no effect on these fields. `stringListValue` describes the cleaned value; it is not wired into `form.schema.json` `values`, which stays a free object (wiring it in would reject payloads that validated before).
+- **Cleaning.** The server trims each item of Unicode White_Space (as D37), drops empty items, and, for `tags`, drops exact duplicates (compared after the trim, case-sensitively; the first occurrence wins). The order sent is kept. A control character in an item is an invalid item (as D41 for filter values).
+- **`tags`** is a set of labels shown in the order given. `allowCreate: false` accepts only labels in `suggestions`, compared after the trim, exactly and case-sensitively; with `allowCreate: false` and no or empty `suggestions` every item is rejected. Without `allowCreate`, or with `true`, any label is accepted and `suggestions` are only offered. `suggestions` SHOULD be unique, not empty and at most 255 characters (documented, not machine-checked: tightening it would reject fields that validated before).
+- **`text_list`** is an ordered list of short texts (aliases, lines). Duplicates are kept and the order is significant.
+- **Limits and error keys.** An item is at most 255 code points, measured after the trim. A value has at most 1000 items as sent (a bound against oversized bodies) and at most `maxItems` items counted after cleaning; exceeding either is 422 under `<name>`. An item that is not a string, holds a control character, is too long, or (for `tags` with `allowCreate: false`) is not a suggestion is 422 under `<name>.<index>`, the index in the array as sent. Field `rules` add to these.
+- **Renderers** send the array as edited (they MAY clean it first); a `tags` input offers `suggestions` and, unless `allowCreate` is `false`, accepts new labels. Table cells keep their own shape (`v` may already be a string array).
+
+Fixtures: `field/defs/stringListValue/{valid,invalid}/` (valid: two labels, `[]`, duplicates, a 255-character item; invalid: a joined string, a number, an object item, a 256-character item, `null`, 1001 items), `field/valid/tags-closed.json` (`allowCreate: false`), `field/invalid/text-list-unknown-key.json`.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), ~~**Q18**~~ (`tags` and `text_list` as string arrays; resolved by D60), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
 
 New in 0.2.0-alpha.0:
 

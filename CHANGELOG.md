@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.3] - 2026-12-05
+
+Values of `tags` and `text_list` fields (D60, answers Q18). Additive: no payload that validated before is rejected, no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D60:** `tags` and `text_list` values are string arrays (`[]` when empty, `null` read as `[]`); the server trims items, drops empty ones (and, for `tags`, exact duplicates), enforces `maxItems` after cleaning (422 under `<name>`) and, for `tags` with `allowCreate: false`, membership in `suggestions` (422 under `<name>.<index>`, the index as sent). Items are at most 255 code points after the trim, at most 1000 per value; servers send `[]`, never `null`.
+
+### Added
+
+- `field.schema.json#/$defs/stringListValue` (`StringListValue`) and its fixtures; `field/valid/tags-closed.json`, `field/invalid/text-list-unknown-key.json`.
+
+### Changed
+
+- `tags` and `text_list` are no longer provisional; their descriptions state D60. Q18 is resolved.
+
 ## [0.5.0-alpha.2] - 2026-12-05
 
 Modal commands (D59): where a `kind: "modal"` command loads its form, the load query and answer, the save answers and how the page refreshes after a save. Additive: no payload that validated before is rejected and no fixture changes its verdict.

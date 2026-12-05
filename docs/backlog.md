@@ -95,7 +95,7 @@ Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14�
 | RR3–RR6, RR12 | Invalid reorder body (400 vs 422, order of checks); table without `sortableRows`; upper bound on `keys`; `1` vs `"1"`; string key trimming | Open | **Decided:** D52 |
 | VR6, VR7, VR9, RR13 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | **Decided:** D53 |
 
-Still open on `main` and **not** scheduled as a launch task (see SPEC-2): Q16 (`state.token` issue and rotation), Q18 (`tags` / `text_list` as string arrays), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), 2 (optimistic lock precision), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), 8 (delta comparison period), 9 (layout without `shared.xk.layout` on non-auth pages), 10 (fractional and large numbers, including integer keys above 2^53−1), 12 (widget width without `span`), 13 (which display links may leave the app).
+Still open on `main` and **not** scheduled as a launch task (see SPEC-2): Q16 (`state.token` issue and rotation), ~~Q18~~ (resolved by D60), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), 2 (optimistic lock precision), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), 8 (delta comparison period), 9 (layout without `shared.xk.layout` on non-auth pages), 10 (fractional and large numbers, including integer keys above 2^53−1), 12 (widget width without `span`), 13 (which display links may leave the app).
 
 ---
 
@@ -159,7 +159,7 @@ Follow [How to run a task](#how-to-run-a-task) and [Security and contract checkl
 ### How to take one
 
 1. Pick **one** still-open item (or a group that is really one decision, such as "which display links stay `href`").
-2. Get the owner's word on the rule if the item is a product choice (Q16, Q18, Q20, Q21, phone, locks, masks, polling, charts, delta period, default layout, safe integers outside the dashboard, default widget span, outbound links).
+2. Get the owner's word on the rule if the item is a product choice (Q16, Q20, Q21, phone, locks, masks, polling, charts, delta period, default layout, safe integers outside the dashboard, default widget span, outbound links).
 3. Write it as the next D-number, with schemas / fixtures / checkers only where the rule is machine-checkable, and a Breaking mark where it rejects previously valid JSON.
 4. Follow the process and checklist at the top of this file.
 
