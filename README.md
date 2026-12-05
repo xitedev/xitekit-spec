@@ -26,6 +26,7 @@ Related repositories:
 - `docs/decisions.md` — resolved decisions where the schemas differ from `docs/02-schema-contract.md`, and the questions still open
 - `docs/versioning.md` — semver rules for the contract
 - `docs/canonical-json.md` — byte-stable JSON rules for fixtures
+- `docs/backlog.md` — planned work, as self-sufficient briefs for the next tasks
 - `SPEC_VERSION` — current contract version
 - `CHANGELOG.md`
 
