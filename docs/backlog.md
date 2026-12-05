@@ -159,7 +159,7 @@ Follow [How to run a task](#how-to-run-a-task) and [Security and contract checkl
 ### How to take one
 
 1. Pick **one** still-open item (or a group that is really one decision, such as "which display links stay `href`").
-2. Get the owner's word on the rule if the item is a product choice (Q16, Q20, Q21, phone, locks, masks, polling, charts, delta period, default layout, safe integers outside the dashboard, default widget span, outbound links).
+2. Get the owner's word on the rule if the item is a product choice (Q16, Q20, Q21, phone, locks, masks, polling, charts, safe integers outside the dashboard, outbound links).
 3. Write it as the next D-number, with schemas / fixtures / checkers only where the rule is machine-checkable, and a Breaking mark where it rejects previously valid JSON.
 4. Follow the process and checklist at the top of this file.
 

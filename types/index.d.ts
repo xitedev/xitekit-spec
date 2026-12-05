@@ -1516,6 +1516,9 @@ export type Layout = {
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "slot".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "slot".
  */
 export type LayoutSlot =
   "brand" | "sidebar" | "headerLeft" | "topbar" | "breadcrumbs" | "actions" | "footer";
@@ -1555,6 +1558,20 @@ export type XitekitPageProps = {
  * via the `definition` "payload".
  */
 export type XitekitPagePayload = Form | Table | Dashboard | Detail;
+/**
+ * `shared.xk.layout` (§8.5). `kind` picks the page chrome: `app` (signed-in shell with sidebar and topbar), `guest` (public pages that are not auth pages) and `auth` (sign-in, registration, password reset, email verification and two-factor pages: a centered card without app navigation). `auth` allows only `brand`, `showLocaleSwitcher` and `showThemeToggle`; `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with it. A form with an `auth.*` preset is always rendered with `kind: "auth"`: the server must send it for those pages, overriding any global layout (docs/decisions.md, D18); without `shared.xk.layout` the client falls back to `auth` for them, and renders every other page in `guest`, never inferring `app` from `user` (D65). A server SHOULD send `layout` on every page. Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
+ */
+export type Layout1 = {
+  [k: string]: unknown | undefined;
+} & {
+  kind: "app" | "guest" | "auth";
+  showLocaleSwitcher?: boolean;
+  showNotifications?: boolean;
+  showThemeToggle?: boolean;
+  collapsibleSidebar?: boolean;
+  brand?: LayoutBrand;
+  topbar?: TopbarItem[];
+};
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
@@ -2994,6 +3011,9 @@ export interface I18NDictionary {
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "brand".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "brand".
  */
 export interface LayoutBrand {
   title: PlainText;
@@ -3001,6 +3021,9 @@ export interface LayoutBrand {
   href?: Href;
 }
 /**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "topbarItem".
+ *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "topbarItem".
  */
@@ -3013,6 +3036,9 @@ export interface TopbarItem {
 }
 /**
  * Per-page breadcrumbs and an explicit back link (`null` means none; there is no automatic back).
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "page".
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "page".
@@ -3122,7 +3148,7 @@ export interface TableData2 {
  */
 export interface SharedProps {
   menu?: Menu;
-  layout?: Layout;
+  layout?: Layout1;
   page?: PageChrome;
   notify?: Toast[];
   notifications?: NotificationSettings;

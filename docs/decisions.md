@@ -182,7 +182,7 @@ Display links that may legitimately leave the app keep `#/$defs/href` (http(s), 
 `layout.kind` is `app | guest | auth`. The open question from the Vue renderer ("which layout does an auth page use?") is answered:
 
 1. `auth.*` presets render in `auth`; the server must send it (D18, which replaces the "explicit `kind` wins" wording of the first draft of this decision).
-2. When no `shared.xk.layout` arrives, a client renders a form whose `preset` starts with `auth.` in `auth` (renderer robustness only; such server output is invalid, D18).
+2. When no `shared.xk.layout` arrives, a client renders a form whose `preset` starts with `auth.` in `auth` (renderer robustness only; such server output is invalid, D18). Other pages without a layout: `guest` (D65).
 3. Servers send `app` for `profile.*` presets; `guest` stays for public pages that are not auth pages.
 4. The auth layout has no app navigation: `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with `kind: "auth"`.
 
@@ -200,7 +200,7 @@ A dashboard table widget's `table.id` is distinct from the id of every full-page
 
 ### D18. `auth.*` presets always render in the `auth` layout
 
-The server must send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares. The client renders in the layout it is told; an `auth.*` page with another `layout.kind`, or without `xk.layout`, is a server contract violation, and `page.schema.json` rejects both (`page/invalid/auth-login-{app-layout,guest-layout,without-layout}.json`). As renderer robustness only, a client that receives an `auth.*` page without a layout still renders it in `auth`. This replaces "an explicit `kind` wins" from the first draft of D15 and `docs/dashboard.md`. Answers review question 3.
+The server must send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares. The client renders in the layout it is told; an `auth.*` page with another `layout.kind`, or without `xk.layout`, is a server contract violation, and `page.schema.json` rejects both (`page/invalid/auth-login-{app-layout,guest-layout,without-layout}.json`). As renderer robustness only, a client that receives an `auth.*` page without a layout still renders it in `auth`; a page without an `auth.*` preset and without a layout renders in `guest` (D65). This replaces "an explicit `kind` wins" from the first draft of D15 and `docs/dashboard.md`. Answers review question 3.
 
 ### D19. Numbers on the wire
 
@@ -1022,16 +1022,15 @@ Answers open question 8. A stat `delta` (embedded, or in a lazy stat answer) MAY
 
 ### D65. Layout without `shared.xk.layout`
 
-Answers open question 9. A page whose shared props carry no `layout` (absent, not only a missing `kind`) is rendered as follows:
+Answers open question 9. The rule covers xitekit pages (component `Xitekit`, D16), not host-local Inertia pages such as an app's own `Error` component. It is decided on the `xk` of the last full visit (the merged page props): a partial reload carries no `xk` and MUST NOT change the layout.
 
-- A form with an `auth.*` preset: `auth`, as D18 already says (and the payload is invalid).
-- Every other page: `guest`. A renderer MUST NOT infer `app` from `shared.xk.user`, from `shared.xk.menu` or from the page kind.
+- **No `layout`.** A form with an `auth.*` preset renders in `auth`, as D18 says (the payload is invalid). Every other page, a `profile.*` preset included, renders in `guest`. A renderer MUST NOT infer `app` from `shared.xk.user`, from `shared.xk.menu` or from the page kind; without a layout it applies the flag defaults of `guest` and shows no menu and no notifications, even when `menu` or `notifications` are sent.
+- **A `layout` without `kind`, or with a `kind` the renderer does not know.** Invalid (`layout.schema.json` requires `kind` from a closed list). As renderer robustness it is treated as an absent layout: `auth` for an `auth.*` preset, otherwise `guest`, never `app`.
+- **Servers.** A server MUST send `kind: "app"` on a page that needs the app shell (nothing else gets it there) and SHOULD send `layout` on every other page too.
 
-A server SHOULD send `layout` on every page; one whose signed-in pages need the app shell sends `kind: "app"`. With a `layout` present, its `kind` decides as before, and absent optional layout flags take their documented defaults.
+**Behaviour to adopt.** No JSON shape changes and no fixture changes its verdict. A renderer that picked `app` for a page without a layout (for example when `user` is set) now renders it in `guest`. Fixtures: `shared-props/valid/guest.json` (no layout, `user: null`) and `shared-props/valid/user-without-layout.json` (a user, no layout: valid, rendered in `guest`).
 
-**Behaviour to adopt.** No JSON shape changes and no fixture changes its verdict. A renderer that picked `app` for a page without a layout (for example when `user` is set) now renders it in `guest`.
-
-**Why.** `guest` exposes the least: no sidebar, no menu, no notifications. Inferring `app` from `user` would show signed-in chrome whenever a server forgot the layout on a public page that happens to know the user, and would show it without the flags (`showNotifications`, `topbar`) the app shell is configured by. A missing layout is a server omission, so the safe default is the one that hides navigation; the server fixes the page by sending `layout`. The default matches what xitekit-vue already does.
+**Why.** `guest` shows no app navigation and is the layout defined for non-auth pages. Inferring `app` from `user` would show signed-in chrome whenever a server forgot the layout on a public page that happens to know the user, and would show it without the flags (`showNotifications`, `topbar`) the app shell is configured by. A missing layout is a server omission, so the safe default is the one that hides navigation; the server fixes the page by sending `layout`. The default matches what xitekit-vue already does.
 
 ## Still open
 

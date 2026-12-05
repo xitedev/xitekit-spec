@@ -91,7 +91,7 @@
           }
         },
         {
-          "description": "D18: an `auth.*` preset page is rendered in the auth layout. The server MUST send `xk.layout` with `kind: \"auth\"`; a page without it, or with another kind, is invalid. (A client that receives no layout anyway falls back to `auth`; that is renderer robustness, not valid server output.)",
+          "description": "D18: an `auth.*` preset page is rendered in the auth layout. The server MUST send `xk.layout` with `kind: \"auth\"`; a page without it, or with another kind, is invalid. (A client that receives no layout anyway falls back to `auth`; that is renderer robustness, not valid server output. Any other page without a layout renders in `guest`, D65.)",
           "if": {
             "required": [
               "schema"
