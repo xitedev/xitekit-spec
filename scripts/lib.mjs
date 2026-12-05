@@ -247,15 +247,48 @@ export function dashboardProblems(page) {
       tableIds.add(tableId);
       problems.push(...searchSpecProblems(widget.table.search).map((p) => `widget ${widget.id}: ${p}`));
     }
-    // D19 money: the stat amount and a money delta (no `unit`) are at the canonical currency scale.
-    const money = widget?.type === "stat" && widget.value && typeof widget.value === "object" ? widget.value : undefined;
-    if (money) {
-      problems.push(...moneyScaleProblems(`widget ${widget.id}`, money.amount, money.currency));
-      if (widget.delta && widget.delta.unit === undefined && typeof widget.delta.value === "string") {
-        problems.push(...moneyScaleProblems(`widget ${widget.id} delta`, widget.delta.value, money.currency));
+    if (widget?.type === "stat") problems.push(...statMoneyProblems(`widget ${widget.id}`, widget));
+  }
+  return problems;
+}
+
+/**
+ * D19 money: the amount of a money stat (no `valueType`) and a money delta (no `unit`) are at
+ * the canonical currency scale. Used for embedded stats and for lazy stat answers (D56).
+ */
+export function statMoneyProblems(where, stat) {
+  if (!stat || stat.valueType !== undefined) return [];
+  const money = stat.value && typeof stat.value === "object" ? stat.value : undefined;
+  if (!money) return [];
+  const problems = moneyScaleProblems(where, money.amount, money.currency);
+  if (stat.delta && stat.delta.unit === undefined && typeof stat.delta.value === "string") {
+    problems.push(...moneyScaleProblems(`${where} delta`, stat.delta.value, money.currency));
+  }
+  return problems;
+}
+
+/**
+ * D54: section ids are unique, item names are unique across the page (an item name is the
+ * `column` of a reveal request), an item `span` is at most its section's `columns`, and the
+ * widgets follow the dashboard rules (unique ids and table ids, span <= grid.cols, money scale).
+ */
+export function detailProblems(page) {
+  if (!page || typeof page !== "object") return [];
+  const problems = [];
+  const sectionIds = new Set();
+  const names = new Set();
+  for (const section of Array.isArray(page.sections) ? page.sections : []) {
+    if (sectionIds.has(section?.id)) problems.push(`section id ${section.id} is not unique`);
+    sectionIds.add(section?.id);
+    for (const item of Array.isArray(section?.items) ? section.items : []) {
+      if (names.has(item?.name)) problems.push(`item name ${item.name} is not unique`);
+      names.add(item?.name);
+      if (typeof item?.span === "number" && typeof section.columns === "number" && item.span > section.columns) {
+        problems.push(`item ${item.name}: span ${item.span} exceeds section columns ${section.columns}`);
       }
     }
   }
+  if (Array.isArray(page.widgets)) problems.push(...dashboardProblems({ grid: page.grid, widgets: page.widgets }));
   return problems;
 }
 

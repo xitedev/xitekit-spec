@@ -688,7 +688,7 @@ No previously valid case is rejected: `headers` and `throttle` are new optional 
 
 Owner decision to defer. Answers INT-c (raised during this release: a single-record detail page kind, and stat values beyond number and money such as text, dates, badges and links), INT-d (a `date`/`datetime` stat for "most recent record" cards), INT-e (a lazy stat) and INT-f (a fixed sort for a lazy table widget).
 
-Too large for this release: a new page kind, a new stat value model, and renderer and backend work. No schema, fixture or type is added. `docs/proposals/0001-detail-page-and-stat-values.md` is a non-normative proposal: a `kind: "detail"` page (sections of labelled read-only values in the cell shape, commands reusing `command.schema.json` and the existing requests: row commands with `rowKey`, or global commands with `{}` on an endpoint that names the record, relation tables as dashboard table widgets, `back`, `model.updatedAt`, 404 outside the scope, masked and hidden values as Q3/B1), stat variants (`date`/`datetime` first, then `text`, `badge`, `link` with `localHref`) that keep today's stats valid, and a lazy stat (`url` instead of `value`, loaded like a lazy table widget: plain JSON under `/_xk/` with `X-Xitekit: 1`, the answer exactly `{value, delta?}`, a skeleton while loading, the widget error state on failure, no polling). It also records that a fixed sort for a lazy table widget needs no spec change: `table.sort.default` with `features.sort` off already gives it (`docs/dashboard.md`, "Features"). Open questions 6, 20 and 21 (the numbered list below) track it.
+**Implemented in 0.4.0-alpha.0 by D54, D55 and D56**, which answer the proposal's open choices; the text below describes the deferral in 0.3.0-alpha.2. Too large for this release: a new page kind, a new stat value model, and renderer and backend work. No schema, fixture or type is added. `docs/proposals/0001-detail-page-and-stat-values.md` is a non-normative proposal: a `kind: "detail"` page (sections of labelled read-only values in the cell shape, commands reusing `command.schema.json` and the existing requests: row commands with `rowKey`, or global commands with `{}` on an endpoint that names the record, relation tables as dashboard table widgets, `back`, `model.updatedAt`, 404 outside the scope, masked and hidden values as Q3/B1), stat variants (`date`/`datetime` first, then `text`, `badge`, `link` with `localHref`) that keep today's stats valid, and a lazy stat (`url` instead of `value`, loaded like a lazy table widget: plain JSON under `/_xk/` with `X-Xitekit: 1`, the answer exactly `{value, delta?}`, a skeleton while loading, the widget error state on failure, no polling). It also records that a fixed sort for a lazy table widget needs no spec change: `table.sort.default` with `features.sort` off already gives it (`docs/dashboard.md`, "Features"). Open questions 6, 20 and 21 (the numbered list below) track it.
 
 ### D50. Rate limits beyond submits; the throttle key; a kept email
 
@@ -823,11 +823,55 @@ No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures
 | RR11 `X-Inertia-Error-Bag` | D51 (never used; servers ignore it) |
 | RR12 string keys and input trimming | D52 (compared exactly as sent) |
 
+## Detail page and stat values (0.4.0-alpha.0)
+
+SPEC-1 turns the proposal of D49 (`docs/proposals/0001-detail-page-and-stat-values.md`) into contract. Each open choice of the proposal is answered below. Every change is additive: no payload that validated against 0.3.0-alpha.2 is rejected, no existing fixture changes its verdict or expected output, and no behaviour of an existing call changes. A new page kind is new schema surface, so the release starts a new minor pre-release, `0.4.0-alpha.0` (`docs/versioning.md`), without a Breaking mark.
+
+### D54. Detail page kind
+
+Answers INT-c and open question 20. `kind: "detail"` (`schema/detail.schema.json`, `docs/detail.md`) is a page payload for one record, read-only, carried by the `Xitekit` component like every other kind (D16): props `schema`, `xk`, `errors`, no `data`. `page.schema.json#/$defs/payload` gains it as a fourth branch.
+
+- **Shape.** `{$v, kind, id, title, description?, endpoint, model: {key, updatedAt?}, back?, breadcrumbs?, sections, buttons?, grid?, widgets?}`. `title` is required (a record page always names its record). `back` is a display link (`href`, D46).
+- **Values** are `table-data.schema.json#/$defs/cell`, so one renderer component formats a value on the list and on the record. Sections `{id, title?, description?, columns?, items}` do not nest; an item is `{name, label, value, span?}`. A hidden value is absent; a section without a visible value is absent (`items` has at least one entry); a masked value is a masked cell (B1, Q3) and is revealed with `POST {endpoint}/reveal` `{key: model.key, column: name}`.
+- **Commands** (the proposal's choice (b)): the page has its own `endpoint` that names the record, and its `buttons` are `scope: "global"` commands of kind `link`, `modal` or `action`. An `action` posts `globalButtonRequest` (`{}` or `{return}`) to `endpoint + "/buttons/" + key` (D25, D39) and gets D40's answers, with the detail page in the place of the table page (303 back to it, the refusal message under the command `key` in `props.errors`). Choice (a), row commands of the list table with `rowKey`, was not taken: it would tie a record page to a table endpoint and make the reveal `column` a table column. `row` and `bulk` are invalid here.
+- **No inline edit.** Editing opens a form (a `link` to the form page or a `modal` command); the form's own `model.updatedAt` is the lock token (Q22). The page's `model.updatedAt` is informational.
+- **Widgets** are dashboard widgets with every dashboard rule (D14, D17, D55, D56): table widgets for relations, stats.
+- **Access.** A record outside the actor's scope is 404, never 403 (§6a.2). Parts the actor may not see are absent.
+- **Not defined:** nested sections, a modal "view" of a record, `can` on the page (a command the actor may not run is absent).
+- **Machine checks** (`check:schema`, `scripts/lib.mjs` `detailProblems`): section ids unique, item names unique across the page (the name is the reveal `column`), an item `span` within its section's `columns`, and the dashboard widget rules. `check:gates` drops each rule and shows that a fixture then passes.
+
+Fixtures: `detail/valid/{item,minimal,string-key}.json`, `detail/invalid/*.json` (28 files: missing keys, scopes, URLs, masked values that carry the raw value, the semantic rules), `page/valid/detail.json`, `page/valid/detail-command-error.json`, `page/invalid/detail-{with-data,duplicate-item-name}.json`.
+
+### D55. Stat value types
+
+Answers INT-d and open question 21. A dashboard stat may carry `valueType`: `text`, `date`, `datetime`, `badge` or `link` (`dashboard.schema.json#/$defs/statValueType`). Without it the stat is the number or money stat of D14 and D19, unchanged.
+
+- **Discriminator:** a `valueType` key on the `stat` widget, not a new widget `type`, so the card's structure (`label`, `icon`, `href`, `span`) and the lazy rule of D56 are shared.
+- **Encodings:** `text` is plain text, 1–120 characters; `date` is `YYYY-MM-DD`; `datetime` is a UTC instant with second precision and `Z` (Q5); `badge` is `common.schema.json#/$defs/badge` (`{text, color?}`, a color token); `link` is `{label, href}` with `href` a same-origin `localHref` (as D21 for notifications), and a `link` stat has no card `href`.
+- **Formatting:** the client formats `date` and `datetime` in the display locale (and, for `datetime`, the browser's time zone), as it formats date cells; the server sends no display text.
+- **No value yet:** with `valueType`, `value` may be `null`; the card shows `ui.dashboard.no_value`, a new dictionary key in all four locales (its uk, ru and ka wording joins Q21). Without `valueType`, `null` stays invalid.
+- **No `delta`** with `valueType`: a comparison period is defined only for numbers. Open question 8 is unchanged.
+- **Masking:** unchanged; a stat the actor would see only masked is absent.
+
+Fixtures: `dashboard/valid/stat-values.json`, `dashboard/defs/stat/{valid,invalid}/` (one file per variant, offset and fractional instants, impossible dates, absolute and `javascript:` links, a link stat with a card `href`, `null` and text on a numeric stat, an unknown type), `dashboard/invalid/stat-link-absolute.json`.
+
+### D56. Lazy stats
+
+Answers INT-e and the lazy part of open question 6. A `stat` may carry `url` (a `widgetUrl` under `/_xk/`) instead of `value`; exactly one of the two. The label, icon, link, span and `valueType` stay eager; the value and its `delta` come from `GET {url}`.
+
+- **Transport:** the lazy widget transport of D14 and D24: plain JSON, `Accept: application/json`, `X-Xitekit: 1`, credentials, no `X-Inertia`, no query parameters. 200 answers `dashboard.schema.json#/$defs/statWidgetResponse`, `{valueType?, value, delta?}`, under the rules of an embedded stat; its `valueType` is the widget's (present exactly when the widget has one), and a mismatch is the widget's error state. 400 without the header, 403 or 404 with an empty body or `{message}`, 429 with `Retry-After` (D50), 401/419 to session expiry, anything else (5xx, a network error, a body that does not validate) the widget's error state with a retry.
+- **States:** a skeleton while loading (no `value` key exists until the answer), `ui.state.forbidden`, `ui.state.not_found` and `ui.state.error` in place of the value; one failing stat never blanks the page.
+- **No hammering:** one request per lazy stat per page visit, plus one per explicit user retry after a failure (never before `Retry-After`). No timer, focus or visibility reloads; refresh stays open question 5. A client MAY cap concurrent widget requests. No batching.
+- **Caching:** a server MAY send `Cache-Control: private, max-age=N`, and SHOULD send `no-store` otherwise; clients use the HTTP cache only.
+- **Machine checks:** the money scale of a lazy answer's value and of its money delta (`check:schema`; `scripts/lib.mjs` `statMoneyProblems`, also applied to `dashboard/defs/stat/` fixtures), with gates.
+
+The case DSL cannot declare a lazy stat or a detail page yet, so no access case runs them; the unit fixtures and `docs/dashboard.md` and `docs/detail.md` carry the rules (`CHANGELOG.md`, "Known gaps").
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
 
 New in 0.2.0-alpha.0:
 
@@ -838,8 +882,8 @@ New in 0.2.0-alpha.0:
 
 New in 0.3.0-alpha.0:
 
-5. **Widget refresh** (deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs.
-6. **More widget types** (deferred). Charts, lists and progress are not defined. Charts need a data shape that stays value-only on the wire. Lazy stats (`url` on a stat) are sketched in `docs/proposals/0001-detail-page-and-stat-values.md` (D49, section 3): loaded like a lazy table widget, the answer exactly `{value, delta?}`; not part of the contract yet.
+5. **Widget refresh** (deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs. Lazy stats (D56) already load once per page visit and on an explicit retry only; a refresh rule would extend that.
+6. **More widget types** (deferred). Charts, lists and progress are not defined. Charts need a data shape that stays value-only on the wire. Lazy stats are defined by D56, and stats with text, date, instant, badge and link values by D55.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
 8. **Delta comparison period.** The delta carries no "vs last month" text; today the stat `label` has to say it. A `delta.label` or `period` key is possible later.
 9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
@@ -859,7 +903,7 @@ New in 0.3.0-alpha.2:
 17. **`nullable` on filters other than `boolean`** (D35). `filter.schema.json` allows `nullable` on every filter type, but only the boolean case is defined. Does it add a "no value" choice to a `select` or a range, and on which wire value?
 18. **Machine check of filter `default` validity** (D36). `check:schema` could reject a filter whose `default` does not fit its `type`, `options` and `state` (a string on a boolean filter without `options`, a value outside the `options`). That rejects tables that validated before, so it waits for a breaking release.
 19. **`attrs` allowlist for `select`** (D45). The `attrs` allowlist was written for text inputs; a select has no defined `attrs` in this version. Which attributes, if any, should a select accept?
-20. **A detail page kind** (D49, not Q20). A `kind: "detail"` page for one record: sections of read-only values, commands, relation widgets (`docs/proposals/0001-detail-page-and-stat-values.md`).
-21. **Stat value types** (D49, not Q21). `date`/`datetime` first ("most recent record" cards), then `text`, `badge` and `link` stats, next to today's number and money stats, without invalidating them (same proposal).
+20. ~~A detail page kind~~ (D49, not Q20). Resolved by D54: `kind: "detail"`, `docs/detail.md`.
+21. ~~Stat value types~~ (D49, not Q21). Resolved by D55: `valueType` `text`, `date`, `datetime`, `badge`, `link`.
 22. **An upper bound on reorder `keys`** (D52). Clients send at most 500 keys and a server may refuse more; `maxItems: 500` on `reorderRequest.keys` would reject requests that validated before, so it waits for a breaking release.
 23. **`errors` required on partial reloads** (D33, D53). A renderer must read the raw answer before Inertia's merge to tell an absent `errors` from an unchanged one; requiring `errors` in `page.schema.json#/$defs/partialProps` would make that unnecessary, but rejects partial reloads that validated before, so it waits for a breaking release.

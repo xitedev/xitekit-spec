@@ -1,14 +1,14 @@
 # Dashboard pages, the Xitekit page and the auth layout
 
-Contract for `kind: "dashboard"` (`schema/dashboard.schema.json`), for the Inertia page that carries every xitekit page kind (`schema/page.schema.json`), and for the `auth` layout, added in `0.3.0-alpha.0`. The decisions behind them are D14–D33 in `docs/decisions.md`, with D36 (filter defaults on widget tables), D40 (widget actions are JSON calls) and D47 (rate-limit cases) of 0.3.0-alpha.2. Fixtures: `fixtures/dashboard/`, `fixtures/page/`, `fixtures/auth/valid/`, `fixtures/layout/valid/auth.json`, and the access case `fixtures/access/dashboard-widgets/`.
+Contract for `kind: "dashboard"` (`schema/dashboard.schema.json`), for the Inertia page that carries every xitekit page kind (`schema/page.schema.json`), and for the `auth` layout, added in `0.3.0-alpha.0`. The decisions behind them are D14–D33 in `docs/decisions.md`, with D36 (filter defaults on widget tables), D40 (widget actions are JSON calls) and D47 (rate-limit cases) of 0.3.0-alpha.2, and D55 (stat value types) and D56 (lazy stats) of 0.4.0-alpha.0. The detail page (`kind: "detail"`, D54) has its own document, `docs/detail.md`. Fixtures: `fixtures/dashboard/`, `fixtures/page/`, `fixtures/auth/valid/`, `fixtures/layout/valid/auth.json`, and the access case `fixtures/access/dashboard-widgets/`.
 
 ## The Xitekit page (D16)
 
-Every xitekit page is one Inertia component, `Xitekit`, whatever its kind: form, table, dashboard, and the auth and profile pages (forms with a `preset`). The props are fixed (`page.schema.json`):
+Every xitekit page is one Inertia component, `Xitekit`, whatever its kind: form, table, dashboard, detail (D54), and the auth and profile pages (forms with a `preset`). The props are fixed (`page.schema.json`):
 
 | Prop | Required | Content |
 | --- | --- | --- |
-| `schema` | yes | the page payload: `form.schema.json`, `table.schema.json` or `dashboard.schema.json`, told apart by `kind`. An unknown kind is invalid. |
+| `schema` | yes | the page payload: `form.schema.json`, `table.schema.json`, `dashboard.schema.json` or `detail.schema.json`, told apart by `kind`. An unknown kind is invalid. |
 | `xk` | yes | shared props (`shared-props.schema.json`): locale, dictionaries, layout, menu, user, toasts |
 | `data` | table pages only | the first page of rows (`table-data.schema.json`); present exactly when `schema.kind` is `table`. A partial reload asks for `only: ["data"]`. |
 | `errors` | no | the Inertia error bag, `{}` when there are none; keys are the dotted paths of `validation-error.schema.json`, each with ONE message string (D23; several messages are joined server-side with a single space). The 422 body keeps a list per key. A server SHOULD send it in every response, partial reloads included (D33). |
@@ -86,10 +86,12 @@ Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:
 | `type` | yes | `"stat"` |
 | `id` | yes | identifier, unique within the page |
 | `label` | yes | plain text, not empty |
-| `value` | yes | an integer (JSON number), a decimal string, or money `{amount, currency}`; see below |
-| `delta` | no | change against a comparison period, see below |
+| `value` | one of | embedded: an integer (JSON number), a decimal string, or money `{amount, currency}`; with `valueType`, the encoding of that type (D55); see below |
+| `url` | one of | lazy: a `GET` path under `/_xk/` that answers the value (D56), see "Lazy stats" |
+| `valueType` | no | `text`, `date`, `datetime`, `badge` or `link` (D55); absent for a number or money |
+| `delta` | no | change against a comparison period, see below; only on an embedded stat without `valueType` |
 | `icon` | no | icon token (`common.schema.json#/$defs/icon`) |
-| `href` | no | link of the card (`common.schema.json#/$defs/href`) |
+| `href` | no | link of the card (`common.schema.json#/$defs/href`); not with `valueType: "link"` |
 | `span` | no | grid columns, `1 <= span <= grid.cols` |
 
 **Value: one encoding per figure (D19).** The wire carries the value, never display text; there is no `formatted` key. Each figure has exactly one valid encoding, so two backends produce the same bytes:
@@ -110,6 +112,52 @@ A fractional JSON number, an integer outside the safe range and exponent forms (
 **Masking.** Stats are hidden, never masked, in this version. A stat whose figure the actor may not see, or would only see masked (for example a sum over a masked column), is absent from `widgets`. There is no masked form of a stat: a `masked` key and mask strings are each invalid on their own (`dashboard/invalid/masked-flag-stat.json`, `mask-string-stat.json`), so a stat cannot leak the formatted form of a value the masked-cell rules (B1, Q3) would withhold.
 
 **Links.** `href` uses `common.schema.json#/$defs/href`, the rule every display link in the contract shares (menu items, breadcrumbs, back links, layout brand and logo, cells, media; row links, commands and notifications are same-origin `localHref`, auth links `navHref`, see `docs/decisions.md`): app-relative paths, `?query`, `#fragment`, `http(s)://`, `mailto:`, `tel:`. `javascript:`, `data:`, other schemes and protocol-relative `//host` (or `/\host`) are rejected. So is any control character (C0, DEL, C1) or whitespace anywhere in the string, including tab, CR, LF, NBSP, U+2028 and U+FEFF: URL parsers strip tab and newline, so `/\t/evil.example` would otherwise become `//evil.example`. Spaces in a URL are sent as `%20`. A typical `href` points at the table behind the figure, e.g. `/admin/tickets?filter[status]=open`; the target page applies its own access rules.
+
+**Value types (D55).** A stat with `valueType` shows a value that is not a figure. Without `valueType` everything above applies unchanged, so every stat of 0.3.0 keeps its meaning.
+
+| `valueType` | `value` | Shown as |
+| --- | --- | --- |
+| absent | safe integer, canonical decimal string, or money (D19) | a number or an amount; the only kind with a `delta` |
+| `text` | plain text, 1–120 characters | escaped text, never HTML |
+| `date` | `YYYY-MM-DD` (`common.schema.json#/$defs/date`) | a date in the display locale (`Intl.DateTimeFormat`, `dateStyle: "medium"`) |
+| `datetime` | a UTC instant `YYYY-MM-DDTHH:MM:SSZ` (`common.schema.json#/$defs/instant`, Q5) | date and time in the display locale and the browser's time zone (`dateStyle: "medium"`, `timeStyle: "short"`) |
+| `badge` | `{text, color?}` (`common.schema.json#/$defs/badge`; `color` is a token, never a raw CSS color) | a badge, as a badge cell |
+| `link` | `{label, href}` with `href` a same-origin `localHref` (as notification links, D21) | a link into the app |
+
+- **No display text from the server** for dates and instants: the client formats them, like the date cells of a table. The exact output may differ between browsers; fixtures pin values only. A renderer MAY offer a relative form ("3 hours ago") as a tooltip, never instead of the value.
+- **No value yet.** With `valueType`, `value` may be `null` (`dashboard/defs/stat/valid/date-null.json`): the card is shown with the dictionary text `ui.dashboard.no_value` ("No value yet"), for example a "Last refund" card before the first refund. Without `valueType`, `null` stays invalid: a count or a sum always has a value (`0`).
+- **No `delta`** with `valueType` (`dashboard/defs/stat/invalid/text-with-delta.json`): a comparison period is defined only for numbers.
+- **One link per card.** A `link` stat carries no card `href` (`dashboard/defs/stat/invalid/link-with-card-href.json`), because a link inside a link is invalid HTML and two targets are ambiguous. Other stats keep `href`.
+- **Masking** is unchanged: a stat whose value the actor would see only masked is absent, whatever its type.
+- An unknown `valueType` is invalid (`dashboard/defs/stat/invalid/unknown-value-type.json`); a renderer that meets one from a newer spec drops the widget.
+
+Fixtures: `dashboard/valid/stat-values.json`, `dashboard/defs/stat/valid/{text,date,datetime,date-null,badge,link}.json`, `dashboard/defs/stat/invalid/{text-*,date-*,datetime-*,badge-*,link-*,number-null,number-text,unknown-value-type}.json`.
+
+### Lazy stats (D56)
+
+A stat may carry `url` instead of `value`: a heavy aggregate (a sum over a large table, a figure from another service) is then computed after the page is sent. `label`, `icon`, `href`, `span` and `valueType` stay in the page payload; only the value is lazy. A stat has exactly one of `value` and `url` (`dashboard/defs/stat/invalid/{value-and-url,no-value-no-url}.json`), and a lazy stat carries no `delta` on the page (it comes in the answer; `lazy-with-delta.json`).
+
+```json
+{ "type": "stat", "id": "revenue-year", "label": "Revenue this year", "span": 4,
+  "url": "/_xk/dashboard/admin.dashboard/widgets/revenue-year" }
+```
+
+**Transport.** Exactly the lazy widget transport below: `GET {url}` (no query parameters), same-origin, with credentials, `Accept: application/json` and `X-Xitekit: 1` (D24), no `X-Inertia`. `url` is a `widgetUrl`, checked segment by segment like a lazy table URL.
+
+- **200**: the body is `dashboard.schema.json#/$defs/statWidgetResponse`, exactly the value part of the stat: `{valueType?, value, delta?}`, under the rules of an embedded stat (D19 for numbers and money, D55 for the other types, `delta` only without `valueType`). `valueType` is present exactly when the widget has one and equals it; a client that receives another one shows the widget's error state. Nothing else: no `label`, no Inertia envelope (`dashboard/defs/statWidgetResponse/invalid/{with-label,page-envelope}.json`).
+- **400** without `X-Xitekit: 1`, before routing and before any access check.
+- **403 / 404** with an empty body or `{message}` (S3): the actor may not see the stat (403), or the stat is unknown or outside the actor's scope (404). The card shows `ui.state.forbidden` or `ui.state.not_found` in place of the value. As for every widget, a stat the actor may not see should simply be absent from the page; the 403 covers a URL called directly.
+- **429** with `Retry-After` and `{message}` (D50): the card shows its error state with the message.
+- **401 / 419**: the app's session-expiry handling.
+- **5xx, a network error, or a body that does not validate**: the card shows `ui.state.error` with a retry control. The rest of the page stays usable.
+
+**Loading.** While the answer is pending the card shows its label and a skeleton in place of the value (`ui.state.loading` as the accessible label). There is no `value` key while loading: the page payload has none.
+
+**No hammering.** A client loads each lazy stat once per page visit (a full load, or an Inertia visit that renders the page again), and again only when the user asks for it with the retry control after a failure, never before a `Retry-After` has passed. It never reloads a lazy stat on a timer, on focus or on visibility change: refresh and polling stay open question 5. A client MAY cap the number of lazy widget requests in flight (for example 4) and queue the rest. Each lazy stat is its own request; batching several stats into one call is not defined.
+
+**Caching.** A server MAY answer with `Cache-Control: private, max-age=N` when a figure may be a little stale, and SHOULD send `Cache-Control: no-store` otherwise. A client relies on the browser's HTTP cache only and keeps no cache of its own across page visits. `ETag` and conditional requests are allowed but not required.
+
+Fixtures: `dashboard/valid/lazy-stat.json`, `dashboard/defs/stat/valid/{lazy,lazy-datetime}.json`, `dashboard/defs/statWidgetResponse/valid/{money,integer,datetime,date-null,badge}.json`, `dashboard/defs/statWidgetResponse/invalid/*.json` (including the money scale of the value and of a money delta, which `check:schema` checks).
 
 ### `table`
 

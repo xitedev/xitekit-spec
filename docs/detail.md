@@ -1,0 +1,86 @@
+# Detail pages
+
+Contract for `kind: "detail"` (`schema/detail.schema.json`), added in `0.4.0-alpha.0` by D54 (`docs/decisions.md`). A detail page shows one record, read-only: labelled values in sections, the record's commands, and related lists and figures as dashboard widgets. Fixtures: `fixtures/detail/`, `fixtures/page/valid/detail.json`, `fixtures/page/valid/detail-command-error.json`.
+
+It replaces two workarounds: a dashboard that embeds a one-row table, and a form whose fields are all `readonly`. Neither is the canonical shape of a record page.
+
+## The page
+
+A detail page is a page payload like `form`, `table` and `dashboard`, carried by the `Xitekit` Inertia component (D16): props `schema` (this payload), `xk`, `errors`, and no `data` (`data` exists only on table pages; `page/invalid/detail-with-data.json`).
+
+```json
+{
+  "$v": 1,
+  "kind": "detail",
+  "id": "admin.items.show",
+  "title": "Alpha Widget",
+  "endpoint": "/_xk/items/12",
+  "model": { "key": 12, "updatedAt": "2026-12-01T09:00:00Z" },
+  "back": { "href": "/items" },
+  "sections": [
+    { "id": "main", "title": "Item", "columns": 2, "items": [
+      { "name": "status", "label": "Status", "value": { "v": "draft", "text": "Draft", "color": "gray" } },
+      { "name": "phone", "label": "Phone", "value": { "v": "•••• •• 4567", "masked": true } }
+    ] }
+  ],
+  "buttons": [
+    { "key": "edit", "scope": "global", "kind": "link", "title": "Edit", "href": "/items/12/edit" },
+    { "key": "archive", "scope": "global", "kind": "action", "title": "Archive", "confirm": { "message": "Archive this item?", "danger": true } }
+  ],
+  "widgets": [
+    { "type": "table", "id": "orders", "title": "Orders", "url": "/_xk/items/12/widgets/orders" }
+  ]
+}
+```
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `$v` | yes | `1` |
+| `kind` | yes | `"detail"` |
+| `id` | yes | identifier of the page (not of the record), e.g. `admin.items.show` |
+| `title` | yes | server-localized plain text, not empty; usually the record's label |
+| `description` | no | plain text |
+| `endpoint` | yes | the record's protocol endpoint (`common.schema.json#/$defs/endpoint`), e.g. `/_xk/items/12` |
+| `model` | yes | `{key, updatedAt?}`: the record key and its version when the page was built |
+| `back` | no | `{href}`, a display link (`href`, D46), as on a form page |
+| `breadcrumbs` | no | as on a form page |
+| `sections` | yes | sections in display order, already filtered for the actor; may be empty |
+| `buttons` | no | the record's commands, see below |
+| `grid` | no | `{cols}` for `widgets`, as on a dashboard |
+| `widgets` | no | dashboard widgets (stats and tables) below the sections |
+
+Every object is closed. Texts are server-localized plain text, rendered escaped.
+
+## Sections and values
+
+A section is `{id, title?, description?, columns?, items}`. Sections do not nest. `columns` (1–4) is the number of label/value columns on wide screens; the renderer picks without it and may use one column on narrow screens. An item is `{name, label, value, span?}`; `span` (at most `columns`) lets a long value cover several columns.
+
+**Values are cells.** `value` is `table-data.schema.json#/$defs/cell`, the shape of a table cell: `v`, `text`, `format`, `formatted`, `href`, `color`, `icon`, `items`, `media`, … The renderer formats it with the component it uses for table cells, so a value looks the same on the list and on the record. An empty value is `{v: null}`; the renderer shows its empty-cell placeholder.
+
+**Hidden and masked values.** A value the actor may not see is absent: the item is left out, and a section left with no item is left out (§6a.2; `items` has at least one entry). A masked value is a masked cell: `{v: mask, masked: true}` plus at most `class`, `color` and `icon`, with every key that could carry the raw value rejected (B1, Q3; `detail/invalid/item-masked-with-{text,href}.json`). The actor reveals it with `POST {endpoint}/reveal` and the body `{key: model.key, column: item name}` (`reveal.schema.json`, D25), answered and audited exactly as a table reveal: out of scope is 404, without the reveal right 403.
+
+**Names.** Section `id`s are unique on the page, and item `name`s are unique across all sections, because the name is the reveal `column`. `check:schema` checks both, and that an item `span` does not exceed its section's `columns` (`scripts/lib.mjs`, `detailProblems`).
+
+## Commands
+
+`buttons` holds `command.schema.json` commands with `scope: "global"` and `kind` `link`, `modal` or `action`; `row` and `bulk` are invalid on a detail page (`detail/invalid/button-{row,bulk}-scope.json`). The page's `endpoint` names the record, so a command needs no row key:
+
+- **`action`**: `POST endpoint + "/buttons/" + encodeURIComponent(key)` (D25) with `command.schema.json#/$defs/globalButtonRequest`, `{}` or `{return}` (D39). The server resolves the record from the endpoint, loads it through the actor's scope (404 outside it) and re-checks the command's ability. The answers are D40's with "the table page" read as "the detail page": an Inertia visit gets `303` to the detail page (or to the handler's `redirect`, for example the list after a delete), a refusal the user must read comes back in `props.errors` under the command `key` (`page/valid/detail-command-error.json`), and a plain-JSON client gets `buttonResponse`, 422, 409 or 429. A renderer sends the detail page's `url` as `return`; the server accepts it only when its path is the detail page's path.
+- **`link`**: navigates to its `href` (`localHref`). Editing is a link to the form page, or a `modal` command.
+- **`modal`**: opens the form in `modal` (`formRef`). The form has its own `model` with `updatedAt`, which is the lock token of the save (Q22); `model.updatedAt` of the detail page is informational.
+
+Command `key`s are unique in `buttons` (D39; not machine-checked, open question 15). `can` is not used on a detail page: a command the actor may not run is absent.
+
+## Widgets
+
+`widgets` holds dashboard widgets (`dashboard.schema.json#/$defs/widget`) with every dashboard rule: stats (including the value types of D55 and lazy stats of D56), embedded and lazy table widgets for relations (each with a table id of its own, D17), `span` within `grid.cols` (12 without `grid`), ids unique, a widget the actor may not see absent. Actions of a widget table are plain JSON calls (D40). Lazy URLs are under `/_xk/`; the fixtures put them below the record's endpoint (`/_xk/items/12/widgets/orders`), and the server re-checks access on each call.
+
+## Access
+
+The page URL (`/items/12`) loads the record through the actor's scope. A record outside the scope is `404`, never `403` (§6a.2): to an Inertia visit the server answers its framework's 404 page, so a record that exists elsewhere is indistinguishable from a missing one. A record the actor may see but not a part of it lacks that part (items, sections, commands, widgets), with no placeholder and no access key on the wire.
+
+## Relation to `form` and `table`
+
+- The **list** is a table page; a row link (`rows[].links`, a `link` command) leads to the detail page.
+- The **edit** page is a form with the same `model.key`; the detail page links to it or opens it as a modal.
+- A modal "view" of a record (a detail payload in a modal) is not defined in this version; open a detail page instead.

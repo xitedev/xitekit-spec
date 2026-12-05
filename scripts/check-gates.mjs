@@ -450,6 +450,41 @@ mustFail("validate: page table SearchSpec rule dropped", "schema", ["scripts/val
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
   writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "table") return searchSpecProblems(payload.search);', ""));
 }, "expected invalid, but passed: page/invalid/table-search-allowlist-undeclared.json");
+// D54: rules of a detail page that JSON Schema cannot express (lib.mjs detailProblems).
+const dropValidateLine = (line) => () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  if (!text.includes(line)) throw new Error(`validate.mjs no longer contains ${line}`);
+  writeFileSync(at("scripts/validate.mjs"), text.replace(line, ""));
+};
+mustFail("validate: detail rules dropped", "schema", ["scripts/validate.mjs"],
+  dropValidateLine('if (ref === "detail") return detailProblems(value);'), "expected invalid, but passed: detail/invalid/duplicate-item-name.json");
+mustFail("validate: detail page payload rules dropped", "schema", ["scripts/validate.mjs"],
+  dropValidateLine('if (payload?.kind === "detail") return detailProblems(payload);'), "expected invalid, but passed: page/invalid/detail-duplicate-item-name.json");
+for (const [name, from, to, expect] of [
+  ["section ids", "if (sectionIds.has(section?.id))", "if (false)", "detail/invalid/duplicate-section-id.json"],
+  ["item span", "item.span > section.columns", "false", "detail/invalid/item-span-exceeds-columns.json"],
+  ["widgets", "problems.push(...dashboardProblems({ grid: page.grid, widgets: page.widgets }))", "void 0", "detail/invalid/widget-span-exceeds-cols.json"],
+]) {
+  mustFail(`lib: detail ${name} rule dropped`, "schema", ["scripts/lib.mjs"], () => {
+    const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+    if (!text.includes(from)) throw new Error(`lib.mjs no longer contains ${from}`);
+    writeFileSync(at("scripts/lib.mjs"), text.replace(from, to));
+  }, `expected invalid, but passed: ${expect}`);
+}
+// D19 money scale on lazy stat answers and stat defs (D56).
+mustFail("validate: lazy stat money rule dropped", "schema", ["scripts/validate.mjs"],
+  dropValidateLine('if (ref === "dashboard#/$defs/statWidgetResponse") return statMoneyProblems("lazy stat", value);'),
+  "expected invalid, but passed: dashboard/defs/statWidgetResponse/invalid/money-scale.json");
+mustFail("validate: stat def money rule dropped", "schema", ["scripts/validate.mjs"],
+  dropValidateLine('if (ref === "dashboard#/$defs/stat") return statMoneyProblems("stat", value);'),
+  "expected invalid, but passed: dashboard/defs/stat/invalid/money-scale.json");
+mustFail("D55: text stat becomes a numeric stat when valueType is dropped", "schema", ["fixtures/dashboard/defs/stat/valid/text.json"], () =>
+  editJson("fixtures/dashboard/defs/stat/valid/text.json", (stat) => {
+    delete stat.valueType;
+  }), "expected valid, but failed: dashboard/defs/stat/valid/text.json");
+mustFail("detail fixture deleted", "schema", ["fixtures/detail"], () => {
+  unlinkSync(at("fixtures/detail/valid/item.json"));
+}, "required fixture is missing: fixtures/detail/valid/item.json");
 mustFail("page fixture deleted", "schema", ["fixtures/page"], () => {
   unlinkSync(at(PAGE_DASH));
 }, "required fixture is missing: fixtures/page/valid/dashboard.json");

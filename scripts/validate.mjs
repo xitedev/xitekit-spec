@@ -7,6 +7,8 @@ import {
   loadJson,
   loadSchemas,
   dashboardProblems,
+  detailProblems,
+  statMoneyProblems,
   modelTargetProblems,
   passwordValueProblems,
   rel,
@@ -74,6 +76,9 @@ for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".sch
 // Rules JSON Schema cannot express. A fixture that breaks one counts as invalid.
 function semanticProblems(ref, value) {
   if (ref === "dashboard") return dashboardProblems(value);
+  if (ref === "detail") return detailProblems(value);
+  if (ref === "dashboard#/$defs/stat") return statMoneyProblems("stat", value);
+  if (ref === "dashboard#/$defs/statWidgetResponse") return statMoneyProblems("lazy stat", value);
   // D20: password inputs are never pre-filled, on any form a client can receive.
   // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
   if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value)];
@@ -83,6 +88,7 @@ function semanticProblems(ref, value) {
     const payload = value?.props?.schema;
     if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload)];
     if (payload?.kind === "dashboard") return dashboardProblems(payload);
+    if (payload?.kind === "detail") return detailProblems(payload);
     if (payload?.kind === "table") return searchSpecProblems(payload.search);
     return [];
   }
@@ -209,6 +215,11 @@ const REQUIRED_FIXTURES = [
   "dashboard/valid/empty.json",
   "dashboard/valid/lazy-table.json",
   "dashboard/valid/overview.json",
+  "dashboard/valid/stat-values.json",
+  "dashboard/valid/lazy-stat.json",
+  "dashboard/defs/statWidgetResponse/valid/money.json",
+  "detail/valid/item.json",
+  "page/valid/detail.json",
   "layout/valid/auth.json",
   "page/valid/auth-login.json",
   "page/valid/dashboard.json",

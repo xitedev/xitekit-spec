@@ -1,6 +1,8 @@
 # Proposal 0001: a detail page kind and richer stat values
 
-**Status: proposal, not part of the contract. No schema, fixture or type exists for anything below.** It records D49 (`docs/decisions.md`), which answers question INT-c with a proposal instead of a decision: the change is too large for 0.3.0-alpha.2 (a new page kind, a new stat value model, renderer and backend work). Items 6, 20 and 21 of the numbered "Still open" list in `docs/decisions.md` track it (open questions 6, 20 and 21 of 0.3.0-alpha.2, not the `Q`-numbered questions of 0.1.0-alpha.1).
+**Status: implemented in 0.4.0-alpha.0 by D54 (detail page, `docs/detail.md`), D55 (stat value types) and D56 (lazy stats) in `docs/decisions.md`, which answer the open choices below. Kept as the record of the proposal; where it differs, the decisions and the schemas win.**
+
+~~Status: proposal, not part of the contract. No schema, fixture or type exists for anything below.~~ It records D49 (`docs/decisions.md`), which answers question INT-c with a proposal instead of a decision: the change is too large for 0.3.0-alpha.2 (a new page kind, a new stat value model, renderer and backend work). Items 6, 20 and 21 of the numbered "Still open" list in `docs/decisions.md` track it (open questions 6, 20 and 21 of 0.3.0-alpha.2, not the `Q`-numbered questions of 0.1.0-alpha.1).
 
 ## 1. A page `kind: "detail"` for one record
 
