@@ -2552,6 +2552,9 @@ export interface TableMeta {
    */
   sort: SortExpression | "";
   search: SearchState;
+  /**
+   * Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; JSON numbers for `number` and `number_range`; strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `"12"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).
+   */
   filters: {
     [k: string]: FilterValue2 | undefined;
   };

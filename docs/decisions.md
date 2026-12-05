@@ -457,6 +457,26 @@ A filter parameter whose every value is **blank** means *no value*: nothing is a
 
 Unit fixtures cannot carry a query string. The access case `access/table-query-rules` sends `filter[status]=` (blank, the default is not applied) and `filter[updatedAt][from]=&filter[updatedAt][to]=` (a blank range: nothing applied, nothing ignored, the `status` default still applied because its parameter is missing).
 
+### D38. `meta.filters` reports the typed state
+
+Owner decision. Answers RS5, RS8 (the type of an `async_select` value) and SP16 (open question 16, resolved).
+
+`meta.filters` reports each applied filter in its **typed** state, the same shape as a filter `default` (`filter.schema.json#/$defs/value`), never the raw query string:
+
+| Filter | `meta.filters.x` |
+| --- | --- |
+| `boolean` without `options` | `true` / `false` (not `"1"` / `"0"`) |
+| any filter with `options` (`select`, `boolean` with `options`) | the option's `value` exactly as declared, type preserved (`3`, not `"3"`); a list of them for `multiple` |
+| `number`, `number_range` | JSON numbers (a range `{from?, to?}` of numbers) |
+| `date`, `date_range`, `text` | strings (text trimmed, D37); a range `{from?, to?}` of strings |
+| `async_select` | strings exactly as sent: the server cannot know the option type, so `filter[owner]=12` is `"12"`, and the application checks the value against its scope when it loads the rows; a `multiple` one is an array of strings |
+
+A filter that applies nothing (blank, D37) is absent. A default the server applied (D36) is reported like a sent value.
+
+**Why.** `meta` is the effective state after the server parsed and cleaned the query (Q13), so it carries the parsed values; a renderer can feed them straight back into its controls and compare them with `options` by exact JSON value (D45). It matches what xitekit-rs already sends for booleans (RS5).
+
+No schema change: `meta.filters` already takes `filter.schema.json#/$defs/value`, which accepts both typed and string values, and rejecting `"1"` would need the table schema next to the data. The rule is described on `table-data.schema.json` `meta.filters`. Fixture: `table-data/valid/typed-filters.json` (a boolean `true`, a declared integer option, a number range, a date range, an `async_select` `"12"`, a multiple `async_select` `["12", "15"]`, a trimmed text); the access case `access/table-query-rules` reports `"draft"` (a string option) and a trimmed text.
+
 ## Still open
 
 From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).

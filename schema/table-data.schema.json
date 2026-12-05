@@ -390,6 +390,7 @@
           "$ref": "search.schema.json#/$defs/state"
         },
         "filters": {
+          "description": "Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; JSON numbers for `number` and `number_range`; strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `\"12\"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).",
           "type": "object",
           "propertyNames": {
             "$ref": "common.schema.json#/$defs/name"
