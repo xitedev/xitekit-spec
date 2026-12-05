@@ -90,7 +90,7 @@ Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, 
 - §6a.5 and §8.16 show `{value}` as a string. The reveal body is `{value}` where `value` has the wire shape of the column type: `{number, country}` for a phone, `{amount, currency}` for money, a string or number otherwise.
 - §8.9 `poll_ms` is `pollMs` (Q8).
 - §8.14 `SearchSpec` has two keys the draft lacks: `allowlist` (without it there is no `search[key]=` at all) and `driver` (`"sql"`, reserved for external engines).
-- §8.10 says about 80 `ui.*` keys; the dictionaries have 110. The dictionaries in `i18n/` are the source.
+- §8.10 says about 80 `ui.*` keys; the dictionaries had 110 then (120 since 0.3.0-alpha.2, D44). The dictionaries in `i18n/` are the source.
 - §7 `expected.protocol.http` is a JSON file per actor, `expected.<actor>.protocol.json` (`docs/fixtures.md`).
 
 ## Search (§8.14)
@@ -584,6 +584,26 @@ Owner decision. Answers VUE5, VUE6, VUE8, VUE9, VUE15 and VUE17.
 **Why.** A renderer that tried to repair a command it does not understand could post an action without the confirmation the server wanted. Row links are computed per row because the generic `href` may be wrong for that row, so a broken row link must not fall back to it. An empty string is still a value; reading it as "no confirmation" would make the two spellings of "ask" and "don't ask" depend on string length.
 
 No schema change: the descriptions of `common.schema.json#/$defs/confirm` and `#/$defs/can`, `command.schema.json` and `table-data.schema.json` row `links` say it. These are renderer rules on valid payloads; no fixture can express them beyond the existing invalid commands.
+
+### D44. The `meta.ignored` notice and its dictionary keys
+
+Owner decision. Answers VUE10.
+
+A renderer SHOULD tell the user that parameters of the address were not applied: a small, dismissible notice that is not `role="alert"` (it is diagnostic, not an error), with one line per `meta.ignored` entry, showing `param`, or `param=value` when `value` is echoed; at most 20 entries, each line cut at 120 characters. The texts are shared dictionary keys, in all four locales:
+
+| Key | en |
+| --- | --- |
+| `ui.table.ignored.title` | Some parameters in the address were not applied |
+| `ui.table.ignored.unknown` | {param}: not a column, filter or search field of this table |
+| `ui.table.ignored.masked` | {param}: a masked column cannot be searched, sorted or filtered |
+| `ui.table.ignored.not_allowed` | {param}: not allowed for this column |
+| `ui.table.ignored.disabled` | {param}: switched off for this table |
+
+`{param}` is the line described above. The uk and ru texts are translations of the en ones; the ka texts are a best translation awaiting native review (Q21, extended). With these keys the dictionaries have 149 keys, 120 of them under `ui.*`.
+
+**Why.** A bookmark or a hand-edited URL that silently shows another list than asked for looks like a bug; a quiet notice explains it without blocking the table. The keys move from a renderer dictionary into the shared ones, so every renderer and the server-side i18n prop use the same text.
+
+`check:i18n` checks the four locales and the `{param}` placeholder. The `ignored` description of `table-data.schema.json` points to the notice.
 
 ## Still open
 
