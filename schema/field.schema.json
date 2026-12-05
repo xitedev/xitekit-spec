@@ -174,7 +174,7 @@
           "type": "boolean"
         },
         "translatable": {
-          "description": "Locales of a translatable value. The value becomes `{locale: value}`, each locale holding a value of the field type itself (a string for text-like types, a string array for `tags` and `text_list`, and so on; D71); errors use `name.locale` and paths below it. Servers SHOULD NOT mark password, confirmation, hidden, `file` or `media_gallery` fields translatable.",
+          "description": "Locales of a translatable value. The value becomes `{locale: value}`, each locale holding a value of the field type itself (D71: a string for the text types, a string array for `tags` and `text_list`, an object for `key_value`, option values for `select`, `radio` and `checkbox`); errors use `name.locale` (and `name.locale.index` for list items). Other types SHOULD NOT be translatable (D71).",
           "anyOf": [
             {
               "type": "array",

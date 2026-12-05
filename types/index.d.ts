@@ -198,7 +198,7 @@ export type FieldBase = {
    */
   revealable?: boolean;
   /**
-   * Locales of a translatable value. The value becomes `{locale: value}`, each locale holding a value of the field type itself (a string for text-like types, a string array for `tags` and `text_list`, and so on; D71); errors use `name.locale` and paths below it. Servers SHOULD NOT mark password, confirmation, hidden, `file` or `media_gallery` fields translatable.
+   * Locales of a translatable value. The value becomes `{locale: value}`, each locale holding a value of the field type itself (D71: a string for the text types, a string array for `tags` and `text_list`, an object for `key_value`, option values for `select`, `radio` and `checkbox`); errors use `name.locale` (and `name.locale.index` for list items). Other types SHOULD NOT be translatable (D71).
    */
   translatable?: [Locale, ...Locale[]] | null;
   prepend?: PlainText | null;
@@ -2072,7 +2072,7 @@ export interface FormResolveResponse {
   values: {};
 }
 /**
- * `POST {endpoint}/validate` (exactly `endpoint + "/validate"`, D25) for live validation of one field. `key` (D70): the form's `model.key` when the form edits a stored record, absent for a form that creates; the server loads that record through the actor's scope (404 outside it, 403 without the form's ability) so record-aware rules (a `unique` rule that ignores the record itself) answer as the save would. A request without `key` validates as a create.
+ * `POST {endpoint}/validate` (exactly `endpoint + "/validate"`, D25) for live validation of one field. `key` (D70): the form's `model.key` when the form edits a stored record, absent otherwise; the server loads the record through the actor's scope and validates only what that record's save would write (order, refusals and the rules without `key` in D70). Send it only to peers on 0.6.0-alpha.2 or later.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "validateRequest".

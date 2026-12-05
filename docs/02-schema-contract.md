@@ -209,7 +209,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | `text_list` | TextListField | `addLabel`, `maxItems` (D60) |
 | `component` | CustomLivewireField → CustomVueField | `component`, `props` |
 
-`translatable: ["uk","en"]` → значення `{uk: "...", en: "..."}`, помилки `name.uk`.
+`translatable: ["uk","en"]` → значення `{uk: "...", en: "..."}`, помилки `name.uk`; для `tags`, `text_list`, `select`, `radio`, `checkbox` і `key_value` кожна локаль тримає значення самого типу (D71).
 
 ## 5. Протокол форми
 

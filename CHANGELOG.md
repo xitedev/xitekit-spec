@@ -6,13 +6,13 @@ Live validation of a stored record (D70) and translatable values of every field 
 
 ### Added
 
-- **D70:** optional `key` in `form.schema.json#/$defs/validateRequest`: the form's `model.key` on an edit form, absent on a create form. The server loads the record through the actor's scope (404/403 as the modal load) and validates as that record's save would, so record-aware rules (`unique` ignoring the record) answer correctly. Fixtures `form/defs/validateRequest/{valid/edit-key,invalid/key-object}.json`.
-- **D71:** a translatable value is `{locale: value}` with a value of the field type itself per locale (string, string array for `tags`/`text_list`, object for `key_value`, option values, ...); errors under `<name>.<locale>` and below; servers SHOULD NOT mark password, confirmation, hidden, `file` or `media_gallery` fields translatable. Fixture `field/valid/tags-translatable.json`.
+- **D70:** optional `key` in `form.schema.json#/$defs/validateRequest`: the form's `model.key` on an edit form, absent on a create form. The server checks in D70's order (400, 401/419, 429, scope 404, ability 403), validates only what that record's save would write (no oracle for masked or read-only values), and keeps the old meaning without `key`. `validateRequest` stays closed: send `key` only to peers on 0.6.0-alpha.2 or later. Open question 24 records the same gap for `/resolve` and options. Fixtures under `form/defs/validateRequest/`.
+- **D71:** a translatable value is `{locale: value}` with a value of the field type itself per locale, for `text`, `textarea`, `rich_text`, `markdown`, `tags`, `text_list`, `select`, `radio`, `checkbox` and `key_value` (other types SHOULD NOT be translatable); the server sends every listed locale, ignores unlisted ones on save, refuses a non-object value (422); D60 rules per locale; errors `<name>.<locale>` (`.<index>` for list items); renderers that do not edit a type per locale MUST NOT send a non-object value. Fixtures in `field/`, `form/` and `validation-error/`.
 
 ### Behaviour to adopt
 
 - **D70:** renderers send `key` with live validation on edit forms; servers that validate live resolve it through the actor's scope.
-- **D71:** renderers MAY edit translatable fields of any type per locale; servers store and validate per locale.
+- **D71:** renderers MAY edit the listed types per locale and MUST keep D71 item 5's floor; servers store and validate per locale.
 
 ## [0.6.0-alpha.1] - 2026-12-05
 

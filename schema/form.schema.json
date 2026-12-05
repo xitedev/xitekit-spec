@@ -425,7 +425,7 @@
     },
     "validateRequest": {
       "title": "FormValidateRequest",
-      "description": "`POST {endpoint}/validate` (exactly `endpoint + \"/validate\"`, D25) for live validation of one field. `key` (D70): the form's `model.key` when the form edits a stored record, absent for a form that creates; the server loads that record through the actor's scope (404 outside it, 403 without the form's ability) so record-aware rules (a `unique` rule that ignores the record itself) answer as the save would. A request without `key` validates as a create.",
+      "description": "`POST {endpoint}/validate` (exactly `endpoint + \"/validate\"`, D25) for live validation of one field. `key` (D70): the form's `model.key` when the form edits a stored record, absent otherwise; the server loads the record through the actor's scope and validates only what that record's save would write (order, refusals and the rules without `key` in D70). Send it only to peers on 0.6.0-alpha.2 or later.",
       "type": "object",
       "required": [
         "values",
