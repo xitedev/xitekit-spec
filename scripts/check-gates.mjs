@@ -147,6 +147,9 @@ mustFail("S2 reveal-audit directory deleted", "cases", ["fixtures/access/reveal-
 mustFail("S2 reorder-policy directory deleted", "cases", ["fixtures/access/reorder-policy"], () => {
   rmSync(at("fixtures/access/reorder-policy"), { recursive: true });
 }, "required access case is missing");
+mustFail("S2 reorder-invalid directory deleted", "cases", ["fixtures/access/reorder-invalid"], () => {
+  rmSync(at("fixtures/access/reorder-invalid"), { recursive: true });
+}, "required access case is missing");
 
 // should 8: dashboard access case. A widget the actor may not see is absent, stats count
 // inside the scope, widget tables have their own id (D17), the lazy URL re-checks access.

@@ -1,0 +1,66 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "position": 1
+        },
+        {
+          "id": 2,
+          "position": 3
+        },
+        {
+          "id": 3,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "position": 4
+        },
+        {
+          "id": 5,
+          "position": 5
+        },
+        {
+          "id": 6,
+          "position": 6
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "no-header",
+      "status": 400
+    },
+    {
+      "id": "unknown-op",
+      "status": 400
+    },
+    {
+      "id": "key-and-keys",
+      "status": 400
+    },
+    {
+      "id": "one-key",
+      "status": 400
+    },
+    {
+      "id": "same-row-twice",
+      "status": 400
+    },
+    {
+      "id": "path-key",
+      "status": 400
+    },
+    {
+      "id": "foreign-unknown-op",
+      "status": 400
+    },
+    {
+      "id": "up-at-edge",
+      "status": 403
+    }
+  ]
+}
