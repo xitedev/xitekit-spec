@@ -1,0 +1,167 @@
+# Backlog
+
+Self-sufficient briefs for work that has not started yet. Paste one task into Claude Code (or follow it yourself). Do not treat this file as permission to merge, tag, or publish.
+
+Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-vue), [xitekit-rs](https://github.com/xitedev/xitekit-rs). The PHP package is deferred (see the last row of the index).
+
+## Current state (as of 2026-12-05)
+
+| Pin | Value |
+| --- | --- |
+| This repo `main` | `2e3f09eeb1d0d494ef2ff3e7d6f77cbb9a05afd4` — `[XIT-074] D26–D34` |
+| `SPEC_VERSION` | `0.3.0-alpha.1` |
+| xitekit-vue `main` | `603ebf198078f83edad08ca32aa5628ba402cd74` — `[XIT-075]` repin of this spec |
+| xitekit-rs `main` | `5a54c0b9020c01c6d2342875bc6452b1b084abfd` — `[XIT-076]` repin of this spec |
+
+Already on `main`: the contract through D34 (rate limits, unique input names, remember-me, boolean filters `1`/`0`, reorder request shape, `errors` on Inertia responses, and the rest of D16–D34). Auth, dashboard, table filters, row commands, buttons and `select` are implemented in the Vue renderer and the Rust crates against this pin.
+
+**In flight — do not start a second copy.** [XIT-077](https://github.com/xitedev/tasks) (`xit-077-spec-d35`) is writing decisions D35+ for the open questions listed below. Do not edit that branch, do not rebase it, and do not open a competing D35+ PR. When it merges, re-pin vue and rs (see their `docs/backlog.md`) and only then start SPEC-1 if that PR left the detail-page work as a later stage.
+
+Re-read `origin/main` and `docs/decisions.md` before starting. The SHAs above were current when this file landed; they will move.
+
+## How to run a task
+
+1. Take **one** task from the index. If `Can start` is not "now", wait for the dependency.
+2. Request a new task id from the register in [xitedev/tasks](https://github.com/xitedev/tasks) if you do not already have one. Ids are issued only into that register. **Do not invent an `XIT-NNN`. Do not edit `REGISTER.md` yourself.**
+3. Branch from a fresh `origin/main`: `xit-NNN-short-slug` (lowercase, for example `xit-079-detail-page`).
+4. Open a pull request titled `[XIT-NNN] …` (English body: What / Why / How verified / Deferred / Open questions). No private names, no AI trailers.
+5. Review loop: fix, then re-review, until the review is **clean (0 blocker, 0 should)** before asking to merge. Cheap, safe nits may be fixed in the same loop.
+6. Merge only on the owner's explicit word for that specific merge. Squash unless the owner says otherwise. No tags, no GitHub releases, no package publish, no new repository or reserved package name, without a separate word.
+7. Git identity **only in this repository** (never `git config --global`): `user.name=xitedev-cyber`, `user.email=364788883+xitedev-cyber@users.noreply.github.com`.
+8. Commits: small conventional commits. No `Co-Authored-By`, `Made-with`, `Generated-with`, or similar trailers.
+9. Never print environment secrets or access tokens. Never weaken hooks or skip secret scans to hide a finding.
+
+## Security and contract checklist
+
+Walk the whole `git diff origin/main...HEAD` against this list before every hand-off and before every push.
+
+1. **Contract.** Follow the pinned `SPEC_VERSION` on `main`, then any decisions already merged (D16–D34 today; D35+ only after XIT-077 lands). Do not silently diverge. A payload that validated before must keep validating, or the change is marked Breaking in `docs/versioning.md` and `CHANGELOG.md`. Update every place a rule appears: `docs/decisions.md`, `docs/02-schema-contract.md`, `docs/dashboard.md`, `docs/fixtures.md`, schemas, fixtures, case DSL, checkers and their gates, i18n in all four locales (`en`, `uk`, `ru`, `ka`), generated `types/`, `SPEC_VERSION` / `$id` / `package.json` / `CHANGELOG.md` when the version changes.
+2. **URLs.** Same-origin rules stay intact (`localHref`, `navHref`, `endpoint`). No new open redirect. Computed targets stay `endpoint + "/" + encodeURIComponent(String(key))` (D25).
+3. **Secrets and XSS.** No password or secret echo in fixtures, examples, or error bodies. Fixture data is synthetic only (`example.test`, never real people or tenants).
+4. **Names.** No private application, company, host, or person names in this public repository or in the PR body. Say "a downstream app".
+5. **Checks.** `npm ci && npm run check` (all of `check:schema`, `check:canonical`, `check:version`, `check:cases`, `check:vectors`, `check:i18n`, `check:types`, `check:gates`). CI also runs gitleaks on the full history. Run gitleaks on the history and on the tree (`--no-git` / `gitleaks dir`) locally. A contract-path change against `main` needs a `CHANGELOG.md` entry; follow `docs/versioning.md` when `SPEC_VERSION` changes.
+6. **Tests.** Every new or changed rule has valid and invalid fixtures as claimed, and a checker change has a gate in `scripts/check-gates.mjs`. Hostile fixtures stay invalid.
+
+## Task index
+
+| Id | Title | Priority | Dependencies | Can start |
+| --- | --- | --- | --- | --- |
+| *(XIT-077)* | D35+: answers to the open questions | P0 | — | **No.** Already in flight on `xit-077-spec-d35`. |
+| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | Prefer after XIT-077 merges, so the branches do not collide. The in-progress work has treated this as a later stage (a proposal, not the D35+ wire rules). | After XIT-077, unless the owner parks that branch first |
+| SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | Not as one PR; pick a single question after D35+ is on `main` |
+| — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
+
+Priority: **P0** is what a downstream Rust app needs to launch the auth flow and the dashboard (for the spec, that work is XIT-077). **P1** is the next contract slice those apps already workaround. **P2** can wait.
+
+The `git+ssh` record that npm writes into a consumer `package-lock.json` is already documented in xitekit-vue's README. It is not a spec task.
+
+## Open questions and their status
+
+Status is relative to **`main` at 0.3.0-alpha.1**. Rows marked **pending D35+** are in scope for XIT-077; do not decide them in another PR, and do not implement them in vue/rs as if they were already on `main`. Proposed D-numbers from that in-flight branch may still change; when you implement after the merge, follow the merged `docs/decisions.md`, not this table's "proposed" column.
+
+Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14–16 (SP14–SP16); questions filed from xitekit-vue (R1.4a, R3.0) and xitekit-rs (R2c, R3.0); downstream gaps from a consumer of the Rust crates (INT-*).
+
+| Source | Question | Status on `main` | Proposed home in XIT-077 |
+| --- | --- | --- | --- |
+| U1 | Nullable boolean filter (any / `1` / `0`) | Open | pending D35+ (proposed D35) |
+| U2 / RS4 | Who validates a filter `default`, and who applies it | Open | pending D35+ (proposed D36) |
+| U3 / RS7 / RR9 | Empty `filter[x]=` vs a missing filter | Open | pending D35+ (proposed D37) |
+| U4 / VUE1 | Global table `action`: method, payload, response | Open | pending D35+ (proposed D39) |
+| U5 / VUE2 / VUE3 | Canonical success and error shape of an action visit | Open | pending D35+ (proposed D40) |
+| VUE4 | Where the 303 goes when the action ran in a dashboard widget | Open | pending D35+ (proposed D40; widgets may use plain JSON) |
+| RS1 | A reason `invalid` in `meta.ignored` instead of 422 for a bad filter value | Closed by S9 + D32 (422 only) | confirm / cross-link only |
+| RS2 | Filter names unique? | Open | pending D35+ (proposed D41) |
+| RS3 / INT-a | `perPage` not in the table's options: silent fallback, `meta.ignored`, or 422 | Open (crates fall back silently when options exist) | pending D35+ (proposed D42: fallback **and** `meta.ignored`, not 422) |
+| RS5 / SP16 / VR8 | `meta.filters` state of a boolean filter (`true`/`false` vs `"1"`/`"0"`) | Open (question 16) | pending D35+ (proposed D38) |
+| RS6 | `page.back.href`: `href` or `localHref` | Open | pending D35+ (proposed D46) |
+| RS8 | Values of an `async_select` filter (string vs integer) | Open | pending D35+ (proposed D38 / D41) |
+| RS9 | Leniency of the options request (`limit`, `cursor`) | Open | pending D35+ (proposed D42) |
+| RS10 | JSON answer to a non-preset form's plain redirect | Open | pending D35+ (proposed D46) |
+| RS11 | Reason for `filter[k]` when `k` is a visible column's `filterable_by` key | Open | pending D35+ (proposed D41) |
+| RS12 | Control characters in filter values and search terms | Open | pending D35+ (proposed D41) |
+| VUE5–VUE6, VUE8–VUE9, VUE15, VUE17 | `can` vs command keys; row link precedence; empty or broken `confirm`; confirmed links; §2.3 prose example still shows the old command shape | Open (VUE7, VUE14, VUE16 are notes, not decisions) | pending D35+ (proposed D43) |
+| VUE10 | `meta.ignored` notice and dictionary keys | Open | pending D35+ (proposed D44) |
+| VUE11–VUE13 | Select `nullable` / `multiple` / `[]`; a value outside the options; `field.attrs` on a select | Open | pending D35+ (proposed D45) |
+| SP14 / Q14 | Response headers and rate limits in the case DSL | Open | pending D35+ (proposed D47) |
+| SP15 / Q15 | Machine check of unique input names (D28) | Open (would be breaking) | may stay open; D35+ may extend the note to filter names |
+| INT-b | 422 on a bad filter during a full document or Inertia visit returns raw JSON, not a page | Open | pending D35+ (proposed D48: render the page with `props.errors`, drop the bad filter; 422 stays for plain-JSON clients) |
+| INT-c, INT-d, INT-e | Detail page kind; stat values beyond number/money (text, date, datetime, badge, link); lazy stat widget | Open (still-open items 5–6 overlap) | **Not** a D35+ wire rule. Later stage: SPEC-1 (proposed as a proposal doc / D49) |
+| INT-f | Fixed sort for a lazy table widget | No spec change: `table.sort.default` + `features.sort: false` already define it | Backend API in xitekit-rs (RS-4) |
+| VR1, VR2, VR10, RR7, RR8 | 429 countdown; 429 on non-submit `/_xk/` JSON calls; throttle key on `profile.*` / non-preset forms; keeping email after a throttled Inertia submit | Open | pending D35+ (proposed D50) |
+| VR3–VR5, RR1, RR2, RR11 | D28 renderer fail-closed; D29 humanize / warn / dictionary list / `xk.i18n`; D27 key below a built-in name; D29 enforced by a library on read; `X-Inertia-Error-Bag` | Open | pending D35+ (proposed D51) |
+| RR3–RR6, RR12 | Invalid reorder body (400 vs 422, order of checks); table without `sortableRows`; upper bound on `keys`; `1` vs `"1"`; string key trimming | Open | pending D35+ (proposed D52) |
+| VR6, VR7, VR9 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | pending D35+ (proposed D53) |
+
+Still open on `main` and **not** scheduled as a launch task (see SPEC-2): Q16 (`state.token` issue and rotation), Q18 (`tags` / `text_list` as string arrays), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), 2 (optimistic lock precision), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), 8 (delta comparison period), 9 (layout without `shared.xk.layout` on non-auth pages), 10 (fractional and large numbers, including integer keys above 2^53−1), 12 (widget width without `span`), 13 (which display links may leave the app).
+
+---
+
+## SPEC-1 — Detail page kind, richer stat values, lazy stat widget
+
+- **Priority:** P1
+- **Dependencies:** Prefer a merged XIT-077 (D35+) so this work branches from the new contract and does not collide with `xit-077-spec-d35`. If that PR already added a proposal document, implement *that* proposal (or amend it with a new decision); do not invent a second, conflicting shape.
+- **Can start:** After XIT-077 merges, or only if the owner parks that branch first.
+
+### Context and motivation
+
+`page.schema.json` has `kind: "form" | "table" | "dashboard"`. There is no kind for a single record (a show / detail page). `stat` widgets accept only number or money values, so a "last updated at" or a status badge cannot be a stat. Only table widgets can be lazy (`url`); a stat is always embedded in the page payload.
+
+A downstream app currently has to fake a record card as a dashboard that embeds a one-row table, and cannot show dates or badges as stats. That is enough to ship an auth flow and a dashboard, but it is a contract gap those apps already feel.
+
+### Scope
+
+Write a complete, implementable contract slice (schemas, fixtures, docs, decisions, i18n, types, checkers) for all three of the following, in one PR unless a mid-work split is documented in the PR body:
+
+1. **A page kind for one record** (name it in the decision; likely `detail` or `show`). It must say: the Inertia component and props (`schema`, `xk`, `errors`, and whether `data` exists), how the record is represented (fields, a header, related tables or widgets), how links and commands work, authorization (`can`, hidden = absent), and how it relates to `form` (edit) and `table` (the list). Do not overload `dashboard` with a one-row table as the canonical shape.
+2. **Richer `stat` values:** at least `date`, `datetime`, `text`, and `badge` (and a safe link if the existing stat link rule can apply). Keep D19 for numeric and money stats. Define the wire encoding, locale display, empty/missing values, and invalid fixtures. Do not put HTML in the value.
+3. **A lazy stat widget:** a `url` under `/_xk/`, `X-Xitekit: 1` (D24), the response schema, loading / forbidden / not-found / error states, and a rule against hammering the URL (still-open item 5 may stay separately, but a lazy stat must not invite unbounded polling). Chart, list and progress widgets stay out of scope unless they fall out of the same decision for free.
+
+Also update still-open items 5–6 so they no longer claim that lazy stats are undefined, and add a numbered decision (the next free D-number after whatever XIT-077 merged).
+
+Out of scope: Vue and Rust implementations (they get their own tasks after this merges); widget types that are not stats or tables; notifications inbox; PHP.
+
+### Acceptance criteria
+
+- `npm run check` is green. New schemas have valid and invalid fixtures. `check:gates` covers every new checker rule. All four locale files contain any new dictionary keys.
+- `docs/decisions.md`, `docs/dashboard.md`, `docs/02-schema-contract.md`, `docs/fixtures.md`, `CHANGELOG.md`, and `docs/versioning.md` (if `SPEC_VERSION` changes) tell the same story. Generated `types/` are committed and `check:types` is clean.
+- No previously valid fixture changes verdict. If a previously valid payload becomes invalid, it is explicitly Breaking and the version bump follows `docs/versioning.md`.
+- A backend author can implement the page and the lazy stat from the docs and schemas alone; a renderer author can render them without guessing status codes or prop names.
+- Gitleaks (history and tree) clean. No private names. Synthetic fixtures only.
+- Review is 0 blocker, 0 should. PR title `[XIT-NNN] …`.
+
+### Files and modules to start from
+
+- `schema/page.schema.json`, `schema/dashboard.schema.json`, `schema/common.schema.json`
+- `docs/dashboard.md`, `docs/decisions.md` (still-open 5–6 and the D14 widget rules), `docs/02-schema-contract.md`
+- `fixtures/page/`, `fixtures/dashboard/`, access cases if a new kind has actors
+- `scripts/check-gates.mjs`, `scripts/validate.mjs`, `i18n/`, `types/`
+- After XIT-077: any `docs/proposals/` (or equivalent) file that PR added for this topic
+
+### Process and checklist
+
+Follow [How to run a task](#how-to-run-a-task) and [Security and contract checklist](#security-and-contract-checklist) at the top of this file.
+
+---
+
+## SPEC-2 — Remaining still-open contract questions (not one PR)
+
+- **Priority:** P2
+- **Dependencies:** Wait until XIT-077 has merged, then re-read `docs/decisions.md`. Several of today's still-open rows may already be answered or moved.
+- **Can start:** Only as a **single-question** (or a tight, named group) PR after an owner decision. Do not bundle "all still-open items" into one change.
+
+### Context
+
+`docs/decisions.md` § Still open lists contract questions that are not required to launch auth and a dashboard. They should not be answered in passing inside an unrelated PR.
+
+### How to take one
+
+1. Pick **one** still-open item (or a group that is really one decision, such as "which display links stay `href`").
+2. Get the owner's word on the rule if the item is a product choice (Q16, Q18, Q20, Q21, phone, locks, masks, polling, charts, delta period, default layout, safe integers outside the dashboard, default widget span, outbound links).
+3. Write it as the next D-number, with schemas / fixtures / checkers only where the rule is machine-checkable, and a Breaking mark where it rejects previously valid JSON.
+4. Follow the process and checklist at the top of this file.
+
+Suggested order if the owner wants a sequence: (a) question 10 / integer keys above 2^53−1, because a JavaScript client can target the wrong record; (b) Q21 native review of `ka` / `ru` (human review, not a schema change); (c) the rest.
+
+### Out of scope here
+
+Anything already listed as pending D35+ or as SPEC-1. The PHP package.
