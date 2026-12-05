@@ -420,7 +420,7 @@ export type MediaGalleryField = FieldBase & {
   existing?: Media[];
 };
 /**
- * Free-form labels (D60). The value is a JSON array of strings (`#/$defs/stringListValue`), never a joined string; `[]` when empty. The server trims each item (Unicode White_Space, as D37), drops empty items and exact duplicates (the first occurrence wins) and keeps the order sent. With `allowCreate: false` every item MUST be one of `suggestions` (422 under `<name>.<index>` otherwise); without it, or with `true`, any item is accepted and `suggestions` are only offered. More than `maxItems` items is 422 under `<name>`.
+ * Free-form labels (D60). The value is a JSON array of strings (`#/$defs/stringListValue`), never a joined string; `[]` when empty, never `null`. The server trims each item (Unicode White_Space, as D37), drops empty items and exact duplicates (the first occurrence wins) and keeps the order sent. With `allowCreate: false` every item MUST be one of `suggestions` (compared after the trim, exactly); without it, or with `true`, any item is accepted and `suggestions` are only offered. More than `maxItems` items after cleaning is 422 under `<name>`; an invalid item is 422 under `<name>.<index>`, the index as sent.
  */
 export type TagsField = FieldBase & {
   type?: "tags";
@@ -435,7 +435,7 @@ export type TagsField = FieldBase & {
   maxItems?: number;
 };
 /**
- * An ordered list of short texts (D60), e.g. aliases. The value is a JSON array of strings (`#/$defs/stringListValue`); `[]` when empty. The server trims each item and drops empty items; duplicates are kept and the order is significant. More than `maxItems` items is 422 under `<name>`; an invalid item is 422 under `<name>.<index>`.
+ * An ordered list of short texts (D60), e.g. aliases. The value is a JSON array of strings (`#/$defs/stringListValue`); `[]` when empty, never `null`. The server trims each item (as D37) and drops empty items; duplicates are kept and the order is significant. More than `maxItems` items after cleaning is 422 under `<name>`; an invalid item is 422 under `<name>.<index>`, the index as sent.
  */
 export type TextListField = FieldBase & {
   type?: "text_list";

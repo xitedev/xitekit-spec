@@ -838,7 +838,7 @@
     },
     "tags": {
       "title": "TagsField",
-      "description": "Free-form labels (D60). The value is a JSON array of strings (`#/$defs/stringListValue`), never a joined string; `[]` when empty. The server trims each item (Unicode White_Space, as D37), drops empty items and exact duplicates (the first occurrence wins) and keeps the order sent. With `allowCreate: false` every item MUST be one of `suggestions` (422 under `<name>.<index>` otherwise); without it, or with `true`, any item is accepted and `suggestions` are only offered. More than `maxItems` items is 422 under `<name>`.",
+      "description": "Free-form labels (D60). The value is a JSON array of strings (`#/$defs/stringListValue`), never a joined string; `[]` when empty, never `null`. The server trims each item (Unicode White_Space, as D37), drops empty items and exact duplicates (the first occurrence wins) and keeps the order sent. With `allowCreate: false` every item MUST be one of `suggestions` (compared after the trim, exactly); without it, or with `true`, any item is accepted and `suggestions` are only offered. More than `maxItems` items after cleaning is 422 under `<name>`; an invalid item is 422 under `<name>.<index>`, the index as sent.",
       "type": "object",
       "allOf": [
         {
@@ -869,7 +869,7 @@
     },
     "textList": {
       "title": "TextListField",
-      "description": "An ordered list of short texts (D60), e.g. aliases. The value is a JSON array of strings (`#/$defs/stringListValue`); `[]` when empty. The server trims each item and drops empty items; duplicates are kept and the order is significant. More than `maxItems` items is 422 under `<name>`; an invalid item is 422 under `<name>.<index>`.",
+      "description": "An ordered list of short texts (D60), e.g. aliases. The value is a JSON array of strings (`#/$defs/stringListValue`); `[]` when empty, never `null`. The server trims each item (as D37) and drops empty items; duplicates are kept and the order is significant. More than `maxItems` items after cleaning is 422 under `<name>`; an invalid item is 422 under `<name>.<index>`, the index as sent.",
       "type": "object",
       "allOf": [
         {
@@ -917,7 +917,7 @@
     },
     "stringListValue": {
       "title": "StringListValue",
-      "description": "Form value of a `tags` or `text_list` field (D60): an array of strings, each at most 255 characters; at most 1000 items on the wire (a field's `maxItems` is the user-facing limit). `null` from a client is read as `[]`; a joined string (`\"a,b\"`) is invalid.",
+      "description": "Cleaned form value of a `tags` or `text_list` field (D60): an array of strings, each at most 255 code points after the trim; at most 1000 items per value (more is 422 under `<name>`; a field's `maxItems` is the user-facing limit). Not wired into `form.schema.json` `values`. A joined string (`\"a,b\"`) and `null` are invalid here; a server reads a client's `null` as `[]`.",
       "type": "array",
       "maxItems": 1000,
       "items": {

@@ -6,11 +6,11 @@ Values of `tags` and `text_list` fields (D60, answers Q18). Additive: no payload
 
 ### Behaviour to adopt
 
-- **D60:** `tags` and `text_list` values are string arrays (`[]` when empty, `null` read as `[]`); the server trims items, drops empty ones (and, for `tags`, exact duplicates), enforces `maxItems` (422 under `<name>`) and, for `tags` with `allowCreate: false`, membership in `suggestions` (422 under `<name>.<index>`). Items are at most 255 characters, at most 1000 per request.
+- **D60:** `tags` and `text_list` values are string arrays (`[]` when empty, `null` read as `[]`); the server trims items, drops empty ones (and, for `tags`, exact duplicates), enforces `maxItems` after cleaning (422 under `<name>`) and, for `tags` with `allowCreate: false`, membership in `suggestions` (422 under `<name>.<index>`, the index as sent). Items are at most 255 code points after the trim, at most 1000 per value; servers send `[]`, never `null`.
 
 ### Added
 
-- `field.schema.json#/$defs/stringListValue` (`StringListValue`) and its fixtures; `field/valid/tags-closed.json`, `field/invalid/{tags-max-items-zero,text-list-unknown-key}.json`.
+- `field.schema.json#/$defs/stringListValue` (`StringListValue`) and its fixtures; `field/valid/tags-closed.json`, `field/invalid/text-list-unknown-key.json`.
 
 ### Changed
 

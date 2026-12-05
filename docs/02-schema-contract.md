@@ -205,8 +205,8 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | `key_value` | KeyValueField | плейсхолдери і підписи |
 | `file` | FileUploadField | `existing` (media) |
 | `media_gallery` | MediaGalleryField | `collection`, `sortable`, `endpoint` |
-| `tags` | TagsField | ✓ (D60) |
-| `text_list` | TextListField | ✓ (D60) |
+| `tags` | TagsField | `suggestions`, `allowCreate`, `maxItems` (D60) |
+| `text_list` | TextListField | `addLabel`, `maxItems` (D60) |
 | `component` | CustomLivewireField → CustomVueField | `component`, `props` |
 
 `translatable: ["uk","en"]` → значення `{uk: "...", en: "..."}`, помилки `name.uk`.
