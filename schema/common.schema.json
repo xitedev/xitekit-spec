@@ -458,7 +458,7 @@
     },
     "lockedState": {
       "title": "LockedState",
-      "description": "Opaque, server-signed handle for state the client must not change (§8.3.1): the selection, the action being run and its parameters, or locked form values. The client returns the token unchanged. The server reads the locked values from its own storage, scoped to table id and actor, never from the request body or the Referer.",
+      "description": "Opaque, server-signed handle for state the client must not change (§8.3.1): the selection, the action being run and its parameters, or locked form values. The client returns the token unchanged. The server reads the locked values from its own storage, scoped to table id and actor, never from the request body or the Referer. Issued only by the backend that owns the table or form, as a handle (at least 128 random bits or a signed reference), bound to actor, target and use; the client keeps the latest one in memory for the visit only and returns it unchanged. A token the server cannot resolve is answered as no locked state, never by trusting the body (D66).",
       "type": "object",
       "required": [
         "token"
@@ -471,6 +471,7 @@
           "pattern": "^[A-Za-z0-9._~-]+$"
         },
         "expiresAt": {
+          "description": "Informational: after this instant the server no longer resolves the token; a client reloads instead of sending it (D66).",
           "$ref": "#/$defs/instant"
         }
       },

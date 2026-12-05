@@ -1032,11 +1032,27 @@ Answers open question 9. The rule covers xitekit pages (component `Xitekit`, D16
 
 **Why.** `guest` shows no app navigation and is the layout defined for non-auth pages. Inferring `app` from `user` would show signed-in chrome whenever a server forgot the layout on a public page that happens to know the user, and would show it without the flags (`showNotifications`, `topbar`) the app shell is configured by. A missing layout is a server omission, so the safe default is the one that hides navigation; the server fixes the page by sending `layout`. The default matches what xitekit-vue already does.
 
+## Locked state tokens (0.5.0-alpha.9)
+
+### D66. Who issues and rotates `state.token`
+
+Answers Q16. `common.schema.json#/$defs/lockedState` (`{token, expiresAt?}`) appears as the `state` of a selection answer and of a run request, and as `locked` on a form and its submit. The rules:
+
+1. **Issuer.** Only the backend that owns the table or form issues a token, in the answer that carries the locked state (the page, a selection answer, a form load). The token is a handle, never the state: a random identifier of at least 128 bits, or a server-signed reference to state stored on the server. A client MUST be unable to read selected keys, action parameters or locked values from it. A token is bound to the actor (the authenticated user, or the guest session), to the table or form id, and to its use (selection, run, locked form values); the server keeps those bindings with the stored state.
+2. **Client.** A client treats the token as opaque, returns the latest one it received for that table or form unchanged, and sends it only to that table's or form's own endpoints. It keeps the token in memory for the page visit only (no `localStorage`, no URL). When an answer carries a new token, it replaces the old one.
+3. **Rotation.** A server MAY issue a new token in any answer that carries `state` or `locked`. It MUST stop accepting every token of an actor when the session is re-identified (sign-in, sign-out, a session id regeneration), and MUST NOT accept a token issued to another actor, another table or form, or another use.
+4. **Expiry.** `expiresAt`, when sent, is informational: the instant after which the server will no longer resolve the token. A client SHOULD NOT send a token after `expiresAt`; it reloads the page (a new visit issues a new token) instead. The server decides the lifetime; without `expiresAt` the token lives as long as the stored state.
+5. **A token the server cannot resolve** (unknown, expired, revoked, or bound to another actor, table, form or use) is never a reason to trust the request body. The server answers as if no locked state existed for that table or form: an empty selection for a run (the run has no targets), and for a form with locked values a refusal the user must read: a `409` with `errorBody` to a plain-JSON client, and for an Inertia visit the 303 back with the message in `props.errors` (D40). The message SHOULD tell the user to reload.
+
+**Behaviour to adopt.** No JSON shape changes and no fixture changes its verdict. Backends that put state into the token (for example a signed blob of selected keys) move it to server storage; clients that persisted tokens stop doing so.
+
+**Why.** S2, S6 and S7 already say the server reads locked values from its own storage, so the token only names that storage. Making it a handle keeps selected keys and locked values out of logs and history, and binding it to actor, target and use stops one session's or one form's token from being replayed elsewhere. Revoking on re-identification closes the window between sign-out and expiry. Answering an unresolvable token as "no locked state" keeps the fail-closed rule (S2): a run never falls back to keys in the body.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), **Q16** (who issues and rotates `state.token`), ~~**Q18**~~ (`tags` and `text_list` as string arrays; resolved by D60), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), ~~**Q16**~~ (who issues and rotates `state.token`; resolved by D66), ~~**Q18**~~ (`tags` and `text_list` as string arrays; resolved by D60), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
 
 New in 0.2.0-alpha.0:
 

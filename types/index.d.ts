@@ -458,10 +458,7 @@ export type ComponentField = FieldBase & {
  */
 export type ComponentName = string;
 /**
- * UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).
- *
- * This interface was referenced by `Common`'s JSON-Schema
- * via the `definition` "instant".
+ * Informational: after this instant the server no longer resolves the token; a client reloads instead of sending it (D66).
  */
 export type Instant1 = string;
 /**
@@ -486,6 +483,13 @@ export type FormPreset =
  * via the `definition` "navHref".
  */
 export type NavHref = LocalHref;
+/**
+ * UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "instant".
+ */
+export type Instant2 = string;
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "ability".
@@ -676,7 +680,7 @@ export type ScenarioCase = CaseHead & {
    * @minItems 1
    */
   actors: [Name, ...Name[]];
-  clock: Instant2;
+  clock: Instant3;
   /**
    * Values that must not occur anywhere the listed actors can read: expected schema, rows and step bodies here, and the actual response bodies (error bodies included) when a runner executes the case. A value is matched as a substring; a value with at least 7 digits (more than any mask `keep`) is also matched on digits only, so formatted forms such as `+380 50 123 4567` or `050 123 4567` count as leaks.
    */
@@ -699,7 +703,7 @@ export type Date = string;
 /**
  * UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).
  */
-export type Instant2 = string;
+export type Instant3 = string;
 /**
  * Builds the table from `input`, loads `seed`, applies the actor scope, filters and search from `url` in one SELECT, and compares the matching primary keys with `expected_ids` as a set.
  */
@@ -1153,7 +1157,7 @@ export type StatValueRules = {
 /**
  * The value, embedded in the page. Its encoding depends on `valueType` (`#/$defs/statValueRules`). Exactly one of `value` and `url`.
  */
-export type AnyStatValue = StatValue | StatText | Date1 | Instant1 | Badge | StatLink | null;
+export type AnyStatValue = StatValue | StatText | Date1 | Instant2 | Badge | StatLink | null;
 /**
  * The figure, in exactly one encoding (docs/decisions.md, D19): an integer is a JSON number within the safe range (`common.schema.json#/$defs/safeInteger`); a non-integral figure is a canonical decimal string (`common.schema.json#/$defs/decimal`: `"3.75"`; `"128"`, `"128.0"` and `"3.750"` are invalid); money is `{amount, currency}` with the amount at the canonical currency scale (ISO 4217 minor unit, decision S4; a stat has no `precision`). A fractional JSON number, an integer above 2^53-1 and exponent forms are invalid.
  *
@@ -1414,7 +1418,7 @@ export type GridSize3 = number;
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "anyStatValue".
  */
-export type AnyStatValue1 = StatValue | StatText | Date1 | Instant1 | Badge | StatLink | null;
+export type AnyStatValue1 = StatValue | StatText | Date1 | Instant2 | Badge | StatLink | null;
 /**
  * A zero magnitude in any allowed encoding: `0` or a money amount such as `"0"` or `"0.00"`.
  *
@@ -1889,7 +1893,7 @@ export interface FormSubmit {
   method?: "post" | "put";
 }
 /**
- * Opaque, server-signed handle for state the client must not change (§8.3.1): the selection, the action being run and its parameters, or locked form values. The client returns the token unchanged. The server reads the locked values from its own storage, scoped to table id and actor, never from the request body or the Referer.
+ * Opaque, server-signed handle for state the client must not change (§8.3.1): the selection, the action being run and its parameters, or locked form values. The client returns the token unchanged. The server reads the locked values from its own storage, scoped to table id and actor, never from the request body or the Referer. Issued only by the backend that owns the table or form, as a handle (at least 128 random bits or a signed reference), bound to actor, target and use; the client keeps the latest one in memory for the visit only and returns it unchanged. A token the server cannot resolve is answered as no locked state, never by trusting the body (D66).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "lockedState".
@@ -1928,7 +1932,7 @@ export interface FormPresetRules {
  */
 export interface FormSaveRequest {
   values: {};
-  updatedAt?: Instant1;
+  updatedAt?: Instant2;
   locked?: LockedState;
 }
 /**
@@ -1943,7 +1947,7 @@ export interface FormSaveResponse {
   model?: {
     key: Key;
     label: PlainText;
-    updatedAt?: Instant1;
+    updatedAt?: Instant2;
   };
   redirect?: LocalHref;
 }
@@ -1956,7 +1960,7 @@ export interface FormSaveResponse {
 export interface FormConflictResponse {
   conflict: true;
   message?: PlainText;
-  updatedAt?: Instant1;
+  updatedAt?: Instant2;
 }
 /**
  * `POST {endpoint}/resolve` (exactly `endpoint + "/resolve"`, D25) after a field with dependents changed.
@@ -2408,7 +2412,7 @@ export interface AuditEntry {
   resource: Identifier;
   key: Key;
   column?: Name;
-  at: Instant1;
+  at: Instant2;
 }
 /**
  * `request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.
@@ -2906,7 +2910,7 @@ export interface Detail {
  */
 export interface DetailModel {
   key: Key;
-  updatedAt?: Instant1;
+  updatedAt?: Instant2;
 }
 /**
  * A titled group of values. Sections do not nest.
@@ -3100,7 +3104,7 @@ export interface Notification {
    */
   url?: LocalHref | null;
   read: boolean;
-  createdAt: Instant1;
+  createdAt: Instant2;
 }
 /**
  * This interface was referenced by `NotificationsPage`'s JSON-Schema

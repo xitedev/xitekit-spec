@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0-alpha.9] - 2026-12-05
+
+Locked state tokens (D66, answers Q16). No JSON shape changes and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D66:** only the backend that owns a table or form issues a `lockedState` token: a handle (at least 128 random bits or a signed reference to server-stored state), never the state, bound to actor, target and use. A client keeps the latest token in memory for the visit and returns it unchanged. A server MAY rotate it in any answer, MUST revoke an actor's tokens on session re-identification, and answers an unresolvable token as no locked state (empty selection; for a locked form a 409 `errorBody` or the Inertia 303 with `props.errors`), never by trusting the body.
+
+### Changed
+
+- The `lockedState` and `expiresAt` descriptions in `common.schema.json` (and the generated `types/index.d.ts`), `docs/02-schema-contract.md` §8.3; Q16 is resolved (also in `docs/backlog.md`).
+
 ## [0.5.0-alpha.8] - 2026-12-05
 
 Layout default (D65, answers open question 9). No JSON shape changes and no fixture changes its verdict.
