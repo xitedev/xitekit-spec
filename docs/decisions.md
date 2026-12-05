@@ -71,7 +71,7 @@ Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, 
 
 ### Q13. `meta.ignored`
 
-`{param, value?, reason}` with `reason` one of `unknown`, `masked`, `not_allowed`, `disabled`, in query-string order; `value` is echoed only for unbracketed parameters (`sort`, `strict`, `search`, the legacy `filter` string). A hidden column is reported as `unknown`, exactly like a column that does not exist, so the response is not an oracle for hidden columns (§6a.2). `masked` reveals nothing new, because a masked column is in the schema. Confirmed.
+`{param, value?, reason}` with `reason` one of `unknown`, `masked`, `not_allowed`, `disabled`, in query-string order; `value` is echoed only for unbracketed parameters (`sort`, `strict`, `search`, the legacy `filter` string; `page` and `perPage` are unbracketed too, and are echoed where D14 and D42 report them). A hidden column is reported as `unknown`, exactly like a column that does not exist, so the response is not an oracle for hidden columns (§6a.2). `masked` reveals nothing new, because a masked column is in the schema. Confirmed.
 
 ### Q17. Selection scope is table id + actor
 
@@ -533,7 +533,7 @@ Owner decision. Answers RS1, RS2, RS8 (length of an `async_select` value), RS11 
    - A value of a `text` filter, of a text range bound, or of an `async_select` filter that contains one after the blank test and the trim of D37 (in that order; a value that is only whitespace is blank, not a 422) is a `422` with the filter's key (`filter.x`, `filter.x.from`, `filter.x.to`). An `async_select` value longer than 255 characters is a 422 too (RS8). A static option value is matched exactly, so a value with a control character is already a 422 unless the application declared such an option.
    - A search term (`search`, `search[key]`, the options request's `search`) is never a 422: each control character is replaced with a space, then the term is trimmed (N3). Servers SHOULD bound its length; 255 characters is the recommended limit, a longer term is cut.
    - An options `cursor` that contains one is dropped (the first page, D42).
-   - Values echoed in `meta.ignored` are not changed; they are JSON-escaped and never handed to the application as accepted values (RS12).
+   - Values echoed in `meta.ignored` are not changed; they are JSON-escaped and never handed to the application as accepted values (RS12). JSON escaping is not HTML escaping: a renderer shows them as escaped plain text (D44).
 
 **Behaviour to adopt.** A backend that answered a control character in a filter value with a 500, or applied the value, now answers 422; a backend that refused a control character in a search term now cleans it. No JSON shape changes.
 
@@ -606,7 +606,7 @@ No schema change: the descriptions of `common.schema.json#/$defs/confirm` and `#
 
 Owner decision. Answers VUE10.
 
-A renderer SHOULD tell the user that parameters of the address were not applied: a small, dismissible notice that is not `role="alert"` (it is diagnostic, not an error), with one line per `meta.ignored` entry, showing `param`, or `param=value` when `value` is echoed; at most 20 entries, each line cut at 120 characters. The texts are shared dictionary keys, in all four locales:
+A renderer SHOULD tell the user that parameters of the address were not applied: a small, dismissible notice that is not `role="alert"` (it is diagnostic, not an error), with one line per `meta.ignored` entry, showing `param`, or `param=value` when `value` is echoed; at most 20 entries, each line cut at 120 characters. `param` and `value` come from the address, so anyone can put them in a crafted link: the renderer MUST show each line as escaped plain text (a text node), never as HTML, never through an i18n call that interpolates HTML (such as `v-html` over a translated string), and never as a link; the D27 rule for error messages applies to these lines too. The texts are shared dictionary keys, in all four locales:
 
 | Key | en |
 | --- | --- |
