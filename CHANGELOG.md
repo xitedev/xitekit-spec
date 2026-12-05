@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.6] - 2026-12-05
+
+Attributes on select fields (D63, answers open question 19). No JSON shape changes and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D63:** on `select` and `async_select` a renderer MAY bind from `attrs`, on the focused element only, plain `aria-*` names (not the combobox state, the accessible name or id references), `data-*` names other than the reserved `data-xk-*`, and `title`; it MUST NOT bind anything else, nor anything on a field with `masked: true`. A server MUST NOT put a masked value in `attrs`.
+
+### Changed
+
+- The `select` and `async_select` descriptions in `field.schema.json` (and the generated `types/index.d.ts`), D45 item 3, `docs/02-schema-contract.md` §8.22; open question 19 is resolved (also in `docs/backlog.md`).
+
+### Added
+
+- Fixtures `field/valid/select-attrs.json`, `field/valid/select-attrs-ignored.json` and `field/valid/async-select-attrs.json`.
+
 ## [0.5.0-alpha.5] - 2026-12-05
 
 Default widget width (D62, answers open question 12). No JSON shape changes and no fixture changes its verdict.
