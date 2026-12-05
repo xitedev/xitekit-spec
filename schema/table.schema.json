@@ -61,7 +61,7 @@
       "$ref": "#/$defs/pagination"
     },
     "buttons": {
-      "description": "Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body: with `rowKey` it is the row command, without it the global command; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43), the error key of D40, `rows[].links[key]` and a command `throttle` key apply to the command of the matching scope.",
+      "description": "Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body: with `rowKey` it is the row command, without it the global command; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43) hides every command of that key, in every scope it appears in; the error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.",
       "type": "object",
       "properties": {
         "global": {

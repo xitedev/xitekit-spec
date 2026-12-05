@@ -210,7 +210,7 @@
           ]
         },
         "autocomplete": {
-          "description": "Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete=\"current-password\"` itself on the password input named `current_password`, and `autocomplete=\"new-password\"` on a password input of a form that creates or changes a password, when the field has no `autocomplete`. If the field does send `autocomplete` for `current_password`, it MUST be `current-password` (D51).",
+          "description": "Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete=\"current-password\"` itself on the password input named `current_password` when the field has no `autocomplete`. If the field named `current_password` does send `autocomplete`, it MUST be `current-password` (D51). Label rows match the value on the wire, not a value the renderer fills in.",
           "type": "string",
           "pattern": "^[a-z0-9 -]+$"
         }

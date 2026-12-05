@@ -184,7 +184,7 @@ export type FieldBase = {
   prepend?: PlainText | null;
   append?: PlainText | null;
   /**
-   * Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete="current-password"` itself on the password input named `current_password`, and `autocomplete="new-password"` on a password input of a form that creates or changes a password, when the field has no `autocomplete`. If the field does send `autocomplete` for `current_password`, it MUST be `current-password` (D51).
+   * Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete="current-password"` itself on the password input named `current_password` when the field has no `autocomplete`. If the field named `current_password` does send `autocomplete`, it MUST be `current-password` (D51). Label rows match the value on the wire, not a value the renderer fills in.
    */
   autocomplete?: string;
 };
@@ -2360,7 +2360,7 @@ export interface TextFormatOptions {
   asLink?: boolean;
 }
 /**
- * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it. A row command posted without `rowKey` is 422 with the key `rowKey`. An optional `return` is the table page URL the 303 lands on (D40). A global `action` command posts `#/$defs/globalButtonRequest` to the same path (D39); the answers are D40's (`#/$defs/buttonResponse`).
+ * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row or global `action` command (D39). A body with `rowKey` runs the row command of that key if the table has one; otherwise it ignores `rowKey` and runs the global command if the table has one; otherwise 404. A body without `rowKey` runs the global command if the table has one; otherwise, if the table has a row command of that key, 422 with the key `rowKey`; otherwise 404. An optional `return` is the table page URL the 303 lands on (D40). The answers are D40's (`#/$defs/buttonResponse`).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "buttonRequest".
@@ -2370,7 +2370,7 @@ export interface RowCommandRequest {
   return?: LocalHref4;
 }
 /**
- * `POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) for a `scope: "global"`, `kind: "action"` command (D39): the body has no `rowKey`. An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any other key in the body (a `rowKey` included) and re-checks the command's ability for the actor; there is no row to load, and the table scope applies to everything the handler touches. The key is resolved with the scope: a body without `rowKey` is the global command of this key, a body with `rowKey` is the row command (D39). A key that is not an `action` command of the resolved scope is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).
+ * `POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) with no `rowKey`, for the case that resolves to a `scope: "global"`, `kind: "action"` command (D39). An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any key in the body other than `return`. How a body with `rowKey` is routed is defined on `#/$defs/buttonRequest` and in D39. A key that resolves to no command is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "globalButtonRequest".
@@ -2525,7 +2525,7 @@ export interface Table {
   sort?: TableSort;
   pagination?: TablePagination;
   /**
-   * Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body: with `rowKey` it is the row command, without it the global command; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43), the error key of D40, `rows[].links[key]` and a command `throttle` key apply to the command of the matching scope.
+   * Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body: with `rowKey` it is the row command, without it the global command; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43) hides every command of that key, in every scope it appears in; the error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.
    */
   buttons?: {
     global?: (Command & {
