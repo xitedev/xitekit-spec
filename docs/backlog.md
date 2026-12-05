@@ -50,8 +50,8 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | Id | Title | Priority | Dependencies | Can start |
 | --- | --- | --- | --- | --- |
 | *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **Done** when `SPEC_VERSION` on `main` is `0.3.0-alpha.2`. Until then: do not start a second copy. |
-| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | — | **Done** in `0.4.0-alpha.0` (XIT-088): D54 detail page, D55 stat value types, D56 lazy stats. Follow-up: access cases once the case DSL can declare them. |
-| SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | Not as one PR; pick a single question after D35+ is on `main` |
+| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | — | **Done** in `0.4.0-alpha.0` (XIT-088, #7): D54 detail page, D55 stat value types, D56 lazy stats. Follow-up: access cases once the case DSL can declare them. |
+| SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | One question per PR. **Done so far:** D57 integer keys ≤ 2^53−1 (XIT-091, #8, `0.5.0-alpha.0`, breaking); D58 options `values[name]=` encoding (XIT-096, #9, `0.5.0-alpha.1`); D59 modal commands (XIT-097, #10, `0.5.0-alpha.2`); D60 tags / text_list values, Q18 (XIT-099, #11, `0.5.0-alpha.3`); D61 `nullable` on every filter (XIT-100, #12, `0.5.0-alpha.4`); D62 default widget `span`, question 12 (XIT-101, `0.5.0-alpha.5`). |
 | — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
 Priority: **P0** is what a downstream Rust app needs to launch the auth flow and the dashboard (for the spec, that work is XIT-077). **P1** is the next contract slice those apps already workaround. **P2** can wait.
@@ -163,7 +163,7 @@ Follow [How to run a task](#how-to-run-a-task) and [Security and contract checkl
 3. Write it as the next D-number, with schemas / fixtures / checkers only where the rule is machine-checkable, and a Breaking mark where it rejects previously valid JSON.
 4. Follow the process and checklist at the top of this file.
 
-Done: the key part of question 10 (D57, `0.5.0-alpha.0`, XIT-091). Suggested order if the owner wants a sequence: (a) question 10 / integer keys above 2^53−1, because a JavaScript client can target the wrong record; (b) Q21 native review of `ka` / `ru` (human review, not a schema change); (c) the rest.
+Done: the key part of question 10 (D57, XIT-091), the options encoding (D58, XIT-096), modal commands (D59, XIT-097), Q18 (D60, XIT-099), filter `nullable` (D61, XIT-100), question 12 (D62, XIT-101); see the task index. Suggested order if the owner wants a sequence: (a) question 10 / integer keys above 2^53−1, because a JavaScript client can target the wrong record; (b) Q21 native review of `ka` / `ru` (human review, not a schema change); (c) the rest.
 
 ### Out of scope here
 
