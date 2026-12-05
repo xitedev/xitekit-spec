@@ -431,7 +431,8 @@ function lintFilterDefaults(where, input, request, actorName, actor, schema, pro
  * - A JSON client is never redirected: success is 200 with `buttonResponse` (or 204 without a
  *   body), a 422 carries `validation-error.schema.json`.
  * - Actions of a dashboard widget table (`buttons/` and `actions/` under the widget endpoint) are
- *   always JSON calls and never answered 303.
+ *   always JSON calls and never answered 303; their `buttons/` answers are then checked like a JSON
+ *   client's.
  */
 const BUTTON_RESPONSE = "command.schema.json#/$defs/buttonResponse";
 function lintCommandCalls(where, input, request, actorName, protocol) {
@@ -447,11 +448,13 @@ function lintCommandCalls(where, input, request, actorName, protocol) {
     if (widget !== undefined) {
       if (inertia || answer.status === 303) {
         fail(where, `step ${step.id}: an action of a dashboard widget table is a plain JSON call and never answered 303, for ${actorName} (D40)`);
+        continue;
       }
+      // A row or global action of a widget table is then checked like any JSON client below.
+      if (!path.startsWith(`${widget}/buttons/`)) continue;
+    } else if (!table || !path.startsWith(`${table.endpoint}/buttons/`)) {
       continue;
-    }
-    if (!table || !path.startsWith(`${table.endpoint}/buttons/`)) continue;
-    if (inertia) {
+    } else if (inertia) {
       if (![303, 403, 404].includes(answer.status)) {
         fail(where, `step ${step.id}: an action sent as an Inertia visit is answered 303 (success or a refusal with the message in the next visit), 403 or 404, never ${answer.status}, for ${actorName} (D40)`);
       } else if (answer.status === 303 && (pathOf(answer.location) === table.endpoint || pathOf(answer.location).startsWith(`${table.endpoint}/`))) {

@@ -778,6 +778,26 @@ mustFail("D40 case: a widget action sent as an Inertia visit", "cases", [`${DW}/
     });
   }
 }, "step widget-action: an action of a dashboard widget table is a plain JSON call and never answered 303, for admin");
+/** Adds a plain-JSON row action of the widget table to every actor of dashboard-widgets, answered as `answer` gives. */
+const widgetJsonAction = (answer) => {
+  const endpoint = readJson(`${DW}/input.json`).dashboard.widgets.find((w) => w.type === "table").endpoint;
+  editJson(`${DW}/request.json`, (request) => {
+    request.steps.push({ body: { rowKey: 1 }, headers: { Accept: "application/json", "X-Xitekit": "1" }, id: "widget-action", method: "POST", url: `${endpoint}/buttons/publish` });
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${DW}/expected.${actor}.protocol.json`, (protocol) => {
+      protocol.steps.push({ id: "widget-action", ...answer });
+    });
+  }
+};
+const DW_ACTION = [`${DW}/request.json`, `${DW}/expected.admin.protocol.json`, `${DW}/expected.manager.protocol.json`, `${DW}/expected.readonly.protocol.json`];
+mustFail("D40 case: a plain-JSON widget action answered 303", "cases", DW_ACTION, () => widgetJsonAction({ location: "/dashboard", status: 303 }),
+  "step widget-action: an action of a dashboard widget table is a plain JSON call and never answered 303, for admin");
+mustFail("D40 case: a plain-JSON widget action answered 200 without buttonResponse", "cases", DW_ACTION, () =>
+  widgetJsonAction({ body: { message: "Published." }, schema: "common.schema.json#/$defs/errorBody", status: 200 }),
+  "step widget-action: a 200 to an action carries command.schema.json#/$defs/buttonResponse, for admin");
+mustPass("D40 case: a plain-JSON widget action answered 200 with buttonResponse", "cases", DW_ACTION, () =>
+  widgetJsonAction({ body: {}, schema: "command.schema.json#/$defs/buttonResponse", status: 200 }));
 
 mustFail("D40 case: a JSON 422 to an action without a validation-error body", "cases", [`${APR}/expected.admin.protocol.json`], () =>
   editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
