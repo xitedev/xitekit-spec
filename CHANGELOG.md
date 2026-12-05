@@ -8,7 +8,56 @@
 
 ## [0.3.0-alpha.2] - 2026-12-05
 
-Answers to the open questions of the xitekit-rs R2c and xitekit-vue R1.4a rounds and open questions 14 and 16, written down as decisions D35–D47 in `docs/decisions.md`.
+Answers to the owner's questions U1–U5, the open questions of the xitekit-rs R2c and xitekit-vue R1.4a rounds, open questions 14 and 16, and three questions raised during the release, written down as decisions D35–D49 in `docs/decisions.md` (with a question map). Every change to the schemas is additive or a widening: no payload that validated against 0.3.0-alpha.1 is rejected, every fixture of 0.3.0-alpha.1 keeps its verdict and its expected output, and no existing fixture was edited. Rules that JSON Schema cannot express without rejecting payloads that validated before (D36 default validity, D41 unique filter names) are documented, not machine-checked (open questions 15 and 18).
+
+### Behaviour to adopt
+
+No JSON shape changes, but implementations that did the following change behaviour (not Breaking: no previously valid JSON becomes invalid):
+
+- **D36, filter defaults:** a backend that ignored a filter `default` (xitekit-rs R2c serializes and checks it but does not apply it) now applies it when the request has no `filter[x]` parameter of any shape and reports it in `meta.filters`; a blank `filter[x]=` clears it. A renderer sends the blank form when the user clears a filter that has a `default`.
+- **D40, action answers:** a backend that answered an Inertia visit of a row or global action with a plain 422, 409 or 429 now answers `303` to the table page with the message in `props.errors` under the command key; 403 and 404 stay plain JSON `errorBody`, never an error page. Actions of dashboard widget tables are plain JSON calls answered with `buttonResponse` (a renderer that sent them as Inertia visits, and a backend that redirected them to the table's own page, change).
+- **D42, `perPage`:** a backend that fell back silently for a `perPage` the table does not offer (xitekit-rs R2c) now lists it in `meta.ignored` as `{param: "perPage", value, reason: "not_allowed"}`.
+- **D48, invalid filters on Inertia visits:** a backend that answered an Inertia visit (full or partial) or a document request of a table page with the 422 of S9 now renders the page (200) with the invalid filter dropped and its message in `props.errors`; plain-JSON clients keep the 422.
+
+### Added
+
+- D35, boolean filter states: *any* (no parameter or a blank one), *yes* (`1`), *no* (`0`); `nullable` adds no wire value and `0` never matches NULL; a "not set" choice needs `options` and `strategy: "custom"`. Described on `filter.schema.json` (`nullable` gains a description). Fixtures `filter/valid/{boolean-nullable,boolean-default}.json`.
+- D36, filter `default`: MUST be a valid value for its filter, checked by the server when it builds the schema (never a 422, never dropped silently); applied by the server when the parameter is missing, on page tables and widget tables with `features.filters`. Described on `filter.schema.json` `default`.
+- D37, blank filter values (empty or whitespace: the value, both range bounds, every list item) mean no value: nothing applied, nothing ignored, no 422; text values are trimmed, others read as sent; a range with one bound is half-open.
+- D38, `meta.filters` reports the typed state (booleans, option values with their type, numbers, strings; `async_select` strings as sent). Described on `table-data.schema.json` `meta.filters`. Fixture `table-data/valid/typed-filters.json`.
+- D39, global `action` commands: `POST {endpoint}/buttons/{key}` with `{}`. New `command.schema.json#/$defs/globalButtonRequest` (title `GlobalCommandRequest`, closed empty object); `buttonRequest` unchanged. Fixtures `command/valid/global-action.json`, `command/defs/globalButtonRequest/valid/empty.json`, `command/defs/globalButtonRequest/invalid/{row-key,fields}.json`.
+- D40, answers to row and global action calls per client (table in `docs/decisions.md`, §3 of `docs/02-schema-contract.md`, `docs/dashboard.md`); a JSON success with nothing to say may be 204. Descriptions of `buttonRequest`, `buttonResponse`, `page.schema.json#/$defs/errors` and `validation-error.schema.json`. Fixtures `page/valid/table-command-error.json`, `validation-error/valid/{command-key,row-key}.json`, `validation-error/invalid/{key-leading-dash,dash-below-first-segment}.json`.
+- D41, filter query rules: invalid values stay 422 (no `invalid` reason); filter names are unique (documented); `filter[k]` for a sort or filter field of a visible column without a filter `k` is `not_allowed`; control characters (U+0000–U+001F, U+007F–U+009F) in a text, text range or `async_select` value are a 422, an `async_select` value over 255 characters too; search terms replace them with spaces and are never a 422. Descriptions of `filter`, `table` `filters`, `table-data` `ignored` and `search`.
+- D42, `perPage` and the options request: a `perPage` the table does not offer falls back to `perPage` and is reported as `not_allowed` with its value (Q13's `not_allowed` extended to "a value the table does not offer"; no new enum value); without `perPageOptions` any `perPage` is `disabled`. The options request is lenient and bounded and never a 422 for its own parameters. Descriptions of `table.schema.json` `perPageOptions`, `table-data` `ignored`, `options.schema.json#/$defs/request`.
+- D43, commands in the renderer: fail closed on any command that does not validate; `can.<commandKey>: false` hides it; row links win over `href`, a bad row link drops the command; `confirm: ""` still asks; a `link` with `confirm` is never a plain anchor. Descriptions of `common.schema.json#/$defs/{confirm,can}`, `command.schema.json` and `href`, `table-data` row `links`.
+- D44, the `meta.ignored` notice and five dictionary keys in en, uk, ru and ka: `ui.table.ignored.{title,unknown,masked,not_allowed,disabled}` (149 keys, 120 under `ui.*`; the ka texts await native review, Q21).
+- D45, `select` values: `multiple` is always an array, `[]` for nothing; `nullable` clears a single select to `null`; values outside the options are kept or dropped as described; `attrs` on a select has no defined effect. Description of `field.schema.json#/$defs/select`.
+- D46: `page.back.href` and layout `back` stay `href`; a non-preset form answers a JSON client with `saveResponse` including `status`. Descriptions of `form.schema.json` `saveResponse` and `back`, `layout.schema.json` `back`.
+- D47, the case DSL: a protocol step may list expected response `headers` (`null` for a header that must be absent; `Location` stays `location`); forms and commands of `input.json` may declare `throttle: {maxAttempts, decaySeconds, key?}` (`case-input.schema.json#/$defs/throttle`). Fixtures `case-protocol/invalid/{header-location,header-number-value,headers-empty}.json`, `case-input/invalid/{throttle-zero-attempts,command-throttle-without-decay}.json`.
+- D48, invalid filter values on Inertia visits: the page is rendered with `props.errors`, the invalid filter dropped, no redirect, errors for that response only; the general rule that an Inertia request never gets a non-Inertia 4xx JSON body for a problem the user can correct. Fixture `page/valid/partial-data-with-filter-errors.json`.
+- D49, a proposal only: `docs/proposals/0001-detail-page-and-stat-values.md` (a detail page kind and richer stat values; no schema, fixture or type).
+- Case DSL: `table.filters[].default` and `table.perPageOptions` (`case-input.schema.json`); fixtures `case-input/invalid/{filter-default-empty-list,per-page-options-zero}.json`.
+- Access case `access/table-query-rules` (required): a filter default applied without the parameter and cleared by a blank one, a blank range, `not_allowed` and `unknown` filter keys, a trimmed text filter reported typed, a control character answered 422, an offered and a not offered `perPage`, and a bad date sent as a full and a partial Inertia visit answered with the page and `props.errors` (D36, D37, D38, D41, D42, D48).
+- Access case `access/rate-limited-submit` (required): `profile.password` with `throttle`; the throttled Inertia submit answers 303 without `Retry-After` and the next visit carries the message under the declared key; the JSON client gets 429 with `Retry-After: 60` (D26, D47).
+- `check:cases`: filter defaults applied and cleared (D36, D37); action calls answered per client and widget actions never Inertia visits or 303 (D40); an Inertia visit of a table page never 422 (D48); `Retry-After` whole seconds and only on a 429, and declared throttles reached with the D26 answers (D47). `check:gates` tests each rule both ways (266 gate tests).
+- Open questions 17–21: `nullable` on non-boolean filters, a machine check of filter `default` validity, an `attrs` allowlist for `select`, a detail page kind, stat value types.
+
+### Changed
+
+- The key pattern of `validation-error.schema.json` error bags and `page.schema.json#/$defs/errors` allows `-` in the first segment, so a command key such as `mark-paid` can carry a message (D40). A widening: every key that matched before still matches.
+- §2.3 of `docs/02-schema-contract.md` shows the schema shape of commands (`scope`, `kind`, top-level `confirm`; no `global` flag, no nested `action`) and the renderer rules (D43); §3, §8.1, §8.3 and §8.14 carry D36–D42 and D48.
+- S9's first bullet and the D20 table row read "for plain-JSON clients (D48)".
+- `case-protocol.schema.json` compares the listed response headers instead of none but `Location`; `case-request.schema.json` says that a table step on the page URL without `headers` stands for the plain-JSON table data call (D48).
+- Open questions 14 (resolved by D47) and 16 (resolved by D38); 15 now also covers filter names (D41); 13 notes D46.
+- Regenerated `types/index.d.ts` (`GlobalCommandRequest`, `CaseThrottle`, case-protocol `headers`, case-input `default`, `perPageOptions` and `throttle`, descriptions).
+- README: the `check:cases` row lists the new rules.
+
+### Known gaps
+
+- No access case runs an action call as an Inertia visit (D40): the case formats cannot describe the toasts or the table page a successful visit lands on; `check:cases` lints the statuses of such steps, unit fixtures pin the bodies.
+- D36 default validity and D41 unique filter names are not machine-checked (open questions 18 and 15).
+- The options request (D42) has no case format.
+- The en text of `ui.table.ignored.not_allowed` ("not allowed for this column") predates the D42 amendment, which also reports a `perPage` value as `not_allowed`.
 
 ## [0.3.0-alpha.1] - 2026-12-05
 

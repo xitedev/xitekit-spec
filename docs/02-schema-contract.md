@@ -297,7 +297,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 2. **Авторизація на кожну дію й сорт:** `ability` перевіряється сервером **для кожного рядка** (S3); `reorder`/`moveUp/moveDown` — policy на модель + scope (S4); формат запиту — `reorderRequest` (D34). Таблиця без явного `authorize`/`scope` не реєструється (S8).
 3. **Видимість per user:** кеші умов (`displayIf`) ключуються актором; статичних кешів без користувача немає (S5). Totals пагінації кешуються за `state + scope + actor`, не віддаються клієнту.
 4. Невалідні значення фільтрів → 422 для plain-JSON клієнта (S9); Inertia-візит отримує сторінку з `props.errors` (D48); комірки/описи без сирого HTML (S1).
-Кожен пункт має фікстуру в `fixtures/access/` (разом із `scoping`, `column-hidden`, `masked-sort-blocked`, `reveal-audit`, `form-readonly`, `fill-ignores-masked`, `hidden-not-saved`, `locked-selection`, `action-per-row-policy`).
+Кожен пункт має фікстуру в `fixtures/access/` (разом із `scoping`, `column-hidden`, `masked-sort-blocked`, `reveal-audit`, `form-readonly`, `fill-ignores-masked`, `hidden-not-saved`, `locked-selection`, `action-per-row-policy`, а також `table-query-rules` для D36–D42 і D48 та `rate-limited-submit` для D26 і D47).
 
 ### 8.4 Елемент меню (`shared.xk.menu`)
 ```jsonc
