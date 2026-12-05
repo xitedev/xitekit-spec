@@ -240,7 +240,7 @@ Nothing on the client decides visibility. A widget that is on the wire is one th
 1. The server MUST send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares for other pages.
 2. The client renders in the layout it is told. An `auth.*` page that arrives with another `layout.kind` is a server contract violation; `page.schema.json` rejects it (`page/invalid/auth-login-app-layout.json`, `auth-login-guest-layout.json`).
 3. `xk.layout` is required on an `auth.*` page; a page without it is invalid (`page/invalid/auth-login-without-layout.json`). As renderer robustness only, a client that receives one anyway renders it in `auth`.
-4. For other pages without a layout the renderer's default applies; the contract does not fix it yet (open question 9 in `docs/decisions.md`). Servers send `app` for `profile.*` presets.
+4. Every other page without a layout renders in `guest` (D65); a renderer MUST NOT infer `app` from `user`, `menu` or the page kind. A server SHOULD send `layout` on every page, and sends `app` for `profile.*` presets.
 
 ### Auth links
 

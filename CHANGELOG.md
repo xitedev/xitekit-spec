@@ -10,7 +10,7 @@ Layout default (D65, answers open question 9). No JSON shape changes and no fixt
 
 ### Changed
 
-- The `layout.schema.json` description, `docs/02-schema-contract.md` §8.5; open question 9 is resolved (also in `docs/backlog.md`).
+- The `layout.schema.json` description, `docs/dashboard.md` (layout rule 4), `docs/02-schema-contract.md` §8.5; open question 9 is resolved (also in `docs/backlog.md`).
 
 ## [0.5.0-alpha.7] - 2026-12-05
 
