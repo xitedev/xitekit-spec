@@ -937,6 +937,28 @@ mustFail("D47 case: a command throttle with a key other than the command key", "
 mustPass("D47 case: a command throttle that names its own command key", "cases", [`${APR}/input.json`], () => editJson(`${APR}/input.json`, (input) => {
   input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, key: "publish", maxAttempts: 5 };
 }));
+// D52 (1): a reorder body that breaks reorderRequest is 400 with {message}, its text not compared.
+const RI_PROTOCOL = "fixtures/access/reorder-invalid/expected.manager.protocol.json";
+const riStep = (protocol, id) => protocol.steps.find((step) => step.id === id);
+mustFail("D52 case: a reorder 400 for a broken body without a body", "cases", [RI_PROTOCOL], () => editJson(RI_PROTOCOL, (protocol) => {
+  const step = riStep(protocol, "unknown-op");
+  delete step.body;
+  delete step.ignore;
+  delete step.schema;
+}), "step unknown-op: a reorder body refused with 400 carries {message}");
+mustFail("D52 case: a reorder 400 that compares the message text", "cases", [RI_PROTOCOL], () => editJson(RI_PROTOCOL, (protocol) => {
+  delete riStep(protocol, "same-row-twice").ignore;
+}), "step same-row-twice: a reorder body refused with 400 carries {message}");
+mustFail("D52 case: a reorder 400 with a body other than {message}", "cases", [RI_PROTOCOL], () => editJson(RI_PROTOCOL, (protocol) => {
+  const step = riStep(protocol, "path-key");
+  step.body = { errors: { keys: ["The keys are not valid."] }, message: "The reorder request is not valid." };
+  delete step.schema;
+}), "step path-key: a reorder body refused with 400 carries {message}");
+mustPass("D52 case: the 400 without X-Xitekit stays without a body (D24)", "cases", [RI_PROTOCOL], () => editJson(RI_PROTOCOL, (protocol) => {
+  const step = riStep(protocol, "no-header");
+  delete step.body;
+  delete step.ignore;
+}));
 mustFail("S2 rate-limited-submit directory deleted", "cases", [RLS], () => {
   rmSync(at(RLS), { recursive: true });
 }, "required access case is missing");
