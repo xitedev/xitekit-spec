@@ -279,6 +279,8 @@ const pathOf = (url) => url.split(/[?#]/)[0];
  *   and gets no errors check; a 303 to the endpoint itself is never right.
  * - a JSON client (no `X-Inertia`) gets 422 with a `validation-error.schema.json` body for a
  *   failed submit, never a 302 or 303 redirect.
+ * - D26: a rate-limited submit answers like a failed one. An Inertia submit is never answered
+ *   429 (it gets the 303 above, with the message in the next visit); a JSON client may get 429.
  */
 function lintPageForm(where, form, request, actorName, protocol) {
   if (form?.mode !== "page") return;
@@ -300,6 +302,10 @@ function lintPageForm(where, form, request, actorName, protocol) {
     }
     if (answer.status === 422) {
       fail(where, `step ${step.id}: page form answered 422 for ${actorName}; D20: an Inertia submit that fails is 303 to ${form.url} with the errors in the next visit`);
+      return;
+    }
+    if (answer.status === 429) {
+      fail(where, `step ${step.id}: page form answered 429 to an Inertia submit for ${actorName}; D26: a rate-limited Inertia submit is 303 to ${form.url} with the message in the next visit`);
       return;
     }
     if (answer.status === 302) {
@@ -340,6 +346,26 @@ function lintXitekitHeader(where, request, actorName, protocol) {
     }
   }
 }
+/**
+ * D26: a 429 always carries exactly `{message}` (`common.schema.json#/$defs/errorBody`). A step
+ * without a body expects that shape; a step with a body names no other schema and no body file.
+ */
+const ERROR_BODY = "common.schema.json#/$defs/errorBody";
+function lintRateLimited(where, actorName, protocol) {
+  for (const step of protocol.steps) {
+    if (step.status !== 429) continue;
+    if (step.bodyFile !== undefined || (step.schema !== undefined && step.schema !== ERROR_BODY)) {
+      fail(where, `step ${step.id}: a 429 carries exactly {message} (${ERROR_BODY}) for ${actorName}, not ${step.schema ?? step.bodyFile} (D26)`);
+      continue;
+    }
+    const body = step.body;
+    const isErrorBody = body !== null && typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 1 && typeof body.message === "string";
+    if (body !== undefined && !isErrorBody) {
+      fail(where, `step ${step.id}: a 429 body is exactly {message} (${ERROR_BODY}) for ${actorName} (D26)`);
+    }
+  }
+}
+
 /** Whether the runner sends `X-Xitekit: 1` on a step (D24): explicitly, or by default on a step without headers. */
 const sendsXitekit = (step) => step.headers === undefined || headerOf(step, "X-Xitekit") === "1";
 
@@ -464,6 +490,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       lintPageForm(`${where}/expected.${actor}.protocol.json`, (load(join(dir, "input.json")) ?? {}).form, request, actor, protocol);
     }
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
+    lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }

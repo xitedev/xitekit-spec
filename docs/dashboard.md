@@ -1,6 +1,6 @@
 # Dashboard pages, the Xitekit page and the auth layout
 
-Contract for `kind: "dashboard"` (`schema/dashboard.schema.json`), for the Inertia page that carries every xitekit page kind (`schema/page.schema.json`), and for the `auth` layout, added in `0.3.0-alpha.0`. The decisions behind them are D14–D24 in `docs/decisions.md`. Fixtures: `fixtures/dashboard/`, `fixtures/page/`, `fixtures/auth/valid/`, `fixtures/layout/valid/auth.json`, and the access case `fixtures/access/dashboard-widgets/`.
+Contract for `kind: "dashboard"` (`schema/dashboard.schema.json`), for the Inertia page that carries every xitekit page kind (`schema/page.schema.json`), and for the `auth` layout, added in `0.3.0-alpha.0`. The decisions behind them are D14–D33 in `docs/decisions.md`. Fixtures: `fixtures/dashboard/`, `fixtures/page/`, `fixtures/auth/valid/`, `fixtures/layout/valid/auth.json`, and the access case `fixtures/access/dashboard-widgets/`.
 
 ## The Xitekit page (D16)
 
@@ -11,11 +11,15 @@ Every xitekit page is one Inertia component, `Xitekit`, whatever its kind: form,
 | `schema` | yes | the page payload: `form.schema.json`, `table.schema.json` or `dashboard.schema.json`, told apart by `kind`. An unknown kind is invalid. |
 | `xk` | yes | shared props (`shared-props.schema.json`): locale, dictionaries, layout, menu, user, toasts |
 | `data` | table pages only | the first page of rows (`table-data.schema.json`); present exactly when `schema.kind` is `table`. A partial reload asks for `only: ["data"]`. |
-| `errors` | no | the Inertia error bag, `{}` when there are none; keys are the dotted paths of `validation-error.schema.json`, each with ONE message string (D23; several messages are joined server-side with a single space). The 422 body keeps a list per key. |
+| `errors` | no | the Inertia error bag, `{}` when there are none; keys are the dotted paths of `validation-error.schema.json`, each with ONE message string (D23; several messages are joined server-side with a single space). The 422 body keeps a list per key. A server SHOULD send it in every response, partial reloads included (D33). |
 
 No other prop belongs to a xitekit page; a payload under any other name (`page`, `dashboard`, `table`) is invalid.
 
-**Partial reloads.** A partial reload (Inertia `only: ["data"]`, or a visit that only refreshes errors) answers the same envelope with `props` reduced to what was asked for: `data` and/or `errors`, at least one, nothing else (`page.schema.json#/$defs/partialProps`; `page/valid/partial-{data,errors}.json`, `page/invalid/partial-*.json`). A full visit always carries `schema` and `xk`; `page.schema.json` tells the two apart by their props. The generic `envelope.schema.json` and its fixtures stay as they are; `page.schema.json` is the stricter contract for xitekit pages.
+**Partial reloads.** A partial reload (Inertia `only: ["data"]`, or a visit that only refreshes errors) answers the same envelope with `props` reduced to what was asked for, plus `errors` (D33): `data` and/or `errors`, at least one, nothing else (`page.schema.json#/$defs/partialProps`; `page/valid/partial-{data,errors}.json`, `page/invalid/partial-*.json`). A full visit always carries `schema` and `xk`; `page.schema.json` tells the two apart by their props. The generic `envelope.schema.json` and its fixtures stay as they are; `page.schema.json` is the stricter contract for xitekit pages.
+
+**`errors` on partial reloads (D33).** Inertia merges the props of a partial reload into the current page, so a prop the answer leaves out keeps its old value. A server SHOULD therefore send `errors` (`{}` when there are none) in every Inertia response of a xitekit page, partial reloads included, whatever `only` asks for (`page/valid/partial-data-with-errors.json`); `errors` stays optional in the schema (`page/valid/partial-data.json`). A renderer MUST NOT treat an absent `errors` on a partial reload as "no change" for the table's own error area: there it counts as `{}`, so messages of an earlier answer are cleared when new `data` arrives. The Vue renderer does this already: new `data` with the `errors` object it already had marks those messages as stale.
+
+**Asset version (D30).** Every Inertia `GET` visit, partial reloads included, sends `X-Inertia-Version` with the `version` of the last page object the client received. When it differs from the server's current asset version, the server answers `409 Conflict` with `X-Inertia-Location` (the requested URL) and no page, and the client does a full page load of that URL. Backends document how they compute the version (for example a hash of the build manifest); `""` means no versioned build. Tests that act as Inertia clients MUST send the header with the backend's current version; the access cases pin `version: ""`. This 409 is not the form save conflict (Q22).
 
 ```json
 {
@@ -32,7 +36,7 @@ No other prop belongs to a xitekit page; a payload under any other name (`page`,
 
 `docs/02-schema-contract.md` §3 sketches table partial reloads as `only: ['table.rows', 'table.meta']`; with D16 the rows and meta are the single prop `data`. Modal form loads (§5) and lazy widget loads (below) are plain JSON requests, never this envelope.
 
-Fixtures: `page/valid/{form,table,dashboard,auth-login,auth-login-errors,partial-data,partial-errors}.json`; `page/invalid/` covers a wrong component, the payload under another prop, an unknown kind, a table page without `data`, `data` on a dashboard, a missing `xk`, bracketed error keys, a list or empty error message, partial props that are empty or carry other props, an `auth.*` page in the `app` or `guest` layout or without a layout, and payloads that break a rule JSON Schema cannot express (`dashboard-span-exceeds-cols.json`, `table-search-allowlist-undeclared.json`: `check:schema` applies the dashboard, SearchSpec and password rules to `props.schema`).
+Fixtures: `page/valid/{form,table,dashboard,auth-login,auth-login-errors,auth-login-throttled,partial-data,partial-data-with-errors,partial-errors}.json`; `page/invalid/` covers a wrong component, the payload under another prop, an unknown kind, a table page without `data`, `data` on a dashboard, a missing `xk`, bracketed error keys, a list or empty error message, partial props that are empty or carry other props, an `auth.*` page in the `app` or `guest` layout or without a layout, and payloads that break a rule JSON Schema cannot express (`dashboard-span-exceeds-cols.json`, `table-search-allowlist-undeclared.json`: `check:schema` applies the dashboard, SearchSpec and password rules to `props.schema`).
 
 ## Dashboard page
 
@@ -210,6 +214,19 @@ Auth and profile preset forms are page forms, so a failed submit follows D20 (`d
 
 Inertia visits are the primary protocol of preset endpoints (D22). A JSON client posting to the same endpoint without `X-Inertia` sends `X-Xitekit: 1` (D24) and gets 422 with `validation-error.schema.json`, whose values are lists, never a redirect. The case `access/page-form-errors` pins both paths for `profile.password`: two Inertia submits answered 303 with the errors in the next visit, and one JSON-client submit answered 422.
 
+**Rate-limited submits (D26, D27).** A submit refused because the client is over a rate limit answers per client, like a failed submit:
+
+| Submitted by | Answer | The message |
+| --- | --- | --- |
+| an Inertia visit | `303 See Other` to the form page, no `Retry-After` on the redirect | in `props.errors` of the next visit, one string under one key: `email` on `auth.*` presets, a field path the server chooses on other forms |
+| a JSON client (`X-Xitekit: 1`) | `429 Too Many Requests`, `Retry-After` in whole seconds (rounded up, at least 1) | the body `{message}` (`common.schema.json#/$defs/errorBody`) |
+
+No password comes back in either answer (D20). `page/valid/auth-login-throttled.json` is the visit after the 303; `common/defs/errorBody/valid/too-many-attempts.json` a 429 body. The case formats cannot carry `Retry-After` or a rate limit yet (open question 14 in `docs/decisions.md`).
+
+**Errors without a field (D27).** A renderer MUST show every error whose key matches no rendered field (the field's `name`, the `<name>_confirmation` input of a field with `confirmation: true`, or a path below the name such as `name.uk`) in the form-level error alert, as escaped plain text; hidden inputs and `visible: false` fields count as not rendered. There is no reserved form-level key. So the throttle message under `email` is visible on an `auth.twofactor` form, which has no `email` field.
+
+**Unique input names (D28).** Input names MUST be unique within a form: no two fields share a `name`, and a field with `confirmation: true` owns `<name>_confirmation`, which no other field may use. This matters when a server adds fields to a preset (§8.6): an application field `email` on a `profile.edit` that has one, or a `password_confirmation` field next to `password` with `confirmation: true` on `auth.register`, makes values and errors ambiguous. JSON Schema cannot check it, and `check:schema` does not yet (open question 15).
+
 ### Preset titles, submit labels and field labels
 
 Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form has no `title` or no `submit.label`, the client takes them from the shared dictionaries:
@@ -237,6 +254,10 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | any other field, when the key exists (`email`, `password`, `remember`, `name`, `code`) | `auth.field.<name>` |
 
 A `title` or `label` on the wire is server-localized text and always wins.
+
+**Application fields (D29).** A field the server adds to a preset form (§8.6), such as `first_name` on `profile.edit`, that none of the rows above labels (not one of the `ui.password.*` inputs, and no `auth.field.<name>` key) MUST carry `label` (`auth/valid/profile-edit-application-field.json`). A renderer that receives one without `label` falls back to the field name (it may humanize it: `first_name` → "First name") and MAY warn in development.
+
+**Remember-me (D31).** `remember` is optional in `auth.login`: a login form without the field and without its value conforms (`auth/valid/login-without-remember.json`). When present it is a `type: "boolean"` field with a boolean value.
 
 **Autocomplete.** The sign-up email is the account name, so `auth/valid/register.json` uses `autocomplete: "username"` on it, as login and reset do; password managers pair `username` with `new-password`.
 

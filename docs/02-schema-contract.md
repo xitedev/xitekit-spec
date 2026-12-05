@@ -138,12 +138,12 @@
 | Запуск дії | `POST {endpoint}/actions/{key}` `{fields, background:bool}` → `{runId}` | |
 | Прогрес realtime-дії | `GET {endpoint}/actions/runs/{runId}` (polling 1 с) або Reverb-канал `private-xk.run.{runId}` | `{done, total, failed, finished}` |
 | Рядкова action-кнопка | `POST {endpoint}/buttons/{key}` `{rowKey}` | redirect/flash/notify |
-| Drag-сорт | `POST {endpoint}/reorder` `{key, toIndex}` або `moveUp/moveDown` | |
+| Drag-сорт | `POST {endpoint}/reorder` `{op:"up"\|"down", key}` (moveUp/moveDown) або `{op:"order", keys}` (`table.schema.json#/$defs/reorderRequest`, D34) | 204 · 404 (ключ поза scope) · 403 |
 | Async options фільтра | `GET {endpoint}/options/{filter}?q=&page=&filterBy…` | `{items:[{value,label,depth?}], hasMore}` |
 
 Цільові URL `{endpoint}/…` клієнт будує конкатенацією (D25 у `docs/decisions.md`): рівно `endpoint + "/" + suffix`, де фіксований суфікс (`selection`, `reorder`, `reveal`) додається як є, а параметр шляху — одним сегментом `encodeURIComponent(String(param))` після фіксованого префікса (`actions/{key}`, `actions/runs/{runId}`, `buttons/{key}`, `options/{name}`). `endpoint` ніколи не закінчується на `/` і ніколи не дорівнює `/`; клієнт вставляє рівно один `/` і ніколи не прибирає, не додає й не нормалізує слеші; обчислений URL MUST відповідати `common.schema.json#/$defs/localHref`.
 
-Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `perPage`, `search`, `search[field]=`, `strict`; legacy-формат `filter=a:1;b:2` **не підтримується** (розд. 8.1, 8.14).
+Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `perPage`, `search`, `search[field]=`, `strict`; legacy-формат `filter=a:1;b:2` **не підтримується** (розд. 8.1, 8.14). Булевий фільтр без `options` передається як `filter[x]=1` (так) або `filter[x]=0` (ні); із `options` — значення обраної опції (D32).
 
 ## 4. Форма
 
@@ -205,7 +205,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | Відкрити модалку | `GET {endpoint}?key=12&fill[x]=…&parent=…` (JSON, не Inertia-візит) | Form schema + values |
 | Зміна поля з залежними (`dependsOn`, `isRequiredWhen`, `displayIf`, `options` від іншого поля) | `POST {endpoint}/resolve` `{values, changed:"brand_id"}` (debounce 250 мс) | `{fields: [patch…], values: {patch}}`: лише змінені поля, з очищенням залежних |
 | Live-валідація поля | `POST {endpoint}/validate` `{values, field}` | `{errors}` |
-| Збереження | `POST {endpoint}` (create) / `PUT {endpoint}/{key}` `{values, updatedAt}` | 200 `{status, message, model:{key,label}, redirect?}` · 422 `{errors}` · 409 `{conflict:true}` (updated_at) |
+| Збереження | `POST {endpoint}` (create) / `PUT {endpoint}/{key}` `{values, updatedAt}` | 200 `{status, message, model:{key,label}, redirect?}` · 422 `{errors}` · 409 `{conflict:true}` (updated_at) · 429 `{message}` + `Retry-After` (JSON-клієнт сторінкової форми/пресету понад rate limit, D26) |
 | Async options поля | `GET {endpoint}/options/{field}?q=&page=&values…` | `{items, hasMore}` |
 | Створити пов'язане (createNewModel) | відкрити вкладену модалку `create.form` з `fill`; по `saved` повернути `{value,label}` у батьківське поле (аналог `fillParent.<id>`) | |
 | Upload | `POST {endpoint}/upload/{field}` (multipart) → тимчасовий токен; при save токени переводяться в media | |
@@ -213,7 +213,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 
 Ціль оновлення — рівно `endpoint + "/" + encodeURIComponent(String(model.key))`; так само `resolve`, `validate`, `options/{name}`, `upload/{name}`: рівно один вставлений `/`, без прибирання, додавання чи нормалізації слешів, а обчислений URL MUST відповідати `localHref` (D25 у `docs/decisions.md`; `check:schema` перевіряє ціль оновлення кожної форми з `model`).
 
-Для `PageForm` той самий протокол. Сторінка Inertia отримує form schema як prop, а save іде через `router.post/put` (Inertia-форма з `errors` у props). Невдалий submit сторінкової форми через Inertia-візит відповідає `303 See Other` назад на сторінку форми, помилки приходять у `props.errors` наступного візиту, значення паролів не повертаються ніде; 422 лишається для модалок, drawer і JSON-клієнтів (D20 у `docs/decisions.md`). Усі redirect- і action-URL — same-origin (`localHref`, `endpoint`; там само). Кожен plain-JSON виклик під `/_xk/` (дані таблиці, options, selection, actions, reorder, reveal, завантаження/resolve/validate/JSON-збереження форми, lazy-віджет, палітра, notifications poll, uploads) несе заголовок `X-Xitekit: 1`, інакше сервер відповідає 400 до маршрутизації й перевірки доступу; Inertia-візити (`X-Inertia`) і URL сторінок — без змін (D24 у `docs/decisions.md`). `props.errors` сторінки має один рядок на ключ, тіло 422 — список (D23).
+Для `PageForm` той самий протокол. Сторінка Inertia отримує form schema як prop, а save іде через `router.post/put` (Inertia-форма з `errors` у props). Невдалий submit сторінкової форми через Inertia-візит відповідає `303 See Other` назад на сторінку форми, помилки приходять у `props.errors` наступного візиту, значення паролів не повертаються ніде; 422 лишається для модалок, drawer і JSON-клієнтів (D20 у `docs/decisions.md`). Усі redirect- і action-URL — same-origin (`localHref`, `endpoint`; там само). Кожен plain-JSON виклик під `/_xk/` (дані таблиці, options, selection, actions, reorder, reveal, завантаження/resolve/validate/JSON-збереження форми, lazy-віджет, палітра, notifications poll, uploads) несе заголовок `X-Xitekit: 1`, інакше сервер відповідає 400 до маршрутизації й перевірки доступу; Inertia-візити (`X-Inertia`) і URL сторінок — без змін (D24 у `docs/decisions.md`). `props.errors` сторінки має один рядок на ключ, тіло 422 — список (D23). Submit понад rate limit відповідає так само за типом клієнта: Inertia-візит — 303 назад на сторінку форми без `Retry-After`, повідомлення в `props.errors` під одним ключем (`email` для пресетів `auth.*`, інакше шлях поля на вибір сервера); JSON-клієнт — 429 з `Retry-After` у цілих секундах (округлення вгору, щонайменше 1) і тілом `{message}` (`common.schema.json#/$defs/errorBody`); паролі не повертаються в жодній із відповідей (D26, D27). Помилку, ключ якої не відповідає жодному показаному полю, рендерер MUST показати в загальному алерті форми; окремого ключа рівня форми немає (D27). Імена інпутів однієї форми MUST бути унікальні; поле з `confirmation: true` займає ще й `<name>_confirmation` (D28). Кожен Inertia-візит `GET` надсилає `X-Inertia-Version`; якщо версія не збігається, сервер відповідає 409 з `X-Inertia-Location`, а клієнт робить повне завантаження сторінки (D30). Сервер SHOULD віддавати `errors` (`{}`, коли помилок немає) у кожній Inertia-відповіді, partial reload теж; рендерер MUST NOT вважати відсутні `errors` у partial reload «без змін» для області помилок таблиці (D33).
 
 ## 6. Модалки, нотифікації, меню, i18n
 
@@ -259,7 +259,7 @@ spec/fixtures/<case>/
   request.json      # query-параметри / тіло (filter, sort, page; для форм values)
   expected.schema.json
   expected.rows.json     # для кожного актора окремо: expected.<actor>.rows.json
-  expected.protocol.http # статуси: 200/403/404/409/422
+  expected.protocol.http # статуси: 200/403/404/409/422/429
 spec/fixtures/access/    # обов'язкові кейси: scoping, column-hidden, masked-sort-blocked, reveal-audit, form-readonly, fill-ignores-masked
 ```
 
@@ -273,7 +273,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 
 ### 8.1 URL-контракт таблиці
 `GET ?page=2&perPage=25&sort=-created_at,name&search=audi&search[sku]=AB-12&strict=1&filter[status]=active&filter[created_at][from]=2026-01-01&filter[created_at][to]=2026-01-31&filter[tag][]=1&filter[tag][]=2`.
-Стан фільтра типізований: `scalar | list | range`. Значення валідуються за типом фільтра: некоректна дата/число → `422 {errors:{"filter.created_at":…}}`, не 500. Невідомий ключ `filter[...]`/`sort`/`search[...]` (поза allowlist видимих і не замаскованих колонок / `SearchSpec`) → ігнорується з записом у `meta.ignored`. Legacy `a:1;b:2` не підтримується; конвертер для старих закладок — поза ядром.
+Стан фільтра типізований: `scalar | list | range`. Значення валідуються за типом фільтра: некоректна дата/число → `422 {errors:{"filter.created_at":…}}`, не 500. Булевий фільтр без `options` приймає лише `filter[x]=1` і `filter[x]=0`; будь-яке інше значення — така сама 422 з ключем `filter.x` (S9, D32). Невідомий ключ `filter[...]`/`sort`/`search[...]` (поза allowlist видимих і не замаскованих колонок / `SearchSpec`) → ігнорується з записом у `meta.ignored`. Legacy `a:1;b:2` не підтримується; конвертер для старих закладок — поза ядром.
 Параметри пошуку: `search=` (глобальний рядок), `search[field]=` (AND, лише allowlist `SearchSpec`), `strict=1` (режим strict). Порожній `search` — без обмеження. Семантика — розд. 8.14.
 
 ### 8.2 Комірки без HTML
@@ -281,7 +281,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 
 ### 8.3 Вимоги безпеки (P0 із `analysis/wiretables.md` §5.1, обов'язкові для всіх бекендів)
 1. **Locked state:** вибір рядків, діючий action і параметри дії зберігаються на сервері й підписані; клієнтські значення не довіряються (S2, S6, S7). Scope вибору — id таблиці + актор, **не** `Referer`.
-2. **Авторизація на кожну дію й сорт:** `ability` перевіряється сервером **для кожного рядка** (S3); `reorder`/`moveUp/moveDown` — policy на модель + scope (S4). Таблиця без явного `authorize`/`scope` не реєструється (S8).
+2. **Авторизація на кожну дію й сорт:** `ability` перевіряється сервером **для кожного рядка** (S3); `reorder`/`moveUp/moveDown` — policy на модель + scope (S4); формат запиту — `reorderRequest` (D34). Таблиця без явного `authorize`/`scope` не реєструється (S8).
 3. **Видимість per user:** кеші умов (`displayIf`) ключуються актором; статичних кешів без користувача немає (S5). Totals пагінації кешуються за `state + scope + actor`, не віддаються клієнту.
 4. Невалідні значення фільтрів → 422 (S9); комірки/описи без сирого HTML (S1).
 Кожен пункт має фікстуру в `fixtures/access/` (разом із `scoping`, `column-hidden`, `masked-sort-blocked`, `reveal-audit`, `form-readonly`, `fill-ignores-masked`, `hidden-not-saved`, `locked-selection`, `action-per-row-policy`).
@@ -298,7 +298,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 `{ "kind": "app|guest", "showLocaleSwitcher": true, "showNotifications": true, "showThemeToggle": true, "collapsibleSidebar": false, "brand": {…}, "topbar": [{"id","icon","badge","action"}] }` + сторінкові `breadcrumbs: [{title, href?}]` і явний `back: {href}|null` (авто-back вилучено). Слоти — іменовані зони: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
 
 ### 8.6 Auth і профіль
-Сторінки — звичайні `kind:"form"`, `mode:"page"` **без моделі** (поля — ті самі примітиви). Пресети `kind: "auth.login|auth.register|auth.forgot|auth.reset|auth.verify|auth.twofactor|profile.edit|profile.password"` задають набір полів, заголовки й кнопки; сервер може доповнити/замінити поля. Ендпоінти `/_xk/auth/*` віддають стандартні відповіді 422/redirect: Inertia-візит — основний протокол (303 назад на сторінку форми), JSON-клієнт із `X-Xitekit: 1` отримує 422 (D20, D22, D24 у `docs/decisions.md`). Посилання `links` пресетів — `navHref` (D21). Правила: `password` без trim; `confirmation` і `current_password` — опції поля; `autocomplete` явний. Модуль auth бекенду підключається до auth фреймворку (`laravel-rust`: один session guard на тип користувача, ролі — policies).
+Сторінки — звичайні `kind:"form"`, `mode:"page"` **без моделі** (поля — ті самі примітиви). Пресети `kind: "auth.login|auth.register|auth.forgot|auth.reset|auth.verify|auth.twofactor|profile.edit|profile.password"` задають набір полів, заголовки й кнопки; сервер може доповнити/замінити поля. Ендпоінти `/_xk/auth/*` віддають стандартні відповіді 422/redirect: Inertia-візит — основний протокол (303 назад на сторінку форми), JSON-клієнт із `X-Xitekit: 1` отримує 422 (D20, D22, D24 у `docs/decisions.md`). Посилання `links` пресетів — `navHref` (D21). Submit понад rate limit: Inertia — 303 з повідомленням під `email` для `auth.*` (для `profile.*` — шлях поля на вибір сервера), JSON-клієнт — 429 з `Retry-After` і `{message}` (D26, D27). Чекбокс `remember` в `auth.login` необов'язковий (D31). Поле, яке сервер додає до пресету і для якого немає ні рядка `ui.password.*`, ні ключа `auth.field.<name>` (таблиця «Field labels» у `docs/dashboard.md`), MUST мати `label`; без нього рендерер показує ім'я поля (D29). Правила: `password` без trim; `confirmation` і `current_password` — опції поля; `autocomplete` явний. Модуль auth бекенду підключається до auth фреймворку (`laravel-rust`: один session guard на тип користувача, ролі — policies).
 
 ### 8.7 Drawer
 `modal.mode: "modal|slideover"` + `modal.side: "right|left"`; ключі модалки: `maxWidth`, `closeOnEscape`, `closeOnClickAway`, `destroyOnClose`, `skipPrevious`, `confirmDirtyClose`. Окремого `kind:"drawer"` немає.

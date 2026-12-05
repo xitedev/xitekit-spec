@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [0.3.0-alpha.1] - 2026-12-05
+
+Answers to the xitekit-rs R2b questions and question 1 of the xitekit-vue R1.3b table round, written down as decisions D26–D34 in `docs/decisions.md`. Clarifications, documented rules, a backward-compatible `enum` addition and new valid fixtures: every fixture of 0.3.0-alpha.0 keeps its verdict and none was edited, and no payload that validated against 0.3.0-alpha.0 is rejected. Rules that JSON Schema cannot express and that a checker could only enforce by rejecting payloads that validated before (D28, D29) are documented, not machine-checked (open question 15).
+
+### Added
+
+- D26, rate-limited submits: a page-form or preset endpoint over a rate limit answers an Inertia visit with `303 See Other` to the form page (no `Retry-After` on the redirect) and the message in `props.errors` of the next visit, one string under one key; any other client gets `429 Too Many Requests` with `Retry-After` in whole seconds (rounded up, at least 1) and the body `common.schema.json#/$defs/errorBody` (`{message}`). No password is echoed in either answer. Documented in `docs/decisions.md`, `docs/dashboard.md` ("Failed submits"), §5 and §8.6 of `docs/02-schema-contract.md`, and the descriptions of `form` (`presetRules`), `auth` (`response`), `page` (`errors`), `validation-error` and `common` (`errorBody`).
+- `case-protocol.schema.json`: status `429`. A 429 step without `body` expects exactly `{message}`, whose text is not compared; response headers other than `Location` (`Retry-After`) are not compared.
+- `check:cases`: an Inertia submit of a page form is never answered 429 (D26), and a 429 step carries `{message}` only (no body file, no schema other than `common.schema.json#/$defs/errorBody`). `check:gates` tests both rules (a 429 with a body file included) and the allowed 429 variants (with and without a body, and with an empty `message`, which `errorBody` allows).
+- D27, the key of the throttle message: `email` on `auth.*` presets, a field path the server chooses on other forms; no form-level key. Renderers MUST show an error whose key matches no rendered field in the form-level error alert.
+- D28, unique input names: the input names of a form (every field `name`, plus `<name>_confirmation` for a `text` field with `confirmation: true`) MUST be unique. Described on `form.schema.json` `fields`, with an invalid example in `docs/decisions.md` and a conformance note in `docs/fixtures.md`; not checked by `check:schema` (open question 15).
+- D29, labels of application fields on preset forms: a field the server adds to a preset form that the dictionaries do not label MUST carry `label`; a renderer falls back to the field name and MAY warn in development.
+- D30, asset version: every Inertia `GET` visit sends `X-Inertia-Version`; on a mismatch the server answers `409` with `X-Inertia-Location` and the client does a full page load. Backends document how they compute the version; tests that act as Inertia clients send it (`docs/dashboard.md`, `docs/fixtures.md`, `case-request.schema.json` `headers`). No schema change.
+- D31, remember-me is optional in `auth.login`; when present it stays a `type: "boolean"` field.
+- D32, boolean filter wire value: a `boolean` filter without `options` is sent as `filter[x]=1` / `filter[x]=0`; any other value is an invalid filter value, 422 with the key `filter.x` (S9). A boolean filter with `options` sends the option values. Described on `filter.schema.json`, in §3 and §8.1 of `docs/02-schema-contract.md` and in `docs/fixtures.md`.
+- D33, `errors` on partial reloads: a server SHOULD send `errors` (`{}` when empty) in every Inertia response, partial reloads included; renderers MUST NOT treat an absent `errors` on a partial reload as "no change" for the table's own error area. `errors` stays optional in `page.schema.json#/$defs/partialProps`.
+- Fixtures: valid `auth/valid/login-without-remember.json` (D31, pinned in `REQUIRED_FIXTURES`), `auth/valid/profile-edit-application-field.json` (D29), `page/valid/auth-login-throttled.json` (D26, D27), `page/valid/partial-data-with-errors.json` (D33), `common/defs/errorBody/valid/too-many-attempts.json` (D26), `filter/valid/{boolean,boolean-options}.json` (D32); invalid `case-protocol/invalid/too-many-requests-with-location.json` (a 429 is not a redirect).
+- Open questions 14 (response headers and rate limits in the case DSL), 15 (machine check for unique input names) and 16 (applied state of a boolean filter in `meta.filters`).
+
+### Changed
+
+- D34: the reorder request shape (`table.schema.json#/$defs/reorderRequest`, `{op: "up"|"down", key}` / `{op: "order", keys}` with reassign-existing-order semantics, checked as S9 says) is confirmed as it is; open question 3 is resolved. §3 of `docs/02-schema-contract.md` shows the confirmed shape instead of `{key, toIndex}`.
+- The S3 rule for steps without a body covers 429 (`docs/decisions.md`, `docs/fixtures.md`, `case-protocol.schema.json`).
+- Regenerated `types/index.d.ts` (status `429` in `CaseProtocolStep`, descriptions).
+- README: the `check:cases` and `check:gates` rows mention the rate-limit rules.
+
+### Known gaps
+
+- The 429 with `Retry-After` and the throttled 303 have no access case: the case formats cannot express response headers or a rate limit (open question 14).
+- D28 and D29 are not machine-checked; enforcing them would reject payloads that validated before.
+- The applied state of a boolean filter in `meta.filters` is open (16), so no table-data fixture shows one.
+
 ## [0.3.0-alpha.0] - 2026-12-04
 
 Release for the pilot path login → app layout → dashboard → table. Every entry is relative to 0.2.0-alpha.0. Every valid fixture of 0.2.0-alpha.0 stays valid and every invalid one stays invalid, and no 0.2.0-alpha.0 fixture was edited except `auth/valid/login.json`, which gained the optional `links`. The URL rules are stricter (see **Breaking**): payloads that 0.2.0-alpha.0 accepted can now be rejected if they put whitespace or control characters in a link, percent-escapes, dot segments or other characters outside `A-Z a-z 0-9 . _ ~ -` in a protocol endpoint, an absolute or off-site URL in a redirect, command `href`, row link, client action or page `url`, or `.`/`..` or a key containing `/` or `\`, and a notification `url` must be same-origin. A pre-filled password input is rejected too (D20), and every plain-JSON call under `/_xk/` needs `X-Xitekit: 1` (D24). The decisions are D14–D25 in `docs/decisions.md`; the dashboard, page and auth contracts are in `docs/dashboard.md`.
