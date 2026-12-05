@@ -48,10 +48,11 @@ No JSON shape changes, but implementations that did the following change behavio
 
 - The key pattern of `validation-error.schema.json` error bags and `page.schema.json#/$defs/errors` allows `-` in the first segment, so a command key such as `mark-paid` can carry a message (D40). A widening: every key that matched before still matches.
 - The key pattern of `common.schema.json#/$defs/can` allows `-` after the first character, like a command `key`, so `can.<commandKey>` can hide every command, `mark-paid` included (D43). A widening. Fixtures `common/defs/can/valid/command-key-with-dash.json`, `common/defs/can/invalid/{leading-dash,non-boolean,uppercase-first}.json`.
-- §2.3 of `docs/02-schema-contract.md` shows the schema shape of commands (`scope`, `kind`, top-level `confirm`; no `global` flag, no nested `action`) and the renderer rules (D43); §3, §8.1, §8.3 and §8.14 carry D36–D42 and D48.
+- §2.3 of `docs/02-schema-contract.md` shows the schema shape of commands (`scope`, `kind`, top-level `confirm`; no `global` flag, no nested `action`) and the renderer rules (D43); §3, §8.1, §8.3 and §8.14 carry D36–D42 and D48; the options rows of §3 and §5 show the request of `options.schema.json` (`search`, `limit`, `cursor`, `values`) instead of the old `q=` and `page=`.
 - S9's first bullet and the D20 table row read "for plain-JSON clients (D48)".
 - `case-protocol.schema.json` compares the listed response headers instead of none but `Location`; `case-request.schema.json` and `docs/fixtures.md` make the runner rule for page URLs a MUST: a step without `headers` that `GET`s the case's `table.url` is sent as the plain-JSON table data call (`Accept: application/json`, `X-Xitekit: 1`), one on any other page URL (`dashboard.url`) as an Inertia visit; a page URL is never requested bare (D48). Every existing step keeps the answer it expects.
 - Open questions 14 (resolved by D47) and 16 (resolved by D38); 15 now also covers filter names (D41); 13 notes D46.
+- `scripts/gen-types.mjs` emits a closed object without properties as `Record<string, never>` instead of an empty interface, so `GlobalCommandRequest` rejects any key, as its schema does (D39); `tests/types/smoke.ts` pins it.
 - Regenerated `types/index.d.ts` (`GlobalCommandRequest`, `CaseThrottle`, case-protocol `headers`, case-input `default`, `perPageOptions` and `throttle`, descriptions).
 - README: the `check:cases` row lists the new rules.
 - `docs/versioning.md` defines the pre-release category "Behaviour to adopt".

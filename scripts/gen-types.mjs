@@ -16,7 +16,7 @@ const bundle = {
   additionalProperties: false,
 };
 
-const ts = await compile(bundle, "XitekitSpec", {
+const generated = await compile(bundle, "XitekitSpec", {
   cwd: schemaDir,
   bannerComment: `/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec ${version}. Do not edit. */`,
   additionalProperties: false,
@@ -25,6 +25,10 @@ const ts = await compile(bundle, "XitekitSpec", {
   enableConstEnums: false,
   style: { printWidth: 100, singleQuote: false, semi: true, trailingComma: "all" },
 });
+// A closed object without properties (`additionalProperties: false`, e.g. `GlobalCommandRequest`,
+// D39) comes out as `interface X {}`, which TypeScript reads as "any non-null value". Emit
+// `Record<string, never>` instead, so a key in the body is a type error, as it is for the schema.
+const ts = generated.replace(/^export interface (\w+) \{\}$/gm, "export type $1 = Record<string, never>;");
 
 const out = join(root, "types", "index.d.ts");
 if (process.argv.includes("--check")) {

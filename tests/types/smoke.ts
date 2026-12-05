@@ -1,5 +1,5 @@
 // Compile-only checks that the generated types accept contract payloads and reject drift.
-import type { Command, Dashboard, LazyTableWidget, Money, Phone, SearchSpec, TableData, ValidationError } from "../../types/index.js";
+import type { Command, Dashboard, GlobalCommandRequest, LazyTableWidget, Money, Phone, SearchSpec, TableData, ValidationError } from "../../types/index.js";
 
 const cost: Money = { amount: "12.50", currency: "USD" };
 const phone: Phone = { number: "+380501234567", country: "UA" };
@@ -65,3 +65,8 @@ export const bothSources: LazyTableWidget = { type: "table", id: "t", url: "/_xk
 
 // @ts-expect-error delta direction is up, down or flat
 export const sideways: Dashboard["widgets"][number] = { type: "stat", id: "s", label: "S", value: 1, delta: { value: "1", direction: "sideways" } };
+
+// D39: the body of a global action is exactly `{}`.
+export const globalRequest: GlobalCommandRequest = {};
+// @ts-expect-error a global action carries no rowKey (globalButtonRequest is a closed empty object)
+export const globalRequestWithRowKey: GlobalCommandRequest = { rowKey: 1 };

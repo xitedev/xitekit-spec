@@ -150,7 +150,7 @@
 | Рядкова action-кнопка | `POST {endpoint}/buttons/{key}` `{rowKey}` (`buttonRequest`) | див. нижче (D40) |
 | Глобальна action-кнопка (`scope: "global"`, `kind: "action"`) | `POST {endpoint}/buttons/{key}` `{}` (`globalButtonRequest`, D39) | див. нижче (D40) |
 | Drag-сорт | `POST {endpoint}/reorder` `{op:"up"\|"down", key}` (moveUp/moveDown) або `{op:"order", keys}` (`table.schema.json#/$defs/reorderRequest`, D34) | 204 · 404 (ключ поза scope) · 403 |
-| Async options фільтра | `GET {endpoint}/options/{filter}?q=&page=&filterBy…` | `{items:[{value,label,depth?}], hasMore}` |
+| Async options фільтра | `GET {endpoint}/options/{filter}?search=&limit=&cursor=&values…` (`options.schema.json#/$defs/request`, Q6, D42) | `{items:[{value,label,depth?}], hasMore, cursor?}` |
 
 Цільові URL `{endpoint}/…` клієнт будує конкатенацією (D25 у `docs/decisions.md`): рівно `endpoint + "/" + suffix`, де фіксований суфікс (`selection`, `reorder`, `reveal`) додається як є, а параметр шляху — одним сегментом `encodeURIComponent(String(param))` після фіксованого префікса (`actions/{key}`, `actions/runs/{runId}`, `buttons/{key}`, `options/{name}`). `endpoint` ніколи не закінчується на `/` і ніколи не дорівнює `/`; клієнт вставляє рівно один `/` і ніколи не прибирає, не додає й не нормалізує слеші; обчислений URL MUST відповідати `common.schema.json#/$defs/localHref`.
 
@@ -219,7 +219,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | Зміна поля з залежними (`dependsOn`, `isRequiredWhen`, `displayIf`, `options` від іншого поля) | `POST {endpoint}/resolve` `{values, changed:"brand_id"}` (debounce 250 мс) | `{fields: [patch…], values: {patch}}`: лише змінені поля, з очищенням залежних |
 | Live-валідація поля | `POST {endpoint}/validate` `{values, field}` | `{errors}` |
 | Збереження | `POST {endpoint}` (create) / `PUT {endpoint}/{key}` `{values, updatedAt}` | 200 `{status, message, model:{key,label}, redirect?}` · 422 `{errors}` · 409 `{conflict:true}` (updated_at) · 429 `{message}` + `Retry-After` (JSON-клієнт сторінкової форми/пресету понад rate limit, D26) |
-| Async options поля | `GET {endpoint}/options/{field}?q=&page=&values…` | `{items, hasMore}` |
+| Async options поля | `GET {endpoint}/options/{field}?search=&limit=&cursor=&values…` (`options.schema.json#/$defs/request`, Q6, D42) | `{items, hasMore, cursor?}` |
 | Створити пов'язане (createNewModel) | відкрити вкладену модалку `create.form` з `fill`; по `saved` повернути `{value,label}` у батьківське поле (аналог `fillParent.<id>`) | |
 | Upload | `POST {endpoint}/upload/{field}` (multipart) → тимчасовий токен; при save токени переводяться в media | |
 | Dirty close | клієнт порівнює `values` з початковими → confirm | |
