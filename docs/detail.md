@@ -42,7 +42,7 @@ A detail page is a page payload like `form`, `table` and `dashboard`, carried by
 | `description` | no | plain text |
 | `endpoint` | yes | the record's protocol endpoint (`common.schema.json#/$defs/endpoint`), e.g. `/_xk/items/12` |
 | `model` | yes | `{key, updatedAt?}`: the record key and its version when the page was built |
-| `back` | no | `{href}`, a display link (`href`, D46), as on a form page |
+| `back` | no | `{href}`, a same-origin `localHref` (D68), as on a form page |
 | `breadcrumbs` | no | as on a form page |
 | `sections` | yes | sections in display order, already filtered for the actor; may be empty |
 | `buttons` | no | the record's commands, see below |
@@ -69,7 +69,7 @@ A section is `{id, title?, description?, columns?, items}`. Sections do not nest
 - **`link`**: navigates to its `href` (`localHref`). Editing is a link to the form page, or a `modal` command.
 - **`modal`**: opens the form in `modal` (`formRef`), loaded with `key` = `model.key` and refreshed with a full reload of the page after a save (D59). The form has its own `model` with `updatedAt` (or `version`, D67), which is the lock token of the save (Q22); the detail `model` gets no `version`; `model.updatedAt` of the detail page is informational.
 
-Command `key`s are unique in `buttons` (D39; not machine-checked, open question 15). `can` is not used on a detail page: a command the actor may not run is absent.
+Command `key`s are unique in `buttons` (D39; `check:schema` checks it, D68). `can` is not used on a detail page: a command the actor may not run is absent.
 
 ## Widgets
 

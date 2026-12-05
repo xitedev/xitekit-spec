@@ -328,13 +328,13 @@ mustFail("dashboard: embedded table widget with pagination", "schema", [OVERVIEW
   page.widgets.find((w) => w.type === "table").features = { pagination: true };
 }), "expected valid, but failed: dashboard/valid/overview.json");
 // nit 3 and should 4: the dashboard rules in lib.mjs are exercised by fixtures, so dropping one fails.
-mustFail("lib: SearchSpec rule dropped for embedded tables", "schema", ["scripts/lib.mjs"], () => {
+mustFail("lib: SearchSpec rule dropped for tables (embedded tables included)", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
-  writeFileSync(at("scripts/lib.mjs"), text.replace("problems.push(...searchSpecProblems(widget.table.search)", "void (0, searchSpecProblems(widget.table.search)"));
+  writeFileSync(at("scripts/lib.mjs"), text.replace("const problems = [...searchSpecProblems(table.search)];", "const problems = [];"));
 }, "expected invalid, but passed: dashboard/invalid/embedded-table-search-allowlist.json");
 mustFail("validate: SearchSpec rule dropped for lazy table responses", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace('if (ref === "dashboard#/$defs/tableWidgetResponse") return searchSpecProblems(value?.table?.search);', ""));
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (ref === "dashboard#/$defs/tableWidgetResponse") return tableProblems(value?.table);', ""));
 }, "expected invalid, but passed: dashboard/defs/tableWidgetResponse/invalid/search-normalize-undeclared.json");
 mustFail("lib: span rule dropped", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
@@ -428,16 +428,16 @@ mustFail("page: auth.login preset without xk.layout (D18)", "schema", [PAGE_LOGI
   delete page.props.xk.layout;
 }), "expected valid, but failed: page/valid/auth-login.json");
 // v2 S6: partial reloads carry data and/or errors only.
-const PAGE_PARTIAL = "fixtures/page/valid/partial-data.json";
+const PAGE_PARTIAL = "fixtures/page/valid/partial-data-with-errors.json";
 mustFail("page: partial reload with an unknown prop", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
   page.props.flash = { message: "Saved." };
-}), "expected valid, but failed: page/valid/partial-data.json");
+}), "expected valid, but failed: page/valid/partial-data-with-errors.json");
 mustFail("page: partial reload with empty props", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
   page.props = {};
-}), "expected valid, but failed: page/valid/partial-data.json");
+}), "expected valid, but failed: page/valid/partial-data-with-errors.json");
 mustFail("page: partial reload with xk but no schema", "schema", [PAGE_PARTIAL], () => editJson(PAGE_PARTIAL, (page) => {
   page.props.xk = { i18n: {}, locale: "en" };
-}), "expected valid, but failed: page/valid/partial-data.json");
+}), "expected valid, but failed: page/valid/partial-data-with-errors.json");
 // v2 S1: the payload rules apply inside a Xitekit page.
 mustFail("page: dashboard span wider than grid.cols inside a valid page", "schema", [PAGE_DASH], () => editJson(PAGE_DASH, (page) => {
   page.props.schema.grid.cols = 2;
@@ -448,7 +448,7 @@ mustFail("validate: page payload rules dropped", "schema", ["scripts/validate.mj
 }, "expected invalid, but passed: page/invalid/dashboard-span-exceeds-cols.json");
 mustFail("validate: page table SearchSpec rule dropped", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "table") return searchSpecProblems(payload.search);', ""));
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "table") return tableProblems(payload);', ""));
 }, "expected invalid, but passed: page/invalid/table-search-allowlist-undeclared.json");
 // D54: rules of a detail page that JSON Schema cannot express (lib.mjs detailProblems).
 const dropValidateLine = (line) => () => {
@@ -570,7 +570,7 @@ mustFail("lib: D25 update-target rule dropped", "schema", ["scripts/lib.mjs"], d
   "expected invalid, but passed: form/invalid/model-target-too-long.json");
 mustFail("validate: D25 update-target rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
 }, "expected invalid, but passed: page/invalid/form-model-target-too-long.json");
 // Expected to pass: without the two length fixtures, every other D25 fixture is also rejected by the
 // endpoint pattern, so dropping the semantic check alone changes no verdict.
@@ -997,6 +997,39 @@ mustPass("D52 case: the 400 without X-Xitekit stays without a body (D24)", "case
 mustFail("S2 rate-limited-submit directory deleted", "cases", [RLS], () => {
   rmSync(at(RLS), { recursive: true });
 }, "required access case is missing");
+
+// D68: machine checks that were documented rules before 0.6.0.
+mustFail("lib: D68 unique-name rule dropped for tables", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("if (seen.has(id)) problems.push(`${what} ${id} is not unique (${decision})`);", ""));
+}, "expected invalid, but passed: table/invalid/duplicate-action-key.json");
+mustFail("lib: D68 filter default rule dropped for tables", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("for (const filter of Array.isArray(table.filters) ? table.filters : []) problems.push(...filterDefaultProblems(filter));", ""));
+}, "expected invalid, but passed: table/invalid/filter-default-invalid.json");
+mustFail("lib: D68 detail button keys rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("if (keys.has(button.key)) problems.push(`button key ${button.key} is not unique (D39)`);", ""));
+}, "expected invalid, but passed: detail/invalid/duplicate-button-key.json");
+const D68_TABLE = "fixtures/table/valid/full.json";
+mustFail("D68: two filters with one name", "schema", [D68_TABLE], () => editJson(D68_TABLE, (table) => {
+  table.filters.push({ ...table.filters[0] });
+}), "filter name brand_id is not unique");
+mustFail("D68: two global buttons with one key", "schema", [D68_TABLE], () => editJson(D68_TABLE, (table) => {
+  table.buttons.global.push({ ...table.buttons.global[0] });
+}), "buttons.global key create is not unique");
+const D68_FORM = "fixtures/form/valid/with-model.json";
+mustFail("D68: two fields with one name", "schema", [D68_FORM], () => editJson(D68_FORM, (form) => {
+  form.fields.push({ ...form.fields[0] });
+}), "is not unique (D28)");
+const D68_FILTER = "fixtures/filter/valid/boolean-default.json";
+mustFail("D68: a boolean default that is a string", "schema", [D68_FILTER], () => editJson(D68_FILTER, (filter) => {
+  filter.default = "1";
+}), "does not fit the filter type (D36)");
+const D68_REVEAL = "fixtures/reveal/valid/decimal-string.json";
+mustFail("D68: a fractional JSON number on the wire", "schema", [D68_REVEAL], () => editJson(D68_REVEAL, (reveal) => {
+  reveal.value = 12.75;
+}), "expected valid, but failed: reveal/valid/decimal-string.json");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

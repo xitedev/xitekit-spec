@@ -15,6 +15,10 @@ import {
   resolveRef,
   root,
   searchSpecProblems,
+  inputNameProblems,
+  tableProblems,
+  filterDefaultProblems,
+  caseInputProblems,
 } from "./lib.mjs";
 
 let failed = 0;
@@ -81,22 +85,23 @@ function semanticProblems(ref, value) {
   if (ref === "dashboard#/$defs/statWidgetResponse") return statMoneyProblems("lazy stat", value);
   // D20: password inputs are never pre-filled, on any form a client can receive.
   // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
-  if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value)];
-  if (ref === "form#/$defs/resolveResponse") return passwordValueProblems(value);
+  if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value), ...inputNameProblems(value)];
+  if (ref === "form#/$defs/resolveResponse") return [...passwordValueProblems(value), ...inputNameProblems(value)];
   // The Xitekit page carries the payload in props.schema; the payload's own rules apply there too.
   if (ref === "page") {
     const payload = value?.props?.schema;
-    if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload)];
+    if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload)];
     if (payload?.kind === "dashboard") return dashboardProblems(payload);
     if (payload?.kind === "detail") return detailProblems(payload);
-    if (payload?.kind === "table") return searchSpecProblems(payload.search);
+    if (payload?.kind === "table") return tableProblems(payload);
     return [];
   }
-  if (ref === "dashboard#/$defs/tableWidgetResponse") return searchSpecProblems(value?.table?.search);
+  if (ref === "dashboard#/$defs/tableWidgetResponse") return tableProblems(value?.table);
+  if (ref === "table") return tableProblems(value);
+  if (ref === "case-input") return caseInputProblems(value);
+  if (ref === "filter") return filterDefaultProblems(value);
   const spec =
     ref === "search" ? value
-    : ref === "table" ? value?.search
-    : ref === "case-input" ? value?.table?.search
     : ref === "case" && value?.kind === "search" ? value.spec
     : undefined;
   return spec ? searchSpecProblems(spec) : [];
