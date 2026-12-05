@@ -359,7 +359,7 @@ function lintRateLimited(where, actorName, protocol) {
       continue;
     }
     const body = step.body;
-    const isErrorBody = body !== null && typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 1 && typeof body.message === "string" && body.message !== "";
+    const isErrorBody = body !== null && typeof body === "object" && !Array.isArray(body) && Object.keys(body).length === 1 && typeof body.message === "string";
     if (body !== undefined && !isErrorBody) {
       fail(where, `step ${step.id}: a 429 body is exactly {message} (${ERROR_BODY}) for ${actorName} (D26)`);
     }

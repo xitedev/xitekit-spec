@@ -710,6 +710,13 @@ mustPass("D26 case: a 429 step with an errorBody body validates", "schema", [PFE
   step.body = { message: "Too many attempts. Please try again in 42 seconds." };
   step.schema = "common.schema.json#/$defs/errorBody";
 }));
+// errorBody puts no length floor on `message` (plainText), so the lint accepts an empty one too.
+mustPass("D26 case: JSON client answered 429 with an empty message", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  step.status = 429;
+  step.body = { message: "" };
+  delete step.schema;
+}));
 mustPass("D26 case: JSON client answered 429 without a body", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
   const step = pfeStep(protocol, "save-json-client");
   step.status = 429;
