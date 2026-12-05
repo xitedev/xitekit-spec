@@ -1005,7 +1005,7 @@ export type ComponentColumn = ColumnBase & {
   props?: {};
 };
 /**
- * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43).
+ * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique among all commands of its table, across `buttons.global`, `buttons.row` and `actions` (D39; not machine-checked).
  */
 export type Command = {
   key: string;
