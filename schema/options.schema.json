@@ -31,7 +31,7 @@
   "$defs": {
     "request": {
       "title": "OptionsRequest",
-      "description": "Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract. The server is lenient and bounded and never answers 422 for these parameters (D42): an invalid, non-numeric or out-of-range `limit` is 20 and one above 100 is cut to 100; a `cursor` longer than 512 characters, malformed or containing a control character is the first page; `search` has each control character replaced with a space, is trimmed and is cut at 255 characters (D41).",
+      "description": "Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract. The server is lenient and bounded and never answers 422 for these parameters (D42): a `limit` that is not an integer or is below 1 is 20, and one above 100 is 100; a `cursor` longer than 512 characters, malformed or containing a control character is the first page; `search` has each control character replaced with a space, is trimmed and is cut at 255 characters (D41).",
       "type": "object",
       "properties": {
         "search": {

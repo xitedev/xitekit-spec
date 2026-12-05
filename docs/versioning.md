@@ -27,6 +27,16 @@ While `SPEC_VERSION` carries a pre-release label (currently `0.3.0-alpha.2`):
 
 Pre-release labels do not replace the patch / minor / breaking decision. They only say how that decision is written onto the current triple.
 
+### Behaviour to adopt (pre-release only)
+
+While `SPEC_VERSION` carries a pre-release label and no version without a suffix has been released, an owner decision may change what implementations do without changing any JSON shape: a server answers with another status, applies a default, reports a parameter in `meta.ignored`, or a renderer sends another request. Such a change:
+
+- rejects no previously valid JSON, and changes neither the verdict nor the expected output of any existing fixture;
+- may add required access cases and `check:cases` rules that an implementation must change its code to pass;
+- is listed in `CHANGELOG.md` under `### Behaviour to adopt`, one line per decision, naming the behaviour (and, where known, the implementations) that changes.
+
+It may stay on the patch sequence of the current triple (`0.3.0-alpha.2` did), and the patch expectation "a patch must not require implementation code changes" below does not apply to it. It is not Breaking, because no JSON validity and no existing fixture expectation changes. The category exists only for pre-releases; how such a change is versioned after the first release without a suffix is decided then.
+
 ## Changelog
 
 Every pull request that changes the contract (schema, fixtures, canonical JSON rules, or `SPEC_VERSION`) must update `CHANGELOG.md`. Follow [Keep a Changelog](https://keepachangelog.com/).
@@ -41,7 +51,7 @@ CI checks that `SPEC_VERSION` is semver, matches `package.json` `version`, appea
 
 Implementations (`xitekit-rs`, `xitekit-php`, `xitekit-vue`) consume this repository as data: JSON Schema 2020-12 and fixtures. Which validator library each language uses is not part of this contract.
 
-- A patch must not require implementation code changes.
+- A patch must not require implementation code changes (except a pre-release "Behaviour to adopt" change, above).
 - A minor must remain valid for consumers of the previous version of the same major line (or, before 1.0.0, the previous minor unless the changelog marks a break).
 - A breaking change (major after 1.0.0; marked minor before 1.0.0) may require implementation updates and a new pin.
 

@@ -46,7 +46,7 @@
       "$ref": "common.schema.json#/$defs/cssClass"
     },
     "href": {
-      "description": "`kind: link` with a fixed same-origin URL (`localHref`). Row links that depend on the row come in `rows[].links[key]`, which win over `href`; a row link that is not a `localHref` drops the command for that row (D43). A `link` with `confirm` navigates only after the dialog: same tab `router.visit(href)`, `target: \"_blank\"` with `noopener,noreferrer`, never as a plain anchor (D43).",
+      "description": "`kind: link` with a fixed same-origin URL (`localHref`). Row links that depend on the row come in `rows[].links[key]`, which win over `href`; a row link that is not a `localHref` drops the command for that row (D43). A `link` with `confirm` navigates only after the dialog: an Inertia visit of `href` in the same tab, `target: \"_blank\"` with `noopener,noreferrer`, never as a plain anchor (D43).",
       "$ref": "common.schema.json#/$defs/localHref"
     },
     "target": {
@@ -183,7 +183,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, and to every action of a dashboard widget table: `200` with `{redirect?, notify?}` (D40). The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows. An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26)."
+      "description": "Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, including every row or global action of a dashboard widget table: `200` with `{redirect?, notify?}`, or `204` without a body, which a renderer reads as `{}` (D40). Bulk `actions/{key}` calls answer `runStarted` instead. The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows (an embedded widget table by a full Inertia visit of the dashboard page). An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26)."
     },
     "runRequest": {
       "title": "BulkRunRequest",

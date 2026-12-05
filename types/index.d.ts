@@ -1194,7 +1194,7 @@ export type GridSize2 = number;
  */
 export type Identifier2 = string;
 /**
- * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]` for a plain-JSON client, never 500; an Inertia visit or a document request gets the page instead, with the invalid filter dropped and its message in `props.errors` (D48). A `text`, text range or `async_select` value with a control character (U+0000–U+001F, U+007F–U+009F), or an `async_select` value longer than 255 characters, is such a 422 (D41). Filter `name`s are unique within a table (D41). A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (no parameter), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). A parameter whose every value is blank (empty or whitespace: the value, both range bounds, every list item) means no value: nothing applied, nothing in `meta.ignored`, no 422; text values are trimmed, other values are read as sent; a range with one bound is half-open (D37). Masked or hidden columns have no filter.
+ * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]` for a plain-JSON client, never 500; an Inertia visit or a document request gets the page instead, with the invalid filter dropped and its message in `props.errors` (D48). A `text`, text range or `async_select` value with a control character (U+0000–U+001F, U+007F–U+009F), or an `async_select` value longer than 255 characters, is such a 422 (D41); the control-character test runs after the blank test and the trim of D37, so a value that is only whitespace (a tab, a line feed) is blank, not a 422. Filter `name`s are unique within a table (D41). A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (a blank parameter, or no parameter when the filter has no `default`: a missing parameter applies the `default`, D36), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). A parameter whose every value is blank (empty or whitespace: the value, both range bounds, every list item) means no value: nothing applied, nothing in `meta.ignored`, no 422; text values are trimmed, other values are read as sent; a range with one bound is half-open; an all-blank parameter of a shape the filter does not take (`filter[flag][]=` on a scalar filter) is blank too, not a 422; a renderer sends the blank form that matches `state` (D37). Masked or hidden columns have no filter.
  */
 export type Filter = {
   type:
@@ -1237,7 +1237,7 @@ export type Filter = {
   default?: FilterValue1;
 };
 /**
- * Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it. It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (open question 18). D36.
+ * Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it. It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`, an integer within `safeInteger` for `number`, fractional values being open question 10); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (open question 18). D36.
  */
 export type FilterValue1 =
   | (string | number | boolean)
@@ -2090,7 +2090,7 @@ export interface CaseThrottle {
   maxAttempts: number;
   decaySeconds: number;
   /**
-   * Error key of the message on the Inertia path (D27): default `email`, the key of the `auth.*` presets; a form without a preset names the key its backend chooses, a command uses its command key.
+   * Error key of the message on the Inertia path (D27). On a form: default `email`, the key of the `auth.*` presets; a form without a preset names the key its backend chooses. On a command the key is always the command key (D40): `key` defaults to it, and `check:cases` rejects any other value.
    */
   key?: string;
 }
@@ -2301,7 +2301,7 @@ export interface CaseData {
   iso4217?: Date;
 }
 /**
- * A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist (including `filter[k]` where `k` is a sort or filter field of a visible column and the table sends no filter `k`, D41), or a value the table does not offer for this parameter (a `perPage` outside `perPageOptions`, D42); `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, `perPage` on a table without `perPageOptions`, or a control a dashboard table widget does not enable in `features`). An invalid filter value is never listed here: it is a 422 for a plain-JSON client and an error in `props.errors` for an Inertia visit (D41, D48); a blank one is no value and not listed either (D37). A renderer SHOULD show these in a small dismissible notice that is not `role="alert"`: one line per entry (`param`, or `param=value` when echoed), at most 20, each cut at 120 characters, with the texts `ui.table.ignored.*` (D44).
+ * A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible, unmasked column that is not in `sort.allowed`, the filters or the SearchSpec allowlist (including `filter[k]` where `k` is a sort or filter field of a visible, unmasked column and the table sends no filter `k`, D41; the reasons are tried in this order: `unknown`, `masked`, `not_allowed`), or a value the table does not offer for this parameter (a `perPage` outside `perPageOptions`, D42); `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, any `perPage`, the table's own size included, on a table without `perPageOptions` (a renderer SHOULD NOT send one there), or a control a dashboard table widget does not enable in `features`). An invalid filter value is never listed here: it is a 422 for a plain-JSON client and an error in `props.errors` for an Inertia visit (D41, D48); a blank one is no value and not listed either (D37). A renderer SHOULD show these in a small dismissible notice that is not `role="alert"`: one line per entry (`param`, or `param=value` when echoed), at most 20, each cut at 120 characters, with the texts `ui.table.ignored.*` (D44).
  *
  * This interface was referenced by `TableData`'s JSON-Schema
  * via the `definition` "ignored".
@@ -2368,7 +2368,7 @@ export interface RowCommandRequest {
  */
 export interface GlobalCommandRequest {}
 /**
- * Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, and to every action of a dashboard widget table: `200` with `{redirect?, notify?}` (D40). The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows. An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26).
+ * Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, including every row or global action of a dashboard widget table: `200` with `{redirect?, notify?}`, or `204` without a body, which a renderer reads as `{}` (D40). Bulk `actions/{key}` calls answer `runStarted` instead. The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows (an embedded widget table by a full Inertia visit of the dashboard page). An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "buttonResponse".
@@ -2539,7 +2539,7 @@ export interface Table {
 export interface TablePagination {
   perPage: number;
   /**
-   * Page sizes a client may request with `perPage`. Any other size (except `perPage`) falls back to `perPage` and is reported in `meta.ignored` as `not_allowed`; without `perPageOptions` any `perPage` parameter is ignored as `disabled` (D42).
+   * Page sizes a client may request with `perPage`. Any other size (except `perPage`) falls back to `perPage` and is reported in `meta.ignored` as `not_allowed`; without `perPageOptions` any `perPage` parameter, the table's own size included, is ignored as `disabled`, so a renderer SHOULD NOT send one (D42).
    *
    * @minItems 1
    */
@@ -2604,7 +2604,7 @@ export interface TableMeta {
   sort: SortExpression | "";
   search: SearchState;
   /**
-   * Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; JSON numbers for `number` and `number_range`; strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `"12"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).
+   * Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; JSON integers within `safeInteger` for `number` and `number_range` (fractional or larger values: open question 10); strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `"12"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).
    */
   filters: {
     [k: string]: FilterValue2 | undefined;
@@ -2833,7 +2833,7 @@ export interface OptionsResponse {
   cursor?: string | null;
 }
 /**
- * Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract. The server is lenient and bounded and never answers 422 for these parameters (D42): an invalid, non-numeric or out-of-range `limit` is 20 and one above 100 is cut to 100; a `cursor` longer than 512 characters, malformed or containing a control character is the first page; `search` has each control character replaced with a space, is trimmed and is cut at 255 characters (D41).
+ * Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract. The server is lenient and bounded and never answers 422 for these parameters (D42): a `limit` that is not an integer or is below 1 is 20, and one above 100 is 100; a `cursor` longer than 512 characters, malformed or containing a control character is the first page; `search` has each control character replaced with a space, is trimmed and is cut at 255 characters (D41).
  *
  * This interface was referenced by `OptionsResponse`'s JSON-Schema
  * via the `definition` "request".
