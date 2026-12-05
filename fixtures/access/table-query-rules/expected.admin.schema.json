@@ -75,7 +75,11 @@
   "id": "items",
   "kind": "table",
   "pagination": {
-    "perPage": 25
+    "perPage": 25,
+    "perPageOptions": [
+      25,
+      50
+    ]
   },
   "selectable": false,
   "sort": {

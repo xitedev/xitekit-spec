@@ -808,6 +808,28 @@ mustPass("D36 case: a filter gated away from the actor applies no default", "cas
     rows.meta.filters = {};
   });
 });
+// D48: an Inertia visit of a table page over a bad filter is rendered with props.errors, never 422.
+mustFail("D48 case: an Inertia visit over a bad filter answered 422", "cases", [`${TQR}/expected.admin.protocol.json`], () =>
+  editJson(`${TQR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(protocol.steps.find((step) => step.id === "bad-filter-partial"), {
+      status: 422, schema: "validation-error.schema.json", body: { errors: { "filter.updatedAt.from": ["Updated: invalid value."] } },
+    });
+  }), "step bad-filter-partial: an Inertia visit of the table page is never answered 422");
+mustFail("D36 case: the page of an Inertia visit drops the default", "cases", [`${TQR}/expected.manager.protocol.json`], () =>
+  editJson(`${TQR}/expected.manager.protocol.json`, (protocol) => {
+    protocol.steps.find((step) => step.id === "bad-filter-visit").body.props.data.meta.filters = {};
+  }), "step bad-filter-visit: no filter[status] parameter, so meta.filters.status must be the default \"draft\" for manager");
+mustPass("D48 case: the same bad filter as a plain-JSON call stays 422", "cases", [`${TQR}/request.json`, `${TQR}/expected.admin.protocol.json`, `${TQR}/expected.manager.protocol.json`], () => {
+  editJson(`${TQR}/request.json`, (request) => {
+    delete request.steps.find((step) => step.id === "bad-filter-partial").headers;
+  });
+  for (const actor of ["admin", "manager"]) {
+    editJson(`${TQR}/expected.${actor}.protocol.json`, (protocol) => {
+      const step = protocol.steps.find((s) => s.id === "bad-filter-partial");
+      Object.assign(step, { status: 422, schema: "validation-error.schema.json", body: { errors: { "filter.updatedAt.from": ["Updated: invalid value."] } } });
+    });
+  }
+});
 mustFail("S2 table-query-rules directory deleted", "cases", [TQR], () => {
   rmSync(at(TQR), { recursive: true });
 }, "required access case is missing");

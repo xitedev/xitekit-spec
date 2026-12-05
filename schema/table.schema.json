@@ -45,6 +45,7 @@
       }
     },
     "filters": {
+      "description": "Filter `name`s MUST be unique within the table: the query (`filter[name]`) and `meta.filters` are keyed by name (D41; not machine-checked, open question 15).",
       "type": "array",
       "items": {
         "$ref": "filter.schema.json"
@@ -179,6 +180,7 @@
           "maximum": 500
         },
         "perPageOptions": {
+          "description": "Page sizes a client may request with `perPage`. Any other size (except `perPage`) falls back to `perPage` and is reported in `meta.ignored` as `not_allowed`; without `perPageOptions` any `perPage` parameter is ignored as `disabled` (D42).",
           "type": "array",
           "minItems": 1,
           "items": {

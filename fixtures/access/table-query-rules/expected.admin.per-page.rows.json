@@ -3,16 +3,10 @@
     "filters": {
       "status": "draft"
     },
-    "ignored": [
-      {
-        "param": "perPage",
-        "reason": "disabled",
-        "value": "50"
-      }
-    ],
+    "ignored": [],
     "lastPage": 1,
     "page": 1,
-    "perPage": 25,
+    "perPage": 50,
     "search": {
       "fields": {},
       "strict": false,

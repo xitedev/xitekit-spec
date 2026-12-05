@@ -141,7 +141,7 @@ A protocol step without `body` and `bodyFile` expects no body: empty for 204 and
 
 ### S9. Invalid filters, the legacy filter string, reorder
 
-- Invalid filter values are 422 with the Q7 keys (`access/filter-invalid-422`).
+- Invalid filter values are 422 with the Q7 keys, for plain-JSON clients (D48; an Inertia visit or a document request gets the page with the errors in `props.errors`) (`access/filter-invalid-422`).
 - The legacy `filter=a:1;b:2` string is **ignored, not 422**: it is an unknown parameter like any other (§8.1), reported as `{param: "filter", value: "a:1;b:2", reason: "unknown"}`, and the page is the unfiltered list inside the scope. A 422 would turn every old bookmark into an error page; a converter for old bookmarks stays outside the core.
 - Reorder, moveUp and moveDown are `POST {endpoint}/reorder` (`table.schema.json#/$defs/reorderRequest`), checked on every call: every key through the actor scope (404, nothing changes), then the reorder ability (403); success is 204 (`access/reorder-policy`). The request shape was new in 0.2.0-alpha.0 and is confirmed by D34 (open question 3, resolved).
 
@@ -217,7 +217,7 @@ Which answer a failed submit gets depends on how the form was submitted, not on 
 | Submitted by | Failed submit answers | Errors arrive in |
 | --- | --- | --- |
 | an Inertia visit of a page-mode form (`mode: "page"`, every `auth.*` and `profile.*` preset, any page form without a preset) | `303 See Other`, `Location` = the URL of the page that showed the form (its Inertia `url`, a `localHref`) | `props.errors` of the page visit that follows the redirect (`page.schema.json`) |
-| a modal or drawer form, live validation (`/validate`), a table filter, or any JSON client (no `X-Inertia`) | `422` with `validation-error.schema.json` (Q7), unchanged | the 422 body |
+| a modal or drawer form, live validation (`/validate`), a table filter (for plain-JSON clients, D48), or any JSON client (no `X-Inertia`) | `422` with `validation-error.schema.json` (Q7), unchanged | the 422 body |
 
 - **303 for every method.** `POST`, `PUT` and `DELETE` alike answer 303, so the browser follows with a `GET`. A 302 is not conformant; Laravel's default for a failed `POST` is 302 (Inertia's middleware upgrades only `PUT`, `PATCH` and `DELETE`), so a Laravel adapter sets 303 itself.
 - **Same path.** `Location` is the page URL the server served the form at, never the endpoint (`/_xk/auth/login` → `/login`) and never an unchecked `Referer`. It follows the same-origin rule below.
@@ -515,6 +515,60 @@ The answer depends on the client, as for forms (D20, D22) and rate limits (D26).
 **Why.** An Inertia page cannot show a plain 4xx body (Inertia shows any non-Inertia response in a modal), so a refusal the user can act on travels the way a failed form submit does; a 403 or 404 is not fixable by the user, and turning it into a redirect would hide it, so it keeps its status. Widgets live on a page that is not the table's, and a redirect would leave it.
 
 `check:cases` enforces what the cases can carry: a `POST {endpoint}/buttons/{key}` step sent as an Inertia visit is answered 303 (never to the endpoint), 403 or 404, never 200, 204, 302, 409, 422 or 429; a JSON step is never answered 302 or 303, its 200 names `command.schema.json#/$defs/buttonResponse` and its 422 `validation-error.schema.json`; and a step to the `buttons/` or `actions/` path of a dashboard widget table is never an Inertia visit and never answered 303. The case formats cannot yet describe the toasts or the table page a successful Inertia visit lands on, so no access case runs the Inertia path (`CHANGELOG.md`, "Known gaps"). Unit fixtures: `page/valid/table-command-error.json` (the visit after a refused action, the message under the command key), `validation-error/valid/command-key.json` (the JSON client's 422 under a key with `-`), `command/defs/buttonResponse/valid/{notify,redirect}.json`, `common/defs/errorBody/valid/message.json`.
+
+### D41. Filter query rules
+
+Owner decision. Answers RS1, RS2, RS8 (length of an `async_select` value), RS11 and RS12.
+
+1. **Invalid values are 422, never `ignored`.** An invalid filter value is a `422` with the Q7 keys (for a plain-JSON client; an Inertia visit or a document request gets the page with the errors, D48), never a `meta.ignored` entry. No `invalid` reason is added: S9 and D32 stand (RS1).
+2. **Filter names are unique.** The `name`s of the filters of one table MUST be unique: the query (`filter[name]`) and `meta.filters` are keyed by name, so two filters with one name could neither both be applied nor both be reported. Like D28 this is documented, not machine-checked: JSON Schema cannot compare a property across array items, and a `check:schema` rule would reject tables that validated before (`docs/fixtures.md`, open question 15) (RS2).
+3. **`not_allowed` for a column's filter key.** A query key `filter[k]` where `k` is a sort or filter field of a **visible** column (its `name`, or a sort or filter key the column declares) and the table has no filter `k` sent to the actor is ignored with reason `not_allowed`; a gated filter and a filter that was never declared give the same answer. A `k` that names nothing visible stays `unknown`; a hidden column is `unknown` (Q13) (RS11).
+4. **Control characters.** A control character is U+0000–U+001F or U+007F–U+009F.
+   - A value of a `text` filter, of a text range bound, or of an `async_select` filter that contains one is a `422` with the filter's key (`filter.x`, `filter.x.from`, `filter.x.to`). An `async_select` value longer than 255 characters is a 422 too (RS8). A static option value is matched exactly, so a value with a control character is already a 422 unless the application declared such an option.
+   - A search term (`search`, `search[key]`, the options request's `search`) is never a 422: each control character is replaced with a space, then the term is trimmed (N3). Servers SHOULD bound its length; 255 characters is the recommended limit, a longer term is cut.
+   - An options `cursor` that contains one is dropped (the first page, D42).
+   - Values echoed in `meta.ignored` are not changed; they are JSON-escaped and never handed to the application as accepted values (RS12).
+
+**Why.** Stores such as PostgreSQL reject U+0000 in a bound text parameter (SQLSTATE 22021), so an application that binds a filter value as documented would answer 500; "invalid → 422, never 500" needs a rule that makes it testable. Search is free text a user types, so it is cleaned instead of refused. `not_allowed` for a column's own filter key tells a client that the column exists but cannot be filtered this way, which a visible column already reveals; it is what xitekit-rs sends.
+
+Fixtures: the access case `access/table-query-rules` sends `filter[id]=1` (`id` is a visible, sortable column without a filter: `not_allowed`), `filter[nope]=1` (`unknown`) and `filter[name]=%00` (422 with `filter.name`). The descriptions of `filter.schema.json`, `table.schema.json` `filters`, `table-data.schema.json` `ignored` and `search.schema.json` say it.
+
+### D42. `perPage` and the options request
+
+Owner decision, amended by the owner during this release (its first wording fell back silently). Answers RS3 and RS9.
+
+1. **`perPage`.** A `perPage` that the table does not accept (not one of its `perPageOptions` and not its own `pagination.perPage`, or not a positive integer) is never a 422: a stale bookmark must not become an error page, the reason S9 gives for the legacy `filter` string. The server falls back to the table's `perPage` and MUST list the parameter in `meta.ignored` as `{param: "perPage", value: "<as sent>", reason: "not_allowed"}` (`perPage` is unbracketed, so Q13 echoes its value). `meta.perPage` reports the effective size. When the table has no `perPageOptions`, or its widget `features` switch pagination off, any `perPage` is ignored with reason `disabled` (unchanged).
+   - **Q13 extended.** `not_allowed` now covers "a value the table does not offer for this parameter" as well as "a visible column that is not filterable, sortable or searchable". It is not a new enum value; `table-data.schema.json` `ignored` keeps its four reasons.
+2. **The options request** (`options.schema.json#/$defs/request`, Q6) is lenient and bounded and never answers 422 for its own parameters: an invalid, non-numeric or out-of-range `limit` is the default 20, and a `limit` above 100 is cut to 100; a `cursor` longer than 512 characters, malformed, or with a control character (D41) is the first page; `search` is cleaned (D41), trimmed and cut at 255 characters. The old spelling `q=` and `page=` is not read. The request schema keeps describing what a conforming client sends.
+
+**Behaviour to adopt.** A backend that fell back silently for a `perPage` it does not offer (xitekit-rs R2c) now reports it in `meta.ignored`.
+
+**Why.** A page size is chosen from a list the table shows; an unknown size is a stale link, not an error, but a client that asked for it should see why it got another size, the same as for a sort key or filter the table does not offer. The options endpoint is called while the user types; refusing a request there would only show an empty dropdown.
+
+Fixtures: `access/table-query-rules` declares `perPageOptions: [25, 50]` (the case DSL gains `table.perPageOptions`): `perPage=50` is applied, `perPage=7` falls back to 25 and is reported as `not_allowed` with value `"7"`; `access/dashboard-widgets` keeps `disabled` for a widget with pagination off. The options request has no case format (it runs inside a field or filter, without rows to compare); its leniency is described on `options.schema.json#/$defs/request`.
+
+### D48. Invalid filter values and Inertia visits
+
+Owner decision. Answers INT-b (raised during this release: an Inertia visit, full or partial, or a bookmark opened in the browser, that carries a bad `filter[x]` received the raw 422 JSON of S9, which the Inertia client shows in its "invalid response" modal and a document request cannot show at all).
+
+The answer follows the client, as in D20, D24, D26 and D40:
+
+1. **Inertia visits and document requests.** A request for a table page that is an Inertia visit (`X-Inertia: true`, a full visit or a partial reload) or a document (HTML) request is NEVER answered 422 for an invalid filter value, or for any other invalid table query parameter. The server renders the page (`200`; the Inertia page object, or HTML, as for any page), **drops each invalid filter** as if it had been blank (nothing applied; a declared `default` does not come back for it, because the parameter was present, D36), and reports it in `props.errors` under the Q7 keys (`filter.x`, `filter.x.from`, `filter.x.to`, `filter.x` for an inverted range), one string per key (D23). `meta.filters` shows the effective state, without the dropped filter (D38).
+   - These `errors` belong to this response only: stateless, nothing is flashed to the session, and the next response without a bad value has `errors: {}` (D33).
+   - No redirect: a `GET` is idempotent, and a redirect to a cleaned URL would need session state and could loop. The URL keeps the bad parameter. A renderer SHOULD show the errors in the table's own error area (D33) and MAY offer to clear the filter.
+2. **Plain-JSON clients** (`X-Xitekit: 1`, D24: lazy widget tables and any other non-Inertia JSON call) keep the `422` with `validation-error.schema.json` exactly as S9 says.
+3. **Partial reloads** are Inertia visits: `only: ["data"]` over a bad filter gets the page response of (1), a partial page with `data` and `errors` (D33, `page.schema.json#/$defs/partialProps`), not a 422.
+4. **The general rule.** An Inertia request never receives a non-Inertia 4xx JSON body for a problem the user can correct. For an idempotent `GET` (nothing changed) the page is rendered with `props.errors`; for `POST`, `PUT`, `PATCH` and `DELETE` the answer is `303` back with `props.errors` (D20, D26, D40). Statuses that are not user-correctable (403, 404, and 409 where D40 says so) keep their status and `errorBody`.
+
+The D20 table row "a table filter" and S9's first bullet now read "for plain-JSON clients (D48)".
+
+**Behaviour to adopt.** A backend that answered an Inertia or document request for a table page with the 422 of S9 now renders the page with `props.errors`; a renderer shows those errors in the table's error area.
+
+**Why.** S9 was written for the JSON data call, where a 422 body is the natural answer; on an Inertia visit or a bookmark the same body breaks the page, and the user can only fix the filter if the page is there. Dropping only the invalid filter keeps the rest of the query, and stateless errors keep the answer a pure function of the URL.
+
+**Conflict noted, not changed.** The access cases write table data steps as a `GET` of the page URL without `headers` (`access/filter-invalid-422` expects 422 there). A runner sends no extra header on a page URL (D24), so such a step is, on the wire, neither an Inertia visit nor a plain-JSON call. Those steps keep their meaning: a table step on the page URL without `headers` stands for the plain-JSON table data call, which a runner may send with `Accept: application/json` and `X-Xitekit: 1` or run against the table handler directly; D48 applies to steps that send `X-Inertia: true` (`case-request.schema.json` `headers`, `docs/fixtures.md`). No fixture was changed.
+
+Fixtures: `access/table-query-rules` sends `filter[updatedAt][from]=2026-13-45` as a full Inertia visit and as a partial reload (`X-Inertia-Partial-Data: data`): both answer 200, the first with the whole Xitekit page, the second with `{data, errors}`; `errors` is `{"filter.updatedAt.from": "Updated: invalid value."}`, `meta.filters` keeps only the `status` default. The same bad date as a plain-JSON call stays the 422 of `access/filter-invalid-422`. `page/valid/partial-data-with-filter-errors.json` is the partial answer as a unit fixture. `check:cases` fails an Inertia `GET` of a table page answered 422 (D48).
 
 ## Still open
 

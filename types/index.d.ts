@@ -531,6 +531,12 @@ export type FilterValue =
  */
 export type SortExpression = string;
 /**
+ * Page sizes the table offers (`pagination.perPageOptions`). A `perPage` outside them (and other than `perPage`) falls back to `perPage` and is reported in `meta.ignored` as `not_allowed`; without them any `perPage` is ignored as `disabled` (D42).
+ *
+ * @minItems 1
+ */
+export type PerPageOptions = [number, ...number[]];
+/**
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "form".
  */
@@ -1178,7 +1184,7 @@ export type GridSize2 = number;
  */
 export type Identifier2 = string;
 /**
- * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]`, never 500. A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (no parameter), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). A parameter whose every value is blank (empty or whitespace: the value, both range bounds, every list item) means no value: nothing applied, nothing in `meta.ignored`, no 422; text values are trimmed, other values are read as sent; a range with one bound is half-open (D37). Masked or hidden columns have no filter.
+ * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]` for a plain-JSON client, never 500; an Inertia visit or a document request gets the page instead, with the invalid filter dropped and its message in `props.errors` (D48). A `text`, text range or `async_select` value with a control character (U+0000–U+001F, U+007F–U+009F), or an `async_select` value longer than 255 characters, is such a 422 (D41). Filter `name`s are unique within a table (D41). A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (no parameter), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). A parameter whose every value is blank (empty or whitespace: the value, both range bounds, every list item) means no value: nothing applied, nothing in `meta.ignored`, no 422; text values are trimmed, other values are read as sent; a range with one bound is half-open (D37). Masked or hidden columns have no filter.
  */
 export type Filter = {
   type:
@@ -1578,7 +1584,7 @@ export interface OptionsSource {
   options: Name;
 }
 /**
- * Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
+ * Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
  */
 export interface SearchSpec {
   /**
@@ -1922,6 +1928,7 @@ export interface CaseTable {
   search?: SearchSpec;
   sort?: TableSort;
   perPage?: number;
+  perPageOptions?: PerPageOptions;
   selectable?: boolean;
   commands?: CaseCommand[];
   /**
@@ -2221,7 +2228,7 @@ export interface CaseRequestStep {
    */
   url: string;
   /**
-   * Request headers, by name (compared case-insensitively). Without `headers`, a runner sends the session cookie plus, on a step whose `url` is under `/_xk/` (a plain-JSON call), `Accept: application/json` and `X-Xitekit: 1` (D24); page URLs get no extra header. With `headers`, the runner sends exactly these (plus the session cookie, and `X-Inertia-Version` with the backend's current asset version on an Inertia `GET`, D30): Inertia visits set `X-Inertia: true` (and never get `X-Xitekit` added), and a step under `/_xk/` that sets headers without `X-Xitekit: 1` tests the rejection and expects 400 (`check:cases` enforces this).
+   * Request headers, by name (compared case-insensitively). Without `headers`, a runner sends the session cookie plus, on a step whose `url` is under `/_xk/` (a plain-JSON call), `Accept: application/json` and `X-Xitekit: 1` (D24); page URLs get no extra header. With `headers`, the runner sends exactly these (plus the session cookie, and `X-Inertia-Version` with the backend's current asset version on an Inertia `GET`, D30): Inertia visits set `X-Inertia: true` (and never get `X-Xitekit` added), and a step under `/_xk/` that sets headers without `X-Xitekit: 1` tests the rejection and expects 400 (`check:cases` enforces this). A table step on the page URL without `headers` stands for the plain-JSON table data call (a runner may send it with `Accept: application/json` and `X-Xitekit: 1`, or run it against the table handler); an Inertia visit of the page sets `X-Inertia: true` (D48).
    */
   headers?: {
     [k: string]: string | undefined;
@@ -2264,7 +2271,7 @@ export interface CaseData {
   iso4217?: Date;
 }
 /**
- * A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, or a control a dashboard table widget does not enable in `features`).
+ * A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist (including `filter[k]` where `k` is a sort or filter field of a visible column and the table sends no filter `k`, D41), or a value the table does not offer for this parameter (a `perPage` outside `perPageOptions`, D42); `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, `perPage` on a table without `perPageOptions`, or a control a dashboard table widget does not enable in `features`). An invalid filter value is never listed here: it is a 422 for a plain-JSON client and an error in `props.errors` for an Inertia visit (D41, D48); a blank one is no value and not listed either (D37).
  *
  * This interface was referenced by `TableData`'s JSON-Schema
  * via the `definition` "ignored".
@@ -2277,7 +2284,7 @@ export interface CaseData {
  */
 export interface IgnoredParam {
   /**
-   * Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off).
+   * Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; `perPage` (reason `not_allowed` for a size the table does not offer, `disabled` without `perPageOptions`, D42); on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off).
    */
   param: string;
   /**
@@ -2469,6 +2476,9 @@ export interface Table {
    * @minItems 1
    */
   columns: [Column, ...Column[]];
+  /**
+   * Filter `name`s MUST be unique within the table: the query (`filter[name]`) and `meta.filters` are keyed by name (D41; not machine-checked, open question 15).
+   */
   filters?: Filter[];
   search?: SearchSpec;
   sort?: TableSort;
@@ -2499,6 +2509,8 @@ export interface Table {
 export interface TablePagination {
   perPage: number;
   /**
+   * Page sizes a client may request with `perPage`. Any other size (except `perPage`) falls back to `perPage` and is reported in `meta.ignored` as `not_allowed`; without `perPageOptions` any `perPage` parameter is ignored as `disabled` (D42).
+   *
    * @minItems 1
    */
   perPageOptions?: [number, ...number[]];
@@ -2788,7 +2800,7 @@ export interface OptionsResponse {
   cursor?: string | null;
 }
 /**
- * Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract.
+ * Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract. The server is lenient and bounded and never answers 422 for these parameters (D42): an invalid, non-numeric or out-of-range `limit` is 20 and one above 100 is cut to 100; a `cursor` longer than 512 characters, malformed or containing a control character is the first page; `search` has each control character replaced with a space, is trimmed and is cut at 255 characters (D41).
  *
  * This interface was referenced by `OptionsResponse`'s JSON-Schema
  * via the `definition` "request".
@@ -2859,7 +2871,7 @@ export interface PaletteResult {
   action: ClientAction;
 }
 /**
- * Inertia error bag of the page, `{}` when there are no errors. After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20); a rate-limited Inertia submit is answered the same way, with the message under one key (`email` on `auth.*` presets; D26, D27). Keys are the dotted paths of `validation-error.schema.json`. After a row or global `action` command refused for a reason the user must read (a 422, 409 or 429), the server answers the Inertia visit 303 to the table page and this visit carries the message under the command `key` (D40); the renderer shows it in the table's error area. Each value is ONE non-empty message string, the Inertia convention (D23): when a key has several messages, the server joins them with a single space (`" "`) before sending; the client never joins or splits. This differs on purpose from the 422 body (`validation-error.schema.json`), which keeps a list of messages per key. A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.
+ * Inertia error bag of the page, `{}` when there are no errors. After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20); a rate-limited Inertia submit is answered the same way, with the message under one key (`email` on `auth.*` presets; D26, D27). Keys are the dotted paths of `validation-error.schema.json`. After a row or global `action` command refused for a reason the user must read (a 422, 409 or 429), the server answers the Inertia visit 303 to the table page and this visit carries the message under the command `key` (D40); the renderer shows it in the table's error area. An Inertia visit of a table page (full or partial) that carries an invalid filter value is answered 200 with that filter dropped and its message here under the Q7 key (`filter.x`, `filter.x.from`, `filter.x.to`), for this response only (D48). Each value is ONE non-empty message string, the Inertia convention (D23): when a key has several messages, the server joins them with a single space (`" "`) before sending; the client never joins or splits. This differs on purpose from the 422 body (`validation-error.schema.json`), which keeps a list of messages per key. A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "errors".
@@ -2892,7 +2904,7 @@ export interface RevealRequest {
   column: Name;
 }
 /**
- * Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. 422 answers JSON requests: modal and drawer forms, live validation, filters, and JSON clients of page forms. A page-mode form submitted by an Inertia visit gets 303 See Other back to its page instead, and the same dotted keys arrive in that page's `props.errors` (docs/decisions.md, D20). Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message. A key matches no field when no rendered field has that name, its `<name>_confirmation` input or a path below it; a renderer shows such errors in the form-level error alert (D27); there is no reserved form-level key. A refused row or global `action` command reports its message under the command `key` (which may contain `-`, so the first segment of a key may too) or under `rowKey` (D40). A rate-limited submit is not a 422: a JSON client gets 429 with `common.schema.json#/$defs/errorBody`, an Inertia visit the 303 above with the message under one key (D26, D27).
+ * Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. 422 answers JSON requests: modal and drawer forms, live validation, table filters of a plain-JSON call (an Inertia visit or a document request of a table page gets the page with the errors in `props.errors` instead, D48), and JSON clients of page forms. A page-mode form submitted by an Inertia visit gets 303 See Other back to its page instead, and the same dotted keys arrive in that page's `props.errors` (docs/decisions.md, D20). Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message. A key matches no field when no rendered field has that name, its `<name>_confirmation` input or a path below it; a renderer shows such errors in the form-level error alert (D27); there is no reserved form-level key. A refused row or global `action` command reports its message under the command `key` (which may contain `-`, so the first segment of a key may too) or under `rowKey` (D40). A rate-limited submit is not a 422: a JSON client gets 429 with `common.schema.json#/$defs/errorBody`, an Inertia visit the 303 above with the message under one key (D26, D27).
  */
 export interface ValidationError {
   message?: PlainText;

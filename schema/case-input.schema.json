@@ -418,6 +418,10 @@
           "type": "integer",
           "minimum": 1
         },
+        "perPageOptions": {
+          "description": "Page sizes the table offers (`pagination.perPageOptions`). A `perPage` outside them (and other than `perPage`) falls back to `perPage` and is reported in `meta.ignored` as `not_allowed`; without them any `perPage` is ignored as `disabled` (D42).",
+          "$ref": "table.schema.json#/$defs/pagination/properties/perPageOptions"
+        },
         "selectable": {
           "type": "boolean"
         },

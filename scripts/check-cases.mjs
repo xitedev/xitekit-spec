@@ -403,8 +403,9 @@ function lintFilterDefaults(where, input, request, actorName, actor, schema, pro
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   for (const step of request.steps) {
     const answer = answers.get(step.id);
-    if (step.method !== "GET" || answer?.status !== 200 || !answer.bodyFile?.endsWith(".rows.json")) continue;
-    const meta = files.get(answer.bodyFile)?.meta;
+    if (step.method !== "GET" || answer?.status !== 200) continue;
+    // Rows in a body file (a table data step), or inside an inline Xitekit page (an Inertia visit, D48).
+    const meta = answer.bodyFile?.endsWith(".rows.json") ? files.get(answer.bodyFile)?.meta : answer.body?.props?.data?.meta;
     if (!meta) continue;
     const pairs = queryPairs(step.url);
     for (const filter of defaults) {
@@ -463,6 +464,25 @@ function lintCommandCalls(where, input, request, actorName, protocol) {
       fail(where, `step ${step.id}: a 200 to an action carries ${BUTTON_RESPONSE}, for ${actorName} (D40)`);
     } else if (answer.status === 422 && answer.schema !== "validation-error.schema.json") {
       fail(where, `step ${step.id}: a 422 to an action carries a validation-error.schema.json body, for ${actorName} (D40)`);
+    }
+  }
+}
+
+/**
+ * D48: an Inertia visit of a table page (full or partial) is never answered 422 for an invalid
+ * filter or query parameter; the page is rendered (200) with the errors in `props.errors`.
+ */
+function lintTableVisits(where, input, request, actorName, protocol) {
+  const url = input?.table?.url;
+  if (!url) return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer || step.method !== "GET" || pathOf(step.url) !== url || headerOf(step, "X-Inertia") !== "true") continue;
+    if (answer.status === 422) {
+      fail(where, `step ${step.id}: an Inertia visit of the table page is never answered 422; the page is rendered with the errors in props.errors, for ${actorName} (D48)`);
+    } else if (answer.status === 200 && answer.schema !== "page.schema.json") {
+      fail(where, `step ${step.id}: an Inertia visit of the table page answers a Xitekit page (page.schema.json), for ${actorName} (D48)`);
     }
   }
 }
@@ -593,6 +613,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
+    lintTableVisits(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);

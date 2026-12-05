@@ -85,6 +85,10 @@
     ],
     "id": "items",
     "perPage": 25,
+    "perPageOptions": [
+      25,
+      50
+    ],
     "sort": {
       "allowed": [
         "id",
