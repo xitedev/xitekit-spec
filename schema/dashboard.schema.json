@@ -128,7 +128,7 @@
           "$ref": "common.schema.json#/$defs/href"
         },
         "span": {
-          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the width is the default of D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row (`cols`).",
           "$ref": "common.schema.json#/$defs/size"
         }
       },
@@ -707,7 +707,7 @@
           ]
         },
         "span": {
-          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the width is the default of D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row (`cols`).",
           "$ref": "common.schema.json#/$defs/size"
         },
         "features": {
@@ -774,7 +774,7 @@
           ]
         },
         "span": {
-          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the width is the default of D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row (`cols`).",
           "$ref": "common.schema.json#/$defs/size"
         },
         "features": {

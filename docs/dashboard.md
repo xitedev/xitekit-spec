@@ -75,7 +75,7 @@ Every object is closed (`additionalProperties: false`), keys are camelCase, and 
 
 Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:schema` checks it (`scripts/lib.mjs`, `dashboardProblems`); backends must guarantee it.
 
-**Grid and span.** `span` (on every widget type) is the number of grid columns the widget covers, counted in `grid.cols` columns (12 when `grid` is absent): `1 <= span <= cols`. A span wider than `cols` is invalid; `check:schema` rejects it (`dashboard/invalid/span-exceeds-cols.json`), because JSON Schema cannot compare two values at different levels. With `grid: {cols: 2}`, `span: 1` is half the row and `span: 2` the full row. Without `span` the renderer picks the width. On narrow screens the client may reflow to fewer columns, keeping the proportions.
+**Grid and span.** `span` (on every widget type) is the number of grid columns the widget covers, counted in `grid.cols` columns (12 when `grid` is absent): `1 <= span <= cols`. A span wider than `cols` is invalid; `check:schema` rejects it (`dashboard/invalid/span-exceeds-cols.json`), because JSON Schema cannot compare two values at different levels. With `grid: {cols: 2}`, `span: 1` is half the row and `span: 2` the full row. Without `span` the width is fixed by D62: a `stat` covers `ceil(cols / 4)` columns (3 of 12, 1 of 2 or 3, 2 of 6) and a `table` widget the full row (`cols`). The same default holds for the widgets of a detail page. On narrow screens the client may reflow to fewer columns, keeping the proportions.
 
 ## Widgets
 
