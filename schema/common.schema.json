@@ -220,7 +220,7 @@
     },
     "can": {
       "title": "Can",
-      "description": "UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7).",
+      "description": "UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7). `can.<commandKey>: false` hides the table command with that key; `can` never shows a command the server did not send (D43).",
       "type": "object",
       "propertyNames": {
         "pattern": "^[a-z][A-Za-z0-9_]*$"
@@ -268,7 +268,7 @@
     },
     "confirm": {
       "title": "Confirm",
-      "description": "Confirmation shown before a command runs. A string is the message.",
+      "description": "Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `\"\"` still shows the dialog (title only); a server that wants no confirmation sends no `confirm` (D43). A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43).",
       "anyOf": [
         {
           "$ref": "#/$defs/plainText"

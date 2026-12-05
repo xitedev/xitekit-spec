@@ -570,6 +570,21 @@ The D20 table row "a table filter" and S9's first bullet now read "for plain-JSO
 
 Fixtures: `access/table-query-rules` sends `filter[updatedAt][from]=2026-13-45` as a full Inertia visit and as a partial reload (`X-Inertia-Partial-Data: data`): both answer 200, the first with the whole Xitekit page, the second with `{data, errors}`; `errors` is `{"filter.updatedAt.from": "Updated: invalid value."}`, `meta.filters` keeps only the `status` default. The same bad date as a plain-JSON call stays the 422 of `access/filter-invalid-422`. `page/valid/partial-data-with-filter-errors.json` is the partial answer as a unit fixture. `check:cases` fails an Inertia `GET` of a table page answered 422 (D48).
 
+### D43. Commands in the renderer
+
+Owner decision. Answers VUE5, VUE6, VUE8, VUE9, VUE15 and VUE17.
+
+1. **Fail closed.** A renderer MUST NOT show or run a command that does not validate against `command.schema.json` for its scope (`table.schema.json` `buttons.global`, `buttons.row`, `actions`): any unknown key (such as `action` or `global`), `fields`, `backgroundOnly` or `realtime` on a non-bulk command, a global `link` without `href`, a malformed `confirm`. The whole command is dropped, so a confirmation can never be skipped (VUE9, VUE17).
+2. **`can` and command keys.** `table.can.<commandKey>: false` hides the command with that key. `can` never shows a command the server did not send, and other `can` keys are not command-related. The server SHOULD simply leave out the commands the actor may not use; visibility is a UI hint and every call is checked again (§6a.7) (VUE5).
+3. **Row links.** `rows[].links[key]` wins over the command `href`. A row link that is present but not a `localHref` drops the command for that row, with no fallback to `href` (which might lead elsewhere). A row `link` command with neither is not shown for that row. A `links` key without a command is ignored (VUE6).
+4. **Empty `confirm`.** `confirm: ""` is present, so the confirmation dialog IS shown (title only, `ui.confirm.title`). A server SHOULD NOT send it: no confirmation is no `confirm` (VUE8).
+5. **`link` with `confirm`.** A renderer shows the confirmation dialog before navigating and MUST NOT expose the link as a plain anchor that bypasses it (a middle click or "open in new tab" would skip the dialog). Cancel goes nowhere. Confirmed: the same tab uses `router.visit(href)`; `target: "_blank"` opens the URL with `noopener,noreferrer` (VUE15).
+6. **The §2.3 example** of `docs/02-schema-contract.md` showed the old command shape (`global: false`, `"action": {"method", "confirm"}`), which `command.schema.json` rejects (`command/invalid/{global-flag,inline-method}.json`). It now shows the schema shape: `scope`, `kind`, a top-level `confirm`, no `global` or `action` key (VUE17).
+
+**Why.** A renderer that tried to repair a command it does not understand could post an action without the confirmation the server wanted. Row links are computed per row because the generic `href` may be wrong for that row, so a broken row link must not fall back to it. An empty string is still a value; reading it as "no confirmation" would make the two spellings of "ask" and "don't ask" depend on string length.
+
+No schema change: the descriptions of `common.schema.json#/$defs/confirm` and `#/$defs/can`, `command.schema.json` and `table-data.schema.json` row `links` say it. These are renderer rules on valid payloads; no fixture can express them beyond the existing invalid commands.
+
 ## Still open
 
 From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).

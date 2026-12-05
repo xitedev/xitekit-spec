@@ -115,19 +115,27 @@
 
 ### 2.3 Button / Action
 
+Одна модель `command.schema.json` для кнопок і дій: `scope` каже, де команда показується (`global` — тулбар, `row` — рядок, `bulk` — над вибором), `kind` — що вона робить (`link`, `modal`, `action`). `confirm` — ключ верхнього рівня команди; окремого прапорця `global` і вкладеного `action` немає (D43).
+
 ```jsonc
-// Button
-{ "key": "edit", "kind": "modal|link|action", "title": "Редагувати", "icon": "heroicon-o-pencil",
-  "global": false, "class": "", "target": "_self",
-  "modal": { "form": "admin.cars.brand-modal-form" },          // kind=modal
-  "action": { "method": "inviteSelected", "confirm": "Точно?" } // kind=action → POST endpoint
-}
-// Action (bulk)
-{ "key": "publish", "title": "Опублікувати", "icon": "...", "description": "...", "size": 6,
+// Рядкова action-команда
+{ "key": "archive", "scope": "row", "kind": "action", "title": "Архівувати", "icon": "i-heroicons-archive-box",
+  "confirm": { "title": "Архівувати?", "message": "Запис зникне зі списків.", "danger": true } }
+// → POST {endpoint}/buttons/archive {rowKey} (D39, D40)
+// Глобальна action-команда
+{ "key": "recalculate", "scope": "global", "kind": "action", "title": "Перерахувати все", "confirm": "Перерахувати всі суми?" }
+// → POST {endpoint}/buttons/recalculate {} (D39)
+// Посилання і модалка
+{ "key": "create", "scope": "global", "kind": "link", "title": "Створити", "href": "/admin/cars/brands/create", "target": "_self" }
+{ "key": "edit", "scope": "row", "kind": "modal", "title": "Редагувати", "modal": { "form": "admin.cars.brand-modal-form" } }
+// Bulk-дія
+{ "key": "publish", "scope": "bulk", "kind": "action", "title": "Опублікувати", "description": "...", "size": 6,
   "fields": [ /* Field */ ], "backgroundOnly": false, "realtime": true }
 ```
 
 Рядкові `href` для `link` обчислюються на сервері для кожного рядка. Вони йдуть у `rows[].links[key]`, якщо кнопка залежить від рядка.
+
+Рендерер (D43): команду, що не проходить `command.schema.json` для свого scope (невідомий ключ на зразок `action`/`global`, `fields`/`backgroundOnly`/`realtime` не на bulk-команді, глобальне посилання без `href`, зіпсований `confirm`), рендерер MUST NOT показувати й запускати — відкидається вся команда, тож підтвердження ніколи не пропускається. `table.can.<key>: false` ховає команду з цим ключем; `can` ніколи не показує команду, якої сервер не надіслав; сервер SHOULD просто не надсилати команд, недоступних актору. `rows[].links[key]` має перевагу над `href` команди; наявне, але не `localHref` посилання рядка відкидає команду для цього рядка (без повернення до `href`); рядкова `link`-команда без жодного з них не показується; ключ `links` без команди ігнорується. `confirm: ""` теж показує діалог (лише заголовок); сервер SHOULD NOT надсилати порожній `confirm`. `link` із `confirm`: діалог перед переходом, посилання не віддається як звичайний `<a href>`, що оминає діалог; скасування — нікуди, підтвердження — `router.visit(href)` або для `target: "_blank"` відкриття з `noopener,noreferrer`.
 
 ## 3. Протокол таблиці (Inertia)
 

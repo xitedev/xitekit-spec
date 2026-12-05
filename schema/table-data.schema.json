@@ -54,7 +54,7 @@
           "uniqueItems": true
         },
         "links": {
-          "description": "Per-row same-origin href (`localHref`) of `link` commands, by command key.",
+          "description": "Per-row same-origin href (`localHref`) of `link` commands, by command key. A row link wins over the command `href`; one that is not a `localHref` drops the command for that row, with no fallback; a key without a command is ignored (D43).",
           "type": "object",
           "additionalProperties": {
             "$ref": "common.schema.json#/$defs/localHref"

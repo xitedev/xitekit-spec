@@ -995,7 +995,7 @@ export type ComponentColumn = ColumnBase & {
   props?: {};
 };
 /**
- * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2).
+ * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43).
  */
 export type Command = {
   key: string;
@@ -1026,7 +1026,7 @@ export type Command = {
  */
 export type LocalHref3 = string;
 /**
- * Confirmation shown before a command runs. A string is the message.
+ * Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `""` still shows the dialog (title only); a server that wants no confirmation sends no `confirm` (D43). A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "confirm".
@@ -1538,7 +1538,7 @@ export interface Attrs {
   [k: string]: string | number | boolean | undefined;
 }
 /**
- * UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7).
+ * UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7). `can.<commandKey>: false` hides the table command with that key; `can` never shows a command the server did not send (D43).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "can".
@@ -2544,7 +2544,7 @@ export interface Row {
    */
   buttons?: string[];
   /**
-   * Per-row same-origin href (`localHref`) of `link` commands, by command key.
+   * Per-row same-origin href (`localHref`) of `link` commands, by command key. A row link wins over the command `href`; one that is not a `localHref` drops the command for that row, with no fallback; a key without a command is ignored (D43).
    */
   links?: {
     [k: string]: LocalHref | undefined;
