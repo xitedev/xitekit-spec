@@ -679,6 +679,18 @@ mustFail("D26 case: JSON client 429 with a body other than {message}", "cases", 
   step.body = { message: "Too many attempts.", retryAfter: 42 };
   delete step.schema;
 }), "step save-json-client: a 429 body is exactly {message}");
+// The body file holds a well-formed {message}, so only the "no body file" rule can fail the step.
+const PFE_429_FILE = `${PFE}/expected.member.rows.json`;
+mustFail("D26 case: 429 with a body file", "cases", [PFE_PROTOCOL, PFE_429_FILE], () => {
+  writeJson(PFE_429_FILE, { message: "Too many attempts." });
+  editJson(PFE_PROTOCOL, (protocol) => {
+    const step = pfeStep(protocol, "save-json-client");
+    step.status = 429;
+    delete step.body;
+    delete step.schema;
+    step.bodyFile = "expected.member.rows.json";
+  });
+}, "step save-json-client: a 429 carries exactly {message}");
 mustFail("D26 case: 429 with a Location", "schema", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
   const step = pfeStep(protocol, "save-json-client");
   step.status = 429;
