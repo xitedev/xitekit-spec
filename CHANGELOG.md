@@ -6,6 +6,10 @@
 
 - `docs/backlog.md`: planned work after 0.3.0-alpha.1, as self-sufficient briefs (D35+ is tracked as in flight; a detail page, richer stats and a lazy stat widget are the next contract slice).
 
+## [0.3.0-alpha.2] - 2026-12-05
+
+Answers to the open questions of the xitekit-rs R2c and xitekit-vue R1.4a rounds and open questions 14 and 16, written down as decisions D35–D47 in `docs/decisions.md`.
+
 ## [0.3.0-alpha.1] - 2026-12-05
 
 Answers to the xitekit-rs R2b questions and question 1 of the xitekit-vue R1.3b table round, written down as decisions D26–D34 in `docs/decisions.md`. Clarifications, documented rules, a backward-compatible `enum` addition and new valid fixtures: every fixture of 0.3.0-alpha.0 keeps its verdict and none was edited, and no payload that validated against 0.3.0-alpha.0 is rejected. Rules that JSON Schema cannot express and that a checker could only enforce by rejecting payloads that validated before (D28, D29) are documented, not machine-checked (open question 15).
