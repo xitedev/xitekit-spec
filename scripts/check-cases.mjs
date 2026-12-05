@@ -421,6 +421,52 @@ function lintFilterDefaults(where, input, request, actorName, actor, schema, pro
   }
 }
 
+/**
+ * D39, D40: answers to row and global action calls, `POST {endpoint}/buttons/{key}`.
+ * - An Inertia visit (`X-Inertia: true`) of a page table is answered 303 (success, or a refusal
+ *   the user must read, with the message in the next visit; never to the endpoint), or keeps
+ *   403/404 as plain JSON; never 200, 204, 302, 409, 422 or 429.
+ * - A JSON client is never redirected: success is 200 with `buttonResponse` (or 204 without a
+ *   body), a 422 carries `validation-error.schema.json`.
+ * - Actions of a dashboard widget table (`buttons/` and `actions/` under the widget endpoint) are
+ *   always JSON calls and never answered 303.
+ */
+const BUTTON_RESPONSE = "command.schema.json#/$defs/buttonResponse";
+function lintCommandCalls(where, input, request, actorName, protocol) {
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const table = input?.table;
+  const widgetEndpoints = (input?.dashboard?.widgets ?? []).filter((w) => w.type === "table").map((w) => w.endpoint);
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer || step.method !== "POST") continue;
+    const path = pathOf(step.url);
+    const inertia = headerOf(step, "X-Inertia") === "true";
+    const widget = widgetEndpoints.find((endpoint) => path.startsWith(`${endpoint}/buttons/`) || path.startsWith(`${endpoint}/actions/`));
+    if (widget !== undefined) {
+      if (inertia || answer.status === 303) {
+        fail(where, `step ${step.id}: an action of a dashboard widget table is a plain JSON call and never answered 303, for ${actorName} (D40)`);
+      }
+      continue;
+    }
+    if (!table || !path.startsWith(`${table.endpoint}/buttons/`)) continue;
+    if (inertia) {
+      if (![303, 403, 404].includes(answer.status)) {
+        fail(where, `step ${step.id}: an action sent as an Inertia visit is answered 303 (success or a refusal with the message in the next visit), 403 or 404, never ${answer.status}, for ${actorName} (D40)`);
+      } else if (answer.status === 303 && (pathOf(answer.location) === table.endpoint || pathOf(answer.location).startsWith(`${table.endpoint}/`))) {
+        fail(where, `step ${step.id}: an action's 303 goes to the table page or the handler's redirect, never to the endpoint ${answer.location} (D40)`);
+      }
+      continue;
+    }
+    if (answer.status === 302 || answer.status === 303) {
+      fail(where, `step ${step.id}: a JSON client of an action is never redirected (${answer.status}); success is 200 with ${BUTTON_RESPONSE}, for ${actorName} (D40)`);
+    } else if (answer.status === 200 && answer.schema !== BUTTON_RESPONSE) {
+      fail(where, `step ${step.id}: a 200 to an action carries ${BUTTON_RESPONSE}, for ${actorName} (D40)`);
+    } else if (answer.status === 422 && answer.schema !== "validation-error.schema.json") {
+      fail(where, `step ${step.id}: a 422 to an action carries a validation-error.schema.json body, for ${actorName} (D40)`);
+    }
+  }
+}
+
 /** Whether the runner sends `X-Xitekit: 1` on a step (D24): explicitly, or by default on a step without headers. */
 const sendsXitekit = (step) => step.headers === undefined || headerOf(step, "X-Xitekit") === "1";
 
@@ -546,6 +592,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     }
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
+    lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);

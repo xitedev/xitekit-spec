@@ -477,6 +477,45 @@ A filter that applies nothing (blank, D37) is absent. A default the server appli
 
 No schema change: `meta.filters` already takes `filter.schema.json#/$defs/value`, which accepts both typed and string values, and rejecting `"1"` would need the table schema next to the data. The rule is described on `table-data.schema.json` `meta.filters`. Fixture: `table-data/valid/typed-filters.json` (a boolean `true`, a declared integer option, a number range, a date range, an `async_select` `"12"`, a multiple `async_select` `["12", "15"]`, a trimmed text); the access case `access/table-query-rules` reports `"draft"` (a string option) and a trimmed text.
 
+### D39. Global `action` commands
+
+Owner decision. Answers U4 and VUE1.
+
+A command with `scope: "global"` and `kind: "action"` (a toolbar button such as "Recalculate all") is run by `POST {endpoint}/buttons/{key}`, the path of row `action` commands. The target follows D25: exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`, a `localHref`. The body is `{}` (`command.schema.json#/$defs/globalButtonRequest`, title `GlobalCommandRequest`): no `rowKey` and no other key. `buttonRequest` (`{rowKey}`) is unchanged.
+
+- The path `buttons/{key}` serves row and global `action` commands; bulk commands keep `actions/{key}` (`runRequest`).
+- A server MUST ignore any key in the body of a global command, as for `runRequest`; a global command posted with a `rowKey` ignores it.
+- The server re-checks the command's ability for the actor on every call. There is no row to load; the table scope applies to everything the handler touches.
+- A key that is not an `action` command of scope `row` or `global` of this table is 404. A row command posted without `rowKey` is 422 with the key `rowKey`.
+- The answers are D40's.
+
+**Why.** One path for single commands keeps one handler, one route and one D25 rule; the scope of the command, not the URL, says whether a row is involved. A global action could not be rendered without a target (VUE1), and disallowing it in the schema would reject commands that validated before.
+
+Fixtures: `command/valid/global-action.json` (with `confirm`), `command/defs/globalButtonRequest/valid/empty.json`, `command/defs/globalButtonRequest/invalid/{row-key,fields}.json`. Types: `GlobalCommandRequest`. §2.3 and the §3 protocol table of `docs/02-schema-contract.md` show the call.
+
+### D40. Answers to row and global action calls
+
+Owner decision. Answers U5, VUE2, VUE3 and VUE4.
+
+The answer depends on the client, as for forms (D20, D22) and rate limits (D26). It covers `POST {endpoint}/buttons/{key}` for row and global `action` commands (D39).
+
+| Client | Success | A refusal the user must read: a 422 (`rowKey`, or a domain refusal with a message), a 409 conflict, a 429 rate limit | 403, 404 and anything not user-fixable |
+| --- | --- | --- | --- |
+| an Inertia visit (`X-Inertia: true`; page tables only) | `303 See Other`, `Location` = the page URL of the table (the Inertia `url` of the page that served it, a `localHref`), or the `redirect` the handler asks for when it is a `localHref`; the toasts in the shared `xk.notify` of the next visit (flash) | `303` to the same table page, no `Retry-After` on the redirect (as D26); the message in `props.errors` of the next visit under ONE key, the command `key` (one string, D23) | the status, with `common.schema.json#/$defs/errorBody` (or no body, S3) as plain JSON; never an HTML or Inertia error page, never a `Location` |
+| any other client (plain JSON with `X-Xitekit: 1`, D24) | `200` with `command.schema.json#/$defs/buttonResponse` (`{redirect?, notify?}`) | 422 with `validation-error.schema.json` (key `rowKey` or the command key), 409 with `errorBody`, 429 with `Retry-After` and `errorBody` (D26) | 403 / 404 with `errorBody` or no body (S3) |
+
+- **403 and 404** are a policy refusal, or a key or row outside the actor's scope; a hidden row is 404 (§6a.2). A renderer MUST show them as an error message (`ui.state.forbidden`, `ui.state.not_found`) and MUST NOT render the response as a page. 401 and 419 are the framework's session answers; the renderer hands them to its session-expiry handling.
+- **The error bag** of the refused Inertia visit carries the message under the command `key`. The table has no field with that name, so the renderer shows it in the table's error area, which shows every key (D33). Command keys may contain `-` (`publish-selected`), so the key pattern of `page.schema.json#/$defs/errors` and `validation-error.schema.json` now allows `-` in the first segment (a widening; no payload that validated before is rejected).
+- **No content.** A JSON success with nothing to say MAY be `204 No Content`, which a renderer treats as `{}`; `access/action-per-row-policy` (unchanged since 0.2.0-alpha.0) answers a successful row action that way.
+- **Passwords and secrets** are never echoed in any answer.
+- **Widgets.** Row and global commands of a dashboard widget table (`docs/dashboard.md`) are ALWAYS plain JSON calls (`X-Xitekit: 1`) and get the JSON answers above; they never answer 303, so an action never leaves the dashboard. After the answer the renderer applies `notify`, follows `redirect` if present, and otherwise reloads the widget's rows. A server MUST NOT answer an action of a widget table with a 303 to the table's own page. Because widget actions are JSON calls, a renderer MAY run actions of different widgets at the same time; one action at a time per page table (an Inertia visit cancels the one before it) remains a renderer behaviour (VUE16).
+
+**Behaviour to adopt.** An Inertia visit that is refused for a reason the user must read now gets the 303 with the message in `props.errors`, not a plain 422, 409 or 429 (a backend that answered those, and a renderer that only handled them as JSON, change). Widget actions are JSON calls (a renderer that sent them as Inertia visits, and a backend that redirected them to the table's own page, change). No JSON shape changes.
+
+**Why.** An Inertia page cannot show a plain 4xx body (Inertia shows any non-Inertia response in a modal), so a refusal the user can act on travels the way a failed form submit does; a 403 or 404 is not fixable by the user, and turning it into a redirect would hide it, so it keeps its status. Widgets live on a page that is not the table's, and a redirect would leave it.
+
+`check:cases` enforces what the cases can carry: a `POST {endpoint}/buttons/{key}` step sent as an Inertia visit is answered 303 (never to the endpoint), 403 or 404, never 200, 204, 302, 409, 422 or 429; a JSON step is never answered 302 or 303, its 200 names `command.schema.json#/$defs/buttonResponse` and its 422 `validation-error.schema.json`; and a step to the `buttons/` or `actions/` path of a dashboard widget table is never an Inertia visit and never answered 303. The case formats cannot yet describe the toasts or the table page a successful Inertia visit lands on, so no access case runs the Inertia path (`CHANGELOG.md`, "Known gaps"). Unit fixtures: `page/valid/table-command-error.json` (the visit after a refused action, the message under the command key), `validation-error/valid/command-key.json` (the JSON client's 422 under a key with `-`), `command/defs/buttonResponse/valid/{notify,redirect}.json`, `common/defs/errorBody/valid/message.json`.
+
 ## Still open
 
 From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).

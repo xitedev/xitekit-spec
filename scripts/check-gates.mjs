@@ -727,6 +727,58 @@ mustFail("S2 page-form-errors directory deleted", "cases", [PFE], () => {
   rmSync(at(PFE), { recursive: true });
 }, "required access case is missing");
 
+// D40: answers to row and global action calls depend on the client; widget actions are JSON calls.
+const APR = "fixtures/access/action-per-row-policy";
+const aprStep = (value, id) => value.steps.find((step) => step.id === id);
+mustFail("D40 case: an Inertia action visit answered 422", "cases", [`${APR}/request.json`, `${APR}/expected.admin.protocol.json`], () => {
+  editJson(`${APR}/request.json`, (request) => {
+    aprStep(request, "publish-published").headers = { "X-Inertia": "true" };
+  });
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-published"), { status: 422, schema: "validation-error.schema.json", body: { errors: { publish: ["Only drafts."] } } });
+  });
+}, "step publish-published: an action sent as an Inertia visit is answered 303 (success or a refusal with the message in the next visit), 403 or 404, never 422, for admin");
+mustFail("D40 case: an Inertia action visit redirected to the endpoint", "cases", [`${APR}/request.json`, `${APR}/expected.admin.protocol.json`], () => {
+  editJson(`${APR}/request.json`, (request) => {
+    aprStep(request, "publish-foreign").headers = { "X-Inertia": "true" };
+  });
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 303, location: "/_xk/table/items" });
+  });
+}, "step publish-foreign: an action's 303 goes to the table page or the handler's redirect, never to the endpoint");
+mustPass("D40 case: an Inertia action visit keeps 403 and 404 and succeeds with 303 to the table page", "cases", [`${APR}/request.json`, `${APR}/expected.admin.protocol.json`], () => {
+  editJson(`${APR}/request.json`, (request) => {
+    aprStep(request, "publish-published").headers = { "x-inertia": "true" };
+    aprStep(request, "publish-foreign").headers = { "X-Inertia": "true" };
+  });
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 303, location: "/items" });
+  });
+});
+mustFail("D40 case: a JSON client of an action redirected", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 303, location: "/items" });
+  }), "step publish-foreign: a JSON client of an action is never redirected (303)");
+mustFail("D40 case: a JSON 200 without buttonResponse", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 200, body: {}, schema: "common.schema.json#/$defs/errorBody" });
+  }), "step publish-foreign: a 200 to an action carries command.schema.json#/$defs/buttonResponse, for admin");
+mustPass("D40 case: a JSON 200 with buttonResponse", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-foreign"), { status: 200, body: {}, schema: "command.schema.json#/$defs/buttonResponse" });
+  }));
+mustFail("D40 case: a widget action sent as an Inertia visit", "cases", [`${DW}/request.json`, `${DW}/expected.admin.protocol.json`, `${DW}/expected.manager.protocol.json`, `${DW}/expected.readonly.protocol.json`], () => {
+  const endpoint = readJson(`${DW}/input.json`).dashboard.widgets.find((w) => w.type === "table").endpoint;
+  editJson(`${DW}/request.json`, (request) => {
+    request.steps.push({ body: { rowKey: 1 }, headers: { "X-Inertia": "true" }, id: "widget-action", method: "POST", url: `${endpoint}/buttons/publish` });
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${DW}/expected.${actor}.protocol.json`, (protocol) => {
+      protocol.steps.push({ id: "widget-action", location: "/items", status: 303 });
+    });
+  }
+}, "step widget-action: an action of a dashboard widget table is a plain JSON call and never answered 303, for admin");
+
 // D36, D37: a filter default applies when the parameter is missing; a blank parameter clears it.
 const TQR = "fixtures/access/table-query-rules";
 mustFail("D36 case: default not applied without the parameter", "cases", [`${TQR}/expected.admin.default.rows.json`], () =>

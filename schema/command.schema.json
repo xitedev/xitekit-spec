@@ -149,7 +149,7 @@
   "$defs": {
     "buttonRequest": {
       "title": "RowCommandRequest",
-      "description": "`POST {endpoint}/buttons/{key}` (exactly `endpoint + \"/buttons/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it.",
+      "description": "`POST {endpoint}/buttons/{key}` (exactly `endpoint + \"/buttons/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it. A row command posted without `rowKey` is 422 with the key `rowKey`. A global `action` command posts `#/$defs/globalButtonRequest` to the same path (D39); the answers are D40's (`#/$defs/buttonResponse`).",
       "type": "object",
       "required": [
         "rowKey"
@@ -159,6 +159,13 @@
           "$ref": "common.schema.json#/$defs/key"
         }
       },
+      "additionalProperties": false
+    },
+    "globalButtonRequest": {
+      "title": "GlobalCommandRequest",
+      "description": "`POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) for a `scope: \"global\"`, `kind: \"action\"` command (D39): the body is `{}`, with no `rowKey` and no other key. A server MUST ignore any key in the body (a `rowKey` included) and re-checks the command's ability for the actor; there is no row to load, and the table scope applies to everything the handler touches. A key that is not an `action` command of scope `row` or `global` is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).",
+      "type": "object",
+      "properties": {},
       "additionalProperties": false
     },
     "buttonResponse": {
@@ -175,7 +182,8 @@
           }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, and to every action of a dashboard widget table: `200` with `{redirect?, notify?}` (D40). The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows. An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26)."
     },
     "runRequest": {
       "title": "BulkRunRequest",
