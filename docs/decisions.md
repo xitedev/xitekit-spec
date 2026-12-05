@@ -646,7 +646,7 @@ Owner decision. Answers VUE11, VUE12 and VUE13.
 
 1. **`multiple` and `nullable`.** The value of a `multiple` select is always an array, and `[]` means nothing chosen, also when the field is not `nullable`. `nullable` applies to a single select, whose cleared value is `null`; a non-nullable single select has no clear control. A non-nullable `multiple` select MAY be cleared to `[]`; the server validates any minimum (`required`, a minimum count) like any other rule (VUE11).
 2. **A value outside the options.** A value that is not one of the `options` is compared by exact JSON value (`"1"` is not `1`). A server SHOULD NOT send one (for example the value of an option that was disabled and then removed). A renderer shows the placeholder, keeps a single value as it is and sends it back unchanged until the user picks something, and drops outside values from a list when the user changes the selection (VUE12).
-3. **`attrs` on a `select`** has no defined effect in this version: the `attrs` allowlist was written for text inputs. A renderer MAY ignore it until a select-specific allowlist exists (new open question 19) (VUE13). Superseded by D63.
+3. **`attrs` on a `select`** has no defined effect in this version: the `attrs` allowlist was written for text inputs. A renderer MAY ignore it (VUE13). Since 0.5.0-alpha.6, D63 defines which names a renderer may bind on a select (this was open question 19).
 
 **Behaviour to adopt.** A renderer that sent `null` for an empty `multiple` select now sends `[]`; one that cleared a single value outside the options on load now keeps it until the user picks; one that compared option values loosely (`"1"` equal to `1`) now compares exact JSON values. No JSON shape changes.
 
@@ -790,7 +790,7 @@ No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures
 | VUE10 `meta.ignored` notice and dictionary keys | D44 |
 | VUE11 select `nullable` and `multiple`, `[]` | D45 |
 | VUE12 select value outside the options | D45 |
-| VUE13 `attrs` on a select | D45 (open question 19) |
+| VUE13 `attrs` on a select | D45, D63 |
 | VUE14 field types not registered | note, no decision |
 | VUE15 `link` commands with `confirm` | D43 |
 | VUE16 one action at a time across widgets | note; D40 allows parallel widget actions |
@@ -986,19 +986,23 @@ Answers open question 12. A widget without `span` (on a dashboard or in the `wid
 
 ### D63. `attrs` on `select` and `async_select`
 
-Answers open question 19. On a `select` or `async_select` field a renderer binds from `attrs` only these names (compared case-insensitively), on the focusable control that opens the menu (the trigger), never on the menu, its search box or the options:
+Answers open question 19. On a `select` or `async_select` field:
 
-| Name | Notes |
-| --- | --- |
-| `aria-*` | except the ones the renderer manages for the control: `aria-invalid`, `aria-expanded`, `aria-controls`, `aria-activedescendant`, `aria-haspopup`, `aria-autocomplete`, `aria-required`, `aria-disabled`, `aria-readonly`, `aria-multiselectable` |
-| `data-*` | except any `data-*` name the renderer itself uses on that element |
-| `title`, `dir`, `lang` | plain text attributes |
+1. **Target.** A renderer binds `attrs` only on the element that holds focus while the menu is closed (a native `<select>`, the combobox button, or the combobox input of a searchable or async select), never on the popup, a search box inside the popup, or the options.
+2. **Names.** A renderer MAY bind these names and MUST NOT bind any other:
+   - `aria-` followed by at least one character, except the names below;
+   - `data-` followed by at least one character, except `data-xk-` names, which are reserved for renderers (a server SHOULD NOT send them);
+   - `title`.
 
-Every other name is ignored on these two types: text-input attributes (`inputmode`, `pattern`, `spellcheck`, `autocapitalize`, `autocorrect`, `enterkeyhint`, `accept`, `autocomplete`), `tabindex`, and names that would compete with typed field keys (`id`, `name`, `value`, `multiple`, `required`, `disabled`, `readonly`, `placeholder`). A renderer MAY bind fewer (a component library that cannot reach the trigger binds none) and MUST NOT bind more. On a masked field (`masked` other than `false`) nothing from `attrs` is bound, as on any other field type. A server SHOULD NOT send other names on these types; a payload that does still validates, and the extra names are simply ignored.
+   Excluded `aria-*` names, at least: the state of the combobox (`aria-expanded`, `aria-controls`, `aria-activedescendant`, `aria-haspopup`, `aria-autocomplete`, `aria-invalid`, `aria-required`, `aria-disabled`, `aria-readonly`, `aria-multiselectable`, `aria-busy`, `aria-hidden`, `aria-selected`, `aria-checked`, `aria-pressed`, `aria-modal`, `aria-live`, `aria-atomic`, `aria-relevant`), the name of the control (`aria-label`, `aria-labelledby`; the field `label` names it), and every attribute that refers to element ids (`aria-describedby`, `aria-errormessage`, `aria-owns`, `aria-details`, `aria-flowto`; a server does not know the ids of the rendered form). Beyond that list, an attribute the renderer sets on the element itself always wins over `attrs`. Every other name is ignored, for example `role`, `tabindex`, `id`, `name`, `value`, `multiple`, `required`, `disabled`, `readonly`, `placeholder`, `class`, `hidden`, `autofocus` and the text-input attributes (`inputmode`, `pattern`, `spellcheck`, `autocomplete`, `accept`, `dir`, `lang`).
+3. **Names and values.** Names compare case-insensitively and are bound in lowercase; a server SHOULD NOT send two names that differ only by case. On `aria-*` and `data-*` a string binds as it is and a number or boolean as its JSON text (`"true"`, `"false"`); `title` binds a string only.
+4. **Masked fields.** A server MUST NOT put a masked value, or anything derived from it, in `attrs`. On a field with `masked: true` a renderer MUST NOT bind anything from `attrs`.
 
-**Behaviour to adopt.** No JSON shape changes and no fixture changes its verdict: `attrs` keeps the schema of `common.schema.json#/$defs/attrs` (no `on*`, no `style`). The ignored part replaces "no defined effect, a renderer MAY ignore it" of D45. Fixture: `field/valid/select-attrs.json`.
+A renderer MAY bind fewer names or none, as D45 allowed. A server SHOULD NOT send names outside the list on these types; such a payload still validates, and the extra names are ignored.
 
-**Why.** A select is not a text input: `inputmode` or `pattern` mean nothing on it, and the ARIA state of a combobox is the renderer's to keep consistent (a server value for `aria-expanded` would lie the moment the menu opens). Accessibility hooks (`aria-describedby`, `aria-label`), test and analytics hooks (`data-*`) and a tooltip are what a server legitimately needs, and none of them can change the value, the identity or the wiring of the control. `tabindex` is left out because a server cannot know the focus order of the rendered form.
+**Behaviour to adopt.** No JSON shape changes and no fixture changes its verdict: `attrs` keeps the schema of `common.schema.json#/$defs/attrs` (no `on*`, no `style`). A renderer that bound other `attrs` names on a select (`tabindex`, `inputmode`, `aria-describedby`, ...) now ignores them; one that bound them on the menu or the options binds on the focused element only; one that ignored `attrs` MAY keep doing so. Fixtures: `field/valid/select-attrs.json`, `field/valid/select-attrs-ignored.json`, `field/valid/async-select-attrs.json`.
+
+**Why.** A select is not a text input: `inputmode` or `pattern` mean nothing on it, the ARIA state of a combobox is the renderer's to keep consistent (a server value for `aria-expanded` would lie the moment the menu opens), and id references and accessible names belong to the rendered form, which the server does not see. A plain-text description (`aria-description`), test and analytics hooks (`data-*`) and a tooltip (`title`) are what a server legitimately needs, and none of them can change the value, the identity or the wiring of the control. `tabindex` is left out because a server cannot know the focus order of the rendered form; `dir` and `lang` because the menu, usually rendered elsewhere in the page, would not inherit them.
 
 ## Still open
 
@@ -1035,7 +1039,7 @@ New in 0.3.0-alpha.2:
 
 17. ~~`nullable` on filters other than `boolean`~~ (D35). Resolved by D61: informational on every type; NULL never matches an applied filter; a "not set" choice is an explicit option.
 18. **Machine check of filter `default` validity** (D36). `check:schema` could reject a filter whose `default` does not fit its `type`, `options` and `state` (a string on a boolean filter without `options`, a value outside the `options`). That rejects tables that validated before, so it waits for a breaking release.
-19. ~~`attrs` allowlist for `select`~~ (D45). Resolved by D63: `aria-*`, `data-*`, `title`, `dir` and `lang` on the trigger, the rest ignored.
+19. ~~`attrs` allowlist for `select`~~ (D45). Resolved by D63: plain `aria-*` (not the combobox state, names or id references), `data-*` (not `data-xk-*`) and `title` on the focused element, the rest ignored.
 20. ~~A detail page kind~~ (D49, not Q20). Resolved by D54: `kind: "detail"`, `docs/detail.md`.
 21. ~~Stat value types~~ (D49, not Q21). Resolved by D55: `valueType` `text`, `date`, `datetime`, `badge`, `link`.
 22. **An upper bound on reorder `keys`** (D52). Clients send at most 500 keys and a server may refuse more; `maxItems: 500` on `reorderRequest.keys` would reject requests that validated before, so it waits for a breaking release.

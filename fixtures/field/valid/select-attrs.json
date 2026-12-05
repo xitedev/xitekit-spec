@@ -1,8 +1,7 @@
 {
   "attrs": {
-    "aria-describedby": "status-help",
+    "aria-description": "Only published posts are visible",
     "data-test": "status",
-    "lang": "en",
     "title": "Publication status"
   },
   "label": "Status",

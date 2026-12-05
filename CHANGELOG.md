@@ -6,15 +6,15 @@ Attributes on select fields (D63, answers open question 19). No JSON shape chang
 
 ### Behaviour to adopt
 
-- **D63:** on `select` and `async_select` a renderer binds from `attrs` only `aria-*` (except the ARIA state it manages), `data-*`, `title`, `dir` and `lang`, on the control that opens the menu; every other name is ignored, and nothing is bound on a masked field.
+- **D63:** on `select` and `async_select` a renderer MAY bind from `attrs`, on the focused element only, plain `aria-*` names (not the combobox state, the accessible name or id references), `data-*` names other than the reserved `data-xk-*`, and `title`; it MUST NOT bind anything else, nor anything on a field with `masked: true`. A server MUST NOT put a masked value in `attrs`.
 
 ### Changed
 
-- The `select` and `async_select` descriptions in `field.schema.json`; open question 19 is resolved (also in `docs/backlog.md`).
+- The `select` and `async_select` descriptions in `field.schema.json` (and the generated `types/index.d.ts`), D45 item 3, `docs/02-schema-contract.md` §8.22; open question 19 is resolved (also in `docs/backlog.md`).
 
 ### Added
 
-- Fixture `field/valid/select-attrs.json`.
+- Fixtures `field/valid/select-attrs.json`, `field/valid/select-attrs-ignored.json` and `field/valid/async-select-attrs.json`.
 
 ## [0.5.0-alpha.5] - 2026-12-05
 

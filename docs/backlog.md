@@ -84,7 +84,7 @@ Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14�
 | RS12 | Control characters in filter values and search terms | Open | **Decided:** D41 |
 | VUE5–VUE6, VUE8–VUE9, VUE15, VUE17 | `can` vs command keys; row link precedence; empty or broken `confirm`; confirmed links; §2.3 prose example still shows the old command shape | Open (VUE7, VUE14, VUE16 are notes, not decisions) | **Decided:** D43 |
 | VUE10 | `meta.ignored` notice and dictionary keys | Open | **Decided:** D44 |
-| VUE11–VUE13 | Select `nullable` / `multiple` / `[]`; a value outside the options; `field.attrs` on a select | Open | **Decided:** D45 |
+| VUE11–VUE13 | Select `nullable` / `multiple` / `[]`; a value outside the options; `field.attrs` on a select | Open | **Decided:** D45, D63 |
 | SP14 / Q14 | Response headers and rate limits in the case DSL | Open | **Decided:** D47 |
 | SP15 / Q15 | Machine check of unique input names (D28) | Open (would be breaking) | **Stays open** (would be breaking); D41 adds filter names and D52 `String(key)` uniqueness and a `keys` bound to the same "documented, not machine-checked" list |
 | INT-b | 422 on a bad filter during a full document or Inertia visit returns raw JSON, not a page | Open | **Decided:** D48 (the page is rendered with `props.errors` and the bad filter dropped; 422 stays for plain-JSON clients) |
@@ -95,7 +95,7 @@ Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14�
 | RR3–RR6, RR12 | Invalid reorder body (400 vs 422, order of checks); table without `sortableRows`; upper bound on `keys`; `1` vs `"1"`; string key trimming | Open | **Decided:** D52 |
 | VR6, VR7, VR9, RR13 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | **Decided:** D53 |
 
-Still open on `main` and **not** scheduled as a launch task (see SPEC-2): Q16 (`state.token` issue and rotation), ~~Q18~~ (resolved by D60), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), 2 (optimistic lock precision), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), 8 (delta comparison period), 9 (layout without `shared.xk.layout` on non-auth pages), 10 (fractional and large numbers, including integer keys above 2^53−1), ~~12~~ (widget width without `span`; resolved by D62), ~~19~~ (`attrs` on a `select`; resolved by D63), 13 (which display links may leave the app).
+Still open on `main` and **not** scheduled as a launch task (see SPEC-2): Q16 (`state.token` issue and rotation), ~~Q18~~ (resolved by D60), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), 2 (optimistic lock precision), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), 8 (delta comparison period), 9 (layout without `shared.xk.layout` on non-auth pages), 10 (fractional and large numbers, including integer keys above 2^53−1), ~~12~~ (widget width without `span`; resolved by D62), 13 (which display links may leave the app), ~~19~~ (`attrs` on a `select`; resolved by D63).
 
 ---
 
