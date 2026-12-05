@@ -1,6 +1,6 @@
 # Dashboard pages, the Xitekit page and the auth layout
 
-Contract for `kind: "dashboard"` (`schema/dashboard.schema.json`), for the Inertia page that carries every xitekit page kind (`schema/page.schema.json`), and for the `auth` layout, added in `0.3.0-alpha.0`. The decisions behind them are D14–D33 in `docs/decisions.md`. Fixtures: `fixtures/dashboard/`, `fixtures/page/`, `fixtures/auth/valid/`, `fixtures/layout/valid/auth.json`, and the access case `fixtures/access/dashboard-widgets/`.
+Contract for `kind: "dashboard"` (`schema/dashboard.schema.json`), for the Inertia page that carries every xitekit page kind (`schema/page.schema.json`), and for the `auth` layout, added in `0.3.0-alpha.0`. The decisions behind them are D14–D33 in `docs/decisions.md`, with D36 (filter defaults on widget tables), D40 (widget actions are JSON calls) and D47 (rate-limit cases) of 0.3.0-alpha.2. Fixtures: `fixtures/dashboard/`, `fixtures/page/`, `fixtures/auth/valid/`, `fixtures/layout/valid/auth.json`, and the access case `fixtures/access/dashboard-widgets/`.
 
 ## The Xitekit page (D16)
 

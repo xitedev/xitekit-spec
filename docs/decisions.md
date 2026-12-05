@@ -360,7 +360,7 @@ Owner decision. Answers R1.3b-1.
 - Any other value of `filter[x]` for such a filter (`true`, `false`, `yes`, `2`, a list `filter[x][]=1`, a range) is an invalid filter value: the server answers 422 with the key `filter.x` and the `table.filter.invalid` message (S9, §8.1), like any other invalid filter value. It is not ignored: `meta.ignored` is for parameters the table does not accept at all (Q13), and its reasons (`unknown`, `masked`, `not_allowed`, `disabled`) have no "invalid".
 - A `boolean` filter with declared `options` sends the `value` of the chosen option, like a `select` filter; a value that is not one of the options is a 422 in the same way.
 - **Why.** `1`/`0` is what the Vue renderer already sends, is short and is the same in every backend language; answering other values with 422 keeps one rule for invalid filter values (S9).
-- The applied state that `meta.filters` reports for a boolean filter (`true` or `"1"`) is not fixed by this decision (new open question 16). The wire value lives in the query string, which unit fixtures cannot carry; `filter/valid/{boolean,boolean-options}.json` show the two declarations.
+- The applied state that `meta.filters` reports for a boolean filter (`true` or `"1"`) is not fixed by this decision (new open question 16, resolved by D38: the typed `true`/`false`). The wire value lives in the query string, which unit fixtures cannot carry; `filter/valid/{boolean,boolean-options}.json` show the two declarations.
 
 ### D33. `errors` on partial reloads
 
