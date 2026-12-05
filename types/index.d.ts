@@ -2360,7 +2360,7 @@ export interface TextFormatOptions {
   asLink?: boolean;
 }
 /**
- * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row or global `action` command (D39). A body with `rowKey` runs the row command of that key if the table has one; otherwise it ignores `rowKey` and runs the global command if the table has one; otherwise 404. A body without `rowKey` runs the global command if the table has one; otherwise, if the table has a row command of that key, 422 with the key `rowKey`; otherwise 404. An optional `return` is the table page URL the 303 lands on (D40). The answers are D40's (`#/$defs/buttonResponse`).
+ * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row or global `action` command (D39). A body with `rowKey` runs the row command of that key if the table has one; otherwise it ignores `rowKey` and runs the global command if the table has one; otherwise 404. A body without `rowKey` runs the global command if the table has one; otherwise, if the table has a row command of that key, 422 with the key `rowKey`; otherwise 404. An optional `return` is the table page URL the 303 lands on (D40). When the request runs a row command, the row is re-loaded through scope and the policy is checked for it. The answers are D40's (`#/$defs/buttonResponse`).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "buttonRequest".
@@ -2525,7 +2525,7 @@ export interface Table {
   sort?: TableSort;
   pagination?: TablePagination;
   /**
-   * Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body: with `rowKey` it is the row command, without it the global command; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43) hides every command of that key, in every scope it appears in; the error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.
+   * Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body and the commands the table has (D39): with `rowKey`, a row command if one exists, otherwise the global command with `rowKey` ignored; without `rowKey`, the global command if one exists, otherwise 422 `rowKey` if a row command exists, otherwise 404; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43) hides every command of that key, in every scope it appears in; the error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.
    */
   buttons?: {
     global?: (Command & {
