@@ -49,6 +49,30 @@
       "status": 422
     },
     {
+      "bodyFile": "expected.admin.default.rows.json",
+      "id": "tab-blank",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.text-trimmed.rows.json",
+      "id": "tab-trimmed",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "filter.name": [
+            "Name: invalid value."
+          ]
+        }
+      },
+      "id": "control-inside",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
       "bodyFile": "expected.admin.per-page.rows.json",
       "id": "per-page",
       "schema": "table-data.schema.json",

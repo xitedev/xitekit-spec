@@ -488,6 +488,31 @@ function lintTableVisits(where, input, request, actorName, protocol) {
   }
 }
 
+/**
+ * D37: a filter parameter whose every value is blank is no value, so a 422 of a table step never
+ * names it: an error key `filter.<name>` (or `.from`, `.to`) needs a `filter[name]` parameter that
+ * is not blank. The blank test runs on the value as sent, before any trim, so a tab-only value is
+ * blank too (D37, D41).
+ */
+function lintBlankFilters(where, input, request, actorName, protocol) {
+  const url = input?.table?.url;
+  if (!url) return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer || step.method !== "GET" || pathOf(step.url) !== url || answer.status !== 422) continue;
+    const pairs = queryPairs(step.url);
+    for (const key of Object.keys(answer.body?.errors ?? {})) {
+      const name = /^filter\.([^.]+)/.exec(key)?.[1];
+      if (name === undefined) continue;
+      const own = pairs.filter(([k]) => k === `filter[${name}]` || k.startsWith(`filter[${name}][`));
+      if (own.length > 0 && own.every(([, value]) => isBlank(value))) {
+        fail(where, `step ${step.id}: filter[${name}] is blank, which is no value and never a 422 (${key}), for ${actorName} (D37)`);
+      }
+    }
+  }
+}
+
 /** Expected response header of a protocol step, by case-insensitive name: a string, `null` (must be absent) or undefined (not compared). */
 const expectedHeader = (step, name) => {
   const entry = Object.entries(step.headers ?? {}).find(([key]) => key.toLowerCase() === name.toLowerCase());
@@ -496,11 +521,15 @@ const expectedHeader = (step, name) => {
 
 /**
  * D26, D47: `Retry-After` in expected response headers is whole seconds, at least 1, and only on
- * a 429; a 303 never carries one (it may pin its absence with `null`).
+ * a 429; a 303 never carries one (it may pin its absence with `null`), and a 429 never pins it absent.
  */
 function lintRetryAfter(where, actorName, protocol) {
   for (const step of protocol.steps) {
     const value = expectedHeader(step, "Retry-After");
+    if (value === null && step.status === 429) {
+      fail(where, `step ${step.id}: a 429 always carries Retry-After, so it cannot pin it absent (null), for ${actorName} (D26)`);
+      continue;
+    }
     if (typeof value !== "string") continue;
     if (step.status !== 429) {
       fail(where, `step ${step.id}: only a 429 carries Retry-After, not a ${step.status}, for ${actorName} (D26)`);
@@ -514,9 +543,9 @@ function lintRetryAfter(where, actorName, protocol) {
  * D26, D47: a declared `throttle` ({maxAttempts, decaySeconds, key?}) on the form or a command.
  * Calls to its endpoint are counted per actor in step order, every answer included; the calls
  * after `maxAttempts` are refused: an Inertia visit gets 303 that pins `Retry-After: null`, and a
- * form's next step is the visit whose `props.errors` has `key` (default `email`); a JSON client
- * gets 429 with `Retry-After` equal to `decaySeconds` (the clock is frozen). Earlier calls are
- * never answered 429.
+ * form's next step is the visit whose `props.errors` has `key` (default `email`; on a command
+ * always the command key, D40); a JSON client gets 429 with `Retry-After` equal to `decaySeconds`
+ * (the clock is frozen). Earlier calls are never answered 429.
  */
 function lintThrottle(where, input, request, actorName, protocol) {
   const limits = [];
@@ -526,18 +555,22 @@ function lintThrottle(where, input, request, actorName, protocol) {
       what: `form ${form.id}`,
       throttle: form.throttle,
       page: form.mode === "page" ? form.url : undefined,
+      key: form.throttle.key ?? "email",
       matches: (step) => (step.method === "POST" && pathOf(step.url) === form.endpoint) || (step.method === "PUT" && pathOf(step.url).startsWith(`${form.endpoint}/`)),
     });
   }
   const table = input?.table;
   for (const command of table?.commands ?? []) {
     if (!command.throttle) continue;
+    if (command.throttle.key !== undefined && command.throttle.key !== command.key) {
+      fail(where, `command ${command.key}: the throttle message of a command is under its command key, not ${JSON.stringify(command.throttle.key)} (D40, D47)`);
+    }
     const suffix = command.scope === "bulk" ? "actions" : "buttons";
     const target = `${table.endpoint}/${suffix}/${encodeURIComponent(command.key)}`;
-    limits.push({ what: `command ${command.key}`, throttle: command.throttle, matches: (step) => step.method === "POST" && pathOf(step.url) === target });
+    limits.push({ what: `command ${command.key}`, throttle: command.throttle, key: command.key, matches: (step) => step.method === "POST" && pathOf(step.url) === target });
   }
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
-  for (const { what, throttle, page, matches } of limits) {
+  for (const { what, throttle, page, key, matches } of limits) {
     let calls = 0;
     request.steps.forEach((step, i) => {
       if (!matches(step)) return;
@@ -560,7 +593,6 @@ function lintThrottle(where, input, request, actorName, protocol) {
         return;
       }
       if (page === undefined || answer.location !== page) return;
-      const key = throttle.key ?? "email";
       const next = request.steps[i + 1];
       const visit = next && answers.get(next.id);
       if (!visit?.body?.props?.errors || !(key in visit.body.props.errors)) {
@@ -697,6 +729,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintTableVisits(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
+    lintBlankFilters(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintRetryAfter(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintThrottle(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);

@@ -55,7 +55,7 @@
           "maximum": 86400
         },
         "key": {
-          "description": "Error key of the message on the Inertia path (D27): default `email`, the key of the `auth.*` presets; a form without a preset names the key its backend chooses, a command uses its command key.",
+          "description": "Error key of the message on the Inertia path (D27). On a form: default `email`, the key of the `auth.*` presets; a form without a preset names the key its backend chooses. On a command the key is always the command key (D40): `key` defaults to it, and `check:cases` rejects any other value.",
           "type": "string",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*(\\.([A-Za-z_][A-Za-z0-9_]*|[0-9]+))*$"
         }

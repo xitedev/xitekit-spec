@@ -36,6 +36,21 @@
       "url": "/items?sort=id&filter[name]=%00"
     },
     {
+      "id": "tab-blank",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%09"
+    },
+    {
+      "id": "tab-trimmed",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%09Alpha%0A"
+    },
+    {
+      "id": "control-inside",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=Al%09pha"
+    },
+    {
       "id": "per-page",
       "method": "GET",
       "url": "/items?sort=id&perPage=50"

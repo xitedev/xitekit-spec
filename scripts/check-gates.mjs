@@ -779,6 +779,15 @@ mustFail("D40 case: a widget action sent as an Inertia visit", "cases", [`${DW}/
   }
 }, "step widget-action: an action of a dashboard widget table is a plain JSON call and never answered 303, for admin");
 
+mustFail("D40 case: a JSON 422 to an action without a validation-error body", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-published"), { status: 422, schema: "common.schema.json#/$defs/errorBody", body: { message: "Only drafts." } });
+  }), "step publish-published: a 422 to an action carries a validation-error.schema.json body, for admin");
+mustPass("D40 case: a JSON 422 to an action with a validation-error body under the command key", "cases", [`${APR}/expected.admin.protocol.json`], () =>
+  editJson(`${APR}/expected.admin.protocol.json`, (protocol) => {
+    Object.assign(aprStep(protocol, "publish-published"), { status: 422, schema: "validation-error.schema.json", body: { errors: { publish: ["Only drafts."] } } });
+  }));
+
 // D36, D37: a filter default applies when the parameter is missing; a blank parameter clears it.
 const TQR = "fixtures/access/table-query-rules";
 mustFail("D36 case: default not applied without the parameter", "cases", [`${TQR}/expected.admin.default.rows.json`], () =>
@@ -819,6 +828,18 @@ mustFail("D36 case: the page of an Inertia visit drops the default", "cases", [`
   editJson(`${TQR}/expected.manager.protocol.json`, (protocol) => {
     protocol.steps.find((step) => step.id === "bad-filter-visit").body.props.data.meta.filters = {};
   }), "step bad-filter-visit: no filter[status] parameter, so meta.filters.status must be the default \"draft\" for manager");
+mustFail("D48 case: an Inertia visit of the table page answered with table data", "cases", [`${TQR}/expected.admin.protocol.json`], () =>
+  editJson(`${TQR}/expected.admin.protocol.json`, (protocol) => {
+    const step = protocol.steps.find((s) => s.id === "bad-filter-visit");
+    Object.assign(step, { schema: "table-data.schema.json", body: step.body.props.data });
+  }), "step bad-filter-visit: an Inertia visit of the table page answers a Xitekit page (page.schema.json), for admin");
+// D37 with D41: the blank test runs on the value as sent, then text is trimmed, then control characters are refused.
+mustFail("D37 case: a tab-only text value answered 422", "cases", [`${TQR}/expected.manager.protocol.json`], () =>
+  editJson(`${TQR}/expected.manager.protocol.json`, (protocol) => {
+    const step = protocol.steps.find((s) => s.id === "tab-blank");
+    for (const key of Object.keys(step)) if (key !== "id") delete step[key];
+    Object.assign(step, { status: 422, schema: "validation-error.schema.json", body: { errors: { "filter.name": ["Name: invalid value."] } } });
+  }), "step tab-blank: filter[name] is blank, which is no value and never a 422 (filter.name), for manager");
 mustPass("D48 case: the same bad filter as a plain-JSON call stays 422", "cases", [`${TQR}/request.json`, `${TQR}/expected.admin.protocol.json`, `${TQR}/expected.manager.protocol.json`], () => {
   editJson(`${TQR}/request.json`, (request) => {
     delete request.steps.find((step) => step.id === "bad-filter-partial").headers;
@@ -884,6 +905,15 @@ mustPass("D47 case: a throttled command answered 429 with Retry-After", "cases",
     });
   }
 });
+mustFail("D26 case: a 429 that pins Retry-After absent", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-json-client").headers = { "Retry-After": null };
+}), "step save-json-client: a 429 always carries Retry-After, so it cannot pin it absent (null), for member");
+mustFail("D47 case: a command throttle with a key other than the command key", "cases", [`${APR}/input.json`], () => editJson(`${APR}/input.json`, (input) => {
+  input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, key: "email", maxAttempts: 5 };
+}), "command publish: the throttle message of a command is under its command key, not \"email\"");
+mustPass("D47 case: a command throttle that names its own command key", "cases", [`${APR}/input.json`], () => editJson(`${APR}/input.json`, (input) => {
+  input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, key: "publish", maxAttempts: 5 };
+}));
 mustFail("S2 rate-limited-submit directory deleted", "cases", [RLS], () => {
   rmSync(at(RLS), { recursive: true });
 }, "required access case is missing");
