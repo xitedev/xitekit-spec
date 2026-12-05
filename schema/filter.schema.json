@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/filter.schema.json",
   "title": "Filter",
-  "description": "Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors[\"filter.<name>\"]`, never 500. A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (no parameter), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). Masked or hidden columns have no filter.",
+  "description": "Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors[\"filter.<name>\"]`, never 500. A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (no parameter), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). A parameter whose every value is blank (empty or whitespace: the value, both range bounds, every list item) means no value: nothing applied, nothing in `meta.ignored`, no 422; text values are trimmed, other values are read as sent; a range with one bound is half-open (D37). Masked or hidden columns have no filter.",
   "type": "object",
   "required": [
     "type",
@@ -83,6 +83,7 @@
       "uniqueItems": true
     },
     "default": {
+      "description": "Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it. It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (open question 18). D36.",
       "$ref": "#/$defs/value"
     }
   },

@@ -517,6 +517,13 @@ export type TextFormat =
  */
 export type Ability1 = string;
 /**
+ * The filter's `default` (D36), sent in the table schema and applied by the server when a step's URL has no `filter[name]` parameter of any shape; a blank parameter clears it (D37).
+ */
+export type FilterValue =
+  | (string | number | boolean)
+  | [string | number | number | boolean, ...(string | number | number | boolean)[]]
+  | FilterRange;
+/**
  * Comma-separated `sort=` keys, e.g. `-createdAt,name`.
  *
  * This interface was referenced by `Table`'s JSON-Schema
@@ -1171,7 +1178,7 @@ export type GridSize2 = number;
  */
 export type Identifier2 = string;
 /**
- * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]`, never 500. A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (no parameter), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). Masked or hidden columns have no filter.
+ * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]`, never 500. A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (no parameter), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). A parameter whose every value is blank (empty or whitespace: the value, both range bounds, every list item) means no value: nothing applied, nothing in `meta.ignored`, no 422; text values are trimmed, other values are read as sent; a range with one bound is half-open (D37). Masked or hidden columns have no filter.
  */
 export type Filter = {
   type:
@@ -1211,15 +1218,22 @@ export type Filter = {
    * Filters cleared when this one changes.
    */
   resetOnChange?: Name[];
-  default?: FilterValue;
+  default?: FilterValue1;
 };
+/**
+ * Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it. It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (open question 18). D36.
+ */
+export type FilterValue1 =
+  | (string | number | boolean)
+  | [string | number | number | boolean, ...(string | number | number | boolean)[]]
+  | FilterRange;
 /**
  * Typed filter state: scalar, list of scalars, or a range with at least one bound.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "value".
  */
-export type FilterValue =
+export type FilterValue2 =
   | (string | number | boolean)
   | [string | number | number | boolean, ...(string | number | number | boolean)[]]
   | FilterRange;
@@ -1990,6 +2004,15 @@ export interface CaseFilter {
    * Filter title; defaults to the title of the column with the same name.
    */
   title?: string;
+  default?: FilterValue;
+}
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "range".
+ */
+export interface FilterRange {
+  from?: string | number;
+  to?: string | number;
 }
 /**
  * This interface was referenced by `Table`'s JSON-Schema
@@ -2461,14 +2484,6 @@ export interface Table {
   i18n?: string;
 }
 /**
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "range".
- */
-export interface FilterRange {
-  from?: string | number;
-  to?: string | number;
-}
-/**
  * This interface was referenced by `Table`'s JSON-Schema
  * via the `definition` "pagination".
  */
@@ -2538,7 +2553,7 @@ export interface TableMeta {
   sort: SortExpression | "";
   search: SearchState;
   filters: {
-    [k: string]: FilterValue | undefined;
+    [k: string]: FilterValue2 | undefined;
   };
   selection?: Selection;
   ignored: IgnoredParam[];

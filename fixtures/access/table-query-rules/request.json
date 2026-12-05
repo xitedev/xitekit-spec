@@ -1,0 +1,44 @@
+{
+  "steps": [
+    {
+      "id": "default",
+      "method": "GET",
+      "url": "/items?sort=id"
+    },
+    {
+      "id": "cleared",
+      "method": "GET",
+      "url": "/items?sort=id&filter[status]="
+    },
+    {
+      "id": "explicit",
+      "method": "GET",
+      "url": "/items?sort=id&filter[status]=archived"
+    },
+    {
+      "id": "blank-range",
+      "method": "GET",
+      "url": "/items?sort=id&filter[updatedAt][from]=&filter[updatedAt][to]="
+    },
+    {
+      "id": "not-allowed",
+      "method": "GET",
+      "url": "/items?sort=id&filter[id]=1&filter[nope]=1"
+    },
+    {
+      "id": "text-trimmed",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%20Alpha%20"
+    },
+    {
+      "id": "control-char",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%00"
+    },
+    {
+      "id": "per-page",
+      "method": "GET",
+      "url": "/items?sort=id&perPage=50"
+    }
+  ]
+}

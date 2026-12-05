@@ -133,7 +133,7 @@
 |---|---|---|
 | Сторінка, сорт, пошук, фільтр, perPage | `router.get(url, {page, sort, search, filter:{…}, perPage}, {only:['table.rows','table.meta'], preserveState:true, preserveScroll:true, replace:true})` | Inertia partial props |
 | Quick-filter з клітинки | те саме з `filter[x]=id` | |
-| `resetTable` | GET без параметрів | |
+| `resetTable` | GET без параметрів | сервер знову застосовує `default` фільтрів (D36) |
 | Вибір рядків | `POST {endpoint}/selection` `{op: add\|remove\|all\|clear\|toggleShowSelected, keys[]}` (стан у сесії, scope = id + base URL) | `{count, showSelected}` |
 | Запуск дії | `POST {endpoint}/actions/{key}` `{fields, background:bool}` → `{runId}` | |
 | Прогрес realtime-дії | `GET {endpoint}/actions/runs/{runId}` (polling 1 с) або Reverb-канал `private-xk.run.{runId}` | `{done, total, failed, finished}` |
@@ -273,7 +273,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 
 ### 8.1 URL-контракт таблиці
 `GET ?page=2&perPage=25&sort=-created_at,name&search=audi&search[sku]=AB-12&strict=1&filter[status]=active&filter[created_at][from]=2026-01-01&filter[created_at][to]=2026-01-31&filter[tag][]=1&filter[tag][]=2`.
-Стан фільтра типізований: `scalar | list | range`. Значення валідуються за типом фільтра: некоректна дата/число → `422 {errors:{"filter.created_at":…}}`, не 500. Булевий фільтр без `options` приймає лише `filter[x]=1` і `filter[x]=0`; будь-яке інше значення — така сама 422 з ключем `filter.x` (S9, D32). Невідомий ключ `filter[...]`/`sort`/`search[...]` (поза allowlist видимих і не замаскованих колонок / `SearchSpec`) → ігнорується з записом у `meta.ignored`. Legacy `a:1;b:2` не підтримується; конвертер для старих закладок — поза ядром.
+Стан фільтра типізований: `scalar | list | range`. Значення валідуються за типом фільтра: некоректна дата/число → `422 {errors:{"filter.created_at":…}}`, не 500. Булевий фільтр без `options` приймає лише `filter[x]=1` і `filter[x]=0`; будь-яке інше значення — така сама 422 з ключем `filter.x` (S9, D32). Параметр фільтра, усі значення якого порожні (порожній рядок або лише пробіли: значення, обидві межі діапазону, кожен елемент списку), означає «без значення»: нічого не застосовується, нічого не потрапляє в `meta.ignored`, 422 немає; текстові значення обрізаються, інші читаються як надіслані (`filter[qty]=%205` — 422); діапазон з однією межею — напіввідкритий (D37). `default` фільтра сервер перевіряє, коли будує схему (невалідний `default` — помилка конфігурації сервера, не 422), і застосовує, коли в запиті немає жодного параметра `filter[x]`; `meta.filters` його показує; `filter[x]=` знімає його, тож рендерер, очищаючи фільтр із `default`, MUST надіслати порожню форму (D36). Невідомий ключ `filter[...]`/`sort`/`search[...]` (поза allowlist видимих і не замаскованих колонок / `SearchSpec`) → ігнорується з записом у `meta.ignored`. Legacy `a:1;b:2` не підтримується; конвертер для старих закладок — поза ядром.
 Параметри пошуку: `search=` (глобальний рядок), `search[field]=` (AND, лише allowlist `SearchSpec`), `strict=1` (режим strict). Порожній `search` — без обмеження. Семантика — розд. 8.14.
 
 ### 8.2 Комірки без HTML

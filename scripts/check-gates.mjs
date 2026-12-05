@@ -727,5 +727,38 @@ mustFail("S2 page-form-errors directory deleted", "cases", [PFE], () => {
   rmSync(at(PFE), { recursive: true });
 }, "required access case is missing");
 
+// D36, D37: a filter default applies when the parameter is missing; a blank parameter clears it.
+const TQR = "fixtures/access/table-query-rules";
+mustFail("D36 case: default not applied without the parameter", "cases", [`${TQR}/expected.admin.default.rows.json`], () =>
+  editJson(`${TQR}/expected.admin.default.rows.json`, (rows) => {
+    rows.meta.filters = {};
+  }), "step default: no filter[status] parameter, so meta.filters.status must be the default \"draft\" for admin");
+mustFail("D36 case: default not sent in the table schema", "cases", [`${TQR}/expected.manager.schema.json`], () =>
+  editJson(`${TQR}/expected.manager.schema.json`, (schema) => {
+    delete schema.filters.find((f) => f.name === "status").default;
+  }), "filter status: the table schema must send default \"draft\" to manager");
+mustFail("D37 case: a blank parameter still reported as the default", "cases", [`${TQR}/expected.admin.cleared.rows.json`], () =>
+  editJson(`${TQR}/expected.admin.cleared.rows.json`, (rows) => {
+    rows.meta.filters = { status: "draft" };
+  }), "step cleared: a blank filter[status] clears the filter, so meta.filters.status must be absent for admin");
+mustPass("D37 case: a whitespace-only, percent-encoded blank parameter clears the default", "cases", [`${TQR}/request.json`], () =>
+  editJson(`${TQR}/request.json`, (request) => {
+    request.steps.find((step) => step.id === "cleared").url = "/items?sort=id&filter%5Bstatus%5D=%20";
+  }));
+mustPass("D36 case: a filter gated away from the actor applies no default", "cases", [`${TQR}/input.json`, `${TQR}/expected.manager.schema.json`, `${TQR}/expected.manager.default.rows.json`], () => {
+  editJson(`${TQR}/input.json`, (input) => {
+    input.table.filters.find((f) => f.name === "status").see = "items.view_any";
+  });
+  editJson(`${TQR}/expected.manager.schema.json`, (schema) => {
+    schema.filters = schema.filters.filter((f) => f.name !== "status");
+  });
+  editJson(`${TQR}/expected.manager.default.rows.json`, (rows) => {
+    rows.meta.filters = {};
+  });
+});
+mustFail("S2 table-query-rules directory deleted", "cases", [TQR], () => {
+  rmSync(at(TQR), { recursive: true });
+}, "required access case is missing");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

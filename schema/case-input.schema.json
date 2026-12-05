@@ -297,6 +297,10 @@
         "title": {
           "description": "Filter title; defaults to the title of the column with the same name.",
           "type": "string"
+        },
+        "default": {
+          "description": "The filter's `default` (D36), sent in the table schema and applied by the server when a step's URL has no `filter[name]` parameter of any shape; a blank parameter clears it (D37).",
+          "$ref": "filter.schema.json#/$defs/value"
         }
       },
       "additionalProperties": false

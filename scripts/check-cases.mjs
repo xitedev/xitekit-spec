@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fixturesDir, listFiles, loadJson, passwordFieldNames, readText, rel, root } from "./lib.mjs";
 
-// §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4); every backend must pass all of them, so losing one is a failure.
+// §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41 and D42); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
   "action-per-row-policy",
   "column-hidden",
@@ -20,6 +20,7 @@ const REQUIRED_ACCESS_CASES = [
   "reorder-policy",
   "reveal-audit",
   "scoping",
+  "table-query-rules",
 ];
 // A leaked digit run must be longer than any mask `keep`, so the mask itself never matches.
 const MIN_LEAK_DIGITS = 7;
@@ -366,6 +367,60 @@ function lintRateLimited(where, actorName, protocol) {
   }
 }
 
+/** Query parameters of a step URL as [decoded key, decoded value] pairs, in order. */
+function queryPairs(url) {
+  const query = url.split("#")[0].split("?")[1] ?? "";
+  const decode = (text) => {
+    try {
+      return decodeURIComponent(text.replace(/\+/g, " "));
+    } catch {
+      return text;
+    }
+  };
+  return query.split("&").filter((part) => part !== "").map((part) => {
+    const at = part.indexOf("=");
+    return at < 0 ? [decode(part), ""] : [decode(part.slice(0, at)), decode(part.slice(at + 1))];
+  });
+}
+const isBlank = (value) => /^[\p{White_Space}]*$/u.test(value);
+
+/**
+ * D36, D37: a filter `default` declared in input.json is sent in the table schema (to an actor
+ * the filter is visible to) and applied when a table step's URL carries no `filter[name]`
+ * parameter of any shape; `meta.filters` then reports exactly the default. A parameter whose
+ * every value is blank clears it: the filter is absent from `meta.filters`.
+ */
+function lintFilterDefaults(where, input, request, actorName, actor, schema, protocol, files) {
+  const table = input?.table;
+  const defaults = (table?.filters ?? []).filter((f) => f.default !== undefined && (!f.see || (actor.abilities ?? []).includes(f.see)));
+  if (defaults.length === 0 || schema?.kind !== "table") return;
+  for (const filter of defaults) {
+    const sent = schema.filters.find((f) => f.name === filter.name);
+    if (!sent || JSON.stringify(sent.default) !== JSON.stringify(filter.default)) {
+      fail(where, `filter ${filter.name}: the table schema must send default ${JSON.stringify(filter.default)} to ${actorName} (D36)`);
+    }
+  }
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (step.method !== "GET" || answer?.status !== 200 || !answer.bodyFile?.endsWith(".rows.json")) continue;
+    const meta = files.get(answer.bodyFile)?.meta;
+    if (!meta) continue;
+    const pairs = queryPairs(step.url);
+    for (const filter of defaults) {
+      const own = pairs.filter(([key]) => key === `filter[${filter.name}]` || key.startsWith(`filter[${filter.name}][`));
+      const applied = meta.filters?.[filter.name];
+      if (own.length === 0) {
+        if (JSON.stringify(applied) !== JSON.stringify(filter.default)) {
+          fail(where, `step ${step.id}: no filter[${filter.name}] parameter, so meta.filters.${filter.name} must be the default ${JSON.stringify(filter.default)} for ${actorName}, is ${JSON.stringify(applied)} (D36)`);
+        }
+      } else if (own.every(([, value]) => isBlank(value)) && applied !== undefined) {
+        fail(where, `step ${step.id}: a blank filter[${filter.name}] clears the filter, so meta.filters.${filter.name} must be absent for ${actorName}, is ${JSON.stringify(applied)} (D37)`);
+      }
+    }
+  }
+}
+
 /** Whether the runner sends `X-Xitekit: 1` on a step (D24): explicitly, or by default on a step without headers. */
 const sendsXitekit = (step) => step.headers === undefined || headerOf(step, "X-Xitekit") === "1";
 
@@ -491,6 +546,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     }
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
+    lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }

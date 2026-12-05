@@ -407,6 +407,56 @@ A `boolean` filter has three client states, and each has one rule:
 
 No schema change: the `filter.schema.json` description and the `nullable` description say it. Fixtures: `filter/valid/boolean-nullable.json`, `filter/valid/boolean-default.json`. No invalid fixture: the combinations this decision rules out are behaviour, not shapes JSON Schema could reject without rejecting filters that validated before.
 
+### D36. Filter `default`: validated by the server when it builds the schema, applied by the server when the parameter is missing
+
+Owner decision. Answers U2 and RS4.
+
+**(a) Validity.** A filter `default` MUST be a valid value for its filter, under the same rules as a value in the query string:
+
+| Filter | Valid `default` |
+| --- | --- |
+| `boolean` without `options` | `true` or `false` |
+| `select`, `boolean` with `options`, any filter with `options` | one of the `options` values, exactly as declared (type included); a list of them for `multiple` |
+| `state: "scalar"` | one scalar of the filter's type |
+| `state: "list"` (with `multiple`) | a non-empty list |
+| `state: "range"`, `date_range`, `number_range` | a range with at least one bound |
+| `text`, `date`, `async_select` | strings, as the query string would carry them; a list of strings for a `multiple` one |
+| `number` | a JSON number |
+
+The **server** checks the default when it builds the table schema, not per request. An invalid `default` is a server configuration error: the server MUST NOT send that schema; it fails the build, the startup or the response that would carry the schema, and never answers the user with a 422 and never drops the default silently. A renderer does not validate `default`; it MAY ignore a `default` that does not fit its control.
+
+JSON Schema cannot express the cross-key check (a `default` against the same filter's `type`, `options` and `state`) without rejecting filters that validated before, which would tighten validation (`docs/versioning.md`). So it is a documented server rule (`docs/fixtures.md`, "requirements on servers and renderers that no checker enforces yet"), and a machine check is new open question 18.
+
+**(b) Application.** When the request carries **no** `filter[x]` parameter of any shape (neither a value nor a blank one, D37), and the filter `x` is declared and sent to the actor, the server applies its `default` exactly as if the client had sent it, and `meta.filters.x` reports it (`meta` is the effective state, D38).
+
+- A client that sends `filter[x]=` (blank, D37) gets no filter `x`: that is how a user clears a default. A reset (`GET` without parameters) therefore restores every default.
+- A filter that is not sent to the actor (gated away by a policy) has no default applied.
+- A default applies on every table surface, per the query the server receives: page tables and the lazy tables of dashboard widgets whose `features.filters` is on. A widget with `features.filters` off applies no filter at all, its defaults included (`docs/dashboard.md`).
+- A renderer MUST therefore send the blank form (`filter[x]=`, `filter[x][]=`, `filter[x][from]=&filter[x][to]=`, D37) when the user clears a filter that has a `default`, and SHOULD omit the parameter when the user clears a filter without one.
+
+**Behaviour to adopt.** This changes what a backend that ignored `default` did: xitekit-rs (R2c) serializes and checks `default` but does not apply it. The spec has no released version, so this is recorded as an owner decision in the pre-release, and `CHANGELOG.md` lists it under "Behaviour to adopt". No JSON shape changes.
+
+**Why.** `meta` already reports the effective state, so a default that the client had to send would either be missing from the first page (an Inertia page load carries no filter) or would appear in every URL. A server-side default keeps bookmarks short and makes reset mean "the table as designed". Blank versus missing is the only way to tell "the user cleared it" from "the user never touched it" in a query string.
+
+Fixtures: `filter/valid/boolean-default.json`; the access case `access/table-query-rules` (below) has a `select` filter with `default: "draft"`: without the parameter the default is applied and reported in `meta.filters`, with `filter[status]=` nothing is applied, and a blank parameter of another filter leaves the default in place. The case DSL gains `table.filters[].default`, and `check:cases` checks, for every table step of such a case, that `meta.filters` carries the default exactly when the step's URL has no parameter for that filter and that the expected table schema sends the default.
+
+### D37. Blank filter values
+
+Owner decision. Answers U3 and RS7.
+
+A filter parameter whose every value is **blank** means *no value*: nothing is applied, nothing is reported in `meta.ignored`, there is no 422, and the filter does not appear in `meta.filters`. A value is blank when it is the empty string or only whitespace (Unicode White_Space, as for search terms, N3). It applies to every shape: the one value of a scalar filter, each bound of a range, each item of a list.
+
+- **Text is trimmed, other values are read as sent.** The values of `text` filters and the bounds of a text range are trimmed before use. Values of other types are not: `filter[qty]=%205` (a leading space) is an invalid number and a 422 (S9).
+- **Lists.** Blank items of a list are dropped; a list whose every item is blank is blank.
+- **Ranges.** A range with only `from` or only `to` (the other bound missing or blank) is a half-open range. A range whose both bounds are blank is blank.
+- **Missing versus blank** differ only for a filter that has a `default` (D36): missing → the default applies; blank → no filter.
+- The blank wire forms are `filter[x]=`, `filter[x][]=` and `filter[x][from]=&filter[x][to]=` (either bound blank is fine; one blank bound next to a value is a half-open range).
+- Blank applies to a filter that is declared and sent to the actor. A parameter that names no such filter is reported in `meta.ignored` as Q13 and D41 say, whatever its value.
+
+**Why.** A renderer sends empty values when a control is cleared, and a 422 or an `ignored` entry for that would punish an ordinary click. Trimming only text keeps "invalid stays invalid" for numbers and dates (S9).
+
+Unit fixtures cannot carry a query string. The access case `access/table-query-rules` sends `filter[status]=` (blank, the default is not applied) and `filter[updatedAt][from]=&filter[updatedAt][to]=` (a blank range: nothing applied, nothing ignored, the `status` default still applied because its parameter is missing).
+
 ## Still open
 
 From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429), **Q16** (who issues and rotates `state.token`), **Q18** (`tags` and `text_list` as string arrays), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password).
