@@ -100,7 +100,7 @@
       "$ref": "dashboard.schema.json#/$defs/grid"
     },
     "widgets": {
-      "description": "Related lists and figures below the sections, as dashboard widgets (D14, D17, D55, D56): table widgets for relations, stats. Same rules as on a dashboard: ids unique, each widget table with an id of its own, `span` within `grid.cols`, a widget the actor may not see absent.",
+      "description": "Related lists and figures below the sections, as dashboard widgets (D14, D17, D55, D56): table widgets for relations, stats. Same rules as on a dashboard: ids unique, each widget table with an id of its own, `span` within `grid.cols` (the D62 default without it), a widget the actor may not see absent.",
       "type": "array",
       "items": {
         "$ref": "dashboard.schema.json#/$defs/widget"

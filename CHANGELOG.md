@@ -10,7 +10,11 @@ Default widget width (D62, answers open question 12). No JSON shape changes and 
 
 ### Changed
 
-- The `span` descriptions in `dashboard.schema.json` and `docs/dashboard.md`; open question 12 is resolved.
+- The `span` descriptions in `dashboard.schema.json`, `detail.schema.json`, `docs/dashboard.md` and `docs/detail.md`; open question 12 is resolved (also in `docs/backlog.md`).
+
+### Added
+
+- Fixture `dashboard/valid/default-span.json`.
 
 ## [0.5.0-alpha.4] - 2026-12-05
 
