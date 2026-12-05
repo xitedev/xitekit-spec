@@ -228,8 +228,15 @@
           "$ref": "common.schema.json#/$defs/plainText"
         },
         "updatedAt": {
-          "description": "Optimistic-lock token returned on save; a mismatch is 409.",
+          "description": "Optimistic-lock token returned on save; a mismatch is 409. With `version` present, `version` is the lock (D67).",
           "$ref": "common.schema.json#/$defs/instant"
+        },
+        "version": {
+          "description": "Opaque concurrency token chosen by the server (D67): when present it is the optimistic lock, compared instead of `updatedAt`; the client returns it unchanged. Never encodes values the actor may not see.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._~-]+$"
         }
       },
       "additionalProperties": false
@@ -305,6 +312,10 @@
         },
         "locked": {
           "$ref": "common.schema.json#/$defs/lockedState"
+        },
+        "version": {
+          "description": "`model.version`, returned unchanged (D67).",
+          "$ref": "#/$defs/model/properties/version"
         }
       },
       "additionalProperties": false
@@ -354,7 +365,7 @@
     },
     "conflictResponse": {
       "title": "FormConflictResponse",
-      "description": "409: `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.",
+      "description": "409: `version` (when the model has one, D67) or else `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.",
       "type": "object",
       "required": [
         "conflict"
@@ -368,6 +379,10 @@
         },
         "updatedAt": {
           "$ref": "common.schema.json#/$defs/instant"
+        },
+        "version": {
+          "description": "Current `version` of the record (D67).",
+          "$ref": "#/$defs/model/properties/version"
         }
       },
       "additionalProperties": false

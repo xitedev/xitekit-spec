@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0-alpha.10] - 2026-12-05
+
+Optimistic lock version (D67, answers open question 2). Additive.
+
+### Added
+
+- **D67:** optional `version` on `form.schema.json#/$defs/model`, `saveRequest` and `conflictResponse`: an opaque concurrency token (1 to 128 characters of `[A-Za-z0-9._~-]`). When the model has it, it is the lock instead of `updatedAt`; the client returns it unchanged. The objects stay closed: send it only to clients on 0.5.0-alpha.10 or later.
+- Fixtures `form/valid/model-version.json`, `form/invalid/model-version-{empty,bad-char}.json`, `form/defs/saveRequest/valid/with-version.json`, `form/defs/conflictResponse/valid/with-version.json`.
+
+### Changed
+
+- The `model.updatedAt` and `conflictResponse` descriptions (and the generated `types/index.d.ts`), `docs/02-schema-contract.md` §5 and §8.24; open question 2 is resolved (also in `docs/backlog.md`).
+
 ## [0.5.0-alpha.9] - 2026-12-05
 
 Locked state tokens (D66, answers Q16). No JSON shape changes and no fixture changes its verdict.

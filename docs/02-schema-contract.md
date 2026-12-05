@@ -218,7 +218,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | Відкрити модалку | `GET {endpoint}?key=12&fill[x]=…&parent=…` (JSON, не Inertia-візит) | Form schema + values |
 | Зміна поля з залежними (`dependsOn`, `isRequiredWhen`, `displayIf`, `options` від іншого поля) | `POST {endpoint}/resolve` `{values, changed:"brand_id"}` (debounce 250 мс) | `{fields: [patch…], values: {patch}}`: лише змінені поля, з очищенням залежних |
 | Live-валідація поля | `POST {endpoint}/validate` `{values, field}` | `{errors}` |
-| Збереження | `POST {endpoint}` (create) / `PUT {endpoint}/{key}` `{values, updatedAt, locked?}` (нерозпізнаний `locked` — як невдале збереження, не 409; D66) | 200 `{status, message, model:{key,label}, redirect?}` · 422 `{errors}` · 409 `{conflict:true}` (updated_at) · 429 `{message}` + `Retry-After` (JSON-клієнт сторінкової форми/пресету понад rate limit, D26) |
+| Збереження | `POST {endpoint}` (create) / `PUT {endpoint}/{key}` `{values, updatedAt, version?, locked?}` (`version` — непрозорий токен блокування, що замінює `updatedAt`, коли модель його має, D67; нерозпізнаний `locked` — як невдале збереження, не 409; D66) | 200 `{status, message, model:{key,label}, redirect?}` · 422 `{errors}` · 409 `{conflict:true}` (updated_at) · 429 `{message}` + `Retry-After` (JSON-клієнт сторінкової форми/пресету понад rate limit, D26) |
 | Async options поля | `GET {endpoint}/options/{field}?search=&limit=&cursor=&values…` (`options.schema.json#/$defs/request`, Q6, D42) | `{items, hasMore, cursor?}` |
 | Створити пов'язане (createNewModel) | відкрити вкладену модалку `create.form` з `fill`; по `saved` повернути `{value,label}` у батьківське поле (аналог `fillParent.<id>`) | |
 | Upload | `POST {endpoint}/upload/{field}` (multipart) → тимчасовий токен; при save токени переводяться в media | |
@@ -399,3 +399,7 @@ Stat дашборду може мати `valueType` (`text`, `date`, `datetime`,
 ### 8.23 Період порівняння delta (0.5.0-alpha.7)
 
 `delta` у stat (вбудованому чи у відповіді lazy stat) МОЖЕ мати `label` — період порівняння як локалізований сервером простий текст в один рядок, від 1 до 60 кодових точок, не порожній і без керівних символів (`"vs last month"`; D64). Лише період, без чисел: числа форматує клієнт (D19). Рендерер МУСИТЬ показати його екранованим видимим текстом після зміни, щоб допоміжні технології читали його один раз у порядку: напрям, зміна, `label`; не лише в підказці, переносити, а не обрізати. Якщо період неочевидний, сервер ПОВИНЕН назвати його в `delta.label` або в `label` самого stat. Об'єкт `delta` закритий, тож рендерер на старішій схемі з валідацією відхилить `label`: сервер надсилає його лише рендерерам від 0.5.0-alpha.7.
+
+### 8.24 Версія для оптимістичного блокування (0.5.0-alpha.10)
+
+`model` форми МОЖЕ мати `version` — непрозорий токен конкурентності від сервера (лічильник версії рядка, хеш, точний час), 1–128 символів `[A-Za-z0-9._~-]` (D67). Якщо він є, блокуванням є `version`, а не `updatedAt` (секундна точність не ловить два збереження в одну секунду): клієнт повертає його без змін у `saveRequest.version`, розбіжність — 409, `conflictResponse` МОЖЕ нести поточну `version`. Без `version` усе як раніше. Токен не кодує значень, яких актор не бачить.

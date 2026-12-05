@@ -64,7 +64,7 @@ export type Key = SafeInteger | string;
  */
 export type SafeInteger = number;
 /**
- * Optimistic-lock token returned on save; a mismatch is 409.
+ * Optimistic-lock token returned on save; a mismatch is 409. With `version` present, `version` is the lock (D67).
  */
 export type Instant = string;
 /**
@@ -1659,6 +1659,10 @@ export interface FormModel {
   key: Key;
   label?: PlainText;
   updatedAt?: Instant;
+  /**
+   * Opaque concurrency token chosen by the server (D67): when present it is the optimistic lock, compared instead of `updatedAt`; the client returns it unchanged. Never encodes values the actor may not see.
+   */
+  version?: string;
 }
 /**
  * Modal and drawer presentation (§8.7). A drawer is `mode: slideover`; there is no separate drawer kind.
@@ -1930,6 +1934,10 @@ export interface FormSaveRequest {
   values: {};
   updatedAt?: Instant1;
   locked?: LockedState;
+  /**
+   * `model.version`, returned unchanged (D67).
+   */
+  version?: string;
 }
 /**
  * JSON answer of a successful save: always with `status` (`created` or `updated`, as the route declares), also for a page form without a preset submitted by a JSON client whose handler only redirects; a bare `{redirect}` is only the answer of the `auth.*` and `profile.*` presets (`auth.schema.json#/$defs/response`, D22, D46). An Inertia visit gets a 303 instead (D20).
@@ -1948,7 +1956,7 @@ export interface FormSaveResponse {
   redirect?: LocalHref;
 }
 /**
- * 409: `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.
+ * 409: `version` (when the model has one, D67) or else `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "conflictResponse".
@@ -1957,6 +1965,10 @@ export interface FormConflictResponse {
   conflict: true;
   message?: PlainText;
   updatedAt?: Instant1;
+  /**
+   * Current `version` of the record (D67).
+   */
+  version?: string;
 }
 /**
  * `POST {endpoint}/resolve` (exactly `endpoint + "/resolve"`, D25) after a field with dependents changed.

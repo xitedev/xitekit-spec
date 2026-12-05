@@ -1056,6 +1056,21 @@ The refusal is a staleness and integrity signal, not access control: access stay
 
 **Why.** S2, S6 and S7 already say the server reads locked values from its own storage, so the token only names that storage. Making it a handle keeps selected keys and locked values out of logs and history; binding it to login session, target, use and record stops a token from being replayed in another session, on another table or on another record, and replacing the login session on every actor change closes session fixation. A bad token is refused rather than run on nothing, because a silent no-op reads as success; reusing the 422 and D20 answers keeps every client on paths it already handles.
 
+## Optimistic lock version (0.5.0-alpha.10)
+
+### D67. `model.version`
+
+Answers open question 2. `updatedAt` has second precision, so two saves within the same second do not conflict. A form `model` MAY now carry `version`: an opaque concurrency token chosen by the server (a row version counter, a hash of the stored row, a high-precision timestamp), 1 to 128 characters of `[A-Za-z0-9._~-]`.
+
+1. **Server.** A server whose records can change more than once per second SHOULD send `version`. When it does, `version` is the lock: a save whose `version` differs from the stored one is a `409`, whatever `updatedAt` says. A save without `version` is handled as a save without `updatedAt` is today (the server's choice, unchanged). Without `version`, `updatedAt` is the lock as before (Q22).
+2. **Client.** A client returns `model.version` unchanged as `version` in `saveRequest`, next to `updatedAt`, and never parses or compares it.
+3. **Conflict.** `conflictResponse` MAY carry the current `version` next to `updatedAt`; neither carries values (Q22). After a successful save the next form load carries the new `version`.
+4. **Not a secret, not a key.** `version` identifies a state of the record only; it MUST NOT encode field values the actor may not see (a hash over a masked or hidden column is fine only if it is a keyed or salted digest).
+
+**Behaviour to adopt.** Additive: `version` is a new optional key on `form.schema.json#/$defs/model`, `saveRequest` and `conflictResponse`; every payload that validated before still validates. Those objects stay closed, so a server sends `version` only to clients on 0.5.0-alpha.10 or later. Fixtures: `form/valid/model-version.json`, `form/defs/saveRequest/valid/with-version.json`, `form/defs/conflictResponse/valid/with-version.json`, `form/invalid/model-version-{empty,bad-char}.json`.
+
+**Why.** Sub-second precision in `updatedAt` would change the canonical instant format of every payload (breaking); an opaque token leaves `updatedAt` as it is and lets each backend use the lock it already has. Keeping both keys makes the change additive: an older server sends only `updatedAt`, a newer one both.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1065,7 +1080,7 @@ From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.
 New in 0.2.0-alpha.0:
 
 1. **Non-geographic phone numbers.** Rejected for now. Should a later version accept them, and with which `country`: libphonenumber's `001`, or `null`?
-2. **Optimistic lock precision.** `updatedAt` has second precision, so two saves in the same second do not conflict. An opaque `version` or ETag would not have that gap.
+2. ~~Optimistic lock precision.~~ Resolved by D67 (optional opaque `model.version`). Was: `updatedAt` has second precision, so two saves in the same second do not conflict. An opaque `version` or ETag would not have that gap.
 3. ~~Reorder request shape.~~ Resolved by D34: `table.schema.json#/$defs/reorderRequest` as it is (`{op: "up"|"down", key}`, `{op: "order", keys}`, reassigning the existing order values), checked as S9 says.
 4. **Mask kinds beyond phone** (email, partial, full): format and vectors.
 
