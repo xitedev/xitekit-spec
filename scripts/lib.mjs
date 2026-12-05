@@ -288,6 +288,12 @@ export function detailProblems(page) {
       }
     }
   }
+  const keys = new Set();
+  for (const button of Array.isArray(page.buttons) ? page.buttons : []) {
+    if (button?.key === undefined) continue;
+    if (keys.has(button.key)) problems.push(`button key ${button.key} is not unique (D39)`);
+    keys.add(button.key);
+  }
   if (Array.isArray(page.widgets)) problems.push(...dashboardProblems({ grid: page.grid, widgets: page.widgets }));
   return problems;
 }

@@ -204,6 +204,8 @@ The server must send `shared.xk.layout.kind: "auth"` for a page whose form has a
 
 ### D19. Numbers on the wire
 
+*Extended by D68 (1) to every JSON number of the wire schemas.*
+
 A JSON number on the wire is an integer within the IEEE 754 safe range, |n| <= 2^53−1 (`common.schema.json#/$defs/safeInteger`). A value with a fractional part is a decimal string; money stays `{amount: decimal string, currency}` at the canonical currency scale (ISO 4217 minor unit, S4). For decimal strings that are not money, the canonical form is `common.schema.json#/$defs/decimal`: at least one fractional digit, the last one non-zero, no exponent, grouping, leading `+` or leading zeros. An integer is never written as a decimal string, so `"128"` and `"128.0"` are invalid and `"3.75"` is valid: every figure has exactly one encoding, which keeps the backends byte-identical without either side tracking a display scale. Display precision is the client's formatting choice.
 
 Applied in this release to dashboard `stat.value` and `delta.value` (a money stat's delta without `unit` is a money amount string). Older number-typed keys are not changed here; they are listed in open question 10. Answers review question 4.
@@ -227,6 +229,8 @@ Which answer a failed submit gets depends on how the form was submitted, not on 
 - **Machine form.** `check:schema` rejects a pre-filled password input on every form a client can receive: unit fixtures, auth presets, Xitekit pages, resolve patches (when the password field is in the patch: a patch is checked against the fields it carries) and the bodies of case steps (`auth/invalid/login-password-value.json`, `profile-password-*-value.json`, `page/invalid/auth-login-errors-password-echo.json`); a password field with `default` or `value` was already invalid and is pinned (`field/invalid/password-with-{default,value}.json`). The access case `access/page-form-errors` (required) runs two failed `profile.password` submits as Inertia visits: each answers 303 to `/profile/password`, the next visit carries the error, and no submitted password (nor its confirmation) comes back; a third submit by a JSON client gets 422 with a `validation-error` body. `check:cases` enforces, for page forms in the DSL (`form.url`): an Inertia submit is never answered 302 or 422; a 303 to `form.url` (compared with its query) is a failed submit and the next step is the Inertia visit of that `Location` with non-empty `props.errors`; a 303 elsewhere is a successful save, but never to the endpoint; a JSON client (no `X-Inertia`) gets 422 with `validation-error.schema.json` and never a 302 or 303. For every form case, no submitted password value occurs in anything the actor receives, `Location` headers included.
 
 ### D21. Auth links may leave the app; notification links may not
+
+*Since 0.6.0 breadcrumbs, back links, the brand href, stat card hrefs and non-external menu items are `localHref` too (D68 (2)).*
 
 Owner decision. Auth `links` (`forgot`, `register`) are `common.schema.json#/$defs/navHref`: a same-origin `localHref`, or an absolute `https://` URL so that sign-up or password reset can live at an external identity provider. The absolute form has a host of letters, digits, `-` and `.`, an optional port and an optional path, query and fragment. It rejects `http:`, every other scheme (`javascript:`, `data:`, `mailto:`), `//host`, userinfo (`https://user@host`, which also stops `https://app.example@evil.example`), backslashes, whitespace and control characters, like `localHref`. A `navHref` is rendered as a link only; it is never a submit, load or redirect target. `href` was not reused: it also allows `http:`, `mailto:`, `tel:` and bare `?query` references.
 
@@ -302,6 +306,8 @@ Owner decision. Answers R2b-2.
 
 ### D28. Input names are unique within a form
 
+*Machine-checked since 0.6.0 (D68 (3)).*
+
 Owner decision. Answers R2b-3.
 
 The input names of one form MUST be unique. The input names are the `name` of every entry of `fields`, plus `<name>_confirmation` for every `text` field with `confirmation: true`: a field that asks for a confirmation owns that second input, and no other field may use the name. This holds for every form a client receives, including the fields a server adds to or replaces on a preset form (§8.6). A renderer that receives a form whose input names repeat fails closed: it renders no input and nothing that can submit (D51 (1)).
@@ -365,6 +371,8 @@ Owner decision. Answers R1.3b-1.
 
 ### D33. `errors` on partial reloads
 
+*Since 0.6.0 a partial reload MUST carry `errors` (D68 (6)).*
+
 Owner decision.
 
 - A server SHOULD include `errors` (`{}` when there are none) in every Inertia response of a xitekit page, partial reloads included, whatever `only` asks for, as Laravel's adapter does with `Inertia::always`. `page/valid/partial-data-with-errors.json` is the recommended answer to `only: ["data"]`; `page/valid/partial-data.json`, without `errors`, stays valid.
@@ -411,6 +419,8 @@ A `boolean` filter has three client states, and each has one rule:
 No schema change: the `filter.schema.json` description and the `nullable` description say it. Fixtures: `filter/valid/boolean-nullable.json`, `filter/valid/boolean-default.json`. No invalid fixture: the combinations this decision rules out are behaviour, not shapes JSON Schema could reject without rejecting filters that validated before.
 
 ### D36. Filter `default`: validated by the server when it builds the schema, applied by the server when the parameter is missing
+
+*Since 0.6.0 `check:schema` checks the `default` (D68 (4)), and a fractional `number` default is a decimal string (D68 (1)).*
 
 Owner decision. Answers U2 and RS4.
 
@@ -468,6 +478,8 @@ Unit fixtures cannot carry a query string. The access case `access/table-query-r
 
 ### D38. `meta.filters` reports the typed state
 
+*Since 0.6.0 a fractional `number` filter value is a decimal string (D68 (1)).*
+
 Owner decision. Answers RS5, RS8 (the type of an `async_select` value) and SP16 (open question 16, resolved).
 
 `meta.filters` reports each applied filter in its **typed** state, the same shape as a filter `default` (`filter.schema.json#/$defs/value`), never the raw query string:
@@ -489,6 +501,8 @@ A filter that applies nothing (blank, D37) is absent. A default the server appli
 No schema change: `meta.filters` already takes `filter.schema.json#/$defs/value`, which accepts both typed and string values, and rejecting `"1"` would need the table schema next to the data. The rule is described on `table-data.schema.json` `meta.filters`. Fixture: `table-data/valid/typed-filters.json` (a boolean `true`, a declared integer option, a number range, a date range, an `async_select` `"12"`, a multiple `async_select` `["12", "15"]`, a trimmed text); the access case `access/table-query-rules` reports `"draft"` (a string option) and a trimmed text.
 
 ### D39. Global `action` commands
+
+*Unique keys within a scope are machine-checked since 0.6.0 (D68 (3)).*
 
 Owner decision. Answers U4 and VUE1.
 
@@ -538,6 +552,8 @@ The answer depends on the client, as for forms (D20, D22) and rate limits (D26).
 `check:cases` enforces what the cases can carry: a `POST {endpoint}/buttons/{key}` step sent as an Inertia visit is answered 303 (never to the endpoint), 403 or 404, never 200, 204, 302, 409, 422 or 429; a JSON step is never answered 302 or 303, its 200 names `command.schema.json#/$defs/buttonResponse` and its 422 `validation-error.schema.json`; and a step to the `buttons/` or `actions/` path of a dashboard widget table is never an Inertia visit and never answered 303. The case formats cannot yet describe the toasts or the table page a successful Inertia visit lands on, so no access case runs the Inertia path (`CHANGELOG.md`, "Known gaps"). Unit fixtures: `page/valid/table-command-error.json` (the visit after a refused action, the message under the command key), `validation-error/valid/command-key.json` (the JSON client's 422 under a key with `-`), `command/defs/buttonResponse/valid/{notify,redirect}.json`, `common/defs/errorBody/valid/message.json`, `command/defs/buttonRequest/valid/row-with-return.json`, `command/defs/buttonRequest/invalid/return-{https-absolute,protocol-relative}.json`, `command/defs/globalButtonRequest/valid/with-return.json`.
 
 ### D41. Filter query rules
+
+*Unique filter names are machine-checked since 0.6.0 (D68 (3)).*
 
 Owner decision. Answers RS1, RS2, RS8 (length of an `async_select` value), RS11 and RS12.
 
@@ -656,6 +672,8 @@ No schema change: `field.schema.json#/$defs/select` gains a description. No fixt
 
 ### D46. Two confirmations
 
+*Since 0.6.0 back links are `localHref` (D68 (2)); item 1 below describes 0.3.0-alpha.2.*
+
 Owner decision. Answers RS6 and RS10.
 
 1. **Back links stay display links.** `page.back.href` of a form page and `back` of `layout.schema.json#/$defs/page` stay `common.schema.json#/$defs/href` (a display link that may leave the app, like breadcrumbs). Narrowing them to `localHref` is part of open question 13 and would be breaking (RS6).
@@ -728,6 +746,8 @@ The descriptions of `form.schema.json` `fields`, `page.schema.json#/$defs/errors
 
 ### D52. Reorder request failures
 
+*Since 0.6.0 `maxItems: 500` enforces the bound (D68 (5)).*
+
 Owner decision. Answers RR3, RR4, RR5, RR6 and RR12. Extends D34 and S9.
 
 1. **Order of checks.** `POST {endpoint}/reorder` is checked in this order; the first check that fails answers:
@@ -748,6 +768,8 @@ Owner decision. Answers RR3, RR4, RR5, RR6 and RR12. Extends D34 and S9.
 `table.schema.json#/$defs/reorderRequest` gains a description of the order; `case-protocol` already allows 400. The access case `access/reorder-invalid` (required) sends an unknown `op`, `key` with `keys`, one key, `[1, "1"]`, a path-like key and a request without `X-Xitekit: 1`, each answered 400 for every actor (the actor without the reorder ability and the actor for whom the key is outside the scope included; every 400 for a broken body expects `{message}` with its text ignored, and `check:cases` requires that shape), and an in-scope `up` at the edge (204, or 403 without the ability); nothing changes. A body that is not JSON (request bodies are JSON values), more than 500 keys (a server MAY refuse them, so no answer is fixed) and a table without `sortableRows` (the DSL declares reorder per table) have no step.
 
 ### D53. Text corrections to earlier decisions
+
+*Since 0.6.0 a partial reload always carries `errors` (D68 (6)); the raw-answer check stays harmless.*
 
 Owner decision. Answers VR6, VR7, VR8, VR9, RR9, RR10 and RR13.
 
@@ -1073,6 +1095,27 @@ Answers open question 2. `updatedAt` has second precision, so two saves within t
 
 **Why.** Sub-second precision in `updatedAt` would change the canonical instant format of every payload (breaking); an opaque token leaves `updatedAt` as it is and lets each backend use the lock it already has. Keeping both keys makes the change additive. A keyed MAC or a counter keeps the token from becoming an oracle for values the actor cannot see.
 
+## Breaking batch (0.6.0-alpha.0)
+
+### D68. Numbers, display links, machine checks, partial `errors`, reorder bound
+
+Owner decision (the batch of deferred breaking rules). Answers open questions 10 (the rest), 13, 15, 18, 22 and 23. **Breaking.**
+
+1. **Numbers on the wire (open question 10).** Every JSON number in the wire schemas is an integer within `common.schema.json#/$defs/safeInteger`; a value with a fractional part travels as a canonical decimal string (`#/$defs/decimal`), money as `money.schema.json` (D19 extended from dashboard stats to the whole contract):
+   - `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values;
+   - `table-data.schema.json` cell `v` and its list items; `filter.schema.json` filter values, list items and range `from`/`to` (so `meta.filters` and filter `default`); `reveal.schema.json` `value`; `diff.schema.json` values;
+   - `field.schema.json` text `min` and `max` (a safe integer or a decimal string) and `step` (a safe integer of at least 1 or a positive decimal string, `"0.01"`).
+   The column, filter or field type gives a string its meaning: a decimal string in a `number` filter or a numeric cell is a number, compared and formatted as one. A client MUST NOT turn a decimal string into a binary float to compare or round it. `case-protocol` `effects.db` cells (harness only) are unchanged.
+2. **Display links (open question 13).** Links that navigate inside the app are `localHref` (same-origin): breadcrumbs (`common.schema.json#/$defs/breadcrumb`), `page.back` of a form page, the detail page `back`, `back` of `layout.schema.json#/$defs/page`, the layout brand `href` and the dashboard stat card `href`. A menu item leaves the app only with `external: true`: without it `href` is `localHref`, with it any display link (`href`, `https:`, `mailto:`, `tel:` too). Cell links, media URLs, the brand logo, avatars and stat `link` values (D55) keep `href`: they show data that may point outside. A server that wants an external target in a narrowed place puts an app page in front of it, as D21 says for notifications.
+3. **Machine checks for unique names (open question 15).** `check:schema` rejects a form whose input names repeat (D28: field `name`s plus `<name>_confirmation`), a table whose filter `name`s repeat (D41), and a table whose command `key`s repeat within `buttons.global`, within `buttons.row` or within `actions` (D39), wherever a table appears (page, embedded widget, lazy table answer, case input).
+4. **Machine check of filter `default` (open question 18).** `check:schema` rejects a filter whose `default` does not fit it under D36 (a): one of the `options` (exact JSON value; a non-empty list of them for `multiple`), `true`/`false` for a boolean without `options`, a range whose bounds fit the type, otherwise a scalar or non-empty list of the filter's type (numbers: safe integers or decimal strings by item 1).
+5. **Reorder bound (open question 22).** `reorderRequest.keys` has `maxItems: 500`; more is a 400 like any body that breaks the definition (D52).
+6. **`errors` on partial reloads (open question 23).** `page.schema.json#/$defs/partialProps` requires `errors` (`{}` when there are none). A renderer no longer has to tell an absent `errors` from an unchanged one (D33, D53): a partial answer always carries the current errors. A full visit keeps the SHOULD of D33.
+
+**Breaking.** Payloads that validated against 0.5.0-alpha.10 and are now rejected: a fractional or unsafe JSON number in any place of item 1 (send a decimal string or a safe integer); an external URL in a narrowed link of item 2 (use a local page, or `external: true` on a menu item); a form, table or filter that breaks items 3 or 4 (these were already MUST rules, now checked); a reorder with more than 500 keys; a partial reload without `errors` (`page/valid/partial-data.json` moved to `page/invalid/partial-data-without-errors.json`). Fixtures: `field/valid/text-decimal-limits.json`, `field/invalid/text-{step-fraction,step-negative,step-zero,max-unsafe,min-trailing-zero}.json`, `common/defs/attrs/invalid/{fraction-value,unsafe-integer}.json`, `reveal/{valid/decimal-string,invalid/fraction-number}.json`, `table-data/invalid/{cell-fraction-number,cell-unsafe-integer,filter-fraction-number}.json`, `table/defs/reorderRequest/{valid/order-500-keys,invalid/order-501-keys}.json`, `menu/{valid/external-href-with-flag,invalid/external-href-without-flag}.json`, `common/defs/breadcrumb/{valid/local,invalid/https}.json`, `dashboard/defs/stat/invalid/href-external.json`, `form/invalid/duplicate-input-name.json`, `table/invalid/{duplicate-filter-name,duplicate-global-key}.json`, `filter/{valid/number-default-decimal,invalid/boolean-default-string,invalid/default-outside-options,invalid/number-default-fraction}.json`.
+
+**Why.** Each rule was already the intended behaviour, deferred only because enforcing it rejects payloads that validated before. One downstream app is pinned today, so one breaking release now costs one repin; later it would cost one per adopter. Safe integers and decimal strings remove the last place where a JavaScript client could silently round a figure. Same-origin navigation links close the open-redirect and phishing surface of server-built chrome while keeping data links (cells, media) free.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1093,23 +1136,23 @@ New in 0.3.0-alpha.0:
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
 8. ~~Delta comparison period.~~ Resolved by D64: optional `delta.label`, server-localized plain text.
 9. ~~Layout without `shared.xk.layout` on non-auth pages.~~ Resolved by D65: `guest`, never inferred from `user`.
-10. **Fractional and large numbers outside the dashboard.** Keys are resolved by D57 (safe integers, large ids as strings); the rest below stays open. D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to` (D38 reports integer `number` filters as JSON numbers within `safeInteger` and leaves the rest to this question); `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only). (`common.schema.json#/$defs/key` was on this list until D57 bounded integer keys to `safeInteger`.) Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
+10. ~~Fractional and large numbers outside the dashboard.~~ Resolved by D68 (1): every wire JSON number is a safe integer, fractions are decimal strings.
 11. ~~Inertia error bag values.~~ Resolved by D23: one string per key in `props.errors`, lists in the 422 body.
 12. ~~Widget width without `span`.~~ Resolved by D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row.
-13. **Display links that may leave the app.** Auth `links` and notification `url` are resolved by D21 (`navHref`, `localHref`). Menu items, stat cards, cells, breadcrumbs, media and brand keep `href`, which allows `https:`, `mailto:` and `tel:`. Should any of them be narrowed later? D46 confirms that the back links (`page.back`, layout `back`) stay `href` until this is decided.
+13. ~~Display links that may leave the app.~~ Resolved by D68 (2): navigation chrome is `localHref`; menu items leave the app only with `external: true`.
 
 New in 0.3.0-alpha.1:
 
 14. ~~Response headers and rate limits in the case DSL.~~ Resolved by D47: expected response `headers` on a protocol step (`null` for an absent header) and `throttle: {maxAttempts, decaySeconds, key?}` on forms and commands; `access/rate-limited-submit` runs the 429 with `Retry-After` and the throttled 303.
-15. **Machine check for unique names** (D28, D39, D41). `check:schema` could reject a form whose input names repeat (including `<name>_confirmation`), wherever a form appears, a table whose filter `name`s repeat, and a table whose command `key`s repeat within `buttons.global`, within `buttons.row` or within `actions`. That rejects payloads that validated before, so it waits for a breaking release.
+15. ~~Machine check for unique names~~ (D28, D39, D41). Resolved by D68 (3).
 16. ~~Applied state of a boolean filter.~~ Resolved by D38: `meta.filters` reports the typed state (`true`/`false` for a boolean filter without `options`), the shape of a filter `default`; `table-data/valid/typed-filters.json`.
 
 New in 0.3.0-alpha.2:
 
 17. ~~`nullable` on filters other than `boolean`~~ (D35). Resolved by D61: informational on every type; NULL never matches an applied filter; a "not set" choice is an explicit option.
-18. **Machine check of filter `default` validity** (D36). `check:schema` could reject a filter whose `default` does not fit its `type`, `options` and `state` (a string on a boolean filter without `options`, a value outside the `options`). That rejects tables that validated before, so it waits for a breaking release.
+18. ~~Machine check of filter `default` validity~~ (D36). Resolved by D68 (4).
 19. ~~`attrs` allowlist for `select`~~ (D45). Resolved by D63: plain `aria-*` (not the combobox state, names or id references), `data-*` (not `data-xk-*`) and `title` on the focused element, the rest ignored.
 20. ~~A detail page kind~~ (D49, not Q20). Resolved by D54: `kind: "detail"`, `docs/detail.md`.
 21. ~~Stat value types~~ (D49, not Q21). Resolved by D55: `valueType` `text`, `date`, `datetime`, `badge`, `link`.
-22. **An upper bound on reorder `keys`** (D52). Clients send at most 500 keys and a server may refuse more; `maxItems: 500` on `reorderRequest.keys` would reject requests that validated before, so it waits for a breaking release.
-23. **`errors` required on partial reloads** (D33, D53). A renderer must read the raw answer before Inertia's merge to tell an absent `errors` from an unchanged one; requiring `errors` in `page.schema.json#/$defs/partialProps` would make that unnecessary, but rejects partial reloads that validated before, so it waits for a breaking release.
+22. ~~An upper bound on reorder `keys`~~ (D52). Resolved by D68 (5): `maxItems: 500`.
+23. ~~`errors` required on partial reloads~~ (D33, D53). Resolved by D68 (6).

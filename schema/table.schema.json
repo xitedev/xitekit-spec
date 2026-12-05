@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.10/schema/table.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.0/schema/table.schema.json",
   "title": "Table",
   "description": "Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.",
   "type": "object",
@@ -45,7 +45,7 @@
       }
     },
     "filters": {
-      "description": "Filter `name`s MUST be unique within the table: the query (`filter[name]`) and `meta.filters` are keyed by name (D41; not machine-checked, open question 15).",
+      "description": "Filter `name`s MUST be unique within the table: the query (`filter[name]`) and `meta.filters` are keyed by name (D41; `check:schema` checks it, D68).",
       "type": "array",
       "items": {
         "$ref": "filter.schema.json"
@@ -61,7 +61,7 @@
       "$ref": "#/$defs/pagination"
     },
     "buttons": {
-      "description": "Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body and the commands the table has (D39): with `rowKey`, a row `action` if one exists, otherwise the global `action` with `rowKey` ignored; without `rowKey`, the global `action` if one exists, otherwise 422 `rowKey` if a row `action` exists, otherwise 404; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43) hides every command of that key, in every scope it appears in; the error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.",
+      "description": "Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; `check:schema` checks it, D68). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body and the commands the table has (D39): with `rowKey`, a row `action` if one exists, otherwise the global `action` with `rowKey` ignored; without `rowKey`, the global `action` if one exists, otherwise 422 `rowKey` if a row `action` exists, otherwise 404; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43) hides every command of that key, in every scope it appears in; the error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.",
       "type": "object",
       "properties": {
         "global": {

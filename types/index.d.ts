@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.5.0-alpha.10. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1049,7 +1049,7 @@ export type ComponentColumn = ColumnBase & {
   props?: {};
 };
 /**
- * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; not machine-checked).
+ * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; `check:schema` checks it on tables and detail pages, D68).
  */
 export type Command = {
   key: string;
@@ -1314,7 +1314,7 @@ export type Filter = {
   default?: FilterValue1;
 };
 /**
- * Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it, and a renderer keeps sending that blank form on later requests while the filter is absent from `meta.filters`, for a filter the user cleared (its control is shown: a page table, or a widget table with `features.filters` on; a widget with `filters` off sends no `filter[...]` parameter at all). It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`, an integer within `safeInteger` for `number`, fractional values being open question 10); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (open question 18). D36.
+ * Applied by the server, exactly as if the client had sent it, when the request has no `filter[name]` parameter of any shape and the filter is sent to the actor; `meta.filters` then reports it. A blank parameter (`filter[name]=`, D37) clears it, and a renderer keeps sending that blank form on later requests while the filter is absent from `meta.filters`, for a filter the user cleared (its control is shown: a page table, or a widget table with `features.filters` on; a widget with `filters` off sends no `filter[...]` parameter at all). It MUST be a valid value for this filter (a boolean for a `boolean` filter without `options`, one of the `options` values, a non-empty list for `list`, a range with a bound for `range`, a safe integer or a decimal string for `number`, D68 (1)); the server checks that when it builds the schema and never sends a schema with an invalid default. Not machine-checked (D68 (4), checked by `check:schema`). D36.
  */
 export type FilterValue1 =
   | ((string | boolean) | SafeInteger)
@@ -2747,14 +2747,14 @@ export interface Table {
    */
   columns: [Column, ...Column[]];
   /**
-   * Filter `name`s MUST be unique within the table: the query (`filter[name]`) and `meta.filters` are keyed by name (D41; not machine-checked, open question 15).
+   * Filter `name`s MUST be unique within the table: the query (`filter[name]`) and `meta.filters` are keyed by name (D41; `check:schema` checks it, D68).
    */
   filters?: Filter[];
   search?: SearchSpec;
   sort?: TableSort;
   pagination?: TablePagination;
   /**
-   * Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; not machine-checked, open question 15). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body and the commands the table has (D39): with `rowKey`, a row `action` if one exists, otherwise the global `action` with `rowKey` ignored; without `rowKey`, the global `action` if one exists, otherwise 422 `rowKey` if a row `action` exists, otherwise 404; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43) hides every command of that key, in every scope it appears in; the error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.
+   * Single commands: `global` (toolbar) and `row`. Command `key`s MUST be unique within each of `buttons.global`, `buttons.row` and `actions` separately (D39; `check:schema` checks it, D68). The same `key` MAY appear in more than one of those lists. `POST {endpoint}/buttons/{key}` is disambiguated by the body and the commands the table has (D39): with `rowKey`, a row `action` if one exists, otherwise the global `action` with `rowKey` ignored; without `rowKey`, the global `action` if one exists, otherwise 422 `rowKey` if a row `action` exists, otherwise 404; bulk commands keep `POST {endpoint}/actions/{key}`. `can.<key>` (D43) hides every command of that key, in every scope it appears in; the error key of D40, `rows[].links[key]` and a command `throttle` key follow the command that ran or that owns the link.
    */
   buttons?: {
     global?: (Command & {
@@ -2850,7 +2850,7 @@ export interface TableMeta {
   sort: SortExpression | "";
   search: SearchState;
   /**
-   * Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; JSON integers within `safeInteger` for `number` and `number_range` (fractional or larger values: open question 10); strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `"12"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).
+   * Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; safe integers, or decimal strings for fractional values, for `number` and `number_range` (D68 (1)); strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `"12"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).
    */
   filters: {
     [k: string]: FilterValue2 | undefined;
@@ -2940,7 +2940,7 @@ export interface Detail {
    */
   sections: DetailSection[];
   /**
-   * Commands of the record in display order, already filtered for the actor. Every command has `scope: "global"`; `kind` is `link`, `modal` or `action` (D54). Keys are unique in this list (D39, not machine-checked).
+   * Commands of the record in display order, already filtered for the actor. Every command has `scope: "global"`; `kind` is `link`, `modal` or `action` (D54). Keys are unique in this list (D39; `check:schema` checks it, D68).
    */
   buttons?: (Command & {
     scope?: "global";

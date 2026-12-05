@@ -998,5 +998,26 @@ mustFail("S2 rate-limited-submit directory deleted", "cases", [RLS], () => {
   rmSync(at(RLS), { recursive: true });
 }, "required access case is missing");
 
+// D68: machine checks that were documented rules before 0.6.0.
+const D68_TABLE = "fixtures/table/valid/full.json";
+mustFail("D68: two filters with one name", "schema", [D68_TABLE], () => editJson(D68_TABLE, (table) => {
+  table.filters.push({ ...table.filters[0] });
+}), "filter name brand_id is not unique");
+mustFail("D68: two global buttons with one key", "schema", [D68_TABLE], () => editJson(D68_TABLE, (table) => {
+  table.buttons.global.push({ ...table.buttons.global[0] });
+}), "buttons.global key create is not unique");
+const D68_FORM = "fixtures/form/valid/with-model.json";
+mustFail("D68: two fields with one name", "schema", [D68_FORM], () => editJson(D68_FORM, (form) => {
+  form.fields.push({ ...form.fields[0] });
+}), "is not unique (D28)");
+const D68_FILTER = "fixtures/filter/valid/boolean-default.json";
+mustFail("D68: a boolean default that is a string", "schema", [D68_FILTER], () => editJson(D68_FILTER, (filter) => {
+  filter.default = "1";
+}), "does not fit the filter type (D36)");
+const D68_REVEAL = "fixtures/reveal/valid/decimal-string.json";
+mustFail("D68: a fractional JSON number on the wire", "schema", [D68_REVEAL], () => editJson(D68_REVEAL, (reveal) => {
+  reveal.value = 12.75;
+}), "expected valid, but failed: reveal/valid/decimal-string.json");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
