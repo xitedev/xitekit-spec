@@ -883,6 +883,30 @@ Answers the key part of open question 10 (SPEC-2). **Breaking.**
 
 Fixtures: `common/defs/key/valid/{integer-max-safe,integer-min-safe,string-large-id}.json`, `common/defs/key/invalid/integer-{above,below}-safe.json` (`9007199254740992`, which round-trips through JSON exactly, so the fixtures stay canonical), and one negative per place a key travels: `form/invalid/model-key-above-safe.json`, `detail/invalid/model-key-above-safe.json`, `table-data/invalid/row-key-above-safe.json`, `reveal/defs/request/invalid/key-above-safe.json`, `command/defs/buttonRequest/invalid/row-key-above-safe.json`, with string-key positives `form/valid/model-string-large-id.json`, `table-data/valid/row-string-large-id.json`, `reveal/defs/request/valid/string-large-id.json`.
 
+## Options requests of dependent fields (0.5.0-alpha.1)
+
+### D58. Dependency values in an options request
+
+Answers a gap found while the Vue renderer implemented dependent fields (VUE-5): `options.schema.json#/$defs/request` had a `values` object ("the values the options depend on") but no rule for how it travels in the `GET` query string. No JSON shape changes; this fixes the wire form.
+
+An `async_select` field whose `dependsOn` names other fields sends their current values with every options request, `GET {endpoint}/options/{name}?…` (D25, D42), as bracketed query parameters after `search`, `limit` and `cursor`:
+
+| Value of the dependency | Query parameter |
+| --- | --- |
+| string | `values[<name>]=<string>` (percent-encoded) |
+| safe integer | `values[<name>]=<decimal>` (`values[brand_id]=3`) |
+| boolean | `values[<name>]=1` or `values[<name>]=0` (the filter wire value of D32) |
+| `null`, absent, `""` | `values[<name>]=` (empty) |
+| list of scalars | `values[<name>][]=<item>` once per item, in order; an empty list sends nothing, which the server reads as empty |
+| object (money, phone, translatable, range) | not sent; a dependency on such a field is resolved through `POST {endpoint}/resolve` (§5), which answers with a field patch |
+
+- **Names.** The client sends exactly the names in the field's `dependsOn` and no other. `<name>` is a field name (`common.schema.json#/$defs/name`), sent with literal brackets as other bracketed parameters are (`filter[x]`).
+- **The server** reads only the names the field depends on and ignores the rest; a missing name is empty. It treats each value as untrusted input: it validates and scopes it as it would the field's own submitted value (D41 applies to strings: control characters, trim), and answers an invalid value, or one outside the actor's scope, with an empty `items` list (`hasMore: false`), never a 422 (as for the other options parameters, D42). The answer is still scoped and authorized for the actor.
+- **Caching in the client.** Options loaded for one set of dependency values are dropped when a dependency changes; a selected value that is not in the new options is left to the `resolve` answer, which may clear it (§5).
+- **Filters.** Table filters have no `dependsOn`; a filter options request sends no `values`.
+
+Fixture: `options/defs/request/valid/dependency-values.json` (the decoded query: a string, a boolean as `1`, an empty value and a list). `OptionsRequest.values` stays a free object in the schema: narrowing it to strings and string lists would reject request models that validated before.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

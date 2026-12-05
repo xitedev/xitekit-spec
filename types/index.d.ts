@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.5.0-alpha.0. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.5.0-alpha.1. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -163,7 +163,7 @@ export type FieldBase = {
    */
   rules?: string[];
   /**
-   * Fields whose change triggers `POST {endpoint}/resolve`.
+   * Fields whose change triggers `POST {endpoint}/resolve`. An `async_select` also sends their current values with every options request (`values[<name>]=…`, D58) and drops options loaded for other values.
    */
   dependsOn?: Name[];
   /**
@@ -3076,7 +3076,7 @@ export interface OptionsRequest {
   limit?: number;
   cursor?: string;
   /**
-   * Current form values or filter state the options depend on (`filterBy`).
+   * Values of the fields the requesting `async_select` field names in `dependsOn`, as the server decodes them from the query string (D58): `values[<name>]=<v>` for a single value, `values[<name>][]=<v>` once per item for a list, a boolean as `1` or `0` (D32), a safe integer in decimal, `null`, an absent value and an empty list as `values[<name>]=` (empty). Object values (money, phone, translatable, ranges) are not sent. The client sends every `dependsOn` name and no other; the server ignores names the field does not depend on, treats a missing name as empty, validates and scopes each value as it would the field's value, and answers an invalid or out-of-scope dependency value with an empty `items` list, never 422.
    */
   values?: {};
 }
