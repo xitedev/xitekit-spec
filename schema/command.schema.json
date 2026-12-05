@@ -196,7 +196,7 @@
     },
     "runRequest": {
       "title": "BulkRunRequest",
-      "description": "`POST {endpoint}/actions/{key}` (exactly `endpoint + \"/actions/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored. `state`, when sent, MUST resolve to that stored table state; a token the server cannot resolve refuses the run (D66).",
+      "description": "`POST {endpoint}/actions/{key}` (exactly `endpoint + \"/actions/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored. The server MUST refuse the run (422 under the command key) when it cannot resolve a `state` that was sent (D66).",
       "type": "object",
       "required": [
         "fields"

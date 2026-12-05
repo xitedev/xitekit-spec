@@ -6,7 +6,7 @@ Locked state tokens (D66, answers Q16). No JSON shape changes and no fixture cha
 
 ### Behaviour to adopt
 
-- **D66:** only the backend that owns a table or form issues a `lockedState` token: a handle (at least 128 random bits or a server-MACed reference), never the state, bound to actor, session, target and use (two uses: table state, locked form values). Sign-in and sign-out revoke the session's tokens; rotation keeps the old token until expiry; `expiresAt` is a hint. A client returns the latest token unchanged and never persists it outside the Inertia page object. The token is not a credential (session, CSRF, ability and scope come first). Without a token the stored state is used as before; a token the server cannot resolve is refused: a run by the D40 answers (303 or 422 under the command key), a form submit like a failed save (303 of D20 or 422), never a 409.
+- **D66:** only the backend that owns a table or form issues a `lockedState` token: a handle (at least 128 CSPRNG bits or a server-MACed reference, nothing readable in clear), never the state, bound to actor, login session, target, use and, for locked form values, the record. Every change of the authenticated actor revokes the login session's tokens; rotation keeps the old token for a grace period; `expiresAt` is a hint. A client returns the latest token unchanged, never persists it outside the Inertia page object and never retries a refused request without it. The token is not a credential: session, CSRF, ability and scope come first, the token is resolved before value validation, the `updatedAt` comparison and side effects. Without a token the stored state is used as before; a token the server cannot resolve gets one indistinguishable refusal: a run `422` under the command key, a form submit like a failed save (303 of D20 or 422), never a 409.
 
 ### Changed
 
@@ -14,7 +14,7 @@ Locked state tokens (D66, answers Q16). No JSON shape changes and no fixture cha
 
 ### Known gaps
 
-- No access case covers an unresolvable, cross-actor or cross-table token yet: the case DSL cannot issue or capture a token between steps.
+- No access case covers an unresolvable, cross-actor, cross-table or cross-record token, or a refused form submit (not 409), yet: the case DSL cannot issue or capture a token between steps.
 
 ## [0.5.0-alpha.8] - 2026-12-05
 

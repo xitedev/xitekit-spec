@@ -458,7 +458,7 @@
     },
     "lockedState": {
       "title": "LockedState",
-      "description": "Opaque handle for state the client must not change (§8.3.1): table state (the selection and the run on it) or locked form values. The server reads that state from its own storage, scoped to the table or form id and the actor, never from the request body or the Referer. Issued only by the backend that owns the table or form, as at least 128 random bits or a server-MACed reference, bound to actor, session, target and use; the client keeps the latest one (no localStorage, sessionStorage, cookie or URL) and returns it unchanged. `expiresAt` is a hint; the server is authoritative. Without a token the server uses its stored state; a token it cannot resolve is refused (422, or the Inertia 303 with `props.errors`), never answered by trusting the body (D66).",
+      "description": "Opaque handle for state the client must not change (§8.3.1): table state (the selection and the run on it) or locked form values. The server reads that state from its own storage, never from the request body or the Referer. Issued only by the backend that owns the table or form, as at least 128 CSPRNG bits or a server-MACed reference with nothing readable in clear, bound to actor, login session, target, use and (for a form) record; the client returns the latest one unchanged and never persists it outside the Inertia page object. `expiresAt` is a hint; the server is authoritative. Without a token the server uses its stored state; a token it cannot resolve is refused (a run: 422 under the command key; a form: a failed save, never a 409), never answered by trusting the body (D66).",
       "type": "object",
       "required": [
         "token"
