@@ -143,7 +143,7 @@
 
 Цільові URL `{endpoint}/…` клієнт будує конкатенацією (D25 у `docs/decisions.md`): рівно `endpoint + "/" + suffix`, де фіксований суфікс (`selection`, `reorder`, `reveal`) додається як є, а параметр шляху — одним сегментом `encodeURIComponent(String(param))` після фіксованого префікса (`actions/{key}`, `actions/runs/{runId}`, `buttons/{key}`, `options/{name}`). `endpoint` ніколи не закінчується на `/` і ніколи не дорівнює `/`; клієнт вставляє рівно один `/` і ніколи не прибирає, не додає й не нормалізує слеші; обчислений URL MUST відповідати `common.schema.json#/$defs/localHref`.
 
-Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `perPage`, `search`, `search[field]=`, `strict`; legacy-формат `filter=a:1;b:2` **не підтримується** (розд. 8.1, 8.14). Булевий фільтр без `options` передається як `filter[x]=1` (так) або `filter[x]=0` (ні); із `options` — значення обраної опції (D32).
+Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `perPage`, `search`, `search[field]=`, `strict`; legacy-формат `filter=a:1;b:2` **не підтримується** (розд. 8.1, 8.14). Булевий фільтр без `options` передається як `filter[x]=1` (так) або `filter[x]=0` (ні); із `options` — значення обраної опції (D32). Булевий фільтр має три стани: «будь-який» (параметра немає або він порожній), «так» (`1`), «ні» (`0`); `nullable: true` не додає значення на дроті, `0` ніколи не збігається з NULL, а вибір «не задано» сервер оголошує через `options` і `strategy: "custom"` (D35).
 
 ## 4. Форма
 

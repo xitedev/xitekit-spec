@@ -1171,7 +1171,7 @@ export type GridSize2 = number;
  */
 export type Identifier2 = string;
 /**
- * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]`, never 500. A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). Masked or hidden columns have no filter.
+ * Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors["filter.<name>"]`, never 500. A `boolean` filter without `options` is sent as `filter[name]=1` (true) or `filter[name]=0` (false), and any other value is such a 422; a `boolean` filter with `options` sends the chosen option's `value` (docs/decisions.md, D32). A `boolean` filter has three states: *any* (no parameter), *yes* (`1`) and *no* (`0`); `0` never matches NULL (D35). Masked or hidden columns have no filter.
  */
 export type Filter = {
   type:
@@ -1197,6 +1197,9 @@ export type Filter = {
   size?: GridSize;
   multiple?: boolean;
   searchable?: boolean;
+  /**
+   * The underlying value can be NULL. On a `boolean` filter this adds no wire value: `0` matches false only, `1` true only, and NULL matches neither; a "not set" choice needs `options` and `strategy: "custom"` (D35). Not interpreted for other filter types (open question 17).
+   */
   nullable?: boolean;
   /**
    * Prefill the create form with this filter value.

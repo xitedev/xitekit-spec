@@ -4,7 +4,7 @@
 
 Numbers `Q1`–`Q22` are the open questions of the 0.1.0-alpha.1 pull request; `B`, `S` and `N` items come from its review. Decided for `0.2.0-alpha.0` on 2026-12-04. Q15, Q16, Q18, Q20 and Q21 stay open; they are listed at the end with the questions this release adds.
 
-`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire), and `D20`–`D25` after the later review rounds (page-form errors, navigation links, the Inertia protocol of preset endpoints, the error bag shape, the `X-Xitekit` header, computed target URLs). `D26`–`D34` are decided for `0.3.0-alpha.1` on 2026-12-05; they answer the questions of the xitekit-rs R2b round (a backend built against a downstream app) and question 1 of the xitekit-vue R1.3b table round, and confirm the reorder request shape. They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`.
+`D14` and `D15` are decided for `0.3.0-alpha.0` on 2026-12-04 (dashboard page kind, auth layout); `D16`–`D19` were added in the same release after its review (the Xitekit page, widget table ids, the auth layout rule, numbers on the wire), and `D20`–`D25` after the later review rounds (page-form errors, navigation links, the Inertia protocol of preset endpoints, the error bag shape, the `X-Xitekit` header, computed target URLs). `D26`–`D34` are decided for `0.3.0-alpha.1` on 2026-12-05; they answer the questions of the xitekit-rs R2b round (a backend built against a downstream app) and question 1 of the xitekit-vue R1.3b table round, and confirm the reorder request shape. They continue the numbering of the owner decisions `D3` and `D13` cited in `docs/02-schema-contract.md`. `D35`–`D47` are decided for `0.3.0-alpha.2` on 2026-12-05; they answer the owner's questions U1–U5, the questions of the xitekit-rs R2c round (RS1–RS12) and of the xitekit-vue R1.4a round (VUE1–VUE17), and open questions 14 and 16 of 0.3.0-alpha.1.
 
 ## Wire shapes
 
@@ -378,6 +378,34 @@ Owner decision. Closes open question 3.
 `table.schema.json#/$defs/reorderRequest` stays as it is: `{op: "up" | "down", key}` (moveUp, moveDown: swap with the neighbour among the rows the actor can see; nothing changes at the edge) and `{op: "order", keys}` (drag and drop, at least two unique keys: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order). Every call is checked as S9 says: every key through the actor scope first (404 for the whole call, nothing changes), then the reorder ability (403); success is 204 without a body (`access/reorder-policy`). Backends may build on it.
 
 **Why.** The shape is the one the access case already pins, and reassigning existing order values keeps the order column's gaps and offsets the backend's business, with no index arithmetic on the client. No schema or fixture change.
+
+## Answers to the open questions (0.3.0-alpha.2)
+
+Question ids: **U1**–**U5** are the owner's questions; **RS1**–**RS12** are the questions of the xitekit-rs R2c round (table query, filters, options, JSON answers); **VUE1**–**VUE17** are the questions of the xitekit-vue R1.4a round (table commands, `meta.ignored`, `select`); **SP14**–**SP16** are open questions 14–16 of 0.3.0-alpha.1. VUE7, VUE14 and VUE16 were notes, not questions; VUE16 is answered in passing by D40. The table "Question map" at the end of this section lists every id with its decision.
+
+No previously valid JSON becomes invalid in this release, and no fixture of 0.3.0-alpha.1 changes its verdict or its expected output. Two decisions change what implementations do, without changing any JSON shape: D36 (the server applies a filter `default`) and D40 (the answers to row and global action calls, widget actions as JSON calls). `CHANGELOG.md` lists them under "Behaviour to adopt".
+
+### D35. Boolean filter: three states
+
+Owner decision. Answers U1.
+
+A `boolean` filter has three client states, and each has one rule:
+
+| State | Query | Rows |
+| --- | --- | --- |
+| *any* | no `filter[x]` parameter, or a blank one (D37) | not restricted by this filter (a missing parameter applies the filter's `default`, if it has one, D36) |
+| *yes* | `filter[x]=1` | rows whose value is true |
+| *no* | `filter[x]=0` | rows whose value is false |
+
+- `nullable: true` on a boolean filter only declares that the underlying value can be NULL. It adds no wire value and never makes `0` match NULL: `0` matches rows whose value is false, `1` rows whose value is true, and a NULL row matches neither; it appears only under *any*.
+- A server that wants a "has no value" choice MUST declare `options` (D32) and handle those option values itself (`strategy: "custom"`), for example `{value: "none", label: "Not set"}`.
+- The control SHOULD offer all three states (any, yes, no). A renderer MAY render a two-state switch (yes, no) only when the filter is not `nullable` and has a `default`.
+- `default: true` and `default: false` are valid on a boolean filter without `options` (D36).
+- `nullable` on a filter of another type is not interpreted by this decision; that stays open (open question 17).
+
+**Why.** One wire value per state keeps the query string, `meta.filters` (D38) and bookmarks unambiguous. A `0` that also matched NULL would make "no" mean two things, and the SQL comparison `col = false` does not match NULL in any database, so backends agree without special cases. A "not set" choice is a product decision, and `options` (D32) already carries such choices.
+
+No schema change: the `filter.schema.json` description and the `nullable` description say it. Fixtures: `filter/valid/boolean-nullable.json`, `filter/valid/boolean-default.json`. No invalid fixture: the combinations this decision rules out are behaviour, not shapes JSON Schema could reject without rejecting filters that validated before.
 
 ## Still open
 
