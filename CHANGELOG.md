@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.8] - 2026-12-05
+
+Layout default (D65, answers open question 9). No JSON shape changes and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D65:** a xitekit page without `shared.xk.layout` (decided on the last full visit; partial reloads do not change it) renders in `guest`, an `auth.*` preset form in `auth` (D18). A layout without a known `kind` counts as absent. A renderer MUST NOT infer `app` from `user`, `menu` or the page kind. A server MUST send `kind: "app"` where the app shell is needed and SHOULD send `layout` on every page.
+
+### Added
+
+- Fixture `shared-props/valid/user-without-layout.json`.
+
+### Changed
+
+- The `layout`, `page` and `shared-props` schema descriptions (and the generated `types/index.d.ts`), D15 and D18 in `docs/decisions.md`, `docs/dashboard.md` (layout table, rule 4), `docs/02-schema-contract.md` §8.5; open question 9 is resolved (also in `docs/backlog.md`).
+
 ## [0.5.0-alpha.7] - 2026-12-05
 
 Delta comparison period (D64, answers open question 8). Additive.

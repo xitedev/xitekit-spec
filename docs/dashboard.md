@@ -231,7 +231,7 @@ Nothing on the client decides visibility. A widget that is on the wire is one th
 | --- | --- |
 | `app` | signed-in pages: sidebar, topbar, menu. Dashboards, tables, forms, and `profile.*` preset forms. |
 | `auth` | `auth.*` preset forms: sign in, register, forgot and reset password, email verification, two-factor. A centered card without app navigation. |
-| `guest` | public pages that are not auth pages. |
+| `guest` | public pages that are not auth pages; also the default when no layout arrives (D65). |
 
 **Chrome of the auth layout.** `kind: "auth"` allows `brand`, `showLocaleSwitcher` and `showThemeToggle`. `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with it, even as `false` or `[]` (`layout/invalid/auth-with-*.json`): an auth page has no app navigation to configure.
 
@@ -240,7 +240,7 @@ Nothing on the client decides visibility. A widget that is on the wire is one th
 1. The server MUST send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares for other pages.
 2. The client renders in the layout it is told. An `auth.*` page that arrives with another `layout.kind` is a server contract violation; `page.schema.json` rejects it (`page/invalid/auth-login-app-layout.json`, `auth-login-guest-layout.json`).
 3. `xk.layout` is required on an `auth.*` page; a page without it is invalid (`page/invalid/auth-login-without-layout.json`). As renderer robustness only, a client that receives one anyway renders it in `auth`.
-4. For other pages without a layout the renderer's default applies; the contract does not fix it yet (open question 9 in `docs/decisions.md`). Servers send `app` for `profile.*` presets.
+4. Every other page without a layout, a `profile.*` preset included, renders in `guest` (D65); a renderer MUST NOT infer `app` from `user`, `menu` or the page kind. The layout is decided on the `xk` of the last full visit; a partial reload carries no `xk` and does not change it. A server MUST send `kind: "app"` where the app shell is needed (servers send it for `profile.*` presets) and SHOULD send `layout` on every other page.
 
 ### Auth links
 

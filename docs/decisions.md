@@ -182,7 +182,7 @@ Display links that may legitimately leave the app keep `#/$defs/href` (http(s), 
 `layout.kind` is `app | guest | auth`. The open question from the Vue renderer ("which layout does an auth page use?") is answered:
 
 1. `auth.*` presets render in `auth`; the server must send it (D18, which replaces the "explicit `kind` wins" wording of the first draft of this decision).
-2. When no `shared.xk.layout` arrives, a client renders a form whose `preset` starts with `auth.` in `auth` (renderer robustness only; such server output is invalid, D18).
+2. When no `shared.xk.layout` arrives, a client renders a form whose `preset` starts with `auth.` in `auth` (renderer robustness only; such server output is invalid, D18). Other pages without a layout: `guest` (D65).
 3. Servers send `app` for `profile.*` presets; `guest` stays for public pages that are not auth pages.
 4. The auth layout has no app navigation: `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with `kind: "auth"`.
 
@@ -200,7 +200,7 @@ A dashboard table widget's `table.id` is distinct from the id of every full-page
 
 ### D18. `auth.*` presets always render in the `auth` layout
 
-The server must send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares. The client renders in the layout it is told; an `auth.*` page with another `layout.kind`, or without `xk.layout`, is a server contract violation, and `page.schema.json` rejects both (`page/invalid/auth-login-{app-layout,guest-layout,without-layout}.json`). As renderer robustness only, a client that receives an `auth.*` page without a layout still renders it in `auth`. This replaces "an explicit `kind` wins" from the first draft of D15 and `docs/dashboard.md`. Answers review question 3.
+The server must send `shared.xk.layout.kind: "auth"` for a page whose form has an `auth.*` preset, overriding any layout its global middleware shares. The client renders in the layout it is told; an `auth.*` page with another `layout.kind`, or without `xk.layout`, is a server contract violation, and `page.schema.json` rejects both (`page/invalid/auth-login-{app-layout,guest-layout,without-layout}.json`). As renderer robustness only, a client that receives an `auth.*` page without a layout still renders it in `auth`; a page without an `auth.*` preset and without a layout renders in `guest` (D65). This replaces "an explicit `kind` wins" from the first draft of D15 and `docs/dashboard.md`. Answers review question 3.
 
 ### D19. Numbers on the wire
 
@@ -1018,6 +1018,20 @@ Answers open question 8. A stat `delta` (embedded, or in a lazy stat answer) MAY
 
 **Why.** "+12 %" without "vs last month" is ambiguous, and squeezing the period into the stat label ("Revenue (vs last month)") puts it on the wrong line. A structured `period` (`month`, `week`, ...) was not chosen: the server already knows the period and localizes every other text, and a structured value would need calendar rules (calendar month or 30 days, week start) and translations the client does not have. 60 code points hold the longest period phrase in the supported locales (uk "порівняно з тим самим періодом минулого року" is 44) and keep the label a caption; raising the limit later is additive, lowering it would not be.
 
+## Layout default (0.5.0-alpha.8)
+
+### D65. Layout without `shared.xk.layout`
+
+Answers open question 9. The rule covers xitekit pages (component `Xitekit`, D16), not host-local Inertia pages such as an app's own `Error` component. It is decided on the `xk` of the last full visit (the merged page props): a partial reload carries no `xk` and MUST NOT change the layout.
+
+- **No `layout`.** A form with an `auth.*` preset renders in `auth`, as D18 says (the payload is invalid). Every other page, a `profile.*` preset included, renders in `guest`. A renderer MUST NOT infer `app` from `shared.xk.user`, from `shared.xk.menu` or from the page kind; without a layout it applies the flag defaults of `guest` and shows no menu and no notifications, even when `menu` or `notifications` are sent.
+- **A `layout` without `kind`, or with a `kind` the renderer does not know.** Invalid (`layout.schema.json` requires `kind` from a closed list). As renderer robustness it is treated as an absent layout: `auth` for an `auth.*` preset, otherwise `guest`, never `app`.
+- **Servers.** A server MUST send `kind: "app"` on a page that needs the app shell (nothing else gets it there) and SHOULD send `layout` on every other page too.
+
+**Behaviour to adopt.** No JSON shape changes and no fixture changes its verdict. A renderer that picked `app` for a page without a layout (for example when `user` is set) now renders it in `guest`. Fixtures: `shared-props/valid/guest.json` (no layout, `user: null`) and `shared-props/valid/user-without-layout.json` (a user, no layout: valid, rendered in `guest`).
+
+**Why.** `guest` shows no app navigation and is the layout defined for non-auth pages. Inferring `app` from `user` would show signed-in chrome whenever a server forgot the layout on a public page that happens to know the user, and would show it without the flags (`showNotifications`, `topbar`) the app shell is configured by. A missing layout is a server omission, so the safe default is the one that hides navigation; the server fixes the page by sending `layout`. The default matches what xitekit-vue already does.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1037,7 +1051,7 @@ New in 0.3.0-alpha.0:
 6. **More widget types** (deferred). Charts, lists and progress are not defined. Charts need a data shape that stays value-only on the wire. Lazy stats are defined by D56, and stats with text, date, instant, badge and link values by D55.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
 8. ~~Delta comparison period.~~ Resolved by D64: optional `delta.label`, server-localized plain text.
-9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
+9. ~~Layout without `shared.xk.layout` on non-auth pages.~~ Resolved by D65: `guest`, never inferred from `user`.
 10. **Fractional and large numbers outside the dashboard.** Keys are resolved by D57 (safe integers, large ids as strings); the rest below stays open. D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to` (D38 reports integer `number` filters as JSON numbers within `safeInteger` and leaves the rest to this question); `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only). (`common.schema.json#/$defs/key` was on this list until D57 bounded integer keys to `safeInteger`.) Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
 11. ~~Inertia error bag values.~~ Resolved by D23: one string per key in `props.errors`, lists in the 422 body.
 12. ~~Widget width without `span`.~~ Resolved by D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row.
