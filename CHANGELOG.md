@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.4] - 2026-12-05
+
+`nullable` on every filter type (D61, answers open question 17). No JSON shape changes and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D61:** `nullable` adds no wire value and no option on any filter type; under `exact`, `prefix`, `in` and `range` NULL never matches an applied value (select values, text terms, number and date values, either range bound); under `custom` the server scope decides. A "not set" choice is a declared value with `strategy: "custom"` (an option of a `select` or `async_select`; a separate filter for text, number, date and ranges).
+
+### Added
+
+- Fixtures `filter/valid/{select-nullable-not-set,multi-select-nullable,date-range-nullable}.json`.
+
+### Changed
+
+- The `nullable` description in `filter.schema.json`; open question 17 is resolved.
+
 ## [0.5.0-alpha.3] - 2026-12-05
 
 Values of `tags` and `text_list` fields (D60, answers Q18). Additive: no payload that validated before is rejected, no fixture changes its verdict.
