@@ -15,7 +15,7 @@
   "$defs": {
     "response": {
       "title": "AuthResponse",
-      "description": "Successful auth step for a JSON client: where to go next (`localHref`). An Inertia visit gets the redirect itself. A failed step answers 303 back to the form page with the errors in the next visit, or 422 to a JSON client (D20). A rate-limited step answers the same 303 to an Inertia visit (the message under `email` on `auth.*` presets, under a field path the server chooses on `profile.*`) and 429 with `Retry-After` and `common.schema.json#/$defs/errorBody` to a JSON client (D26, D27).",
+      "description": "Successful auth step for a JSON client: where to go next (`localHref`). An Inertia visit gets the redirect itself. A failed step answers 303 back to the form page with the errors in the next visit, or 422 to a JSON client (D20). A rate-limited step answers the same 303 to an Inertia visit (the message under `email` on `auth.*` presets, under a field path the server chooses on `profile.*`, which SHOULD be the field being submitted, `current_password` for `profile.password`, D50) and 429 with `Retry-After` and `common.schema.json#/$defs/errorBody` to a JSON client (D26, D27).",
       "type": "object",
       "required": [
         "redirect"

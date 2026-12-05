@@ -106,7 +106,7 @@
           }
         },
         "fields": {
-          "description": "Input names MUST be unique within a form: no two fields share a `name`, and a `text` field with `confirmation: true` also owns `<name>_confirmation`, which no other field may use (docs/decisions.md, D28). Values, errors and re-sent input are keyed by name. JSON Schema cannot express this across items; it is a backend and renderer requirement.",
+          "description": "Input names MUST be unique within a form: no two fields share a `name`, and a `text` field with `confirmation: true` also owns `<name>_confirmation`, which no other field may use (docs/decisions.md, D28). Values, errors and re-sent input are keyed by name. JSON Schema cannot express this across items; it is a backend and renderer requirement. A renderer that receives a form whose input names repeat renders no input and nothing that can submit (fail closed, D51).",
           "type": "array",
           "items": {
             "$ref": "field.schema.json"
