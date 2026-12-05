@@ -163,7 +163,7 @@ Follow [How to run a task](#how-to-run-a-task) and [Security and contract checkl
 3. Write it as the next D-number, with schemas / fixtures / checkers only where the rule is machine-checkable, and a Breaking mark where it rejects previously valid JSON.
 4. Follow the process and checklist at the top of this file.
 
-Suggested order if the owner wants a sequence: (a) question 10 / integer keys above 2^53−1, because a JavaScript client can target the wrong record; (b) Q21 native review of `ka` / `ru` (human review, not a schema change); (c) the rest.
+Done: the key part of question 10 (D57, `0.5.0-alpha.0`, XIT-091). Suggested order if the owner wants a sequence: (a) question 10 / integer keys above 2^53−1, because a JavaScript client can target the wrong record; (b) Q21 native review of `ka` / `ru` (human review, not a schema change); (c) the rest.
 
 ### Out of scope here
 

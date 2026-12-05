@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.0] - 2026-12-05
+
+Integer keys within the safe integer range (SPEC-2, the key part of open question 10), written down as D57 in `docs/decisions.md`.
+
+### Breaking
+
+- **D57:** `common.schema.json#/$defs/key` accepts an integer only within |n| <= 2^53−1 (`#/$defs/safeInteger`). It is the key of rows, models, detail records, `rowKey`, reveal, selection and reorder requests and relation cell ids. A backend whose ids can exceed the range sends them as string keys of their decimal digits (`"9007199254740993"`), for every key of that resource, and a client sends a key back with the JSON type it received. A payload with an integer key outside the range, which validated before, is now invalid. No existing fixture changes its verdict.
+
+### Added
+
+- Fixtures: `common/defs/key/valid/{integer-max-safe,integer-min-safe,string-large-id}.json`, `common/defs/key/invalid/integer-{above,below}-safe.json`, `{form,detail}/invalid/model-key-above-safe.json`, `table-data/invalid/row-key-above-safe.json`, `reveal/defs/request/invalid/key-above-safe.json`, `command/defs/buttonRequest/invalid/row-key-above-safe.json`, and string-key positives for forms, table rows and reveal.
+
+### Changed
+
+- Open question 10 no longer lists keys; the other number-typed keys stay open.
+
 ## [0.4.0-alpha.0] - 2026-12-05
 
 A detail page for one record, stat values beyond number and money, and lazy stats (SPEC-1), written down as decisions D54–D56 in `docs/decisions.md`. They implement the proposal of D49 (`docs/proposals/0001-detail-page-and-stat-values.md`) and answer its open choices. Every change is additive: no payload that validated against 0.3.0-alpha.2 is rejected, every existing fixture keeps its verdict and expected output, and no behaviour of an existing call changes. A new page kind is new schema surface, so this is a new minor pre-release, not Breaking (`docs/versioning.md`). Consumers re-pin to use the new kinds; a renderer that does not know them yet keeps working for every page it already renders.
