@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.6] - 2026-12-05
+
+Attributes on select fields (D63, answers open question 19). No JSON shape changes and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D63:** on `select` and `async_select` a renderer binds from `attrs` only `aria-*` (except the ARIA state it manages), `data-*`, `title`, `dir` and `lang`, on the control that opens the menu; every other name is ignored, and nothing is bound on a masked field.
+
+### Changed
+
+- The `select` and `async_select` descriptions in `field.schema.json`; open question 19 is resolved (also in `docs/backlog.md`).
+
+### Added
+
+- Fixture `field/valid/select-attrs.json`.
+
 ## [0.5.0-alpha.5] - 2026-12-05
 
 Default widget width (D62, answers open question 12). No JSON shape changes and no fixture changes its verdict.

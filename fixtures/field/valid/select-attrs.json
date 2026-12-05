@@ -1,0 +1,21 @@
+{
+  "attrs": {
+    "aria-describedby": "status-help",
+    "data-test": "status",
+    "lang": "en",
+    "title": "Publication status"
+  },
+  "label": "Status",
+  "name": "status",
+  "options": [
+    {
+      "label": "Draft",
+      "value": "draft"
+    },
+    {
+      "label": "Published",
+      "value": "published"
+    }
+  ],
+  "type": "select"
+}

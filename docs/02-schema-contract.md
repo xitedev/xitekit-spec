@@ -390,3 +390,7 @@ Stat дашборду може мати `valueType` (`text`, `date`, `datetime`,
 ### 8.21 Modal-команди (0.5.0-alpha.2)
 
 Команда `kind: "modal"` (D59) завантажує форму `GET {formRef.endpoint}` (без `endpoint` — `/_xk/form/{form}`) як plain JSON з `X-Xitekit: 1`: `key` — ключ рядка або `model.key` сторінки запису (глобальна команда ключа не має і створює запис), `fill[<name>]` — у кодуванні D58; `parent` із §5 не входить у контракт. Відповідь — гола форма, ключ поза скоупом — 404. Збереження — JSON-протокол форми (ніколи не 303): 422 і 409 лишають модалку відкритою. Після успіху модалка закривається, `message` — тост, далі `redirect` або оновлення місця, звідки відкрили: таблиця сторінки — partial reload `only: ["data"]`, лінивий віджет — повторний `GET url`, вбудований віджет, дашборд і сторінка запису — повний reload.
+
+### 8.22 Атрибути select (0.5.0-alpha.6)
+
+На `select` і `async_select` рендерер прив'язує з `attrs` лише `aria-*` (крім станів, якими керує сам: `aria-invalid`, `aria-expanded`, `aria-controls`, `aria-activedescendant`, `aria-haspopup`, `aria-autocomplete`, `aria-required`, `aria-disabled`, `aria-readonly`, `aria-multiselectable`), `data-*` (крім власних), `title`, `dir` і `lang` — на елементі, що відкриває меню, ніколи на меню чи опціях (D63). Решта імен ігнорується, у тому числі атрибути текстового поля, `tabindex` та імена типізованих ключів поля; на замаскованому полі не прив'язується нічого. Схема `attrs` не змінюється.

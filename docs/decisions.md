@@ -646,7 +646,7 @@ Owner decision. Answers VUE11, VUE12 and VUE13.
 
 1. **`multiple` and `nullable`.** The value of a `multiple` select is always an array, and `[]` means nothing chosen, also when the field is not `nullable`. `nullable` applies to a single select, whose cleared value is `null`; a non-nullable single select has no clear control. A non-nullable `multiple` select MAY be cleared to `[]`; the server validates any minimum (`required`, a minimum count) like any other rule (VUE11).
 2. **A value outside the options.** A value that is not one of the `options` is compared by exact JSON value (`"1"` is not `1`). A server SHOULD NOT send one (for example the value of an option that was disabled and then removed). A renderer shows the placeholder, keeps a single value as it is and sends it back unchanged until the user picks something, and drops outside values from a list when the user changes the selection (VUE12).
-3. **`attrs` on a `select`** has no defined effect in this version: the `attrs` allowlist was written for text inputs. A renderer MAY ignore it until a select-specific allowlist exists (new open question 19) (VUE13).
+3. **`attrs` on a `select`** has no defined effect in this version: the `attrs` allowlist was written for text inputs. A renderer MAY ignore it until a select-specific allowlist exists (new open question 19) (VUE13). Superseded by D63.
 
 **Behaviour to adopt.** A renderer that sent `null` for an empty `multiple` select now sends `[]`; one that cleared a single value outside the options on load now keeps it until the user picks; one that compared option values loosely (`"1"` equal to `1`) now compares exact JSON values. No JSON shape changes.
 
@@ -982,6 +982,24 @@ Answers open question 12. A widget without `span` (on a dashboard or in the `wid
 
 **Why.** Four stats in a row (on the default 12 columns) and a full-width table is the common dashboard; a fixed default makes two renderers lay out the same payload the same way.
 
+## Select attributes (0.5.0-alpha.6)
+
+### D63. `attrs` on `select` and `async_select`
+
+Answers open question 19. On a `select` or `async_select` field a renderer binds from `attrs` only these names (compared case-insensitively), on the focusable control that opens the menu (the trigger), never on the menu, its search box or the options:
+
+| Name | Notes |
+| --- | --- |
+| `aria-*` | except the ones the renderer manages for the control: `aria-invalid`, `aria-expanded`, `aria-controls`, `aria-activedescendant`, `aria-haspopup`, `aria-autocomplete`, `aria-required`, `aria-disabled`, `aria-readonly`, `aria-multiselectable` |
+| `data-*` | except any `data-*` name the renderer itself uses on that element |
+| `title`, `dir`, `lang` | plain text attributes |
+
+Every other name is ignored on these two types: text-input attributes (`inputmode`, `pattern`, `spellcheck`, `autocapitalize`, `autocorrect`, `enterkeyhint`, `accept`, `autocomplete`), `tabindex`, and names that would compete with typed field keys (`id`, `name`, `value`, `multiple`, `required`, `disabled`, `readonly`, `placeholder`). A renderer MAY bind fewer (a component library that cannot reach the trigger binds none) and MUST NOT bind more. On a masked field (`masked` other than `false`) nothing from `attrs` is bound, as on any other field type. A server SHOULD NOT send other names on these types; a payload that does still validates, and the extra names are simply ignored.
+
+**Behaviour to adopt.** No JSON shape changes and no fixture changes its verdict: `attrs` keeps the schema of `common.schema.json#/$defs/attrs` (no `on*`, no `style`). The ignored part replaces "no defined effect, a renderer MAY ignore it" of D45. Fixture: `field/valid/select-attrs.json`.
+
+**Why.** A select is not a text input: `inputmode` or `pattern` mean nothing on it, and the ARIA state of a combobox is the renderer's to keep consistent (a server value for `aria-expanded` would lie the moment the menu opens). Accessibility hooks (`aria-describedby`, `aria-label`), test and analytics hooks (`data-*`) and a tooltip are what a server legitimately needs, and none of them can change the value, the identity or the wiring of the control. `tabindex` is left out because a server cannot know the focus order of the rendered form.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1017,7 +1035,7 @@ New in 0.3.0-alpha.2:
 
 17. ~~`nullable` on filters other than `boolean`~~ (D35). Resolved by D61: informational on every type; NULL never matches an applied filter; a "not set" choice is an explicit option.
 18. **Machine check of filter `default` validity** (D36). `check:schema` could reject a filter whose `default` does not fit its `type`, `options` and `state` (a string on a boolean filter without `options`, a value outside the `options`). That rejects tables that validated before, so it waits for a breaking release.
-19. **`attrs` allowlist for `select`** (D45). The `attrs` allowlist was written for text inputs; a select has no defined `attrs` in this version. Which attributes, if any, should a select accept?
+19. ~~`attrs` allowlist for `select`~~ (D45). Resolved by D63: `aria-*`, `data-*`, `title`, `dir` and `lang` on the trigger, the rest ignored.
 20. ~~A detail page kind~~ (D49, not Q20). Resolved by D54: `kind: "detail"`, `docs/detail.md`.
 21. ~~Stat value types~~ (D49, not Q21). Resolved by D55: `valueType` `text`, `date`, `datetime`, `badge`, `link`.
 22. **An upper bound on reorder `keys`** (D52). Clients send at most 500 keys and a server may refuse more; `maxItems: 500` on `reorderRequest.keys` would reject requests that validated before, so it waits for a breaking release.
