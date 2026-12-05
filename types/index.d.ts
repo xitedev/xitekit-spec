@@ -2838,7 +2838,7 @@ export interface XitekitPageErrors {
   [k: string]: string | undefined;
 }
 /**
- * Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props, so `schema` and `xk` are absent. A partial response carries `data` (a table page re-queried with `only: ["data"]`) and/or `errors`, nothing else, and at least one of them. A server SHOULD send `errors` (`{}` when there are none) in every response, partial reloads included; a renderer treats an absent `errors` on a partial reload as `{}` for the table's own error area, never as "no change" (docs/decisions.md, D33). A full visit is validated against `#/$defs/props`.
+ * Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props (and `errors`, D33), so `schema` and `xk` are absent. A partial response carries `data` (a table page re-queried with `only: ["data"]`) and/or `errors`, nothing else, and at least one of them. A server SHOULD send `errors` (`{}` when there are none) in every response, partial reloads included; a renderer treats an absent `errors` on a partial reload as `{}` for the table's own error area, never as "no change" (docs/decisions.md, D33). A full visit is validated against `#/$defs/props`.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "partialProps".
