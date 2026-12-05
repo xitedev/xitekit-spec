@@ -61,6 +61,12 @@
       "status": 200
     },
     {
+      "bodyFile": "expected.admin.text-trimmed.rows.json",
+      "id": "nbsp-trimmed",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
       "body": {
         "errors": {
           "filter.name": [

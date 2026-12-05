@@ -46,6 +46,11 @@
       "url": "/items?sort=id&filter[name]=%09Alpha%0A"
     },
     {
+      "id": "nbsp-trimmed",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%C2%A0Alpha%E3%80%80"
+    },
+    {
       "id": "control-inside",
       "method": "GET",
       "url": "/items?sort=id&filter[name]=Al%09pha"
