@@ -1018,6 +1018,21 @@ Answers open question 8. A stat `delta` (embedded, or in a lazy stat answer) MAY
 
 **Why.** "+12 %" without "vs last month" is ambiguous, and squeezing the period into the stat label ("Revenue (vs last month)") puts it on the wrong line. A structured `period` (`month`, `week`, ...) was not chosen: the server already knows the period and localizes every other text, and a structured value would need calendar rules (calendar month or 30 days, week start) and translations the client does not have. 60 code points hold the longest period phrase in the supported locales (uk "порівняно з тим самим періодом минулого року" is 44) and keep the label a caption; raising the limit later is additive, lowering it would not be.
 
+## Layout default (0.5.0-alpha.8)
+
+### D65. Layout without `shared.xk.layout`
+
+Answers open question 9. A page whose shared props carry no `layout` (absent, not only a missing `kind`) is rendered as follows:
+
+- A form with an `auth.*` preset: `auth`, as D18 already says (and the payload is invalid).
+- Every other page: `guest`. A renderer MUST NOT infer `app` from `shared.xk.user`, from `shared.xk.menu` or from the page kind.
+
+A server SHOULD send `layout` on every page; one whose signed-in pages need the app shell sends `kind: "app"`. With a `layout` present, its `kind` decides as before, and absent optional layout flags take their documented defaults.
+
+**Behaviour to adopt.** No JSON shape changes and no fixture changes its verdict. A renderer that picked `app` for a page without a layout (for example when `user` is set) now renders it in `guest`.
+
+**Why.** `guest` exposes the least: no sidebar, no menu, no notifications. Inferring `app` from `user` would show signed-in chrome whenever a server forgot the layout on a public page that happens to know the user, and would show it without the flags (`showNotifications`, `topbar`) the app shell is configured by. A missing layout is a server omission, so the safe default is the one that hides navigation; the server fixes the page by sending `layout`. The default matches what xitekit-vue already does.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1037,7 +1052,7 @@ New in 0.3.0-alpha.0:
 6. **More widget types** (deferred). Charts, lists and progress are not defined. Charts need a data shape that stays value-only on the wire. Lazy stats are defined by D56, and stats with text, date, instant, badge and link values by D55.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL, never on the page's query string.
 8. ~~Delta comparison period.~~ Resolved by D64: optional `delta.label`, server-localized plain text.
-9. **Layout without `shared.xk.layout` on non-auth pages.** The renderer picks its own default; should the contract fix one (`app` with a user, `guest` without)?
+9. ~~Layout without `shared.xk.layout` on non-auth pages.~~ Resolved by D65: `guest`, never inferred from `user`.
 10. **Fractional and large numbers outside the dashboard.** Keys are resolved by D57 (safe integers, large ids as strings); the rest below stays open. D19 applies to dashboard stats only in this release. These keys still accept any JSON number, so a fractional or above-2^53 value can reach the wire: `common.schema.json#/$defs/scalar`, `attrs` values, `formRef.fill` values; `field.schema.json` text `min`, `max`, `step`; `filter.schema.json` filter values and range `from`/`to` (D38 reports integer `number` filters as JSON numbers within `safeInteger` and leaves the rest to this question); `table-data.schema.json` cell `v` (and list items); `reveal.schema.json` `value`; `diff.schema.json` values; `case-protocol` `effects.db` cells (harness only). (`common.schema.json#/$defs/key` was on this list until D57 bounded integer keys to `safeInteger`.) Should they move to safe integer plus decimal string in a later breaking release, and which of them need a decimal (`step: 0.01`, a numeric filter bound)?
 11. ~~Inertia error bag values.~~ Resolved by D23: one string per key in `props.errors`, lists in the 422 body.
 12. ~~Widget width without `span`.~~ Resolved by D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row.
