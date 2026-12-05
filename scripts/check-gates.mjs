@@ -664,6 +664,46 @@ mustPass("D24: lower-case x-xitekit on a lazy widget step", "cases", [`${DW}/req
 mustPass("D24: a widget step without headers gets X-Xitekit from the runner", "cases", [`${DW}/request.json`], () => editJson(`${DW}/request.json`, (request) => {
   delete request.steps.find((step) => step.id === "widget").headers;
 }));
+// D26: a rate-limited submit answers 303 to an Inertia visit and 429 with {message} to a JSON client.
+mustFail("D26 case: Inertia submit answered 429", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-without-new");
+  step.status = 429;
+  delete step.location;
+}), "step save-without-new: page form answered 429 to an Inertia submit for member");
+mustFail("D26 case: JSON client 429 with a validation-error body", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  pfeStep(protocol, "save-json-client").status = 429;
+}), "step save-json-client: a 429 carries exactly {message}");
+mustFail("D26 case: JSON client 429 with a body other than {message}", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  step.status = 429;
+  step.body = { message: "Too many attempts.", retryAfter: 42 };
+  delete step.schema;
+}), "step save-json-client: a 429 body is exactly {message}");
+mustFail("D26 case: 429 with a Location", "schema", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  step.status = 429;
+  step.location = "/profile/password";
+  step.body = { message: "Too many attempts." };
+  step.schema = "common.schema.json#/$defs/errorBody";
+}), "expected valid, but failed: access/page-form-errors/expected.member.protocol.json");
+mustPass("D26 case: JSON client answered 429 with {message}", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  step.status = 429;
+  step.body = { message: "Too many attempts. Please try again in 42 seconds." };
+  step.schema = "common.schema.json#/$defs/errorBody";
+}));
+mustPass("D26 case: a 429 step with an errorBody body validates", "schema", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  step.status = 429;
+  step.body = { message: "Too many attempts. Please try again in 42 seconds." };
+  step.schema = "common.schema.json#/$defs/errorBody";
+}));
+mustPass("D26 case: JSON client answered 429 without a body", "cases", [PFE_PROTOCOL], () => editJson(PFE_PROTOCOL, (protocol) => {
+  const step = pfeStep(protocol, "save-json-client");
+  step.status = 429;
+  delete step.body;
+  delete step.schema;
+}));
 mustFail("S2 page-form-errors directory deleted", "cases", [PFE], () => {
   rmSync(at(PFE), { recursive: true });
 }, "required access case is missing");
