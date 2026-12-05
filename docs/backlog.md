@@ -6,18 +6,21 @@ Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-v
 
 ## Current state (as of 2026-12-05)
 
+Read `SPEC_VERSION` and `git rev-parse HEAD` on this checkout. The SHAs below were current when XIT-078 landed; they will move.
+
 | Pin | Value |
 | --- | --- |
-| This repo `main` | `2e3f09eeb1d0d494ef2ff3e7d6f77cbb9a05afd4` — `[XIT-074] D26–D34` |
-| `SPEC_VERSION` | `0.3.0-alpha.1` |
-| xitekit-vue `main` | `603ebf198078f83edad08ca32aa5628ba402cd74` — `[XIT-075]` repin of this spec |
-| xitekit-rs `main` | `5a54c0b9020c01c6d2342875bc6452b1b084abfd` — `[XIT-076]` repin of this spec |
+| This repo before XIT-077 | `2e3f09eeb1d0d494ef2ff3e7d6f77cbb9a05afd4` — `[XIT-074] D26–D34`, `0.3.0-alpha.1` |
+| This repo after XIT-077 | `SPEC_VERSION` `0.3.0-alpha.2`, decisions D35–D53; use `git log -1 --oneline` on `main` for the merge sha |
+| xitekit-vue `main` (still on 0.3.0-alpha.1 until re-pinned) | `603ebf198078f83edad08ca32aa5628ba402cd74` — `[XIT-075]` |
+| xitekit-rs `main` (still on 0.3.0-alpha.1 until re-pinned) | `5a54c0b9020c01c6d2342875bc6452b1b084abfd` — `[XIT-076]` |
 
-Already on `main`: the contract through D34 (rate limits, unique input names, remember-me, boolean filters `1`/`0`, reorder request shape, `errors` on Inertia responses, and the rest of D16–D34). Auth, dashboard, table filters, row commands, buttons and `select` are implemented in the Vue renderer and the Rust crates against this pin.
+If `SPEC_VERSION` on this checkout is `0.3.0-alpha.2`, XIT-077 has landed: the contract through D53 is on `main`, including a non-normative proposal for a detail page, richer stat values and a lazy stat (`docs/proposals/0001-detail-page-and-stat-values.md`, D49). Re-pin vue and rs (see their `docs/backlog.md`), then SPEC-1 can start from that proposal. If it is still `0.3.0-alpha.1`, XIT-077 has not merged yet: do not decide the questions below in another PR and do not open a competing D35+ PR.
 
-**D35+ is written, in review.** [XIT-077](https://github.com/xitedev/tasks) (`xit-077-spec-d35`, `SPEC_VERSION` `0.3.0-alpha.2`) decides the open questions listed below as D35–D53 and adds a non-normative proposal for the detail page and richer stats (`docs/proposals/0001-detail-page-and-stat-values.md`, D49). Until that PR merges, `main` still says `0.3.0-alpha.1` and the questions below are open on `main`; do not decide them in another PR and do not open a competing D35+ PR. When it merges, re-pin vue and rs (see their `docs/backlog.md`) and then start SPEC-1 from the proposal.
+The Vue renderer and the Rust crates at the pins above implement auth, dashboard, table filters, row commands, buttons and `select` against 0.3.0-alpha.1 (D16–D34). They need a re-pin before they follow D35–D53.
 
-Re-read `origin/main` and `docs/decisions.md` before starting. The SHAs above were current when this file landed; they will move.
+Re-read `origin/main` and `docs/decisions.md` before starting.
+
 
 ## How to run a task
 
@@ -46,8 +49,8 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 
 | Id | Title | Priority | Dependencies | Can start |
 | --- | --- | --- | --- | --- |
-| *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **No.** Written on `xit-077-spec-d35`; waits for review and the owner's merge word. |
-| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | Prefer after XIT-077 merges, so the branches do not collide. XIT-077 treats this as a later stage: it ships a proposal (D49, `docs/proposals/0001-detail-page-and-stat-values.md`), not wire rules. | After XIT-077, unless the owner parks that branch first |
+| *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **Done** when `SPEC_VERSION` on `main` is `0.3.0-alpha.2`. Until then: do not start a second copy. |
+| SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | Prefer after XIT-077, so the branches do not collide. XIT-077 treats this as a later stage: it ships a proposal (D49, `docs/proposals/0001-detail-page-and-stat-values.md`), not wire rules. | When `SPEC_VERSION` on `main` is `0.3.0-alpha.2`, unless the owner parks that work first |
 | SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | Not as one PR; pick a single question after D35+ is on `main` |
 | — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
@@ -57,7 +60,7 @@ The `git+ssh` record that npm writes into a consumer `package-lock.json` is alre
 
 ## Open questions and their status
 
-Status is relative to **`main` at 0.3.0-alpha.1**. The last column says where XIT-077 (0.3.0-alpha.2) decides each row; it becomes the contract when that PR merges. After the merge follow the merged `docs/decisions.md`, not this table, and re-pin vue and rs. A row that stays open says so.
+The "Status on `main`" column describes `main` before XIT-077 (`0.3.0-alpha.1`). The last column is the decision in `0.3.0-alpha.2`. Once `SPEC_VERSION` on `main` is `0.3.0-alpha.2`, follow the merged `docs/decisions.md`, not this table, and re-pin vue and rs. A row that stays open says so.
 
 Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14–16 (SP14–SP16); questions filed from xitekit-vue (R1.4a, R3.0) and xitekit-rs (R2c, R3.0); downstream gaps from a consumer of the Rust crates (INT-*).
 
@@ -68,11 +71,11 @@ Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14�
 | U3 / RS7 / RR9 | Empty `filter[x]=` vs a missing filter | Open | **Decided:** D37 |
 | U4 / VUE1 | Global table `action`: method, payload, response | Open | **Decided:** D39 |
 | U5 / VUE2 / VUE3 | Canonical success and error shape of an action visit | Open | **Decided:** D40 |
-| VUE4 | Where the 303 goes when the action ran in a dashboard widget | Open | **Decided:** D40 (widgets may use plain JSON) |
+| VUE4 | Where the 303 goes when the action ran in a dashboard widget | Open | **Decided:** D40 (widget actions are always plain JSON calls, never a 303) |
 | RS1 | A reason `invalid` in `meta.ignored` instead of 422 for a bad filter value | Closed by S9 + D32 (422 only) | **Confirmed** in D41 |
 | RS2 | Filter names unique? | Open | **Decided:** D41 |
 | RS3 / INT-a | `perPage` not in the table's options: silent fallback, `meta.ignored`, or 422 | Open (crates fall back silently when options exist) | **Decided:** D42 (fallback **and** `meta.ignored` as `not_allowed`, never 422) |
-| RS5 / SP16 / VR8 | `meta.filters` state of a boolean filter (`true`/`false` vs `"1"`/`"0"`) | Open (question 16) | **Decided:** D38 |
+| RS5 / SP16 / VR8 / RR10 | `meta.filters` state of a boolean filter (`true`/`false` vs `"1"`/`"0"`) | Open (question 16) | **Decided:** D38 |
 | RS6 | `page.back.href`: `href` or `localHref` | Open | **Decided:** D46 |
 | RS8 | Values of an `async_select` filter (string vs integer) | Open | **Decided:** D38 / D41 |
 | RS9 | Leniency of the options request (`limit`, `cursor`) | Open | **Decided:** D42 |
@@ -90,7 +93,7 @@ Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14�
 | VR1, VR2, VR10, RR7, RR8 | 429 countdown; 429 on non-submit `/_xk/` JSON calls; throttle key on `profile.*` / non-preset forms; keeping email after a throttled Inertia submit | Open | **Decided:** D50 |
 | VR3–VR5, RR1, RR2, RR11 | D28 renderer fail-closed; D29 humanize / warn / dictionary list / `xk.i18n`; D27 key below a built-in name; D29 enforced by a library on read; `X-Inertia-Error-Bag` | Open | **Decided:** D51 |
 | RR3–RR6, RR12 | Invalid reorder body (400 vs 422, order of checks); table without `sortableRows`; upper bound on `keys`; `1` vs `"1"`; string key trimming | Open | **Decided:** D52 |
-| VR6, VR7, VR9 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | **Decided:** D53 |
+| VR6, VR7, VR9, RR13 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | **Decided:** D53 |
 
 Still open on `main` and **not** scheduled as a launch task (see SPEC-2): Q16 (`state.token` issue and rotation), Q18 (`tags` / `text_list` as string arrays), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), 2 (optimistic lock precision), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), 8 (delta comparison period), 9 (layout without `shared.xk.layout` on non-auth pages), 10 (fractional and large numbers, including integer keys above 2^53−1), 12 (widget width without `span`), 13 (which display links may leave the app).
 
@@ -100,7 +103,7 @@ Still open on `main` and **not** scheduled as a launch task (see SPEC-2): Q16 (`
 
 - **Priority:** P1
 - **Dependencies:** Prefer a merged XIT-077 (D35+) so this work branches from the new contract and does not collide with `xit-077-spec-d35`. If that PR already added a proposal document, implement *that* proposal (or amend it with a new decision); do not invent a second, conflicting shape.
-- **Can start:** After XIT-077 merges, or only if the owner parks that branch first.
+- **Can start:** When `SPEC_VERSION` on `main` is `0.3.0-alpha.2` (XIT-077 has landed), or only if the owner parks that work first.
 
 ### Context and motivation
 

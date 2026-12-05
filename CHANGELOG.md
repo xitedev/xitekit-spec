@@ -61,7 +61,7 @@ No JSON shape changes, but implementations that did the following change behavio
 
 ### Changed
 
-- `docs/backlog.md`: the open-questions table now says which decision answers each row (D35–D53) and that the detail page, richer stat values and the lazy stat widget are a proposal (D49) for SPEC-1.
+- `docs/backlog.md`: the open-questions table now says which decision answers each row (D35–D53) and that the detail page, richer stat values and the lazy stat widget are a proposal (D49) for SPEC-1. The current-state section stays true after this version lands: if `SPEC_VERSION` is `0.3.0-alpha.2`, XIT-077 has merged and SPEC-1 can start after vue and rs are re-pinned.
 - The key pattern of `validation-error.schema.json` error bags and `page.schema.json#/$defs/errors` allows `-` in the first segment, so a command key such as `mark-paid` can carry a message (D40). A widening: every key that matched before still matches.
 - The key pattern of `common.schema.json#/$defs/can` allows `-` after the first character, like a command `key`, so `can.<commandKey>` can hide every command, `mark-paid` included (D43). A widening. Fixtures `common/defs/can/valid/command-key-with-dash.json`, `common/defs/can/invalid/{leading-dash,non-boolean,uppercase-first}.json`.
 - §2.3 of `docs/02-schema-contract.md` shows the schema shape of commands (`scope`, `kind`, top-level `confirm`; no `global` flag, no nested `action`) and the renderer rules (D43); §3, §8.1, §8.3 and §8.14 carry D36–D42 and D48; the options rows of §3 and §5 show the request of `options.schema.json` (`search`, `limit`, `cursor`, `values`) instead of the old `q=` and `page=`.
