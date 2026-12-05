@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.8/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.9/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -291,7 +291,7 @@
     },
     "saveRequest": {
       "title": "FormSaveRequest",
-      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). The update target is exactly `endpoint + \"/\" + encodeURIComponent(String(model.key))` (D25): the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`. Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).",
+      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). The update target is exactly `endpoint + \"/\" + encodeURIComponent(String(model.key))` (D25): the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`. Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20). `locked`, when the form carried it, is returned unchanged; a token the server cannot resolve fails the save like a failed save (422, or the 303 of D20), never a 409 (D66).",
       "type": "object",
       "required": [
         "values"

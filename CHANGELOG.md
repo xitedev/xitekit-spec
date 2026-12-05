@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.5.0-alpha.9] - 2026-12-05
+
+Locked state tokens (D66, answers Q16). No JSON shape changes and no fixture changes its verdict.
+
+### Behaviour to adopt
+
+- **D66:** only the backend that owns a table or form issues a `lockedState` token: a handle (at least 128 CSPRNG bits or a server-MACed reference, nothing readable in clear), never the state, bound to actor, login session, target, use and, for locked form values, the record. Every change of the authenticated actor revokes the login session's tokens; rotation keeps the old token for a grace period; `expiresAt` is a hint. A client returns the latest token unchanged, never persists it outside the Inertia page object and never retries a refused request without it. The token is not a credential: session, CSRF, ability and scope come first, the token is resolved before value validation, the `updatedAt` comparison and side effects. Without a token the stored state is used as before; a token the server cannot resolve gets one indistinguishable refusal: a run `422` under the command key, a form submit like a failed save (303 of D20 or 422), never a 409.
+
+### Changed
+
+- The `lockedState` description in `common.schema.json`, the `runRequest`, `selection` and `saveRequest` descriptions (and the generated `types/index.d.ts`), `docs/02-schema-contract.md` §5 and §8.3, the Q list intro of `docs/decisions.md`; Q16 is resolved (also in `docs/backlog.md`).
+
+### Known gaps
+
+- No access case covers an unresolvable, cross-actor, cross-table or cross-record token, or a refused form submit (not 409), yet: the case DSL cannot issue or capture a token between steps.
+
 ## [0.5.0-alpha.8] - 2026-12-05
 
 Layout default (D65, answers open question 9). No JSON shape changes and no fixture changes its verdict.
