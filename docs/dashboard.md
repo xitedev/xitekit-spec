@@ -221,7 +221,7 @@ Inertia visits are the primary protocol of preset endpoints (D22). A JSON client
 | an Inertia visit | `303 See Other` to the form page, no `Retry-After` on the redirect | in `props.errors` of the next visit, one string under one key: `email` on `auth.*` presets, a field path the server chooses on other forms |
 | a JSON client (`X-Xitekit: 1`) | `429 Too Many Requests`, `Retry-After` in whole seconds (rounded up, at least 1) | the body `{message}` (`common.schema.json#/$defs/errorBody`) |
 
-No password comes back in either answer (D20). `page/valid/auth-login-throttled.json` is the visit after the 303; `common/defs/errorBody/valid/too-many-attempts.json` a 429 body. The case formats cannot carry `Retry-After` or a rate limit yet (open question 14 in `docs/decisions.md`).
+No password comes back in either answer (D20). `page/valid/auth-login-throttled.json` is the visit after the 303; `common/defs/errorBody/valid/too-many-attempts.json` a 429 body. The access case `access/rate-limited-submit` runs both answers, `Retry-After` included (D47).
 
 **Errors without a field (D27).** A renderer MUST show every error whose key matches no rendered field (the field's `name`, the `<name>_confirmation` input of a field with `confirmation: true`, or a path below the name such as `name.uk`) in the form-level error alert, as escaped plain text; hidden inputs and `visible: false` fields count as not rendered. There is no reserved form-level key. So the throttle message under `email` is visible on an `auth.twofactor` form, which has no `email` field.
 

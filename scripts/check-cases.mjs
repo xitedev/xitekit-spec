@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fixturesDir, listFiles, loadJson, passwordFieldNames, readText, rel, root } from "./lib.mjs";
 
-// §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41 and D42); every backend must pass all of them, so losing one is a failure.
+// §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
   "action-per-row-policy",
   "column-hidden",
@@ -19,6 +19,7 @@ const REQUIRED_ACCESS_CASES = [
   "page-form-errors",
   "reorder-policy",
   "reveal-audit",
+  "rate-limited-submit",
   "scoping",
   "table-query-rules",
 ];
@@ -487,6 +488,88 @@ function lintTableVisits(where, input, request, actorName, protocol) {
   }
 }
 
+/** Expected response header of a protocol step, by case-insensitive name: a string, `null` (must be absent) or undefined (not compared). */
+const expectedHeader = (step, name) => {
+  const entry = Object.entries(step.headers ?? {}).find(([key]) => key.toLowerCase() === name.toLowerCase());
+  return entry?.[1];
+};
+
+/**
+ * D26, D47: `Retry-After` in expected response headers is whole seconds, at least 1, and only on
+ * a 429; a 303 never carries one (it may pin its absence with `null`).
+ */
+function lintRetryAfter(where, actorName, protocol) {
+  for (const step of protocol.steps) {
+    const value = expectedHeader(step, "Retry-After");
+    if (typeof value !== "string") continue;
+    if (step.status !== 429) {
+      fail(where, `step ${step.id}: only a 429 carries Retry-After, not a ${step.status}, for ${actorName} (D26)`);
+    } else if (!/^[1-9][0-9]*$/.test(value)) {
+      fail(where, `step ${step.id}: Retry-After is whole seconds, at least 1, not ${JSON.stringify(value)}, for ${actorName} (D26)`);
+    }
+  }
+}
+
+/**
+ * D26, D47: a declared `throttle` ({maxAttempts, decaySeconds, key?}) on the form or a command.
+ * Calls to its endpoint are counted per actor in step order, every answer included; the calls
+ * after `maxAttempts` are refused: an Inertia visit gets 303 that pins `Retry-After: null`, and a
+ * form's next step is the visit whose `props.errors` has `key` (default `email`); a JSON client
+ * gets 429 with `Retry-After` equal to `decaySeconds` (the clock is frozen). Earlier calls are
+ * never answered 429.
+ */
+function lintThrottle(where, input, request, actorName, protocol) {
+  const limits = [];
+  const form = input?.form;
+  if (form?.throttle) {
+    limits.push({
+      what: `form ${form.id}`,
+      throttle: form.throttle,
+      page: form.mode === "page" ? form.url : undefined,
+      matches: (step) => (step.method === "POST" && pathOf(step.url) === form.endpoint) || (step.method === "PUT" && pathOf(step.url).startsWith(`${form.endpoint}/`)),
+    });
+  }
+  const table = input?.table;
+  for (const command of table?.commands ?? []) {
+    if (!command.throttle) continue;
+    const suffix = command.scope === "bulk" ? "actions" : "buttons";
+    const target = `${table.endpoint}/${suffix}/${encodeURIComponent(command.key)}`;
+    limits.push({ what: `command ${command.key}`, throttle: command.throttle, matches: (step) => step.method === "POST" && pathOf(step.url) === target });
+  }
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const { what, throttle, page, matches } of limits) {
+    let calls = 0;
+    request.steps.forEach((step, i) => {
+      if (!matches(step)) return;
+      calls += 1;
+      const answer = answers.get(step.id);
+      if (!answer) return;
+      const inertia = headerOf(step, "X-Inertia") === "true";
+      if (calls <= throttle.maxAttempts) {
+        if (answer.status === 429) fail(where, `step ${step.id}: call ${calls} of ${what} is within maxAttempts ${throttle.maxAttempts}, so it is not rate-limited, for ${actorName} (D47)`);
+        return;
+      }
+      if (!inertia) {
+        if (answer.status !== 429 || expectedHeader(answer, "Retry-After") !== String(throttle.decaySeconds)) {
+          fail(where, `step ${step.id}: call ${calls} of ${what} is over maxAttempts ${throttle.maxAttempts}: a JSON client gets 429 with Retry-After ${throttle.decaySeconds}, for ${actorName} (D26, D47)`);
+        }
+        return;
+      }
+      if (answer.status !== 303 || expectedHeader(answer, "Retry-After") !== null) {
+        fail(where, `step ${step.id}: call ${calls} of ${what} is over maxAttempts ${throttle.maxAttempts}: an Inertia visit gets 303 and the step pins "Retry-After": null, for ${actorName} (D26, D47)`);
+        return;
+      }
+      if (page === undefined || answer.location !== page) return;
+      const key = throttle.key ?? "email";
+      const next = request.steps[i + 1];
+      const visit = next && answers.get(next.id);
+      if (!visit?.body?.props?.errors || !(key in visit.body.props.errors)) {
+        fail(where, `step ${next?.id ?? step.id}: the visit after a rate-limited submit of ${what} carries the message under ${key} in props.errors, for ${actorName} (D26, D27)`);
+      }
+    });
+  }
+}
+
 /** Whether the runner sends `X-Xitekit: 1` on a step (D24): explicitly, or by default on a step without headers. */
 const sendsXitekit = (step) => step.headers === undefined || headerOf(step, "X-Xitekit") === "1";
 
@@ -614,6 +697,8 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintTableVisits(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
+    lintRetryAfter(`${where}/expected.${actor}.protocol.json`, actor, protocol);
+    lintThrottle(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);

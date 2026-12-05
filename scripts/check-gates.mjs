@@ -834,5 +834,59 @@ mustFail("S2 table-query-rules directory deleted", "cases", [TQR], () => {
   rmSync(at(TQR), { recursive: true });
 }, "required access case is missing");
 
+// D47: expected response headers and declared rate limits in the case DSL.
+const RLS = "fixtures/access/rate-limited-submit";
+const RLS_PROTOCOL = `${RLS}/expected.member.protocol.json`;
+const rlsStep = (protocol, id) => protocol.steps.find((step) => step.id === id);
+mustFail("D47 case: JSON client over the limit answered 422", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  Object.assign(rlsStep(protocol, "save-json-client"), { status: 422, schema: "validation-error.schema.json", body: { errors: { password: ["New password is required."] } } });
+  delete rlsStep(protocol, "save-json-client").headers;
+}), "step save-json-client: call 3 of form profile.password is over maxAttempts 1: a JSON client gets 429 with Retry-After 60, for member");
+mustFail("D47 case: Retry-After not equal to decaySeconds", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-json-client").headers = { "Retry-After": "59" };
+}), "step save-json-client: call 3 of form profile.password is over maxAttempts 1");
+mustFail("D47 case: Retry-After that is not whole seconds", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-json-client").headers = { "Retry-After": "Fri, 04 Dec 2026 12:01:00 GMT" };
+}), "step save-json-client: Retry-After is whole seconds, at least 1");
+mustFail("D47 case: the throttled 303 carries Retry-After", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-throttled").headers = { "Retry-After": "60" };
+}), "step save-throttled: only a 429 carries Retry-After, not a 303, for member");
+mustFail("D47 case: the throttled 303 does not pin the missing Retry-After", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  delete rlsStep(protocol, "save-throttled").headers;
+}), "step save-throttled: call 2 of form profile.password is over maxAttempts 1: an Inertia visit gets 303 and the step pins \"Retry-After\": null");
+mustFail("D47 case: the visit after the throttled submit lacks the throttle key", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  const step = rlsStep(protocol, "after-throttled");
+  step.body.props.errors = { password: "Too many attempts." };
+  step.ignore = ["/props/errors/password"];
+}), "step after-throttled: the visit after a rate-limited submit of form profile.password carries the message under current_password");
+mustFail("D47 case: a call within maxAttempts answered 429", "cases", [`${RLS}/input.json`], () => editJson(`${RLS}/input.json`, (input) => {
+  input.form.throttle.maxAttempts = 3;
+}), "step save-json-client: call 3 of form profile.password is within maxAttempts 3, so it is not rate-limited");
+mustFail("D47 case: Location listed in the expected headers", "schema", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-throttled").headers = { "Retry-After": null, Location: "/profile/password" };
+}), "expected valid, but failed: access/rate-limited-submit/expected.member.protocol.json");
+mustPass("D47 case: lower-case expected header names", "cases", [RLS_PROTOCOL], () => editJson(RLS_PROTOCOL, (protocol) => {
+  rlsStep(protocol, "save-throttled").headers = { "retry-after": null };
+  rlsStep(protocol, "save-json-client").headers = { "retry-after": "60" };
+}));
+mustFail("D47 case: a throttled command whose JSON call over the limit is not 429", "cases", [`${APR}/input.json`], () => editJson(`${APR}/input.json`, (input) => {
+  input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, maxAttempts: 1 };
+}), "step publish-foreign: call 2 of command publish is over maxAttempts 1: a JSON client gets 429 with Retry-After 30, for admin");
+mustPass("D47 case: a throttled command answered 429 with Retry-After", "cases", [`${APR}/input.json`, `${APR}/expected.admin.protocol.json`, `${APR}/expected.manager.protocol.json`, `${APR}/expected.readonly.protocol.json`], () => {
+  editJson(`${APR}/input.json`, (input) => {
+    input.table.commands.find((c) => c.key === "publish").throttle = { decaySeconds: 30, maxAttempts: 1 };
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${APR}/expected.${actor}.protocol.json`, (protocol) => {
+      const step = aprStep(protocol, "publish-foreign");
+      for (const key of Object.keys(step)) if (key !== "id") delete step[key];
+      Object.assign(step, { status: 429, headers: { "Retry-After": "30" } });
+    });
+  }
+});
+mustFail("S2 rate-limited-submit directory deleted", "cases", [RLS], () => {
+  rmSync(at(RLS), { recursive: true });
+}, "required access case is missing");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

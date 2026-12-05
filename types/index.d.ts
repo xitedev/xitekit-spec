@@ -554,6 +554,7 @@ export type CaseForm = {
    * @minItems 1
    */
   fields: [CaseFormField, ...CaseFormField[]];
+  throttle?: CaseThrottle;
 };
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
@@ -618,6 +619,12 @@ export type CaseProtocolStep = {
   id: string;
   status: 200 | 201 | 204 | 302 | 303 | 400 | 403 | 404 | 409 | 422 | 429;
   location?: LocalHref2;
+  /**
+   * Expected response headers, by name (compared case-insensitively). Only the listed headers are compared: a string value must equal the header's value exactly, `null` means the header must be absent. `Location` is not listed here; it is `location`. `Retry-After` is whole seconds (`"60"`), computed against the case's frozen `clock`; a rate-limited JSON client's 429 carries it, the 303 to an Inertia visit must not (`"Retry-After": null`, D26, D47).
+   */
+  headers?: {
+    [k: string]: string | null | undefined;
+  };
   /**
    * Schema of the body, relative to `schema/`, e.g. `reveal.schema.json` or `command.schema.json#/$defs/runStarted`.
    */
@@ -2058,6 +2065,7 @@ export interface CaseCommand {
       [k: string]: string | number | boolean | null | undefined;
     };
   };
+  throttle?: CaseThrottle;
 }
 /**
  * Row condition: column equals one of the values.
@@ -2071,6 +2079,20 @@ export interface CaseCondition {
    * @minItems 1
    */
   in: [string | number | boolean | null, ...(string | number | boolean | null)[]];
+}
+/**
+ * Rate limit of a form submit or a command call, so a runner can reach it against the frozen `clock` (D26, D47). The endpoint accepts at most `maxAttempts` calls per actor within `decaySeconds`; every call counts, whatever its answer, and Inertia and JSON calls share the count. The next call is refused: an Inertia visit with 303 (no `Retry-After`) and the message in `props.errors` of the next visit under `key`, a JSON client with 429, `Retry-After` and `{message}`. With the clock frozen, `Retry-After` is exactly `decaySeconds`.
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "throttle".
+ */
+export interface CaseThrottle {
+  maxAttempts: number;
+  decaySeconds: number;
+  /**
+   * Error key of the message on the Inertia path (D27): default `email`, the key of the `auth.*` presets; a form without a preset names the key its backend chooses, a command uses its command key.
+   */
+  key?: string;
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -2172,7 +2194,7 @@ export interface TableWidgetFeatures {
   selection?: boolean;
 }
 /**
- * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited submit of a JSON client, docs/decisions.md D26) always has that body, so a 429 step without a body expects exactly `{message}`. Response headers other than `Location` (such as the `Retry-After` of a 429) are not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.
+ * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited submit of a JSON client, docs/decisions.md D26) always has that body, so a 429 step without a body expects exactly `{message}`. A step compares the response headers it lists in `headers` (names case-insensitively, values exactly; `null` means the header must be absent) and `Location` through `location`; other headers are not compared (D47). Runners apply the case `leaks` to the actual responses of every step, error bodies included.
  */
 export interface CaseProtocol {
   /**
