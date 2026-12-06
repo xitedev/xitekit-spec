@@ -136,7 +136,7 @@
           "$ref": "common.schema.json#/$defs/attrs"
         },
         "rules": {
-          "description": "Client-side validation hints only; the server is the source of truth.",
+          "description": "Client-side validation hints only; the server is the source of truth. Same vocabulary and rules as the form's `rulesClient` (D84); a renderer applies the union of both.",
           "type": "array",
           "items": {
             "type": "string",

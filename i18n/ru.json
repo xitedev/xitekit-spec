@@ -91,6 +91,7 @@
   "ui.action.stay": "Остаться",
   "ui.action.submit": "Отправить",
   "ui.chart.empty": "Нет данных",
+  "ui.chart.label": "Подпись",
   "ui.chart.max": "Максимум",
   "ui.chart.min": "Минимум",
   "ui.chart.show_chart": "Показать графиком",

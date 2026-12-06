@@ -91,6 +91,7 @@
   "ui.action.stay": "Stay",
   "ui.action.submit": "Submit",
   "ui.chart.empty": "No data",
+  "ui.chart.label": "Label",
   "ui.chart.max": "Maximum",
   "ui.chart.min": "Minimum",
   "ui.chart.show_chart": "Show as chart",

@@ -91,6 +91,7 @@
   "ui.action.stay": "Залишитися",
   "ui.action.submit": "Надіслати",
   "ui.chart.empty": "Немає даних",
+  "ui.chart.label": "Підпис",
   "ui.chart.max": "Максимум",
   "ui.chart.min": "Мінімум",
   "ui.chart.show_chart": "Показати графіком",

@@ -173,7 +173,7 @@ export type FieldBase = {
   class?: CssClass;
   attrs?: Attrs;
   /**
-   * Client-side validation hints only; the server is the source of truth.
+   * Client-side validation hints only; the server is the source of truth. Same vocabulary and rules as the form's `rulesClient` (D84); a renderer applies the union of both.
    */
   rules?: string[];
   /**
@@ -2379,7 +2379,7 @@ export interface FormBody {
    */
   fields: Field[];
   /**
-   * D84: UX hints per field; the server is the source of truth. Vocabulary: `required`, `min:<n>`, `max:<n>`, `between:<n>,<m>` (`n`, `m` safe integers or canonical decimals; a length in code points for a text input, the value for a number input, the item count for a list value), `email`, `url`, `integer`, `numeric`. A renderer ignores an unknown rule, a rule with a malformed parameter and a name that is no input of the form. A server sends only rules its own validation enforces for that input (never stricter), and never a rule that reveals data (no `in:`, `regex:`, `unique`, `exists`).
+   * D84: UX hints per field; the server is the source of truth. Vocabulary (also for a field's own `rules`): `required`, `min:<n>`, `max:<n>`, `between:<n>,<m>` (`n`, `m` safe integers or canonical decimals, `n <= m`; a length in code points for a text input, the value for a number input, the item count for a list value), `email`, `url`, `integer`, `numeric`, with the grammar and the meaning of an empty value in D84. Only `required` may block a submit; other rules only show messages. A renderer ignores an unknown rule, a rule with a malformed parameter and a name that is no input of the form. A server sends only rules its own validation enforces for that input (never stricter), and never a rule that reveals data (no `in:`, `regex:`, `unique`, `exists`).
    */
   rulesClient?: {
     [k: string]: string[] | undefined;
@@ -2798,7 +2798,7 @@ export interface ErrorBag {
   [k: string]: [string, ...string[]] | undefined;
 }
 /**
- * D81: `POST {endpoint}/generate/{name}` (exactly `endpoint + "/generate/" + encodeURIComponent(name)`, D25) for a field with `generator`. `values`: the current form values with password inputs, `_confirmation` twins, masked and `sensitive` fields and other secret values left out, as for `validateRequest`. `key` (D70): the form's `model.key` when it edits a stored record. Plain JSON with `X-Xitekit: 1` (D24) and CSRF; never an Inertia visit.
+ * D81: `POST {endpoint}/generate/{name}` (exactly `endpoint + "/generate/" + encodeURIComponent(name)`, D25) for a field with `generator`. `values`: the current form values without password inputs and their `_confirmation` twins, masked values, `sensitive` fields, hidden inputs and values held by a D66 `locked` state. `key` (D70): the form's `model.key` when it edits a stored record; without it the server generates as for a new record. Plain JSON with `X-Xitekit: 1` (D24) and CSRF, plus `X-Xitekit-Parent` in a child form (D73); never an Inertia visit.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "generateRequest".
@@ -2808,7 +2808,7 @@ export interface FormGenerateRequest {
   key?: Key;
 }
 /**
- * D81: answer of `POST {endpoint}/generate/{name}`: `200` with `Cache-Control: no-store` and the generated `value` (plain text, at most the field's `maxLength`; a renderer drops a longer one). Failures: 400 without `X-Xitekit`, 404 when the field or its generator is unknown to this actor and form, 403 without the form's save ability, 422 `validation-error` when the generator needs a value it lacks (under that field's key), 429 with `Retry-After` and `errorBody`, 401/419 session.
+ * D81: answer of `POST {endpoint}/generate/{name}`: `200` with `Cache-Control: no-store` and the generated `value` (plain text, at most the field's `maxLength`; a renderer drops a longer one). Failures: 400 without `X-Xitekit`, 404 when the field or its generator is unknown to this actor and form or the save would not write the field (D70 item 3) or a child-form handle is unresolvable (D73), 403 without the form's save ability, 422 `validation-error` when the generator needs a value it lacks (under that field's key), 429 with `Retry-After` and `errorBody`, 401/419 session.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "generateResponse".

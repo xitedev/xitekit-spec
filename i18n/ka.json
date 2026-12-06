@@ -91,6 +91,7 @@
   "ui.action.stay": "დარჩენა",
   "ui.action.submit": "გაგზავნა",
   "ui.chart.empty": "მონაცემები არ არის",
+  "ui.chart.label": "წარწერა",
   "ui.chart.max": "მაქსიმუმი",
   "ui.chart.min": "მინიმუმი",
   "ui.chart.show_chart": "დიაგრამად ჩვენება",
