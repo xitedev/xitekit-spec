@@ -52,6 +52,9 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **Done** when `SPEC_VERSION` on `main` is `0.3.0-alpha.2`. Until then: do not start a second copy. |
 | SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | — | **Done** in `0.4.0-alpha.0` (XIT-088, #7): D54 detail page, D55 stat value types, D56 lazy stats. Follow-up: access cases once the case DSL can declare them. |
 | SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | One question per PR. **Done so far:** D57 integer keys ≤ 2^53−1 (XIT-091, #8, `0.5.0-alpha.0`, breaking); D58 options `values[name]=` encoding (XIT-096, #9, `0.5.0-alpha.1`); D59 modal commands (XIT-097, #10, `0.5.0-alpha.2`); D60 tags / text_list values, Q18 (XIT-099, #11, `0.5.0-alpha.3`); D61 `nullable` on every filter (XIT-100, #12, `0.5.0-alpha.4`); D62 default widget `span`, question 12 (XIT-101, #13, `0.5.0-alpha.5`); D63 `attrs` on `select`, question 19 (XIT-102, #14, `0.5.0-alpha.6`); D64 `delta.label`, question 8 (XIT-103, #15, `0.5.0-alpha.7`); D65 layout default `guest`, question 9 (XIT-104, #16, `0.5.0-alpha.8`); D66 `state.token` issue and rotation, Q16 (XIT-105, #17, `0.5.0-alpha.9`); D67 `model.version`, question 2 (XIT-106, #18, `0.5.0-alpha.10`); D68 breaking batch, questions 10 (rest), 13, 15, 18, 22, 23 (XIT-107, #19, `0.6.0-alpha.0`, **breaking**, owner approved); D69 upload answer and `file` / `media_gallery` value (XIT-121, #20, `0.6.0-alpha.1`); D70 `key` in `validateRequest` and D71 translatable values of every type (XIT-138, `0.6.0-alpha.2`). |
+| XIT-151 | Several interactive tables on one page: a query namespace per table widget | P1 | — | **Now.** Additive. |
+| XIT-152 | Child forms: open a related form from a form, pass parameters, return the created record, guard unsaved changes | P1 | — | **Now** (after XIT-151 or in parallel; separate PR). Additive. |
+| XIT-153 | Security model chapter (secure by default) and live menu badge counts | P1 | Best after XIT-151 and XIT-152, so the chapter covers them | **Now.** Additive unless a rule turns out to need a schema rejection; ask before a breaking change. |
 | — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
 Priority: **P0** is what a downstream Rust app needs to launch the auth flow and the dashboard (for the spec, that work is XIT-077). **P1** is the next contract slice those apps already workaround. **P2** can wait.
@@ -96,6 +99,71 @@ Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14�
 | VR6, VR7, VR9, RR13 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | **Decided:** D53 |
 
 Still open on `main` and **not** scheduled as a launch task (see SPEC-2): ~~Q16~~ (`state.token`; resolved by D66), ~~Q18~~ (resolved by D60), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), ~~2~~ (optimistic lock precision; resolved by D67), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), ~~8~~ (delta comparison period; resolved by D64), ~~9~~ (layout without `shared.xk.layout`; resolved by D65), ~~10~~ (fractional and large numbers; resolved by D57 and D68), ~~12~~ (widget width without `span`; resolved by D62), ~~13~~ (which display links may leave the app; resolved by D68), ~~19~~ (`attrs` on a `select`; resolved by D63).
+
+---
+
+## XIT-151 — Several interactive tables on one page
+
+- **Priority:** P1 (owner requirement: several tables with filters, search, sort and pagination on one page is a must).
+- **Dependencies:** none. **Can start:** now. One decision, next free D-number.
+
+### Context
+
+A dashboard or detail page can already hold several lazy table widgets with `features` (filters, search, sort, pagination). Their state is sent only on the lazy `url`; "the page's own query string is never touched" (dashboard.md, open question 7). So a reload, a back/forward navigation or a shared link loses every widget's filters, page and search. Embedded widgets cannot paginate at all.
+
+### Scope
+
+- A query namespace per lazy table widget in the page URL: `{widgetId}[filter][x]`, `{widgetId}[sort]`, `{widgetId}[page]`, `{widgetId}[perPage]`, `{widgetId}[search]`, `{widgetId}[search][field]`, `{widgetId}[strict]`. Bare keys keep their meaning for the one page table of a table page.
+- The renderer writes widget state to the page URL (replacing the history entry, no request to the page URL) and reads it back on load, reload and back/forward, then sends it to the lazy `url` as bare parameters. The page server ignores namespaced parameters; the widget endpoint keeps all its checks (D41, D42, D48: a bad restored value is a 422 the widget shows, not a broken page).
+- Mapping vectors (page query + widget + features → lazy request query, and back) so renderers can test the encoding.
+- Update dashboard.md (features, open question 7), detail.md, §3 of docs/02, CHANGELOG, version.
+
+Out of scope: embedded widgets with pagination/sort/filters/search (use a lazy widget), widget refresh (open question 5), tables of other kinds on a table page.
+
+### Security
+
+URL state holds only what the page table already puts in its URL (filter values, search terms, sort, page). No token, selection or locked state ever goes into the URL (D66). A namespaced value is untrusted input to the widget endpoint exactly like a bare one.
+
+---
+
+## XIT-152 — Child forms and the unsaved-changes guard
+
+- **Priority:** P1 (owner requirement).
+- **Dependencies:** none. **Can start:** now. One decision.
+
+### Context
+
+`async_select` `create` / `edit` open a related form, and §5 of the draft says the saved `{value, label}` goes back into the parent field, but the contract has no `parent` (D59 dropped it), no way to pass the parent's current values, no depth limit, and `confirmDirtyClose` covers only closing a modal: leaving a page form with unsaved changes is unguarded.
+
+### Scope
+
+- Child forms open as a modal stack over the parent form (page or modal); the parent stays mounted with its values, so closing the child returns to it unchanged.
+- Parameters: `formRef.fill` as today, plus values taken from the parent's current values (a map child field → parent field), with the D58 encoding.
+- An opaque server-issued `parent` reference on the `formRef` (D66 hygiene: a handle, bound to actor, login session, parent form, field, record and depth; never in storage or logs), sent on the child load and echoed by the child save, so the server can bind the child to the parent context without trusting client values.
+- The answer back: the child's `saveResponse.model` `{key, label}` becomes the parent field's value (single) or is added (multiple); an `edit` child updates the label; dependent fields resolve as after a user change.
+- A depth limit enforced by the client and by the server.
+- Unsaved-changes guard: page forms ask before an Inertia navigation away or an unload when dirty; a stack of modals asks for each dirty form it would close. Reuse `ui.state.unsaved_changes`.
+
+### Security
+
+The child server never trusts parent context from the client: everything it binds comes from resolving `parent`. Fill values are still filtered by the allowlist (§6a.6). A `parent` that cannot be resolved gets one uniform refusal. Access is re-checked on every load and save.
+
+---
+
+## XIT-153 — Security model chapter and live menu badges
+
+- **Priority:** P1 (owner: the UI goes to a client cabinet for ordinary users; key leaks and access checks must be rock-solid and live in the core).
+- **Dependencies:** best after XIT-151 and XIT-152. **Can start:** now.
+
+### Scope
+
+- `docs/security.md`: one normative chapter that collects and completes the rules spread over §6a, D20, D24, D25, D66, D69, D70 and the rest: no secret in props, shared props, URLs, client storage, logs, telemetry or error bodies; server-side authorization on every endpoint (page, table data, lazy widgets, options, resolve, validate, load, save, upload, reveal, commands, selection, reorder, palette, notifications); uniform refusals that do not reveal existence; a conformance checklist for backends and renderers.
+- One-time display of a created secret (an API key shown once after creation) if it fits without a new endpoint; otherwise an open question.
+- Live menu badge counts (`shared.xk.menu` badges refreshed without a full reload), if small; otherwise a separate decision.
+
+### Security
+
+This is the security task. A Fable review focused on leaks and authorization is required.
 
 ---
 
