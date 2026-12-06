@@ -55,6 +55,9 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | XIT-151 | Several interactive tables on one page: opt-in query namespace per lazy table widget (D72) | P1 | — | **Done** in `0.6.0-alpha.3` (D72): `features.history`. Additive on the wire; amends D14. |
 | XIT-152 | Child forms: open a related form from a form, pass parameters, return the created record, guard unsaved changes | P1 | — | **Done** in `0.6.0-alpha.4` (D73): `fillFrom`, `parent` handle in `X-Xitekit-Parent`, answer back, depth 3, `page.confirmDirtyLeave`. Additive. |
 | XIT-153 | Security model chapter (secure by default, D74), then live menu badge counts (D75, own PR) | P1 | — | D74 **done** in `0.6.0-alpha.5` (`docs/security.md`, `saveResponse.secret`, serialized widget queries). D75 **now**. |
+| SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, account enumeration | P1 | case DSL support for those endpoints | After D74. One PR per group. |
+| SEC-2 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; cases for upload and media access and child-form handles | P1 | case DSL multipart and nested forms | After D74. |
+| SEC-3 | Package follow-ups of `docs/security.md`: headers, history keys, CORS, the one-time secret dialog, signed media URLs (xitekit-rs, xitekit-vue backlogs) | P1 | — | Now, in the package repositories. |
 | — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
 Priority: **P0** is what a downstream Rust app needs to launch the auth flow and the dashboard (for the spec, that work is XIT-077). **P1** is the next contract slice those apps already workaround. **P2** can wait.
