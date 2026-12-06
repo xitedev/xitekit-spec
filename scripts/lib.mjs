@@ -380,11 +380,17 @@ export function inputNameProblems(form) {
 }
 
 /**
- * D73: `fillFrom` of a form field's `create` / `edit` ref names fields of the same form, never a
- * password, hidden, masked, `sensitive`, `file`, `media_gallery` or `component` field, whose current
- * value must not travel as fill.
+ * D73: `fillFrom` of a form field's `create` / `edit` ref names fields of the same form whose
+ * value is key-like (an allowlist: option, boolean, number, date and time types), never masked,
+ * `sensitive` or statically `visible: false`. Free text and personal data never travel as fill,
+ * because fill goes into the load query and so into access logs.
  */
-const CHILD_SOURCE_BANNED = new Set(["file", "media_gallery", "component"]);
+const CHILD_SOURCE_TYPES = new Set(["select", "async_select", "radio", "checkbox", "boolean", "datetime", "time"]);
+function childSourceAllowed(field) {
+  if (field.masked === true || field.sensitive === true || field.visible === false) return false;
+  if (field.type === "text") return field.inputType === "number";
+  return CHILD_SOURCE_TYPES.has(field.type);
+}
 export function childRefProblems(form) {
   if (!form || typeof form !== "object" || !Array.isArray(form.fields)) return [];
   const byName = new Map(form.fields.filter((f) => typeof f?.name === "string").map((f) => [f.name, f]));
@@ -397,9 +403,7 @@ export function childRefProblems(form) {
         const parent = byName.get(source);
         const where = `field ${field.name} ${ref}.fillFrom.${child}`;
         if (!parent) problems.push(`${where}: ${source} is not a field of this form (D73)`);
-        else if (CHILD_SOURCE_BANNED.has(parent.type) || parent.masked === true || parent.sensitive === true || (parent.type === "text" && (parent.inputType === "password" || parent.inputType === "hidden"))) {
-          problems.push(`${where}: ${source} may not be sent as fill (D73)`);
-        }
+        else if (!childSourceAllowed(parent)) problems.push(`${where}: ${source} may not be sent as fill (D73)`);
       }
     }
   }
@@ -408,19 +412,28 @@ export function childRefProblems(form) {
 
 /**
  * D73: `fillFrom` and `parent` belong only to the `create` / `edit` refs of an `async_select`
- * field. Anywhere else (row, toolbar, detail and widget commands, table forms, columns) they are
- * invalid.
+ * entry of a form's `fields`. Anywhere else (row, toolbar, detail and widget commands, table
+ * forms, columns, filters) they are invalid. Free-form data (`values`, `selected`, `props`) is
+ * not walked.
  */
-export function childRefPlacementProblems(value, path = "$", allowed = false) {
-  if (Array.isArray(value)) return value.flatMap((item, i) => childRefPlacementProblems(item, `${path}[${i}]`, false));
+const FREE_FORM = new Set(["values", "selected", "props"]);
+export function childRefPlacementProblems(value, path = "$", allowed = false, inFields = false) {
+  if (Array.isArray(value)) {
+    return value.flatMap((item, i) => {
+      const fieldRefs = inFields && item?.type === "async_select";
+      if (!fieldRefs) return childRefPlacementProblems(item, `${path}[${i}]`, false);
+      return Object.entries(item).flatMap(([key, child]) =>
+        childRefPlacementProblems(child, `${path}[${i}].${key}`, key === "create" || key === "edit"));
+    });
+  }
   if (!value || typeof value !== "object") return [];
   const problems = [];
   if (!allowed && typeof value.form === "string" && ("fillFrom" in value || "parent" in value)) {
     problems.push(`${path}: fillFrom and parent are only for create / edit refs of an async_select field (D73)`);
   }
   for (const [key, child] of Object.entries(value)) {
-    const fieldRef = value.type === "async_select" && (key === "create" || key === "edit");
-    problems.push(...childRefPlacementProblems(child, `${path}.${key}`, fieldRef));
+    if (FREE_FORM.has(key)) continue;
+    problems.push(...childRefPlacementProblems(child, `${path}.${key}`, false, key === "fields"));
   }
   return problems;
 }

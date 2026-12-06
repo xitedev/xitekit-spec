@@ -607,6 +607,27 @@ mustFail("validate: D73 child ref rule dropped for page forms", "schema", ["scri
   writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(payload), ...childRefProblems(payload)];", "...inputNameProblems(payload)];"));
 }, "expected invalid, but passed: page/invalid/form-child-fill-from-unknown.json");
 
+mustFail("lib: D73 fill source ban dropped (masked)", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("field.masked === true || ", ""));
+}, "expected invalid, but passed: form/invalid/child-fill-from-masked.json");
+mustFail("lib: D73 fill source ban dropped (sensitive)", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("field.sensitive === true || ", ""));
+}, "expected invalid, but passed: form/invalid/child-fill-from-sensitive.json");
+mustFail("lib: D73 fill source ban dropped (visible)", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace(" || field.visible === false", ""));
+}, "expected invalid, but passed: form/invalid/child-fill-from-invisible.json");
+mustFail("lib: D73 fill source ban dropped (text)", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("return field.inputType === \"number\";", "return true;"));
+}, "expected invalid, but passed: form/invalid/child-fill-from-text.json");
+mustFail("lib: D73 fill source ban dropped (type allowlist)", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("return CHILD_SOURCE_TYPES.has(field.type);", "return true;"));
+}, "expected invalid, but passed: form/invalid/child-fill-from-textarea.json");
+
 // D20: page-form errors come back by 303 and the next visit; password values never come back.
 const PROFILE_PASSWORD = "fixtures/auth/valid/profile-password.json";
 const PAGE_ERRORS = "fixtures/page/valid/auth-login-errors.json";

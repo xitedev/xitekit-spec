@@ -413,7 +413,7 @@
           }
         },
         "fillFrom": {
-          "description": "D73: prefill from the opening form's current values: child field name → field name of the opening form. The client sends each as `fill[<child name>]` with the D58 encoding of the parent field's current value (an object is not sent); on the same child name `fillFrom` wins over `fill`. Only on the `create` and `edit` refs of an `async_select` field (`check:schema`); the named parent field is a field of the same form and never a password, hidden, masked, `sensitive`, `file`, `media_gallery` or `component` field (`check:schema`). The values are untrusted fill: the server applies its fill allowlist (§6a.6).",
+          "description": "D73: prefill from the opening form's current values: child field name → field name of the opening form. The client sends each as `fill[<child name>]` with the D58 encoding of the parent field's current value (an object is not sent); on the same child name `fillFrom` wins over `fill`. Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). The fill goes into the load query, so a source is key-like: `select`, `async_select`, `radio`, `checkbox`, `boolean`, `datetime`, `time` or a number `text`, never masked, `sensitive` or `visible: false` (`check:schema`). The values are untrusted fill: the server applies its fill allowlist (§6a.6).",
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/name"
@@ -600,7 +600,7 @@
     },
     "parentHandle": {
       "title": "ParentHandle",
-      "description": "D73: opaque server-issued handle that binds a child form to the form that opened it (actor, login session, parent form id, field, ref, child form id, parent record or parent load, depth). D66 hygiene: at least 128 bits from a CSPRNG or a reference with a 128-bit MAC, no identifier in clear. The client sends it only in the `X-Xitekit-Parent` request header on the child form's own calls, never in a URL or body, never persisted beyond the Inertia page object or the loaded form, never logged; servers and proxies do not log the header.",
+      "description": "D73: opaque server-issued handle that binds a child form to the form that opened it (actor, login session, parent form id, field, ref, child form id, parent record or parent load, depth). D66 hygiene: at least 128 bits from a CSPRNG or a reference with a 128-bit MAC, no identifier in clear; never rotated, alive as long as the login session and the parent record. The server re-checks the parent's ability and scope on every call. The client sends it only in the `X-Xitekit-Parent` request header on the child form's own calls, never in a URL or body, never persisted beyond the Inertia page object or the loaded form, never logged; servers and proxies do not log the header.",
       "type": "string",
       "pattern": "^[A-Za-z0-9._~-]+$",
       "minLength": 22,

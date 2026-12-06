@@ -32,7 +32,8 @@
         "fill": {
           "name": "$q"
         },
-        "form": "admin.brands.modal-form"
+        "form": "admin.brands.modal-form",
+        "parent": "parent.example.handle-0003"
       },
       "edit": null,
       "label": "Brand",

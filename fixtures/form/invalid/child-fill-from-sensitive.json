@@ -6,6 +6,7 @@
   "endpoint": "/_xk/form/admin.items.create-form",
   "fields": [
     {
+      "inputType": "number",
       "label": "Phone",
       "name": "contact_email",
       "sensitive": true,

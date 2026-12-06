@@ -11,13 +11,13 @@
       "dependsOn": [],
       "disabled": false,
       "help": "Shown in lists.",
+      "inputType": "number",
       "label": "Name",
       "mask": {
         "keep": 4,
         "kind": "phone"
       },
       "masked": true,
-      "maxLength": 120,
       "name": "name",
       "placeholder": null,
       "prepend": null,
