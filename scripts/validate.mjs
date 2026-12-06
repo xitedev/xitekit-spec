@@ -23,6 +23,7 @@ import {
   caseInputProblems,
   twoFactorResponseProblems,
   chartProblems,
+  paletteProblems,
 } from "./lib.mjs";
 
 let failed = 0;
@@ -99,6 +100,7 @@ function payloadProblems(ref, value) {
   if (ref === "dashboard#/$defs/chartWidgetResponse") return chartProblems("lazy chart", value);
   if (ref === "dashboard#/$defs/chart") return chartProblems(`chart ${value?.id}`, value?.data, value?.chart, value?.xType);
   if (ref === "auth#/$defs/twoFactorResponse") return twoFactorResponseProblems(value);
+  if (ref === "shared-props#/$defs/paletteResponse") return paletteProblems(value);
   if (ref === "form#/$defs/resolveResponse") return [...passwordValueProblems(value), ...inputNameProblems(value)];
   // The Xitekit page carries the payload in props.schema; the payload's own rules apply there too.
   if (ref === "page") {

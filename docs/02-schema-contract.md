@@ -25,8 +25,8 @@
   "title": "Бренди",
   "endpoint": "/_xk/table/admin.cars.brands", // дії, вибір, options
   "can": { "create": true, "update": true, "delete": false, "restore": false },
-  "createForm": { "form": "admin.cars.brand-modal-form", "mode": "modal" },
-  "editForm":   { "form": "admin.cars.brand-modal-form", "mode": "modal" },
+  "createForm": { "form": "admin.cars.brand-modal-form", "mode": "modal" }, // застаріло (D80): modal-команда
+  "editForm":   { "form": "admin.cars.brand-modal-form", "mode": "modal" }, // застаріло (D80): row modal-команда
   "columns": [
     { "type": "id", "name": "id", "title": "ID", "sortable": true, "width": 1, "showRoute": null },
     { "type": "image", "name": "brand_logo", "thumbnail": "thumb" },
@@ -146,7 +146,7 @@
 | `resetTable` | GET без параметрів | сервер знову застосовує `default` фільтрів (D36) |
 | Вибір рядків | `POST {endpoint}/selection` `{op: add\|remove\|all\|clear\|toggleShowSelected, keys[]}` (стан у сесії, scope = id + base URL) | `{count, showSelected}` |
 | Запуск дії | `POST {endpoint}/actions/{key}` `{fields, background:bool, state?}` → `{runId}` | нерозпізнаний `state` — 422 під ключем команди (D66) |
-| Прогрес realtime-дії | `GET {endpoint}/actions/runs/{runId}` (polling 1 с) або Reverb-канал `private-xk.run.{runId}` | `{done, total, failed, finished}` |
+| Прогрес realtime-дії | `GET {endpoint}/actions/runs/{runId}` (polling 1 с) або Reverb-канал `private-xk.run.{runId}`, подія `xk.run.progress` (D82) | `{done, total, failed, finished}` |
 | Рядкова action-кнопка | `POST {endpoint}/buttons/{key}` `{rowKey, return?}` (`buttonRequest`, D40) | див. нижче (D40) |
 | Глобальна action-кнопка (`scope: "global"`, `kind: "action"`) | `POST {endpoint}/buttons/{key}` `{return?}` (`globalButtonRequest`, D39, D40) | див. нижче (D40) |
 | Drag-сорт | `POST {endpoint}/reorder` `{op:"up"\|"down", key}` (moveUp/moveDown) або `{op:"order", keys}` (`table.schema.json#/$defs/reorderRequest`, D34) | перевірки в порядку D52: 400 (немає `X-Xitekit: 1`; тіло не відповідає `reorderRequest` або називає рядок двічі за `String(key)`, тіло `{message}`, не 422) · 404 (таблиця без `sortableRows`) · 404 (ключ поза scope) · 403 · 204 |
@@ -182,7 +182,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
       "create": { "form": "admin.product.spare-part-brand-modal-form", "fill": { "name": "$q" } },
       "edit": null }
   ],
-  "rulesClient": { "name": ["required"] },   // лише підказки для UX; істина — сервер
+  "rulesClient": { "name": ["required"] },   // лише підказки для UX; істина — сервер; словник правил — D84
   "can": { "save": true }
 }
 ```
@@ -191,7 +191,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 
 | `type` | PHP | Ключі |
 |---|---|---|
-| `text` (`inputType`) | TextField, NumberField, PasswordField, HiddenField | `prepend`, `min`, `max`, `step`, `generator` |
+| `text` (`inputType`) | TextField, NumberField, PasswordField, HiddenField | `prepend`, `min`, `max`, `step`, `generator` (D81: `POST {endpoint}/generate/{name}`) |
 | `textarea` | TextareaField | `rows` |
 | `boolean` | BooleanField | — |
 | `select` | SelectField, MultiSelectField | `options[]`, `multiple`, `searchable`, `nullable` |
@@ -236,9 +236,9 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 - **Нотифікації:**
   - flash `notify` у shared props Inertia (`xk.notify: [{type,message}]`);
   - toast у клієнті;
-  - DB-нотифікації через `/_xk/notifications` (+ Reverb або polling `poll_ms`).
+  - DB-нотифікації через `/_xk/notifications` (+ Reverb-подія `xk.notifications.changed` з `{}` (D82) або polling `poll_ms`).
 - **Меню:** `shared.xk.menu`. Сервер віддає дерево вже з виконаними `canSee` і `canSeeWhen`, з бейджами.
-- **Command palette:** `GET /_xk/palette?q=&module=` → результати модулів `{id,title,subtitle,icon,action:{url|event}}`.
+- **Command palette:** `GET /_xk/palette?q=&module=&cursor=` → `{modules:[{id,title,icon?,items:[{id,title,subtitle,icon,action:{url|event}}],cursor?}]}`; вмикається `xk.palette.search` (D79).
 - **i18n:** `shared.xk.i18n` — словники `xitekit::table.*`, `xitekit::form.*` для поточної локалі. Locale switch = `POST /_xk/locale` + full reload.
 
 ## 6a. Доступ і чутливість у контракті (сервер вирішує, клієнт лише показує)

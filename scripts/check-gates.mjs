@@ -711,6 +711,14 @@ mustFail("D78: date labels out of order", "schema", [LINE], () => editJson(LINE,
 mustFail("D78: a gauge value above max", "schema", [GAUGE], () => editJson(GAUGE, (chart) => {
   chart.data.value = 500;
 }), "value is outside min and max");
+// D79: palette module ids unique, result ids unique within a module.
+const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
+mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {
+  answer.modules[1].id = answer.modules[0].id;
+}), "palette: module id");
+mustFail("D79: one result twice in a palette module", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {
+  answer.modules[0].items[1].id = answer.modules[0].items[0].id;
+}), "palette module orders: result id");
 mustFail("lib: D78 exact decimal comparison replaced by Number()", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("const scale = Math.max(x.scale, y.scale);", "return Number(a) - Number(b);"));
