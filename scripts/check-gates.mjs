@@ -209,11 +209,11 @@ mustFail("S6 allowlist key outside fields, exact and relations", "schema", ["fix
 // feature that is off, or keeps the history-off URL rewritten, fails.
 mustFail("D72 read vector that keeps a key of a disabled feature", "vectors", ["fixtures/widget-query/namespace/case.json"], () =>
   editJson("fixtures/widget-query/namespace/case.json", (manifest) => {
-    manifest.vectors[2].expected.push(["page", "2"]);
+    manifest.vectors.find((v) => v.note === "keys of a feature that is off are dropped").expected.push(["page", "2"]);
   }), "fixtures/widget-query/namespace/case.json vectors[2]");
 mustFail("D72 write vector that touches the URL without history", "vectors", ["fixtures/widget-query/namespace/case.json"], () =>
   editJson("fixtures/widget-query/namespace/case.json", (manifest) => {
-    manifest.vectors[10].expected = [["tab", "overview"], ["orders[page]", "2"]];
+    manifest.vectors.find((v) => v.note === "without history the page URL is left as it is").expected = [["tab", "overview"], ["orders[page]", "2"]];
   }), "fixtures/widget-query/namespace/case.json vectors[10]");
 
 // Q10/S8: a CLDR mismatch is a warning by default and a failure with XK_STRICT_DATA=1.

@@ -430,13 +430,13 @@ function runSearchCase(where, dir, manifest) {
 function widgetFeatureOf(bare) {
   if (bare === "page" || bare === "perPage") return "pagination";
   if (bare === "sort") return "sort";
-  if (/^filter\[[^\]]+\](\[[^\]]*\])*$/.test(bare)) return "filters";
-  if (bare === "search" || bare === "strict" || /^search\[[^\]]+\]$/.test(bare)) return "search";
+  if (/^filter\[[^\[\]]+\](\[[^\[\]]*\])*$/.test(bare)) return "filters";
+  if (bare === "search" || bare === "strict" || /^search\[[^\[\]]+\]$/.test(bare)) return "search";
   return null;
 }
 
-const NAMESPACED_REST = /^([A-Za-z]+)\]((?:\[[^\]]*\])*)$/;
-const BARE_KEY = /^([A-Za-z]+)((?:\[[^\]]*\])*)$/;
+const NAMESPACED_REST = /^([A-Za-z]+)\]((?:\[[^\[\]]*\])*)$/;
+const BARE_KEY = /^([A-Za-z]+)((?:\[[^\[\]]*\])*)$/;
 
 /** Page query → query of the lazy widget `url`: flat string match on the prefix `{id}[`. */
 function widgetRead({ widget, features, page }) {

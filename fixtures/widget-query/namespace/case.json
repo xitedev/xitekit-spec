@@ -553,6 +553,181 @@
       },
       "note": "a blank filter value is written, so a reload does not re-apply the default",
       "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "page",
+          "2"
+        ],
+        [
+          "page",
+          "3"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "orders[page]",
+            "3"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "repeated keys are all forwarded in order; the widget endpoint decides",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "filter[tag][0]",
+          "1"
+        ],
+        [
+          "filter[a][b][c]",
+          "x"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[filter][tag][0]",
+            "1"
+          ],
+          [
+            "orders[filter][a][b][c]",
+            "x"
+          ],
+          [
+            "orders[filter][a[b]",
+            "x"
+          ],
+          [
+            "orders[search][a[b]]",
+            "x"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "bracket shapes the renderer does not judge are forwarded; nested brackets inside a name are dropped",
+      "op": "read"
+    },
+    {
+      "expected": [],
+      "input": {
+        "features": {
+          "history": true,
+          "selection": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "orders[filter][status]",
+            "paid"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "history with only selection reads nothing",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "tab",
+          "overview"
+        ],
+        [
+          "orders[page]",
+          "2"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[foo]",
+            "x"
+          ],
+          [
+            "orders[filter",
+            "y"
+          ],
+          [
+            "tab",
+            "overview"
+          ]
+        ],
+        "state": [
+          [
+            "page",
+            "2"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "write removes every key with the prefix, malformed or foreign ones too",
+      "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "tab",
+          "overview"
+        ]
+      ],
+      "input": {
+        "features": {
+          "history": true,
+          "selection": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "tab",
+            "overview"
+          ]
+        ],
+        "state": [
+          [
+            "page",
+            "3"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "history with only selection writes nothing but still owns its prefix",
+      "op": "write"
     }
   ]
 }
