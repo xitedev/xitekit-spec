@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.14] - 2026-12-06
+
+Row reordering in lazy table widgets (D92, XIT-189). Additive.
+
+### Added
+
+- **D92:** `tableFeatures.reorder` (lazy widgets only; `false` on embedded widgets): the drag handle and move up/down of a `sortableRows` widget table, active only in the default order (read from `meta`), every move an `order` call naming only rows on screen, `POST {table.endpoint}/reorder` as plain JSON (D34, D52), re-request after every answer except 401/419; servers send it only when the default order is the order column. Open question 31 (the same rule for page tables). Dictionary key `ui.table.reorder_default_order`. Fixtures `dashboard/valid/lazy-table-reorder.json`, `dashboard/defs/tableWidgetResponse/valid/sortable-rows.json`, `detail/valid/blocks-table-reorder.json`, `dashboard/invalid/embedded-table-reorder.json`.
+
+### Behaviour to adopt
+
+- **D92:** renderers implement widget reordering (VUE-20); servers send `reorder` only to renderers pinned on 0.6.0-alpha.14 or later and keep every D52 check on the reorder endpoint.
+
 ## [0.6.0-alpha.13] - 2026-12-06
 
 Two-factor sign-in conformance cases (D91, XIT-174). Additive to the wire; D91 item 6 clarifies D76 normatively (sliding per-actor count, checks refused by the lock do not count, `confirm` while enabled is 403 or 409).

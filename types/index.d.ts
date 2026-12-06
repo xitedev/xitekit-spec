@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.13. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.14. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -3581,7 +3581,7 @@ export interface CaseTableWidget {
   features?: TableWidgetFeatures;
 }
 /**
- * Opt-in interactive controls of a table widget; every flag defaults to `false`, and an absent `features` means all off. With a flag off the client MUST NOT render that control and the server MUST NOT require it: it serves the first page with the table's default sort, no filters and no search, and ignores the matching query parameters on the lazy `url` (`page` and `perPage`; `sort`; `filter[...]`; `search`, `search[...]` and `strict`), listing each in `meta.ignored` with reason `disabled`. With a flag on, the client sends that state as query parameters on the lazy `url` under the table URL contract (§8.1) and replaces the widget's page with the answer. Row links, row commands and reveal work regardless of the flags. Bulk commands, the row checkboxes and `meta.selection` are used only with `selection: true`; selection state stays keyed by `table.id` plus actor (Q17). With `history: true` (D72, lazy widgets only) that state is also kept in the page URL under the namespace `{id}[`, so it survives a reload and back/forward; without it the state lives only in the renderer.
+ * Opt-in interactive controls of a table widget; every flag defaults to `false`, and an absent `features` means all off. With a flag off the client MUST NOT render that control and the server MUST NOT require it: it serves the first page with the table's default sort, no filters and no search, and ignores the matching query parameters on the lazy `url` (`page` and `perPage`; `sort`; `filter[...]`; `search`, `search[...]` and `strict`), listing each in `meta.ignored` with reason `disabled`. With a flag on, the client sends that state as query parameters on the lazy `url` under the table URL contract (§8.1) and replaces the widget's page with the answer. Row links, row commands and reveal work regardless of the flags; row reordering needs `reorder: true` (D92). Bulk commands, the row checkboxes and `meta.selection` are used only with `selection: true`; selection state stays keyed by `table.id` plus actor (Q17). With `history: true` (D72, lazy widgets only) that state is also kept in the page URL under the namespace `{id}[`, so it survives a reload and back/forward; without it the state lives only in the renderer.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "tableFeatures".
@@ -3596,6 +3596,10 @@ export interface TableWidgetFeatures {
    * D72: keep the widget's state (page, perPage, sort, filters, search, strict of the enabled features) in the page URL under the namespace `{id}[` (the widget id), so a reload, back/forward or a shared link restores it. The renderer replaces the current history entry and the Inertia page `url` without a request to the page URL, and reads the namespaced keys back on load to send them on the lazy `url` as bare parameters. Off by default. Lazy widgets only.
    */
   history?: boolean;
+  /**
+   * D92: row reordering in a lazy widget whose table has `sortableRows`: the drag handle and move up/down, each sent as `POST {table.endpoint}/reorder` with `{op: "order", keys}` naming only rows on screen, as a plain JSON call (D34, D52). Active only while the rows are in the default order (`meta.sort` equals `sort.default`, `meta.filters` and `meta.search.fields` are `{}`, `meta.search.term` is empty, and `sort.default` is not descending); otherwise disabled with `ui.table.reorder_default_order`. After every answer except 401/419 the widget re-requests its `url` (not before `Retry-After`). A server sends it only when the default order is the order column. Off by default. Lazy widgets only.
+   */
+  reorder?: boolean;
 }
 /**
  * Sign-in flow with the TOTP two-factor challenge (D76) as a backend declares it, for `subject: "auth"` cases. `check:cases` replays the steps against this declaration, the actor's credentials (`actor.json` `password`, `twoFactor`) and the step times (`clock` plus `at`) and checks that every expected answer is the one D76 requires: the challenge opens only after a correct password and signs in only after a valid code; a code is valid for the steps `t-1`, `t` and `t+1` and only after the last accepted step, a recovery code once; a challenge dies after `lifetimeSeconds`, after `maxAttempts` failed codes, and when the credentials change (a password reset); the per-actor throttle refuses every second-factor check after `throttle.maxFailures` failures within `throttle.windowSeconds`, across challenges; a password reset and a remember-me cookie never sign the actor in; the `settings` actions are plain-JSON only, re-authenticated, refused with `403` when not offered now, and a session that must enroll is confined to them (D76 item 7). Storage and policy stay the backend's: a runner provisions the declared credentials through the backend's test adapter.
@@ -3975,7 +3979,7 @@ export interface EmbeddedTableWidget {
   title?: PlainText;
   span?: GridSize2;
   /**
-   * Embedded widgets have no URL to re-query, so only `selection` may be switched on; `pagination`, `sort`, `filters`, `search` and `history` (D72) need a lazy widget.
+   * Embedded widgets have no URL to re-query, so only `selection` may be switched on; `pagination`, `sort`, `filters`, `search`, `history` (D72) and `reorder` (D92, whose re-request needs the lazy `url`) need a lazy widget.
    */
   features?: TableWidgetFeatures & {
     pagination?: false;
@@ -3983,6 +3987,7 @@ export interface EmbeddedTableWidget {
     filters?: false;
     search?: false;
     history?: false;
+    reorder?: false;
   };
   table: Table;
   data: TableData;
