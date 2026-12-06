@@ -1317,5 +1317,9 @@ for (const name of ["attempt-cap", "challenge", "enrollment-guard", "expiry", "n
   }, "required access case is missing");
 }
 
+mustFail("D92: embedded widgets may switch on reorder", "schema", ["schema/dashboard.schema.json"], () => editJson("schema/dashboard.schema.json", (schema) => {
+  delete schema.$defs.embeddedTable.properties.features.allOf[1].properties.reorder;
+}), "expected invalid, but passed: dashboard/invalid/embedded-table-reorder.json");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

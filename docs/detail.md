@@ -86,7 +86,7 @@ A record page assembled from standard reusable blocks instead of sections plus w
 | --- | --- | --- |
 | `fields` | `{id, title?, description?, span?, columns?, items}` | a section as a block; same items, reveal and name rules |
 | `stat` | a dashboard stat widget | D55 value types, D56 lazy stats |
-| `table` | a dashboard table widget | embedded or lazy, `features`, D72 `history` |
+| `table` | a dashboard table widget | embedded or lazy, `features`, D72 `history`, D92 `reorder` |
 | `chart` | a dashboard chart widget (D78) | ten chart kinds, embedded or lazy, optional live refresh; an embedded chart with no data is left out (a lazy one shows `ui.chart.empty`) |
 | `media` | `{id, title?, description?, span?, items}` | 1 to 100 `common.schema.json#/$defs/media`; raster images inline, other files as download links |
 | `activity` | `{id, title?, description?, span?, items, href?}` | 1 to 100 entries `{at, text, actor?, icon?, color?}`, plain text; `href` (a `localHref`) is the "show all" link, `ui.detail.activity_all` |

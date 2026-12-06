@@ -1506,9 +1506,34 @@ Backlog XIT-174 (SEC-1 subset): D76 item 9 left the challenge lifetime, attempts
 
 **Why.** The two-factor rules are exactly the kind that pass a happy-path test and fail an attacker's: they are about counters, time and the order of steps. A replayable case pins them for every backend, and the oracle keeps the fixtures honest, since nobody can type a TOTP code by hand that is right for a frozen clock.
 
+## Reorder in widget tables (0.6.0-alpha.14)
+
+### D92. `features.reorder`: row reordering in lazy table widgets
+
+Backlog XIT-189, for the renderer's VUE-20 (XIT-177): a dashboard or detail page should let a user reorder rows of a table widget (a menu, a list of slides). D14 widgets are opt-in per control and `tableFeatures` did not name reordering, so a widget table with `sortableRows` showed no handle. Additive.
+
+1. **Flag.** `tableFeatures.reorder` (boolean, default `false`). Lazy widgets only: `reorder: true` on an embedded widget is invalid, because the re-request after a move needs the lazy `url` (kept lazy-only for now). A control is shown only when the flag is on **and** the widget answer's table has `sortableRows` (the D14 rule: a flag cannot add a capability the table lacks). The controls live in the table's `drag_handle` column: without one nothing is offered, and with the flag off (or on an embedded widget) that column is not rendered at all.
+2. **Server: the default order is the order column.** A server sends `reorder: true` only for a widget whose table, answered without a `sort` parameter, lists the rows by the order column ascending, then key (the order D34's `up` and `down` use), with distinct order values among those rows (a swap of equal values is a silent no-op), and whose lazy `url` and reorder endpoint cover the same rows for the actor (a detail page's widget scoped to its record uses a reorder endpoint scoped the same way). The renderer cannot verify this.
+3. **Active only in the default order.** The handle column, move up and move down are enabled only while the widget's last answer has `meta.sort` equal to the table's `sort.default` (or `""` without one), `meta.filters` equal to `{}`, `meta.search.term` empty and `meta.search.fields` equal to `{}`; a `sort.default` that starts with `-` (descending) keeps them disabled, failing closed on a misconfigured server. Otherwise they stay visible but disabled, with `ui.table.reorder_default_order`. A filter `default` (D36) counts as a filter, so a server that wants reordering available on load sends no filter `default` on that table.
+4. **Calls: rows on screen only.** Every move is `POST {table.endpoint}/reorder` (the `endpoint` of the table in the widget answer, D17), a plain JSON call with `X-Xitekit: 1` and CSRF, never an Inertia visit, with the D34 body `{op: "order", keys}` and the D52 answers. Move up and move down send the two adjacent on-screen keys in their new order; move up is disabled on the first row on screen and move down on the last, so no move reaches a row the user cannot see. A drag sends the keys of the rows on screen in their new order (at most 500, D68). `{op: "up" | "down"}` is not used by widgets. The renderer never names a row it did not receive.
+5. **After a call.** One reorder call per widget is in flight at a time; while it or a widget request is in flight the controls are disabled and the widget's row actions wait. A failed move is rolled back first. Then:
+   - success (204): the widget re-requests its `url` with its current query; an answer to a request started before the move is discarded (D72 item 5);
+   - 400, 403, 404: `{message}` as escaped text, or without one `ui.state.error`, `ui.state.forbidden` or `ui.state.not_found` (D40), then the re-request;
+   - 429: the message, and no re-request before `Retry-After` (D26); the rollback already shows the old order;
+   - 401 and 419: the session-expiry rule of plain-JSON calls, no re-request;
+   - 5xx and network failures: `ui.state.error`, then the re-request.
+   A re-request that fails shows the widget's ordinary error state. Reordering changes neither the selection (keyed by table id and actor) nor the `history` keys in the page URL (D72).
+6. **Server checks.** Nothing new: the reorder endpoint keeps every D52 check (header, body, `sortableRows`, scope of every key, the reorder ability), whatever the widget's flags say. The server MUST NOT read the flag as a permission.
+
+**Security.** The flag is presentation only; the server's checks (scope of every key, ability, 404 for a table without `sortableRows`) decide every call, so a forged flag or a hand-made request gains nothing. Keys come only from rows the actor received, and every move names only rows on screen, so a move permutes only the order values of rows the actor received; rows outside the actor's scope keep their values, though their position relative to moved rows can change, as with D34. Reordering is off while filters or search hide rows. The reorder endpoint's scope equals the widget's rows (item 2), so a widget on a record page cannot move rows of another record. Keys travel only in the body, never in a URL. Not yet machine-checked: an access case posting to a widget table's own reorder endpoint (scope, ability, `sortableRows`), tracked in SEC-1.
+
+**Behaviour to adopt.** Renderers implement items 1, 3–5 for lazy widgets (VUE-20). Servers send `reorder` only to renderers pinned on 0.6.0-alpha.14 or later (`tableFeatures` is closed), only under item 2, and keep their reorder endpoint as it is. Dictionary key `ui.table.reorder_default_order`. Fixtures: `dashboard/valid/lazy-table-reorder.json`, `dashboard/defs/tableWidgetResponse/valid/sortable-rows.json`, `detail/valid/blocks-table-reorder.json`, `dashboard/invalid/embedded-table-reorder.json`. Page tables keep their current behaviour; whether the default-order rule applies to them too is open question 31.
+
+**Why.** Reordering is the same operation on a page table and in a widget; reusing the D34/D52 call keeps one server path, `order` with on-screen keys keeps every move visible, and the default-order rule removes the ambiguity of moving rows within a filtered or re-sorted subset.
+
 ## Still open
 
-Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
+Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
 
 From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), ~~**Q16**~~ (who issues and rotates `state.token`; resolved by D66), ~~**Q18**~~ (`tags` and `text_list` as string arrays; resolved by D60), **Q20** (`include=`), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
 
@@ -1571,3 +1596,7 @@ New in 0.6.0-alpha.10:
 New in 0.6.0-alpha.11:
 
 30. **Row-specific confirmation text** (D87). `confirm` lives in the table schema, so its message cannot name the row ("Delete order A-1041?"). A per-row `confirm` in `table-data` rows, or a placeholder filled from a cell, is not defined.
+
+New in 0.6.0-alpha.14:
+
+31. **Reordering on page tables in a non-default order** (D92). Widgets enable reordering only in the default order and send only on-screen keys; page tables have no such rule, so a drag on a filtered or re-sorted page table reassigns order values within the subset. Applying the D92 rule to page tables changes renderer behaviour and waits for an owner call.
