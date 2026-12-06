@@ -54,7 +54,36 @@
         "properties": {
           "topbar": false,
           "showNotifications": false,
-          "collapsibleSidebar": false
+          "collapsibleSidebar": false,
+          "brand": {
+            "type": "object",
+            "properties": {
+              "version": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "D89: no application version outside the `app` layout.",
+      "if": {
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "const": "guest"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "brand": {
+            "type": "object",
+            "properties": {
+              "version": false
+            }
+          }
         }
       }
     }

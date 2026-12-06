@@ -120,8 +120,8 @@ A fractional JSON number, an integer outside the safe range and exponent forms (
 | --- | --- | --- |
 | absent | safe integer, canonical decimal string, or money (D19) | a number or an amount; the only kind with a `delta` |
 | `text` | plain text, 1–120 characters | escaped text, never HTML |
-| `date` | `YYYY-MM-DD` (`common.schema.json#/$defs/date`) | a date in the display locale (`Intl.DateTimeFormat`, `dateStyle: "medium"`) |
-| `datetime` | a UTC instant `YYYY-MM-DDTHH:MM:SSZ` (`common.schema.json#/$defs/instant`, Q5) | date and time in the display locale and the browser's time zone, or `xk.datetime.timeZone` and `hourCycle` when sent (D88) (`dateStyle: "medium"`, `timeStyle: "short"`) |
+| `date` | `YYYY-MM-DD` (`common.schema.json#/$defs/date`) | a date in the display locale (`Intl.DateTimeFormat`, `dateStyle: "medium"`, or `xk.datetime.dateStyle` when sent, D88) |
+| `datetime` | a UTC instant `YYYY-MM-DDTHH:MM:SSZ` (`common.schema.json#/$defs/instant`, Q5) | date and time in the display locale and the browser's time zone, or `xk.datetime.timeZone` and `hourCycle` when sent (D88) (`dateStyle: "medium"`, or `xk.datetime.dateStyle` when sent, D88, `timeStyle: "short"`) |
 | `badge` | `{text, color?}` (`common.schema.json#/$defs/badge`; `color` is a token, never a raw CSS color) | a badge, as a badge cell |
 | `link` | `{label, href}` with `href` a same-origin `localHref` (as notification links, D21) | a link into the app |
 

@@ -10,8 +10,8 @@ Profile area, user menu, safe one-click actions, time zone, brand version (D85�
 - **D86:** `xk.userMenu` (`menu.schema.json#/$defs/userMenu`, `userMenuItem`): same-origin `get` links and dividers above the renderer's sign-out, at most 20, unique ids (gated).
 - **D87:** `confirm: false`; an `action` command without a form is confirmed by default; dictionary keys `ui.confirm.run`, `ui.confirm.selected`.
 - **D88:** `xk.datetime` (`datetimeSettings`: `timeZone` IANA, `hourCycle` `h23`/`h12`, `dateStyle`), used for every instant the renderer shows and for `datetime` inputs.
-- **D89:** `layout.brand.version` (≤ 32 characters, no markup), shown muted next to the brand in the `app` layout; never sent to guests or on `auth` pages.
-- Fixtures: `layout/defs/page/{valid,invalid}/tabs*.json`, `layout/valid/app-brand-version.json`, `layout/invalid/brand-version-{markup,long}.json`, `command/valid/bulk-no-confirm.json`, `table/valid/row-actions-confirm-default.json`, `shared-props/valid/guest-with-tabs-ignored.json`, `menu/defs/userMenu/`, `shared-props/defs/datetimeSettings/`, `shared-props/valid/app-tabs-user-menu-datetime.json`, `shared-props/invalid/user-menu-duplicate-id.json`, `command/valid/row-action-no-confirm.json`, `command/invalid/confirm-true.json`.
+- **D89:** `layout.brand.version` (≤ 32 characters, no markup), shown muted next to the brand in the `app` layout; never sent to guests, end users or on `guest`/`auth` pages (`check:schema` rejects it there); open question 30 (row-specific confirmation text).
+- Fixtures: `layout/defs/page/{valid,invalid}/tabs*.json`, `layout/valid/app-brand-version.json`, `layout/invalid/{brand-version-markup,brand-version-long,auth-with-brand-version,guest-with-brand-version}.json`, `command/valid/bulk-no-confirm.json`, `table/valid/row-actions-confirm-default.json`, `shared-props/valid/guest-with-tabs-ignored.json`, `menu/defs/userMenu/`, `shared-props/defs/datetimeSettings/`, `shared-props/valid/app-tabs-user-menu-datetime.json`, `shared-props/invalid/user-menu-duplicate-id.json`, `command/valid/row-action-no-confirm.json`, `command/invalid/confirm-true.json`.
 
 ### Behaviour to adopt
 
