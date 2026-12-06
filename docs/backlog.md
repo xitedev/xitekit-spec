@@ -58,6 +58,7 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | XIT-164 | Two-factor authentication in the core: TOTP challenge, recovery codes, profile settings (D76) | P1 | — | **Done** in `0.6.0-alpha.7` (D76). Package work: xitekit-rs primitives and guard, xitekit-vue challenge toggle and settings flow (their backlogs). |
 | XIT-165 | Chart widget: ten kinds, value-only data, live refresh (D78) | P1 | — | **Done** in `0.6.0-alpha.9` (D78). Package work: xitekit-rs data builder (XIT-166), xitekit-vue renderer (XIT-167). |
 | XIT-168 | Detail pages built from typed blocks, header status and meta (D77) | P1 | — | **Done** in `0.6.0-alpha.8` (D77). Package work: xitekit-rs block builders (XIT-169), xitekit-vue blocks rendering (XIT-170). |
+| XIT-178 | Renderer gaps from the vue audit: palette server search, `createForm`/`editForm`/`fillOnCreate`, `generator` protocol, realtime events, chart table keys, `rulesClient` vocabulary (D79–D84) | P1 | — | **Done** in `0.6.0-alpha.10` (D79–D84). Package work: xitekit-rs endpoints and builders, xitekit-vue renderer (their backlogs). |
 | SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, `menuBadges` scope (D75), account enumeration, detail blocks (D77: absent blocks, activity entries and component props with `leaks`), charts (D78: scope of figures, refresh re-authorized, data dropped on 403/401), two-factor (D76; tracked as XIT-174) | P1 | case DSL support for those endpoints | After D74. One PR per group. |
 | XIT-174 | SEC-1 subset: access cases for the two-factor endpoints (D76: expired challenge, attempt cap, per-actor throttle, replayed code, no bypass through reset or remember-me, `actions` enforced, enrollment guard) | P1 | case DSL support for those endpoints | After the case DSL supports these endpoints; one PR (follow-up of XIT-164 / XIT-171). |
 | SEC-2 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; cases for upload and media access and child-form handles | P1 | case DSL multipart and nested forms | After D74. |
@@ -233,6 +234,21 @@ Optional `blocks` on a detail page instead of `sections` + `widgets`: `fields`, 
 ### Security
 
 Absent, not hidden: no placeholder for a block the actor may not see; activity entries scoped; plain text only; component props JSON only; media URLs checked or signed.
+
+---
+
+## XIT-178 — Renderer gaps from the vue audit
+
+- **Priority:** P1 (the renderer could not implement six features the contract named).
+- **Dependencies:** D59, D70, D74, D75, D78. **Can start:** now. Decisions **D79–D84**, `0.6.0-alpha.10`.
+
+### Scope
+
+D79 palette search answer, paging and opt-in (`xk.palette`); D80 `createForm`/`editForm` deprecated in favour of modal commands, `fillOnCreate` mapped to `fill` of global modal commands; D81 `POST {endpoint}/generate/{name}`; D82 event names and payloads of `private-xk.run.{runId}` and the notifications channel; D83 chart table keys; D84 `rulesClient` vocabulary and messages.
+
+### Security
+
+Palette results scoped, never matching masked or secret values, `no-store`; edits through commands with per-row policy; fill only from applied filters, through the server allowlist; generate authorized like the save, secrets left out, CSPRNG; socket payloads without content (counts, `{}`), HTTP stays the authority; client rules never reveal data (no `in:`, `regex:`, `unique`, `exists`). Review items are listed in `docs/security.md` §8 until SEC-1 covers them.
 
 ---
 

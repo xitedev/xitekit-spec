@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.6.0-alpha.10] - 2026-12-06
+
+Renderer gaps (D79–D84, XIT-178). Additive.
+
+### Added
+
+- **D79:** command palette server search. `xk.palette` (`shared-props.schema.json#/$defs/paletteSettings`: `search`, `minLength` 1–10, default 2) turns it on; `GET /_xk/palette?q=` with `module` + `cursor` for the next page of one module (`paletteRequest`); answer `paletteResponse` `{modules: [{id, title, icon?, items (≤ 50 paletteResult), cursor?}]}` (≤ 20 modules, `no-store`); blank or short terms, unknown modules and unusable cursors answer `{modules: []}`. `check:schema` `paletteProblems` (unique module ids, result ids unique per module; gated). Renderer duties (debounce, one request in flight, stale answers dropped, nothing stored) and server duties (scope, no matching on masked or secret values, cursor re-scoped).
+- **D81:** `POST {endpoint}/generate/{name}` for a field with `generator`: `form.schema.json#/$defs/generateRequest` `{values, key?}` (secrets left out) and `generateResponse` `{value}`; authorized like the save; dictionary key `ui.form.generate`.
+- **D82:** realtime events: `xk.run.progress` on `private-xk.run.{runId}` with a `runProgress` payload; `xk.notifications.changed` on `settings.channel` with payload `notifications.schema.json#/$defs/changedEvent` (always `{}`), which makes the renderer refetch page 1. Polling stays the authority.
+- **D83:** dictionary keys `ui.chart.value`, `ui.chart.min`, `ui.chart.max`, `ui.chart.x`, `ui.chart.y` for the chart table view.
+- **D84:** `rulesClient` vocabulary (`required`, `min`, `max`, `between`, `email`, `url`, `integer`, `numeric`) with per-input meaning; unknown rules ignored; dictionary keys `form.validation.{min_length,max_length,min_value,max_value,min_items,max_items,email,url,integer,numeric}`.
+- Fixtures: `shared-props/defs/{paletteSettings,paletteRequest,paletteResponse}/`, `shared-props/valid/app-palette.json`, `form/defs/{generateRequest,generateResponse}/`, `form/valid/generator-rules-client.json`, `notifications/defs/changedEvent/`. Open question 29.
+
+### Deprecated
+
+- **D80:** `table.createForm` and `table.editForm`: renderers show nothing for them; create and edit are `modal` commands (D59). Still valid; removal waits for the next breaking batch (open question 29).
+
+### Changed
+
+- **D80:** `filter.fillOnCreate` now has a defined effect: an applied filter value fills `fill[<name>]` of every `global` `modal` command of the same table (D58 encoding; ranges and `null` not sent; replaces a `formRef.fill` entry of the same name).
+
+### Behaviour to adopt
+
+- **D79–D84:** servers send `xk.palette`, palette answers, generator calls and channel events only to renderers pinned on 0.6.0-alpha.10 or later. Renderers (xitekit-vue): palette search, `fillOnCreate`, no `createForm`/`editForm` buttons, the generate button, realtime subscriptions when the host gives a client, chart keys, the rule vocabulary. Backend libraries (xitekit-rs): palette endpoint and builder, deprecate `createForm`/`editForm`, generate endpoint with a generator registry, the two broadcast events and channel authorization, vocabulary-only `rulesClient`.
+
 ## [0.6.0-alpha.9] - 2026-12-06
 
 Chart widget (D78). Additive.

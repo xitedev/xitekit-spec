@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: pre-alpha (`SPEC_VERSION` is `0.6.0-alpha.9`). The specification is not stable.
+Status: pre-alpha (`SPEC_VERSION` is `0.6.0-alpha.10`). The specification is not stable.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
@@ -45,7 +45,7 @@ npm run check
 
 | Script | Checks |
 | --- | --- |
-| `check:schema` | Ajv (draft 2020-12): every schema compiles, every fixture passes or fails as its path says, every schema has valid and invalid fixtures, fixtures pinned by name exist; rules JSON Schema cannot express (SearchSpec keys, unique dashboard widget and table ids, widget `span` within `grid.cols`, money stats and lazy stat answers at the ISO 4217 minor unit, detail section and block ids, item names and media ids unique and spans within their columns (D54, D77), chart data fitting its kind (D78), no value on password inputs, a form's computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a `localHref` (D25); also inside Xitekit pages) |
+| `check:schema` | Ajv (draft 2020-12): every schema compiles, every fixture passes or fails as its path says, every schema has valid and invalid fixtures, fixtures pinned by name exist; rules JSON Schema cannot express (SearchSpec keys, unique dashboard widget and table ids, widget `span` within `grid.cols`, money stats and lazy stat answers at the ISO 4217 minor unit, detail section and block ids, item names and media ids unique and spans within their columns (D54, D77), chart data fitting its kind (D78), unique palette module and result ids (D79), no value on password inputs, a form's computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a `localHref` (D25); also inside Xitekit pages) |
 | `check:canonical` | fixtures and `i18n/` are canonical JSON |
 | `check:version` | `SPEC_VERSION`, `package.json`, `CHANGELOG.md` and schema `$id` agree |
 | `check:cases` | scenario cases are complete, consistent and free of leaks; seeds run on SQLite; filter defaults applied when the parameter is missing and cleared by a blank one, and a blank filter never named in a 422 (D36, D37); action calls answered per client and widget actions as JSON calls (D40); an Inertia visit of a table page never answered 422 (D48); dashboard cases: widgets per actor, in-scope stats, lazy widget statuses; page forms: Inertia submits 303 to the form page with errors in the next visit, never 302, 422 or 429, JSON clients 422, a 429 carries exactly `{message}` (D20, D22, D26); declared rate limits reached with 429 + `Retry-After` or 303 without it, a command's throttle key is its command key, expected response headers (D47); a step under `/_xk/` with headers but no `X-Xitekit: 1` expects 400 (D24); a reorder 400 for a broken body carries `{message}`, its text ignored (D52); no submitted password echoed, `Location` included |

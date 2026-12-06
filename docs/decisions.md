@@ -1333,6 +1333,76 @@ Owner requirement (XIT-165): charts on dashboards and detail pages that render w
 
 **Why.** A value-only contract keeps charts as safe as tables (no code or markup from the server) and lets any charting library render them the same way; ten kinds cover the usual admin and cabinet needs; a refresh bounded by visibility, a shared in-flight cap and backoff gives live figures without hammering, and dropping data on a refusal keeps lost access from leaving figures on screen.
 
+## Renderer gaps (0.6.0-alpha.10)
+
+XIT-178: the renderer audit after D78 found six places where the contract named a feature but not its wire or its behaviour. Each is closed below. All additive: new optional keys and schemas, descriptions, dictionary keys; no previously valid JSON is rejected.
+
+### D79. Server search of the command palette
+
+`GET /_xk/palette?q=&module=` (§6) named only one result (`paletteResult`); the answer, paging and `module` were undefined, so the renderer could not use it.
+
+1. **Opt-in.** `xk.palette` (`shared-props.schema.json#/$defs/paletteSettings`, `{search, minLength?}`) is sent on `app` layout pages only. Without it, or with `search: false`, a renderer never calls the endpoint. `minLength` (1 to 10, default 2) is the least number of code points of the trimmed term.
+2. **Request** (`paletteRequest`, as decoded): `GET /_xk/palette?q=<term>`; the next page of one module adds `&module=<id>&cursor=<cursor>` (both or neither). Values `encodeURIComponent`-encoded; `q` trimmed of Unicode White_Space, 1 to 200 code points. Plain JSON, `X-Xitekit: 1` (D24), credentials, no `X-Inertia`. A host MAY configure another same-origin path; it is then a `localHref`.
+3. **Answer** (`paletteResponse`): `200` with `Cache-Control: no-store`, `{modules: [{id, title, icon?, items, cursor?}]}`: at most 20 modules in display order, at most 50 results each, module ids unique and result ids unique within a module (`check:schema`, `paletteProblems`). `cursor` (opaque, `[A-Za-z0-9._~-]{1,512}`; absent or `null` on the last page) asks for more of that module only; that answer carries the one module or `modules: []`. A blank or too short term, an unknown module and an unusable or expired cursor answer `{modules: []}`, never a 4xx, so an expired cursor looks like the end of the list. Failures: 400 without `X-Xitekit`; 401/419 to session expiry; 403 when the actor may not use the palette; 429 with `Retry-After` and `errorBody` (D26).
+4. **Renderer.** It asks only while the palette is open and the term has at least `minLength` code points, after a pause of at least 200 ms since the last keystroke; at most one request in flight (a new term aborts the old one); an answer for an older term, or that started before a page visit or a change of `xk.user`, is dropped. Server modules show after the renderer's own groups (pages, commands, recent), each under its `title`, with a "load more" entry while `cursor` is set. `action.url` (a `localHref`) is an Inertia visit; `action.event` is handed to the host's event handler, and an unhandled event does nothing. A 429 pauses server search until `Retry-After` without a message; 401/419 go to session expiry; 403 hides server results until the next visit. Results are never stored: only the renderer's own recent pages are kept (and forgotten on sign-out, D74).
+5. **Server.** Modules and results come only from what the actor may open: a module the actor lacks the ability for is absent; results are searched inside the actor's scope (like table data, §6a) and re-scoped on every page, so a cursor never widens the scope. Terms match only values the actor sees unmasked: never masked, hidden, `sensitive` or secret values, which would make the search an oracle (a hit on a masked phone confirms the number); `title` and `subtitle` carry only such values. `action.url` targets re-authorize on visit. The server SHOULD throttle per actor and SHOULD keep `q` (which may hold personal data) out of logs.
+
+**Security.** Scoped results, no matching on masked or secret values, `no-store`, a same-origin JSON call with `X-Xitekit`, opaque cursors re-checked per page, results not persisted by the renderer.
+
+### D80. `table.createForm`, `table.editForm` and `filter.fillOnCreate`
+
+The draft table carried `createForm` and `editForm` (§2) before modal commands existed; D59 then defined `kind: "modal"` commands with labels, icons, `can` and per-row policy (`rows[].buttons`). Two ways to open the same form left open when a renderer shows which, and `editForm` has no per-row policy at all.
+
+1. **Deprecated.** `createForm` and `editForm` stay valid but are deprecated: a renderer shows nothing for them (no implicit button, no row click), and a server expresses create as a `global` `modal` command and edit as a `row` `modal` command (D59), with `can.<key>` and per-row `rows[].buttons` as for every command. Backend libraries mark their builders deprecated and offer the command form. They are removed in the next breaking batch (open question 29). `can.create` and `can.update` keep no meaning of their own: only `can.<command key>` hides a command (§2, D43).
+2. **`fillOnCreate` maps to `fill`.** While a filter with `fillOnCreate: true` is applied (it is in `meta.filters` of the latest data answer, defaults included, D36), every `global` `modal` command of the same table (page table or widget table) loads its form with `fill[<filter name>]` set to the applied value, in the D58 encoding of D59: a scalar as `fill[<name>]=<v>`, a list (`multiple`) as `fill[<name>][]=`, booleans `1`/`0`. A range value or `null` is not sent. The filter value replaces a `formRef.fill` entry of the same name (the current context wins, as `fillFrom` does in D73). It never applies to `row`, bulk or `link` commands, to child forms (D73) or to an applied state the renderer has not received yet (what the user typed but did not apply). The target field has the filter's name.
+3. **Server.** The fill allowlist of §6a.6 applies unchanged: names the form lacks, read-only, hidden and masked fields are ignored, and the save validates everything again.
+
+**Security.** Edit actions go through commands, which carry the per-row policy that `editForm` could not. Filled values are the actor's own applied filters, already in the page URL; the server treats them as untrusted input. A filter over a masked, `sensitive` or secret value is never `fillOnCreate` (D74), because the fill would carry the value into another request.
+
+### D81. Server value generators (`field.generator`)
+
+`generator` on a `text` field named "a server-side value generator" without a protocol.
+
+1. **Control.** A renderer shows a generate button inside the input (accessible name `ui.form.generate`, an icon) when the field has `generator`, is visible, not `readonly` or `disabled`, and the form has an `endpoint`. It ignores `generator` in bulk command fields (no form endpoint), on `auth.*` presets (guests) and on hidden inputs.
+2. **Request.** `POST {endpoint}/generate/{name}` (exactly `endpoint + "/generate/" + encodeURIComponent(name)`, D25) with `form.schema.json#/$defs/generateRequest`: `{values, key?}`, where `values` are the current form values with password inputs, `_confirmation` twins, masked and `sensitive` fields and other secret values left out (as for `/validate`, D74), and `key` is the form's `model.key` on an edit form (D70). Plain JSON, `X-Xitekit: 1`, CSRF.
+3. **Answer.** `200` `generateResponse` `{value}` with `Cache-Control: no-store`. The renderer drops a value longer than the field's `maxLength`, sets the input (and its `_confirmation` twin), marks the form dirty, runs the usual dependents (`/resolve` when the field is in another field's `dependsOn`) and never saves. On a password input it shows the value (the reveal toggle on) so the user can copy it, and keeps it only in the form state (never storage, URL or logs). 422 `validation-error` (the generator lacks an input, such as a slug without a title) shows its errors like a save would; 404 (the field or generator is unknown to this actor and form), 403, 5xx and network errors change nothing and show `ui.state.error`; 429 disables the button until `Retry-After`; 401/419 go to session expiry. One request per field in flight; an answer that arrives after the user edited the field again is dropped.
+4. **Server.** The call is authorized like the form's save (create, or update of `key` loaded through the actor's scope; 403/404 as a save). Generators are allowlisted per field and form; `generator` is a name, never code or a template. Generated secrets (passwords, codes) come from a CSPRNG; generated text uses only values the actor may see. A uniqueness suffix (`alpha-widget-2`) tells that `alpha-widget` exists, the same oracle as a `unique` validation error; a generator over data the actor must not learn about does not add one. Bodies and answers are never logged; the server SHOULD throttle per actor.
+
+**Security.** Same ability and scope as the save, secrets left out of the request, `no-store` answers, nothing persisted by the renderer, CSPRNG for secrets, documented uniqueness oracle.
+
+### D82. Realtime channels: run progress and notifications
+
+`command.realtime` and `notifications.settings.channel` named private channels but no event names or payloads, so no renderer could subscribe.
+
+1. **Transport.** A Pusher-protocol private channel (Laravel Reverb, Soketi, Pusher), authorized by the backend's broadcast auth endpoint with the session and CSRF. The realtime client is host configuration of the renderer, not part of the wire; without one the renderer only polls. Event names are used as broadcast exactly (a Laravel `broadcastAs`, a leading `.` in Echo), and `xk.` event names are reserved for these two.
+2. **Run progress.** Channel `private-xk.run.{runId}` (Laravel `PrivateChannel('xk.run.' . $runId)`), event `xk.run.progress`, payload exactly `command.schema.json#/$defs/runProgress`. The server sends it when the counts change (at most about four per second per run) and once with `finished: true`. A renderer subscribes after `runStarted` only for a command with `realtime: true`; it keeps polling `GET {endpoint}/actions/runs/{runId}` but MAY slow to one poll every 5 s while subscribed; it ignores a payload that fails `runProgress` or whose `done` or `failed` goes backwards; on `finished: true` it confirms with one `GET` before showing the result (HTTP is the authority). It leaves the channel when the run finishes, on unmount, on sign-out and on a change of `xk.user`. A refused subscription falls back to polling.
+3. **Notifications.** Channel `xk.notifications.channel` (`settings.channel`), event `xk.notifications.changed`, payload `notifications.schema.json#/$defs/changedEvent`, always `{}`. On an event the renderer refetches page 1 of `GET /_xk/notifications` (one request in flight, at most one queued, at most one per second), whose answer also carries `menuBadges` (D75). It keeps polling every `pollMs` as a safety net and leaves the channel on sign-out and on a change of `xk.user`.
+4. **Server.** A run channel is authorized only for the actor and login session that started the run (`runId` at least 128 bits, D74); the notifications channel only for its actor and login session. Channel names carry no personal data beyond the actor's own key. The server SHOULD end the actor's socket subscriptions on sign-out where the transport allows.
+
+**Security.** Payloads carry no content: run counts only, and an empty signal for notifications, so every notification, count and badge still passes the HTTP poll's scope checks and a subscription that outlives a sign-out learns at most that something changed. HTTP stays the authority for run results.
+
+### D83. Dictionary keys of the chart table view
+
+D78's table view needed headers for gauge rows and scatter axes, and the renderer used untranslated `value`, `min`, `max`, `x` and `y`.
+
+1. **Keys.** `ui.chart.value`, `ui.chart.min`, `ui.chart.max` label the rows of a gauge's table; `ui.chart.x` and `ui.chart.y` head a scatter table's columns and name its tooltip values when `xLabel` or `yLabel` is absent (the chart's own labels win). The first column of a category table is headed by `xLabel` or left empty.
+
+**Security.** Plain text from the dictionaries, rendered escaped; nothing new on the wire.
+
+### D84. `rulesClient` vocabulary
+
+`rulesClient` allowed any `name[:param]` string; renderers could not know which rules to apply, and one read only `required` and `max:N`.
+
+1. **Vocabulary.** `required`; `min:<n>`, `max:<n>`, `between:<n>,<m>` with `n` and `m` safe integers or canonical decimals (D68); `email`; `url`; `integer`; `numeric`. By input: on a text input (`text` without `inputType: "number"`, `textarea`, password) `min`/`max` count code points of the value (after trimming when the field trims); on a number input (`inputType: "number"`, `money` amount) they bound the value, compared exactly; on a list value (`tags`, `text_list`, a `multiple` select or `async_select`, `media_gallery`, a multiple `file`) they bound the number of items. Elsewhere `min`, `max` and `between` are ignored. `email` is one `@` with non-empty sides and no white space; `url` an absolute `http` or `https` URL; `integer` an optional sign and digits; `numeric` a decimal number. Rules other than `required` pass on an empty value.
+2. **Renderer.** It applies the known rules on blur and on submit, shows the messages `form.validation.required`, `min_length`/`max_length`, `min_value`/`max_value`, `min_items`/`max_items`, `email`, `url`, `integer`, `numeric` with `{attribute}` (the field label), `{min}`, `{max}`, and MAY block the submit while a known rule fails. It ignores an unknown rule, a malformed parameter and a name that is no visible input of the form, so an unknown rule never blocks a submit. Field attributes (`required`, `maxLength`, `min`, `max`) apply as well; the stricter wins.
+3. **Server.** It sends only rules its own validation enforces for that input, never stricter, so a client block never stops a valid save; the server validates every save anyway (§6a). `check:schema` keeps the old pattern (tightening it would reject old payloads).
+
+**Security.** `rulesClient` ships to the browser, so it never carries a rule that reveals data: no allowlists of values the actor may not see (`in:`), no patterns (`regex:`, also a ReDoS and dialect risk), no existence checks (`unique`, `exists`, an enumeration oracle). Client rules are UX only; authorization and validation stay on the server.
+
+**Behaviour to adopt (D79–D84).** Servers send `xk.palette`, palette answers, `generator` calls and channel events only to renderers pinned on 0.6.0-alpha.10 or later (`xk` is closed). Renderers implement the palette search (D79), the `fillOnCreate` fill and no `createForm`/`editForm` buttons (D80), the generate button (D81), the realtime subscriptions when the host gives a client (D82), the chart keys (D83) and the rule vocabulary (D84). Backend libraries add the palette endpoint and builder, deprecate `createForm`/`editForm`, add the generate endpoint and a generator registry, broadcast the two events and authorize their channels, and emit only vocabulary rules. Fixtures: `shared-props/defs/{paletteSettings,paletteRequest,paletteResponse}/`, `shared-props/valid/app-palette.json`, `form/defs/{generateRequest,generateResponse}/`, `form/valid/generator-rules-client.json`, `notifications/defs/changedEvent/`.
+
+**Why.** Each gap blocked a renderer feature or let two renderers disagree. Closing them in the core, with the scope and secret rules written next to the wire, keeps every backend and renderer secure by default instead of per application.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1390,3 +1460,7 @@ New in 0.6.0-alpha.7:
 New in 0.6.0-alpha.8:
 
 28. **Paging inside an activity block** (D77). An activity block carries at most 100 entries and an optional link to a full page; a lazy `url` with a cursor, as for a lazy table, is not defined.
+
+New in 0.6.0-alpha.10:
+
+29. **Removing `table.createForm` and `table.editForm`** (D80). Deprecated in favour of `modal` commands; removing them rejects old payloads, so it waits for the next breaking batch.

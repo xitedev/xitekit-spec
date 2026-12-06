@@ -755,3 +755,19 @@ export function chartProblems(where, data, kind, xType) {
   }
   return problems;
 }
+
+/** D79: module ids unique in a palette answer, result ids unique within each module. */
+export function paletteProblems(value) {
+  const problems = [];
+  const modules = new Set();
+  for (const module of value?.modules ?? []) {
+    if (modules.has(module?.id)) problems.push(`palette: module id ${JSON.stringify(module?.id)} is not unique`);
+    modules.add(module?.id);
+    const items = new Set();
+    for (const item of module?.items ?? []) {
+      if (items.has(item?.id)) problems.push(`palette module ${module?.id}: result id ${JSON.stringify(item?.id)} is not unique`);
+      items.add(item?.id);
+    }
+  }
+  return problems;
+}
