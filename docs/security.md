@@ -11,7 +11,7 @@ A xitekit UI is meant to run in front of ordinary end users (a client cabinet), 
 3. **Deny by default.** An endpoint, table, form, field, command, widget or menu entry without a declared ability and scope is refused, not opened (S8). A backend library makes the safe path the default one: registering a table or form without `authorize` and `scope` fails at build time or answers 403.
 4. **Handles, not state.** Whatever the client must send back (selection and locked values, D66; upload tokens, D69; child-form parents, D73) is an opaque server-issued handle bound to actor, login session, target and use. State lives on the server.
 5. **One answer per refusal.** A refusal never tells an actor whether something exists outside their scope. Out-of-scope and unknown are the same `404`; every unresolvable handle gets the same status, body and headers, with no early exit (D66 item 8).
-6. **Secrets never leave the server unasked.** No secret is in a page prop, a shared prop, a URL, client storage, a log, telemetry or an error body. The one exception is a secret created for the user and shown once (§5).
+6. **Secrets never leave the server unasked.** No secret is in a page prop, a shared prop, a URL, client storage, a log, telemetry or an error body. The one exception is a secret created for the user and shown once (§5): `saveResponse.secret`, and the two-factor setup and recovery codes (`twoFactorResponse`, D76).
 
 ## 2. Authentication and session
 
@@ -44,7 +44,7 @@ Order on every call: `400` without `X-Xitekit` (plain-JSON calls), session and C
 | Options (`options/{name}`) | the field or filter exists for the actor; options only from the actor's scope; dependency values are untrusted (D58) | Q6, D42, D58 |
 | Resolve, validate | form ability; validate only what the save would write (no oracle for masked or read-only values); a uniqueness rule counts only records inside the actor's scope, or answers the same message for a taken value outside it as for a free one that fails another rule | D70 |
 | Save (`POST`, `PUT {endpoint}/{key}`) | form ability; the record through the scope; masked, read-only, hidden and unknown values ignored (§6a.6); the lock; locked values from the server's store; a submitted or filled key that names a record outside the scope gets the same error as an unknown key and never comes back with a label | Q22, D66, D67 |
-| Auth and profile presets, sign-out | login CSRF, throttle (D26, D50), no account enumeration (§2), `current_password` for `profile.password`, session-id regeneration on sign-in, the login session replaced on every actor change | D20, D22, D26 |
+| Auth and profile presets, sign-out | login CSRF, throttle (D26, D50), no account enumeration (§2), `current_password` for `profile.password`, session-id regeneration on sign-in, the login session replaced on every actor change; two-factor (D76): the challenge only after a correct password, its lifetime, attempts and per-actor throttle, no path that skips it; `profile.twofactor` actions plain-JSON only (`400` with `X-Inertia`), re-authenticated, refused with `403` when not offered now; the enrollment guard | D20, D22, D26, D76 |
 | `return`, `redirect`, intended URL | re-validated as `localHref` by the server before it becomes a `Location` | D40, D54, D21 |
 | Upload | form and field ability; content sniffing, size, type | D69 |
 | Child forms | the handle, and the parent form's ability and the parent record's scope again on every call | D73 |
@@ -74,6 +74,8 @@ Some records are created with a secret the user must copy once (an API key, a we
 - The renderer shows it once in a dialog with a copy control and `ui.secret.notice`, keeps it only in memory, never in storage, history, the URL or telemetry, and drops it when the dialog closes. The dialog closes only through an explicit control (not escape or a click outside, whatever `modal.closeOnEscape` says). The value is rendered as text, not in a form control, and is excluded from session-replay and DOM-capture tools. A save answer with a `secret` and a `redirect` shows the secret first and follows the redirect after the dialog closes; for a child form (D73) the dialog shows before the answer goes back to the parent.
 - A renderer never resends automatically a save whose answer was lost (as D69 item 9); the application offers to regenerate or revoke the secret instead.
 - One secret per answer, printable ASCII without spaces (at most 4096 characters). Multi-line secrets (PEM keys) are not covered (open question 26).
+
+- The two-factor setup (`secret`, `otpauthUri`) and recovery codes (`twoFactorResponse`, D76) follow the same rules: plain-JSON answers only, shown once, memory only; the QR code is drawn locally as inline SVG or canvas (no remote service, no `data:` URL needed) and a download of the codes is a `Blob` built on the user's request.
 
 ## 6. Response headers
 
@@ -109,7 +111,7 @@ Inertia restores a page from `history.state` without a request, so `no-store` do
 
 Machine-checked today:
 
-- `check:schema`: closed objects for every payload and protocol body (the Inertia envelope is open by design for protocol keys), `localHref` and `endpoint` patterns, masked cells without raw keys (B1), password values never echoed (D20), handle formats (D66, D69, D73), child refs only on field refs and from key-like sources (D73), unique names (D68).
+- `check:schema`: closed objects for every payload and protocol body (the Inertia envelope is open by design for protocol keys), `localHref` and `endpoint` patterns, masked cells without raw keys (B1), password values never echoed (D20), two-factor codes never echoed and setup and recovery codes consistent (D76), handle formats (D66, D69, D73), child refs only on field refs and from key-like sources (D73), unique names (D68).
 - `check:cases` with `leaks`: the access cases `scoping`, `column-hidden`, `masked-sort-blocked`, `reveal-audit`, `form-readonly`, `fill-ignores-masked`, `filter-invalid-422`, `table-query-rules`, `page-form-errors`, `rate-limited-submit`, `reorder-invalid`, `reorder-policy` and `dashboard-widgets` scan every body an actor receives for values they must not see. `action-per-row-policy`, `hidden-not-saved` and `locked-selection` check statuses and effects but declare no `leaks` yet.
 
 Not yet machine-checked: run progress and channel authorization, options scoping, resolve and validate oracles, upload and media access, child-form handles, palette and notifications scope, `menuBadges` scope and no-naming of absent entries, account enumeration, the two-factor challenge (lifetime, attempts, throttle, replay, no bypass) and the one-time setup and codes, response headers, history keys and the one-time secret. They are tracked as SEC-1 to SEC-3 in `docs/backlog.md`; until they are cases, every backend or renderer PR that touches one of them gets a security review against this chapter.

@@ -38,7 +38,7 @@
       }
     },
     {
-      "description": "D76: `twoFactor` only on, and always on, a `profile.twofactor` preset form, which re-authenticates with at least one field.",
+      "description": "D76: `twoFactor` only on, and always on, a `profile.twofactor` preset form, whose endpoint is under `/_xk/profile/` and which re-authenticates with a current-password input or a `code` field.",
       "if": {
         "required": [
           "preset"
@@ -54,9 +54,43 @@
           "twoFactor"
         ],
         "properties": {
+          "endpoint": {
+            "type": "string",
+            "pattern": "^/_xk/profile/[a-z0-9-]+(/[a-z0-9-]+)*$"
+          },
           "fields": {
             "type": "array",
-            "minItems": 1
+            "contains": {
+              "type": "object",
+              "anyOf": [
+                {
+                  "required": [
+                    "inputType",
+                    "autocomplete"
+                  ],
+                  "properties": {
+                    "inputType": {
+                      "const": "password"
+                    },
+                    "autocomplete": {
+                      "const": "current-password"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "required": [
+                    "name"
+                  ],
+                  "properties": {
+                    "name": {
+                      "const": "code"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
           }
         }
       },
@@ -192,7 +226,7 @@
     },
     "presetRules": {
       "title": "FormPresetRules",
-      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset: an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
+      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
       "type": "object",
       "properties": {
         "mode": {
@@ -595,7 +629,7 @@
           "description": "Unused recovery codes, only when `enabled`. A renderer MAY warn when it is low (`auth.profile.twofactor.recovery_low` at 3 or fewer).",
           "type": "integer",
           "minimum": 0,
-          "maximum": 64
+          "maximum": 16
         }
       },
       "additionalProperties": false,

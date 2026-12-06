@@ -659,6 +659,14 @@ mustFail("D76: two-factor challenge pre-fills the code", "schema", [TWO_FACTOR],
 mustFail("D76: two-factor challenge pre-fills the recovery code", "schema", [TWO_FACTOR], () => editJson(TWO_FACTOR, (form) => {
   form.values.recovery_code = "k7m2q-x9p4t";
 }), "one-time input recovery_code carries a value");
+const SETUP = "fixtures/auth/defs/twoFactorResponse/valid/setup.json";
+mustFail("D76: setup URI secret differs from setup.secret", "schema", [SETUP], () => editJson(SETUP, (answer) => {
+  answer.setup.otpauthUri = answer.setup.otpauthUri.replace(answer.setup.secret, "KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU");
+}), "otpauthUri secret differs from setup.secret");
+const CODES = "fixtures/auth/defs/twoFactorResponse/valid/recovery-codes.json";
+mustFail("D76: recovery codes equal after normalization", "schema", [CODES], () => editJson(CODES, (answer) => {
+  answer.recoveryCodes[1] = answer.recoveryCodes[0].toUpperCase();
+}), "repeats another after normalization");
 // D23: one message string per key in props.errors; the 422 body keeps lists.
 mustFail("D23: page errors as a list of messages", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
   page.props.errors.email = ["These credentials do not match our records."];

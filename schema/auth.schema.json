@@ -32,7 +32,7 @@
     },
     "twoFactorResponse": {
       "title": "TwoFactorResponse",
-      "description": "D76: JSON answer of a `profile.twofactor` action, always with `Cache-Control: no-store`, never in Inertia props, a flash, `xk.notify`, a toast, a log or an error body. `setup` answers `enable`: the TOTP secret and its `otpauth://` URI, shown once (the renderer draws the QR code locally from `otpauthUri`, never through a remote service, keeps both in memory only and drops them when the step closes; a later `enable` issues a new secret). `recoveryCodes` answers `confirm` and `regenerate`: every code of the new set, shown once like `saveResponse.secret` (D74); the server keeps only hashes. `status: \"disabled\"` answers `disable`. After `recoveryCodes` or `status` the renderer reloads the current page (a full Inertia visit) to show the new state.",
+      "description": "D76: JSON answer of a `profile.twofactor` action, always with `Cache-Control: no-store`, never in Inertia props, a flash, `xk.notify`, a toast, a log or an error body. `setup` answers `enable`: the TOTP secret and its `otpauth://` URI, shown once (the renderer draws the QR code locally from `otpauthUri`, never through a remote service, keeps both in memory only and drops them when the step closes; a later `enable` issues a new secret). `recoveryCodes` answers `confirm` and `recovery-codes`: every code of the new set (8 to 16 codes, each with at least 10 letters or digits, unique after normalization; `check:schema` checks it), shown once like `saveResponse.secret` (D74); the server keeps only hashes. `status: \"disabled\"` answers `disable`. After `recoveryCodes` or `status` the renderer reloads the current page (a full Inertia visit) to show the new state.",
       "oneOf": [
         {
           "type": "object",
@@ -54,14 +54,14 @@
           "properties": {
             "recoveryCodes": {
               "type": "array",
-              "minItems": 1,
-              "maxItems": 32,
+              "minItems": 8,
+              "maxItems": 16,
               "uniqueItems": true,
               "items": {
                 "type": "string",
-                "minLength": 8,
+                "minLength": 10,
                 "maxLength": 64,
-                "pattern": "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$"
+                "pattern": "^[A-Za-z0-9]{4,}(-[A-Za-z0-9]{4,})*$"
               }
             }
           },
@@ -83,7 +83,7 @@
     },
     "twoFactorSetup": {
       "title": "TwoFactorSetup",
-      "description": "D76: a pending TOTP enrollment. `secret` is the RFC 4648 base32 key without padding (at least 160 bits: 32 characters), shown for manual entry; `otpauthUri` is the key URI for authenticator apps (`otpauth://totp/{issuer}:{account}?secret=…&issuer=…`, defaults SHA1, 6 digits, 30 s, which the URI MAY state). Its `secret` parameter MUST equal `secret`; a renderer that finds otherwise shows an error and no QR code.",
+      "description": "D76: a pending TOTP enrollment. `secret` is the RFC 4648 base32 key without padding, whole 8-character groups (at least 160 bits: 32 characters), shown for manual entry; `otpauthUri` is the key URI for authenticator apps (`otpauth://totp/{issuer}:{account}?secret=…&issuer=…`). The URI carries exactly one `secret` parameter (names compared case-insensitively) equal to `secret`, at most one of every other parameter, and MAY state `algorithm` (`SHA1`, the default, `SHA256` or `SHA512`), `digits` (6, the default, or 8) and `period` (30); `check:schema` checks it. A renderer that finds otherwise shows an error and no QR code.",
       "type": "object",
       "required": [
         "secret",
@@ -92,9 +92,7 @@
       "properties": {
         "secret": {
           "type": "string",
-          "minLength": 32,
-          "maxLength": 128,
-          "pattern": "^[A-Z2-7]+$"
+          "pattern": "^([A-Z2-7]{8}){4,16}$"
         },
         "otpauthUri": {
           "type": "string",

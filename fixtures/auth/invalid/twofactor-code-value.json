@@ -5,7 +5,7 @@
     {
       "autocomplete": "one-time-code",
       "inputType": "text",
-      "maxLength": 6,
+      "maxLength": 16,
       "name": "code",
       "type": "text"
     },
