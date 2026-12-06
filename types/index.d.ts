@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.6. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.7. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -13,6 +13,7 @@ export type Form = FormBody & {
   kind?: "form";
   preset?: FormPreset;
   links?: AuthLinks;
+  twoFactor?: TwoFactorState;
 };
 /**
  * Contract generation marker `$v`. Breaking wire changes move to `$v: 2` with a new fixture branch.
@@ -503,7 +504,7 @@ export type ComponentName = string;
  */
 export type Instant1 = string;
 /**
- * Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: "form"`.
+ * Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: "form"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "preset".
@@ -516,7 +517,8 @@ export type FormPreset =
   | "auth.verify"
   | "auth.twofactor"
   | "profile.edit"
-  | "profile.password";
+  | "profile.password"
+  | "profile.twofactor";
 /**
  * Navigation-only link that may leave the app (D21): a `localHref`, or an absolute `https://` URL such as an external identity provider's sign-up page. The absolute form has a host of letters, digits, `-` and `.`, an optional port, then an optional path, query and fragment; never `http:`, another scheme (`javascript:`, `data:`, `mailto:`), a protocol-relative `//host`, userinfo (`https://user@host`), a backslash, whitespace or a control character anywhere. It is rendered as a link and never used as a submit, load or redirect target. Used by the auth `links`.
  *
@@ -2062,7 +2064,27 @@ export interface AuthLinks {
   register?: NavHref;
 }
 /**
- * Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset: an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). A field the server adds that no dictionary row labels (docs/dashboard.md, "Field labels") MUST carry `label` (D29).
+ * D76: the actor's two-factor state on a `profile.twofactor` form, and the actions the server offers now (absent, not hidden: an action the policy forbids, such as `disable` for an actor who must use two-factor, is not listed). `disabled` offers only `enable`; `enabled` offers `disable` and `regenerate`, either or both or neither. Each action is a plain-JSON `POST {endpoint}/enable|disable|recovery-codes` with the form's `{values}` (re-authentication); `enable` is followed by `POST {endpoint}/confirm` with `{values: {code}}`. Answers: `auth.schema.json#/$defs/twoFactorResponse`, always `Cache-Control: no-store`. The TOTP secret, a pending setup and recovery codes are never part of this state.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "twoFactorState".
+ */
+export interface TwoFactorState {
+  status: "disabled" | "enabled";
+  /**
+   * @maxItems 2
+   */
+  actions:
+    | []
+    | ["enable" | "disable" | "regenerate"]
+    | ["enable" | "disable" | "regenerate", "enable" | "disable" | "regenerate"];
+  /**
+   * Unused recovery codes, only when `enabled`. A renderer MAY warn when it is low (`auth.profile.twofactor.recovery_low` at 3 or fewer).
+   */
+  recoveryCodesLeft?: number;
+}
+/**
+ * Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). A field the server adds that no dictionary row labels (docs/dashboard.md, "Field labels") MUST carry `label` (D29).
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "presetRules".

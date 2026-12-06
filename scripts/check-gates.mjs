@@ -651,6 +651,28 @@ for (const prop of ["old", "values"]) {
     page.props[prop] = { email: "user@example.com" };
   }), "expected valid, but failed: page/valid/auth-login-errors.json");
 }
+// D76: two-factor codes are never echoed either.
+const TWO_FACTOR = "fixtures/auth/valid/twofactor-recovery-remember.json";
+mustFail("D76: two-factor challenge pre-fills the code", "schema", [TWO_FACTOR], () => editJson(TWO_FACTOR, (form) => {
+  form.values.code = "123456";
+}), "one-time input code carries a value");
+mustFail("D76: two-factor challenge pre-fills the recovery code", "schema", [TWO_FACTOR], () => editJson(TWO_FACTOR, (form) => {
+  form.values.recovery_code = "k7m2q-x9p4t";
+}), "one-time input recovery_code carries a value");
+const SETUP = "fixtures/auth/defs/twoFactorResponse/valid/setup.json";
+mustFail("D76: setup URI secret differs from setup.secret", "schema", [SETUP], () => editJson(SETUP, (answer) => {
+  answer.setup.otpauthUri = answer.setup.otpauthUri.replace(answer.setup.secret, "KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU");
+}), "otpauthUri secret differs from setup.secret");
+mustFail("D76: setup URI hides a second secret behind percent-encoding", "schema", [SETUP], () => editJson(SETUP, (answer) => {
+  answer.setup.otpauthUri += "&%73ecret=KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU";
+}), "otpauthUri repeats the parameter secret");
+mustFail("D76: setup URI with an image parameter", "schema", [SETUP], () => editJson(SETUP, (answer) => {
+  answer.setup.otpauthUri += "&image=https%3A%2F%2Fexample.test%2Fa.png";
+}), "otpauthUri parameter image is not allowed");
+const CODES = "fixtures/auth/defs/twoFactorResponse/valid/recovery-codes.json";
+mustFail("D76: recovery codes equal after normalization", "schema", [CODES], () => editJson(CODES, (answer) => {
+  answer.recoveryCodes[1] = answer.recoveryCodes[0].toUpperCase();
+}), "repeats another after normalization");
 // D23: one message string per key in props.errors; the 422 body keeps lists.
 mustFail("D23: page errors as a list of messages", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
   page.props.errors.email = ["These credentials do not match our records."];

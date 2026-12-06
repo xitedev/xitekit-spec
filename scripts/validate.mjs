@@ -21,6 +21,7 @@ import {
   tableProblems,
   filterDefaultProblems,
   caseInputProblems,
+  twoFactorResponseProblems,
 } from "./lib.mjs";
 
 let failed = 0;
@@ -94,6 +95,7 @@ function payloadProblems(ref, value) {
   // D20: password inputs are never pre-filled, on any form a client can receive.
   // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
   if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value), ...inputNameProblems(value), ...childRefProblems(value)];
+  if (ref === "auth#/$defs/twoFactorResponse") return twoFactorResponseProblems(value);
   if (ref === "form#/$defs/resolveResponse") return [...passwordValueProblems(value), ...inputNameProblems(value)];
   // The Xitekit page carries the payload in props.schema; the payload's own rules apply there too.
   if (ref === "page") {

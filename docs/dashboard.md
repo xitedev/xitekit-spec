@@ -303,6 +303,7 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | `auth.twofactor` | `auth.twofactor.title` | `auth.twofactor.submit` | `post` |
 | `profile.edit` | `auth.profile.title` | `auth.profile.save` | `post` |
 | `profile.password` | `auth.profile.password` | `auth.profile.update_password` | `post` |
+| `profile.twofactor` | `auth.profile.twofactor` | none: one button per `twoFactor.actions` entry (`auth.profile.twofactor.enable`, `.disable`, `.regenerate`), plain-JSON calls (D76) | `post` |
 
 **Submit method.** Preset forms have no `model`, so there is no `PUT {endpoint}/{key}` (for a form with a model that target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` and must be a `localHref`, D25): every preset posts `{values}` to its endpoint with `POST`. That includes `profile.edit`, which updates the signed-in actor's own profile at `POST /_xk/profile`; the backend implements `POST` there (`auth/valid/profile-edit.json`). `submit.method: "put"` still validates for compatibility, but backends need not accept it on preset endpoints.
 
@@ -313,9 +314,11 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | a password input (`type: "text"`, `inputType: "password"`) with `autocomplete: "new-password"` (`auth.register`, `auth.reset`, `profile.password`) | `ui.password.new` |
 | the password input named `current_password` (the single canonical name; an input named `currentPassword` is not a match). A renderer SHOULD set `autocomplete="current-password"` itself when the field omits `autocomplete`; if the field sends `autocomplete`, it MUST be `current-password` (D51) | `ui.password.current` |
 | the confirmation input of a field with `confirmation: true` | `ui.password.confirm` |
-| any other field, when the key exists: in the shared dictionaries `code`, `email`, `name`, `password`, `remember`; or a row the server sends in `xk.i18n` for that page | `auth.field.<name>` |
+| any other field, when the key exists: in the shared dictionaries `code`, `email`, `name`, `password`, `recovery_code`, `remember`, `remember_device`; or a row the server sends in `xk.i18n` for that page | `auth.field.<name>` |
 
 A `title` or `label` on the wire is server-localized text and always wins.
+
+**Two-factor (D76).** On `auth.twofactor`, when the form has both `code` and `recovery_code`, the renderer shows one at a time, starting with `code`, with a toggle link (`auth.twofactor.use_recovery` / `auth.twofactor.use_code`), and sends the hidden one as `""`. On `profile.twofactor` the renderer shows the status from `twoFactor`, the form's re-authentication fields and one button per listed action; the setup step (QR code drawn locally from `otpauthUri`, the setup key, a `code` input) and the one-time recovery-codes dialog follow D76 item 3, and the page reloads after the dialog closes or after `disable`.
 
 **Application fields (D29).** A field the server adds to a preset form (§8.6), such as `first_name` on `profile.edit`, that none of the rows above labels (not one of the `ui.password.*` inputs, and no `auth.field.<name>` key) MUST carry `label` (`auth/valid/profile-edit-application-field.json`). A whitespace-only `label` counts as none; a server may also label it with its own `auth.field.<name>` row in `xk.i18n` (`label` is RECOMMENDED). Hidden inputs, `visible: false` fields and fields not sent to the actor need no label. A renderer that receives one without a label falls back to the field name (it may humanize it, not locale-aware: `_`, `.` and `-` become spaces and the first letter is upper-cased, so `first_name` → "First name") and MAY warn in development for any form with a `preset` (D51).
 

@@ -3,7 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fixturesDir, listFiles, loadJson, passwordFieldNames, readText, rel, root } from "./lib.mjs";
+import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
@@ -632,7 +632,7 @@ const sendsXitekit = (step) => step.headers === undefined || headerOf(step, "X-X
 
 /** Non-empty password values a form case submits, as [step id, field name, value]. */
 function submittedPasswords(form, request) {
-  const names = new Set(passwordFieldNames(form?.fields));
+  const names = new Set([...passwordFieldNames(form?.fields), ...oneTimeFieldNames(form)]);
   const out = [];
   for (const step of request.steps) {
     for (const [name, value] of Object.entries(step.body?.values ?? {})) {

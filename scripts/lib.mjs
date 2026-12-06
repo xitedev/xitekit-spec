@@ -312,10 +312,23 @@ export function passwordFieldNames(fields) {
   return names;
 }
 
+const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor"]);
+
+/** D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input. */
+export function oneTimeFieldNames(form) {
+  if (!TWO_FACTOR_PRESETS.has(form?.preset)) return [];
+  const names = new Set(["code", "recovery_code"]);
+  for (const field of Array.isArray(form.fields) ? form.fields : []) {
+    if (field?.autocomplete === "one-time-code" && typeof field.name === "string") names.add(field.name);
+  }
+  return [...names];
+}
+
 /**
  * D20: a password value is never sent back to the client. In `values` (initial values, the
  * old input after a failed page submit, a resolve patch) every password input is absent,
- * `""` or null. Returns a list of problems; empty means consistent.
+ * `""` or null. D76 extends this to the one-time inputs of the two-factor presets.
+ * Returns a list of problems; empty means consistent.
  */
 export function passwordValueProblems(form) {
   if (!form || typeof form !== "object" || !form.values || typeof form.values !== "object") return [];
@@ -324,6 +337,12 @@ export function passwordValueProblems(form) {
     const value = form.values[name];
     if (value !== undefined && value !== null && value !== "") {
       problems.push(`password input ${name} carries a value; password values are never echoed (D20)`);
+    }
+  }
+  for (const name of oneTimeFieldNames(form)) {
+    const value = form.values[name];
+    if (value !== undefined && value !== null && value !== "") {
+      problems.push(`one-time input ${name} carries a value; two-factor codes are never echoed (D76)`);
     }
   }
   return problems;
@@ -530,6 +549,77 @@ export function caseInputProblems(input) {
     const id = `${command?.scope}:${command?.key}`;
     if (keys.has(id)) problems.push(`command key ${command.key} is not unique in scope ${command.scope} (D39)`);
     keys.set(id, true);
+  }
+  return problems;
+}
+
+const OTPAUTH_PARAMS = new Map([
+  ["secret", null],
+  ["issuer", null],
+  ["algorithm", /^(SHA1|SHA256|SHA512)$/],
+  ["digits", /^(6|8)$/],
+  ["period", /^30$/],
+]);
+const BASE32_TAILS = new Set([0, 2, 4, 5, 7]);
+
+function decoded(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * D76: a two-factor setup answer is consistent: `setup.secret` is whole unpadded base32, the
+ * `otpauth://` URI carries only the parameters `secret`, `issuer`, `algorithm`, `digits` and
+ * `period` (names and values percent-decoded, names compared case-insensitively), each at most
+ * once, exactly one `secret` equal to `setup.secret`, and only the allowed `algorithm`, `digits`
+ * and `period`. Recovery codes have at least 10 letters or digits, at least one of each, are not
+ * one repeated character, and stay unique after normalization (case, spaces and hyphens ignored).
+ * Returns a list of problems; empty means consistent.
+ */
+export function twoFactorResponseProblems(answer) {
+  const problems = [];
+  const setup = answer?.setup;
+  if (setup && typeof setup.secret === "string" && !BASE32_TAILS.has(setup.secret.length % 8)) {
+    problems.push(`setup.secret has ${setup.secret.length} characters, not a whole unpadded base32 key (D76)`);
+  }
+  if (setup && typeof setup.otpauthUri === "string") {
+    const query = setup.otpauthUri.slice(setup.otpauthUri.indexOf("?") + 1);
+    const seen = new Map();
+    for (const pair of query.split("&")) {
+      if (pair === "") continue;
+      const at = pair.indexOf("=");
+      const name = decoded(at < 0 ? pair : pair.slice(0, at))?.toLowerCase();
+      const value = decoded(at < 0 ? "" : pair.slice(at + 1));
+      if (name === undefined || value === undefined) {
+        problems.push(`otpauthUri parameter ${JSON.stringify(pair)} is not valid percent-encoding (D76)`);
+        continue;
+      }
+      if (!OTPAUTH_PARAMS.has(name)) {
+        problems.push(`otpauthUri parameter ${name} is not allowed (D76)`);
+        continue;
+      }
+      if (seen.has(name)) problems.push(`otpauthUri repeats the parameter ${name} (D76)`);
+      seen.set(name, value);
+      const allowed = OTPAUTH_PARAMS.get(name);
+      if (allowed && !allowed.test(value)) problems.push(`otpauthUri ${name}=${value} is not allowed (D76)`);
+    }
+    if (seen.get("secret") !== setup.secret) problems.push("otpauthUri secret differs from setup.secret (D76)");
+  }
+  if (Array.isArray(answer?.recoveryCodes)) {
+    const normalized = new Set();
+    for (const code of answer.recoveryCodes) {
+      if (typeof code !== "string") continue;
+      const bare = code.replace(/[\s-]/g, "").toLowerCase();
+      if (bare.length < 10) problems.push(`recovery code ${JSON.stringify(code)} has fewer than 10 letters or digits (D76)`);
+      if (!/[a-z]/.test(bare) || !/[0-9]/.test(bare) || /^(.)\1*$/.test(bare)) {
+        problems.push(`recovery code ${JSON.stringify(code)} needs letters and digits and is not one repeated character (D76)`);
+      }
+      if (normalized.has(bare)) problems.push(`recovery code ${JSON.stringify(code)} repeats another after normalization (D76)`);
+      normalized.add(bare);
+    }
   }
   return problems;
 }
