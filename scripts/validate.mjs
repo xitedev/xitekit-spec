@@ -227,6 +227,8 @@ function checkProtocolBodies(file, protocol) {
 // Fixtures the renderer and backends pin by name; a rename or deletion must fail here rather
 // than silently shrink what consumers test against.
 const REQUIRED_FIXTURES = [
+  "shared-props/valid/app-tabs-user-menu-datetime.json",
+  "command/valid/row-action-no-confirm.json",
   "auth/valid/forgot.json",
   "detail/valid/blocks.json",
   "page/valid/detail-blocks.json",

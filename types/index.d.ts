@@ -1100,7 +1100,7 @@ export type ComponentColumn = ColumnBase & {
   props?: {};
 };
 /**
- * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; `check:schema` checks it on tables and detail pages, D68).
+ * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; `check:schema` checks it on tables and detail pages, D68). D87: an `action` without a form (row, global, bulk with absent or empty `fields`) is confirmed by default; only `confirm: false` runs it in one click.
  */
 export type Command = {
   key: string;
@@ -1514,7 +1514,7 @@ export type DashboardChart = {
   chart: ChartKind;
   stacked?: boolean;
   /**
-   * Category axis of a category chart: `category` (default, plain labels in the order sent), `date` (labels `YYYY-MM-DD`, strictly ascending, shown without time-zone conversion: the server buckets days in the application's or actor's zone) or `datetime` (labels UTC instants, strictly ascending, shown in the browser's time zone as D55 `datetime`). A time axis is spaced evenly, one step per label.
+   * Category axis of a category chart: `category` (default, plain labels in the order sent), `date` (labels `YYYY-MM-DD`, strictly ascending, shown without time-zone conversion: the server buckets days in the application's or actor's zone) or `datetime` (labels UTC instants, strictly ascending, shown in the browser's time zone or `xk.datetime.timeZone` (D88) as D55 `datetime`). A time axis is spaced evenly, one step per label.
    */
   xType?: "category" | "date" | "datetime";
   /**
@@ -4391,6 +4391,10 @@ export interface LayoutBrand {
   title: PlainText;
   logo?: Href;
   href?: LocalHref9;
+  /**
+   * D89: the application's version (`0.2.0`, `2026.12.1`, `0.2.0+81a1f5a`), plain text shown small and muted next to the brand in the `app` layout. Servers send it only on `app` pages to a signed-in actor (never in `guest` or `auth` layouts, where it would help fingerprint the deployment); a renderer ignores it elsewhere.
+   */
+  version?: string;
 }
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -4424,7 +4428,7 @@ export interface PageChrome {
     href: LocalHref;
   } | null;
   /**
-   * D85: sibling pages shown as a tab bar under the page title (Profile / Password / Two-factor). Each tab is its own page with its own URL; a tab is an Inertia visit of `href`, never a client-side panel. 2 to 12 tabs, ids unique, at most one `active` (`check:schema`, `pageTabsProblems`). A tab the actor may not open is absent.
+   * D85: sibling pages shown as a tab bar under the page title (Profile / Password / Two-factor). Each tab is its own page with its own URL; a tab is an Inertia visit of `href`, never a client-side panel. 2 to 12 tabs, ids unique, at most one `active` (`check:schema`, `chromeProblems`). A tab the actor may not open is absent.
    *
    * @minItems 2
    * @maxItems 12
@@ -4924,7 +4928,7 @@ export interface PaletteResponse {
       ];
 }
 /**
- * D88: display settings for instants (`datetime` values, which stay UTC on the wire). `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`); the renderer shows every instant in it instead of the browser's zone and reads `datetime` inputs as wall time in it. `hourCycle`: `h23` (24-hour) or `h12`. `dateStyle`: `short`, `medium` (default) or `long`, used where no CLDR `pattern` is given. Calendar dates (`date`) are never converted. The application stores the choice (app default, per-actor override).
+ * D88: display settings for dates and times; instants stay UTC on the wire. `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`) for every instant the renderer shows and for `datetime` inputs (absent: the browser's zone). `hourCycle`: `h23` (24-hour) or `h12` for times formatted without a pattern (absent: the locale's default). `dateStyle`: `short`, `medium` (default) or `long` for dates formatted without a pattern. A CLDR pattern always wins over `hourCycle` and `dateStyle`. Calendar dates and wall times are never converted. The application stores and validates the choice (app default, per-actor override).
  *
  * This interface was referenced by `SharedProps`'s JSON-Schema
  * via the `definition` "datetimeSettings".

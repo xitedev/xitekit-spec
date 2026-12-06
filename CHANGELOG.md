@@ -2,21 +2,22 @@
 
 ## [0.6.0-alpha.11] - 2026-12-06
 
-Profile area, user menu, safe one-click actions, time zone (D85–D88, XIT-181, XIT-183). Additive.
+Profile area, user menu, safe one-click actions, time zone, brand version (D85–D89, XIT-181, XIT-183). Additive.
 
 ### Added
 
-- **D85:** `xk.page.tabs` (`layout.schema.json#/$defs/pageTab`: `id`, `title`, `href` as `localHref`, `icon?`, `badge?`, `active?`; 2–12 tabs), each tab its own page; `check:schema` unique ids and at most one active (gated); dictionary key `ui.a11y.page_tabs`.
+- **D85:** `xk.page.tabs` (`layout.schema.json#/$defs/pageTab`: `id`, `title`, `href` as `localHref`, `icon?`, `badge?`, `active?`; 2–12 tabs), each tab its own page; `check:schema` unique ids and at most one active (gated, with a rule-dropped gate); dictionary key `ui.a11y.page_tabs`.
 - **D86:** `xk.userMenu` (`menu.schema.json#/$defs/userMenu`, `userMenuItem`): same-origin `get` links and dividers above the renderer's sign-out, at most 20, unique ids (gated).
 - **D87:** `confirm: false`; an `action` command without a form is confirmed by default; dictionary keys `ui.confirm.run`, `ui.confirm.selected`.
 - **D88:** `xk.datetime` (`datetimeSettings`: `timeZone` IANA, `hourCycle` `h23`/`h12`, `dateStyle`), used for every instant the renderer shows and for `datetime` inputs.
-- Fixtures: `layout/defs/page/{valid,invalid}/tabs*.json`, `menu/defs/userMenu/`, `shared-props/defs/datetimeSettings/`, `shared-props/valid/app-tabs-user-menu-datetime.json`, `shared-props/invalid/user-menu-duplicate-id.json`, `command/valid/row-action-no-confirm.json`, `command/invalid/confirm-true.json`.
+- **D89:** `layout.brand.version` (≤ 32 characters, no markup), shown muted next to the brand in the `app` layout; never sent to guests or on `auth` pages.
+- Fixtures: `layout/defs/page/{valid,invalid}/tabs*.json`, `layout/valid/app-brand-version.json`, `layout/invalid/brand-version-{markup,long}.json`, `command/valid/bulk-no-confirm.json`, `table/valid/row-actions-confirm-default.json`, `shared-props/valid/guest-with-tabs-ignored.json`, `menu/defs/userMenu/`, `shared-props/defs/datetimeSettings/`, `shared-props/valid/app-tabs-user-menu-datetime.json`, `shared-props/invalid/user-menu-duplicate-id.json`, `command/valid/row-action-no-confirm.json`, `command/invalid/confirm-true.json`.
 
 ### Behaviour to adopt
 
 - **D87:** renderers confirm every one-click `action` (row, global, bulk without `fields`) unless `confirm: false`; servers add `confirm: false` to harmless actions (amends D43 item 4).
 - **D88:** renderers show instants in `xk.datetime.timeZone` (amends the browser-zone rule of D55 and D78) and read `datetime` inputs as wall time in it.
-- **D85–D88:** servers send the new keys only to renderers pinned on 0.6.0-alpha.11 or later.
+- **D85–D89:** servers send the new keys only to renderers pinned on 0.6.0-alpha.11 or later.
 
 ## [0.6.0-alpha.10] - 2026-12-06
 

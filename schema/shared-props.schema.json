@@ -257,7 +257,7 @@
     },
     "datetimeSettings": {
       "title": "DatetimeSettings",
-      "description": "D88: display settings for instants (`datetime` values, which stay UTC on the wire). `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`); the renderer shows every instant in it instead of the browser's zone and reads `datetime` inputs as wall time in it. `hourCycle`: `h23` (24-hour) or `h12`. `dateStyle`: `short`, `medium` (default) or `long`, used where no CLDR `pattern` is given. Calendar dates (`date`) are never converted. The application stores the choice (app default, per-actor override).",
+      "description": "D88: display settings for dates and times; instants stay UTC on the wire. `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`) for every instant the renderer shows and for `datetime` inputs (absent: the browser's zone). `hourCycle`: `h23` (24-hour) or `h12` for times formatted without a pattern (absent: the locale's default). `dateStyle`: `short`, `medium` (default) or `long` for dates formatted without a pattern. A CLDR pattern always wins over `hourCycle` and `dateStyle`. Calendar dates and wall times are never converted. The application stores and validates the choice (app default, per-actor override).",
       "type": "object",
       "properties": {
         "timeZone": {
