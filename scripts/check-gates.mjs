@@ -687,8 +687,21 @@ mustFail("D77: a meta item repeats a fields item name", "schema", [BLOCKS], () =
 mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(BLOCKS, (page) => {
   page.grid = { cols: 6 };
   for (const block of page.blocks) delete block.span;
-  page.blocks[4].span = 8;
+  page.blocks.find((block) => block.id === "history").span = 8;
 }), "block history: span 8 exceeds grid.cols 6 (D77)");
+// D78: chart data fits its kind.
+const LINE = "fixtures/dashboard/defs/chart/valid/line.json";
+mustFail("D78: chart values shorter than labels", "schema", [LINE], () => editJson(LINE, (chart) => {
+  chart.data.series[0].values.pop();
+}), "has 5 values for 6 labels");
+const PIE = "fixtures/dashboard/defs/chart/valid/pie.json";
+mustFail("D78: a pie with a negative value", "schema", [PIE], () => editJson(PIE, (chart) => {
+  chart.data.series[0].values[0] = -1;
+}), "values must not be negative");
+const GAUGE = "fixtures/dashboard/defs/chart/valid/gauge.json";
+mustFail("D78: a gauge without max", "schema", [GAUGE], () => editJson(GAUGE, (chart) => {
+  delete chart.data.max;
+}), "a gauge needs value, min and max");
 // D23: one message string per key in props.errors; the 422 body keeps lists.
 mustFail("D23: page errors as a list of messages", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
   page.props.errors.email = ["These credentials do not match our records."];

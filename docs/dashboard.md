@@ -217,6 +217,25 @@ The path shape below `/_xk/` is the backend's choice; the fixtures use `/_xk/das
 
 A "view all" link, if wanted, belongs in the table's own global buttons.
 
+### `chart` (D78)
+
+A chart widget: `{type: "chart", id, title?, description?, span?, chart, stacked?, xType?, height?, legend?, valueFormat?, data | url, refreshMs?}`. Without `span` it covers the full row (D62 rule for non-stat widgets).
+
+| `chart` | Data | Notes |
+| --- | --- | --- |
+| `line`, `area`, `bar`, `bar_horizontal`, `radar` | `labels` + `series[].values` (one per label, `null` for a gap) | `stacked` on line, area and both bars; `xType` `category` (default), `date` (`YYYY-MM-DD`) or `datetime` (UTC instants) |
+| `pie`, `donut`, `funnel` | `labels` (at most 50) + one series, values not negative | |
+| `scatter` | `series[].points` `{x, y}` | no `labels` |
+| `gauge` | `value`, `min`, `max` (`min` < `max`) | no `labels`, no `series` |
+
+Every figure is a safe integer or a canonical decimal string (D68); at most 1000 labels, 20 series and 1000 points per series; series keys unique; `series: []` means no data (`ui.chart.empty`). `valueFormat` `{style: number | percent | money, currency?, decimals?}` tells the renderer how to format axes and tooltips with the locale's `Intl.NumberFormat` (`money` needs `currency`; values are in currency units). Labels and series labels are plain text, colors are tokens; the renderer picks its own palette for series without `color`. `check:schema` checks which keys each kind needs, lengths, signs, date labels, `min` < `max` and unique keys (`chartProblems`).
+
+**Lazy and live.** With `url` instead of `data` the chart loads like a lazy stat (D56: transport, states, caching), and `GET {url}` answers exactly the data (`chartWidgetResponse`). With `refreshMs` (15000 to 3600000, only with `url`) the renderer re-requests while the page is visible: the shown data stays until the answer arrives, at most one request is in flight, polling pauses while the document is hidden and resumes with one request when it is shown again, stops on `401`, `403`, `404` or `419`, and after a failure retries with backoff (doubling, capped at 10 × `refreshMs`), never before `Retry-After`. A refresh never starts in `guest` or `auth` layouts.
+
+**Rendering.** The renderer draws the chart itself (no third-party origin, no remote fonts or scripts; CSP of D74 unchanged), sizes it by `height` (`sm`, `md`, `lg`), shows a legend by `legend` (default: two or more series, or a part-of-whole chart), tooltips as escaped text, and offers the same data as an accessible table (`ui.chart.show_table` / `ui.chart.show_chart`), with an accessible name from `title`.
+
+**Access.** Figures are computed in the actor's scope, like `meta.total`; a chart whose figures derive from values the actor would only see masked, or not at all, is absent. A lazy chart's endpoint re-checks the widget's ability and scope on every request, refreshes included.
+
 ## Access and visibility
 
 There is no access key on a widget. The contract keeps one access vocabulary, the one used for columns, fields, commands and menu entries: the server evaluates its policies (the `see` ability of the case DSL, `canSee` of §6, policies of §6a), and **a widget the actor may not see is absent from `widgets`**. It is never sent with a `hidden` or `visible: false` flag, never as an empty shell or placeholder. The same holds for the data behind a widget: a stat derived from rows outside the actor's scope counts only the rows inside it, exactly like `meta.total`.

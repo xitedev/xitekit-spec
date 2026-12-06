@@ -1313,6 +1313,25 @@ Owner requirement (XIT-168): record pages are assembled from standard reusable b
 
 **Why.** Sections plus a widget list below them cannot place a timeline next to a figure or files next to the fields; one ordered list of typed blocks on the dashboard grid can, and reuses the stat and table widgets unchanged. Keeping `sections` valid makes the change additive. Charts get their own decision, so the name is only reserved here.
 
+## Chart widget (0.6.0-alpha.9)
+
+### D78. Chart widget: ten kinds, a value-only data contract, live refresh
+
+Owner requirement (XIT-165): charts on dashboards and detail pages that render well, fed by a standard backend data builder, with live updates. Fills the `chart` block type D77 reserved and part of open question 6. Additive.
+
+1. **Widget.** `dashboard.schema.json#/$defs/chart`: `{type: "chart", id, title?, description?, span?, chart, stacked?, xType?, height?, legend?, valueFormat?, data | url, refreshMs?}`, a dashboard widget and a detail block (D77). Without `span` it covers the full row.
+2. **Kinds.** `line`, `area`, `bar`, `bar_horizontal`, `radar` (category: `labels` + `series[].values`, `null` for a gap; `stacked` on line, area and the bars; `xType` `category`, `date` or `datetime`); `pie`, `donut`, `funnel` (part of whole: `labels`, at most 50, and one series of non-negative values); `scatter` (`series[].points` `{x, y}`); `gauge` (`value`, `min`, `max`).
+3. **Data.** Values only: every figure a safe integer or a canonical decimal string (D68), at most 1000 labels, 20 series and 1000 points per series, series keys unique, `values` as long as `labels`, `series: []` for no data. No formatting code, callbacks, markup or CSS travels; `valueFormat` names a style (`number`, `percent`, `money` with `currency`, optional `decimals`) that the renderer applies with `Intl.NumberFormat`. Colors are tokens. `check:schema` checks the per-kind rules (`chartProblems`), gated.
+4. **Lazy.** `url` instead of `data` loads the chart like a lazy stat (D56 transport, states, caching); the answer is exactly the data (`chartWidgetResponse`), checked by the renderer against the widget's kind.
+5. **Live refresh (answers open question 5 for charts).** `refreshMs` (15000 to 3600000, only with `url`): re-request while the page is visible, keep the shown data meanwhile, one request in flight, pause while hidden and resume with one request, stop on `401`, `403`, `404`, `419`, back off after failures (doubling, capped at 10 × `refreshMs`) and never before `Retry-After`; never in `guest` or `auth` layouts. Stats and tables keep D56's no-timer rule.
+6. **Rendering.** Drawn by the renderer itself (no third-party origin; D74 CSP unchanged); `height` `sm`/`md`/`lg`; legend by `legend` (default: two or more series, or a part-of-whole chart); tooltips escaped text; an accessible table view of the same data (`ui.chart.show_table`, `ui.chart.show_chart`) and `ui.chart.empty` for no data.
+7. **Security.** Figures in the actor's scope (like `meta.total`); a chart derived from values the actor would see masked or not at all is absent; the lazy endpoint re-checks ability and scope on every request, refreshes included; a server SHOULD cache per actor at least `refreshMs` so several tabs do not multiply the cost.
+8. **Boundary.** xitekit: the widget contract, the rendering rules and a backend data builder (labels, series, time buckets) in the language packages. The application: which figures, from which data, for whom.
+
+**Behaviour to adopt.** Servers send `chart` widgets and blocks only to renderers pinned on 0.6.0-alpha.9 or later (widgets and blocks are closed unions). Renderers implement the ten kinds, formats, lazy loading, the live refresh of item 5 and the table view. Backend libraries ship a data builder that emits valid data (equal lengths, canonical decimals, date labels). Fixtures: `dashboard/defs/chart/{valid,invalid}/` (one valid fixture per kind, lazy live, empty), `dashboard/defs/chartWidgetResponse/`, `dashboard/valid/charts.json`, `dashboard/invalid/chart-values-length-mismatch.json`, a chart block in `detail/valid/blocks.json`.
+
+**Why.** A value-only contract keeps charts as safe as tables (no code or markup from the server) and lets any charting library render them; ten kinds cover the usual admin and cabinet needs, and a refresh bounded by visibility, backoff and one request in flight gives live figures without hammering.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1328,7 +1347,7 @@ New in 0.2.0-alpha.0:
 
 New in 0.3.0-alpha.0:
 
-5. **Widget refresh** (deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs. Lazy stats (D56) already load once per page visit and on an explicit retry only; a refresh rule would extend that.
+5. **Widget refresh** (charts answered by D78 item 5; stats and tables still deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs. Lazy stats (D56) already load once per page visit and on an explicit retry only; a refresh rule would extend that.
 6. **More widget types** (deferred). Charts, lists and progress are not defined. Charts need a data shape that stays value-only on the wire. Lazy stats are defined by D56, and stats with text, date, instant, badge and link values by D55.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL. Amended by D72: with `history: true` the state is also kept in the page URL under the widget's namespace.
 8. ~~Delta comparison period.~~ Resolved by D64: optional `delta.label`, server-localized plain text.

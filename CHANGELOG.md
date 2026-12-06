@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.9] - 2026-12-06
+
+Chart widget (D78). Additive.
+
+### Added
+
+- **D78:** dashboard widget and detail block `chart` with ten kinds (`line`, `area`, `bar`, `bar_horizontal`, `radar`, `pie`, `donut`, `funnel`, `scatter`, `gauge`), `stacked`, `xType` (`category`, `date`, `datetime`), `height`, `legend`, `valueFormat` (`number`, `percent`, `money` + `currency`, `decimals`); value-only data (`labels`, `series[].values` or `points`, gauge `value`/`min`/`max`; safe integers or canonical decimals; limits 1000 labels, 20 series, 1000 points); lazy `url` answered by `chartWidgetResponse`; live `refreshMs` (15 s to 1 h, visible page only, one request in flight, backoff, `Retry-After`). `check:schema` `chartProblems` (gated). Dictionary keys `ui.chart.empty`, `ui.chart.show_table`, `ui.chart.show_chart`. Open question 5 answered for charts.
+
+### Behaviour to adopt
+
+- **D78:** servers send charts only to renderers pinned on 0.6.0-alpha.9 or later; renderers draw the ten kinds themselves with a table view and the refresh rules; backend libraries ship a data builder.
+
 ## [0.6.0-alpha.8] - 2026-12-06
 
 Detail blocks (D77). Additive.

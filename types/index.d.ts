@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.8. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.9. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -660,7 +660,7 @@ export type CaseAggregate =
       where?: CaseCondition[];
     };
 /**
- * Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget) or `#/$defs/statWidgetResponse` (lazy stat, D56), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
+ * Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget) `#/$defs/statWidgetResponse` (lazy stat, D56) or `#/$defs/chartWidgetResponse` (lazy chart, D78), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "widgetUrl".
@@ -1192,12 +1192,12 @@ export type ParentHandle1 = string;
  */
 export type Identifier1 = string;
 /**
- * One widget, discriminated by `type`. An unknown `type` is invalid.
+ * One widget, discriminated by `type`: `stat`, `table` or `chart` (D78). An unknown `type` is invalid.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "widget".
  */
-export type DashboardWidget = StatWidget | TableWidget;
+export type DashboardWidget = StatWidget | TableWidget | DashboardChart;
 /**
  * A single figure or value with an optional change indicator. Without `valueType` the value is a number or money (D14, D19); with `valueType` it is a text, a date, an instant, a badge or a link (D55). The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat carries either `value` (embedded) or `url` (lazy, D56), never both and never neither. A stat the actor may not see, or whose value derives from a value the actor would only see masked, is absent: stats are hidden, never masked.
  *
@@ -1256,7 +1256,7 @@ export type StatText = PlainText;
  */
 export type StatValueType = "text" | "date" | "datetime" | "badge" | "link";
 /**
- * Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget) or `#/$defs/statWidgetResponse` (lazy stat, D56), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
+ * Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget) `#/$defs/statWidgetResponse` (lazy stat, D56) or `#/$defs/chartWidgetResponse` (lazy chart, D78), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
  */
 export type WidgetUrl1 = Endpoint;
 /**
@@ -1494,6 +1494,59 @@ export type Key1 = SafeInteger | string;
  */
 export type GridSize3 = number;
 /**
+ * D78: a chart widget. Exactly one of `data` (embedded) and `url` (lazy, loaded like a lazy stat, D56, answered with `#/$defs/chartWidgetResponse`); `refreshMs` only with `url`. `stacked` only on `line`, `area`, `bar` and `bar_horizontal`; `xType` only on category charts. Values are computed in the actor's scope; a chart whose figures derive from values the actor would only see masked or not at all is absent. Labels, series labels and tooltips are plain text rendered escaped; colors are tokens.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "chart".
+ */
+export type DashboardChart = {
+  [k: string]: unknown | undefined;
+} & {
+  type: "chart";
+  id: Identifier;
+  title?: PlainText;
+  description?: PlainText;
+  span?: number;
+  chart: ChartKind;
+  stacked?: boolean;
+  /**
+   * Category axis of a category chart: `category` (default, plain labels), `date` (labels are `YYYY-MM-DD`) or `datetime` (labels are UTC instants), formatted by the renderer in the actor's locale and time zone.
+   */
+  xType?: "category" | "date" | "datetime";
+  /**
+   * Plot height: `sm`, `md` (default) or `lg`; the renderer maps them to its sizes.
+   */
+  height?: "sm" | "md" | "lg";
+  /**
+   * Show the legend; default `true` when there are two or more series or a part-of-whole chart.
+   */
+  legend?: boolean;
+  valueFormat?: ChartValueFormat;
+  data?: ChartData;
+  url?: WidgetUrl;
+  /**
+   * Live update of a lazy chart (D78): re-`GET {url}` every `refreshMs` milliseconds (15000 to 3600000) while the page is visible, keeping the shown data until the answer arrives; at most one request in flight, paused while the document is hidden, stopped on 401, 403, 404 or 419, after a failure retried with backoff and never before `Retry-After`.
+   */
+  refreshMs?: number;
+};
+/**
+ * D78: the ten base chart types. Category charts (`line`, `area`, `bar`, `bar_horizontal`, `radar`) plot `series[].values` against `labels`; part-of-whole charts (`pie`, `donut`, `funnel`) plot one series against `labels`; `scatter` plots `series[].points`; `gauge` shows one `value` between `min` and `max`.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "chartKind".
+ */
+export type ChartKind =
+  | "line"
+  | "area"
+  | "bar"
+  | "bar_horizontal"
+  | "radar"
+  | "pie"
+  | "donut"
+  | "funnel"
+  | "scatter"
+  | "gauge";
+/**
  * Every encoding a stat value may have; `#/$defs/statValueRules` narrows it by `valueType`. `null` only with `valueType` (no value yet).
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
@@ -1589,7 +1642,7 @@ export type Cell1 = {
   props?: {};
 };
 /**
- * D77: one block, discriminated by `type`. `fields`, `media`, `activity` and `component` are detail blocks; `stat` and `table` are the dashboard widgets unchanged (D14, D17, D55, D56, D72). The type `chart` is reserved for the chart widget (XIT-165) and invalid until a decision defines it; any other unknown `type` is invalid.
+ * D77: one block, discriminated by `type`. `fields`, `media`, `activity` and `component` are detail blocks; `stat`, `table` and `chart` (D78) are the dashboard widgets unchanged (D14, D17, D55, D56, D72, D78). Any other `type` is invalid.
  *
  * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "block".
@@ -1598,6 +1651,7 @@ export type DetailBlock =
   | DetailFieldsBlock
   | StatWidget
   | TableWidget
+  | DashboardChart
   | DetailMediaBlock
   | DetailActivityBlock
   | DetailComponentBlock;
@@ -3053,6 +3107,305 @@ export interface LazyTableWidget {
   url: WidgetUrl;
 }
 /**
+ * D78: how the renderer formats values on axes and in tooltips, with the locale's `Intl.NumberFormat`: `number` (default), `percent` (the value is already a percentage, `12.5` shows as 12.5 %), or `money` with an ISO 4217 `currency` (values are amounts in currency units). `decimals` fixes the fraction digits (0 to 6).
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "chartFormat".
+ */
+export interface ChartValueFormat {
+  style?: "number" | "percent" | "money";
+  currency?: string;
+  decimals?: number;
+}
+/**
+ * D78: the data of a chart, embedded as the widget's `data` or answered by `GET {url}`: values only, no markup, no formatting code. `labels` (1 to 1000 plain-text labels, or dates or instants per `xType`) for category and part-of-whole charts; `series` (at most 20; empty means no data); `value`, `min` and `max` for `gauge`. Which keys a chart kind needs, equal lengths of `values` and `labels`, non-negative part-of-whole values, one series for part-of-whole charts, unique series keys and `min` < `max` are checked by `check:schema` (`chartProblems`).
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "chartData".
+ */
+export interface ChartData {
+  /**
+   * @minItems 1
+   * @maxItems 1000
+   */
+  labels?: [PlainText & string, ...(PlainText & string)[]];
+  /**
+   * @maxItems 20
+   */
+  series?:
+    | []
+    | [ChartSeries]
+    | [ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ];
+  /**
+   * A figure: a safe integer or a canonical decimal string (D68).
+   *
+   * This interface was referenced by `Dashboard`'s JSON-Schema
+   * via the `definition` "chartNumber".
+   */
+  value?: SafeInteger | Decimal;
+  /**
+   * A figure: a safe integer or a canonical decimal string (D68).
+   *
+   * This interface was referenced by `Dashboard`'s JSON-Schema
+   * via the `definition` "chartNumber".
+   */
+  min?: SafeInteger | Decimal;
+  /**
+   * A figure: a safe integer or a canonical decimal string (D68).
+   *
+   * This interface was referenced by `Dashboard`'s JSON-Schema
+   * via the `definition` "chartNumber".
+   */
+  max?: SafeInteger | Decimal;
+}
+/**
+ * D78: one series. `values` for category and part-of-whole charts (one entry per label, `null` for a gap), `points` for `scatter`; never both. `key` is unique in the chart; `label` is server-localized plain text shown in the legend and tooltip.
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "chartSeries".
+ */
+export interface ChartSeries {
+  key: Identifier;
+  label: PlainText;
+  color?: Color;
+  /**
+   * @maxItems 1000
+   */
+  values?: ((SafeInteger | Decimal) | null)[];
+  /**
+   * @maxItems 1000
+   */
+  points?: {
+    /**
+     * A figure: a safe integer or a canonical decimal string (D68).
+     *
+     * This interface was referenced by `Dashboard`'s JSON-Schema
+     * via the `definition` "chartNumber".
+     */
+    x: SafeInteger | Decimal;
+    /**
+     * A figure: a safe integer or a canonical decimal string (D68).
+     *
+     * This interface was referenced by `Dashboard`'s JSON-Schema
+     * via the `definition` "chartNumber".
+     */
+    y: SafeInteger | Decimal;
+  }[];
+}
+/**
  * Body of `GET {url}` for a lazy table widget: the table schema and its first page, the same pair an embedded widget carries.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
@@ -3068,6 +3421,260 @@ export interface TableWidgetResponse {
 export interface TableData1 {
   rows: Row[];
   meta: TableMeta;
+}
+/**
+ * D78: the data of a chart, embedded as the widget's `data` or answered by `GET {url}`: values only, no markup, no formatting code. `labels` (1 to 1000 plain-text labels, or dates or instants per `xType`) for category and part-of-whole charts; `series` (at most 20; empty means no data); `value`, `min` and `max` for `gauge`. Which keys a chart kind needs, equal lengths of `values` and `labels`, non-negative part-of-whole values, one series for part-of-whole charts, unique series keys and `min` < `max` are checked by `check:schema` (`chartProblems`).
+ *
+ * This interface was referenced by `Dashboard`'s JSON-Schema
+ * via the `definition` "chartWidgetResponse".
+ */
+export interface ChartData1 {
+  /**
+   * @minItems 1
+   * @maxItems 1000
+   */
+  labels?: [PlainText & string, ...(PlainText & string)[]];
+  /**
+   * @maxItems 20
+   */
+  series?:
+    | []
+    | [ChartSeries]
+    | [ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries]
+    | [ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries, ChartSeries]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ]
+    | [
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+        ChartSeries,
+      ];
+  /**
+   * A figure: a safe integer or a canonical decimal string (D68).
+   *
+   * This interface was referenced by `Dashboard`'s JSON-Schema
+   * via the `definition` "chartNumber".
+   */
+  value?: SafeInteger | Decimal;
+  /**
+   * A figure: a safe integer or a canonical decimal string (D68).
+   *
+   * This interface was referenced by `Dashboard`'s JSON-Schema
+   * via the `definition` "chartNumber".
+   */
+  min?: SafeInteger | Decimal;
+  /**
+   * A figure: a safe integer or a canonical decimal string (D68).
+   *
+   * This interface was referenced by `Dashboard`'s JSON-Schema
+   * via the `definition` "chartNumber".
+   */
+  max?: SafeInteger | Decimal;
 }
 /**
  * Detail page (`kind: "detail"`, docs/detail.md, D54): one record, read-only. Labelled values in sections (each value in the cell shape of `table-data.schema.json`), the record's commands, and optional dashboard widgets for related lists and figures. Carried by the `Xitekit` Inertia page like every other kind (D16), with no `data` prop. Editing is a form (a `link` or `modal` command), never inline. A value the actor may not see is absent; a masked value is a masked cell (B1, Q3) and is revealed through `POST {endpoint}/reveal` with `{key: model.key, column: item name}`. A page is laid out either with `sections` (and optional `widgets`) or, since D77, with `blocks`: typed, reusable blocks in display order on the grid; never both. An optional header `status` badge and `meta` items show under the title in both layouts. Section and block ids are unique, item names are unique across the page, and widget ids, embedded table ids and spans follow the dashboard rules; `check:schema` checks these rules, which JSON Schema cannot express.

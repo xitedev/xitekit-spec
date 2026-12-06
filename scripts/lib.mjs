@@ -248,6 +248,7 @@ export function dashboardProblems(page) {
       problems.push(...tableProblems(widget.table).map((p) => `widget ${widget.id}: ${p}`));
     }
     if (widget?.type === "stat") problems.push(...statMoneyProblems(`widget ${widget.id}`, widget));
+    if (widget?.type === "chart") problems.push(...chartProblems(`widget ${widget.id}`, widget.data, widget.chart, widget.xType));
   }
   return problems;
 }
@@ -302,12 +303,13 @@ export function detailProblems(page) {
     names.add(item?.name);
   }
   if (Array.isArray(page.blocks)) {
-    const widgets = page.blocks.filter((block) => block?.type === "stat" || block?.type === "table");
+    const WIDGET_BLOCKS = new Set(["stat", "table", "chart"]);
+    const widgets = page.blocks.filter((block) => WIDGET_BLOCKS.has(block?.type));
     problems.push(...dashboardProblems({ grid: page.grid, widgets }));
     const blockIds = new Set(widgets.map((block) => block?.id));
     const cols = page.grid?.cols ?? DEFAULT_GRID_COLS;
     for (const block of page.blocks) {
-      if (block?.type === "stat" || block?.type === "table") continue;
+      if (WIDGET_BLOCKS.has(block?.type)) continue;
       if (blockIds.has(block?.id)) problems.push(`block id ${block.id} is not unique (D77)`);
       blockIds.add(block?.id);
       if (typeof block?.span === "number" && block.span > cols) {
@@ -655,6 +657,66 @@ export function twoFactorResponseProblems(answer) {
       if (normalized.has(bare)) problems.push(`recovery code ${JSON.stringify(code)} repeats another after normalization (D76)`);
       normalized.add(bare);
     }
+  }
+  return problems;
+}
+
+const CATEGORY_CHARTS = new Set(["line", "area", "bar", "bar_horizontal", "radar"]);
+const PART_CHARTS = new Set(["pie", "donut", "funnel"]);
+const DATE_LABEL = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const INSTANT_LABEL = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/;
+const chartFigure = (value) => (typeof value === "string" ? Number(value) : value);
+
+/**
+ * D78: chart data fits its kind. With `kind` undefined (a lazy answer checked alone) only the
+ * kind-independent rules run: unique series keys, `values` as long as `labels`, `min` < `max`.
+ * Returns a list of problems; empty means consistent.
+ */
+export function chartProblems(where, data, kind, xType) {
+  if (!data || typeof data !== "object") return [];
+  const problems = [];
+  const series = Array.isArray(data.series) ? data.series : [];
+  const labels = Array.isArray(data.labels) ? data.labels : undefined;
+  const keys = new Set();
+  for (const one of series) {
+    if (keys.has(one?.key)) problems.push(`${where}: series key ${one.key} is not unique (D78)`);
+    keys.add(one?.key);
+    if (Array.isArray(one?.values) && Array.isArray(one?.points)) problems.push(`${where}: series ${one.key} has both values and points (D78)`);
+    if (Array.isArray(one?.values) && labels && one.values.length !== labels.length) {
+      problems.push(`${where}: series ${one.key} has ${one.values.length} values for ${labels.length} labels (D78)`);
+    }
+  }
+  if (data.min !== undefined && data.max !== undefined && !(chartFigure(data.min) < chartFigure(data.max))) {
+    problems.push(`${where}: min is not below max (D78)`);
+  }
+  if (kind === undefined) return problems;
+  const has = (key) => data[key] !== undefined;
+  if (kind === "gauge") {
+    if (!has("value") || !has("min") || !has("max")) problems.push(`${where}: a gauge needs value, min and max (D78)`);
+    if (has("labels") || has("series")) problems.push(`${where}: a gauge has no labels or series (D78)`);
+    return problems;
+  }
+  if (has("value") || has("min") || has("max")) problems.push(`${where}: only a gauge has value, min and max (D78)`);
+  if (!Array.isArray(data.series)) problems.push(`${where}: a ${kind} chart needs series (D78)`);
+  if (kind === "scatter") {
+    if (labels) problems.push(`${where}: a scatter chart has no labels (D78)`);
+    for (const one of series) if (!Array.isArray(one?.points)) problems.push(`${where}: series ${one?.key} of a scatter chart needs points (D78)`);
+    return problems;
+  }
+  if (!labels) problems.push(`${where}: a ${kind} chart needs labels (D78)`);
+  for (const one of series) if (!Array.isArray(one?.values)) problems.push(`${where}: series ${one?.key} of a ${kind} chart needs values (D78)`);
+  if (PART_CHARTS.has(kind)) {
+    if (series.length > 1) problems.push(`${where}: a ${kind} chart has at most one series (D78)`);
+    if (labels && labels.length > 50) problems.push(`${where}: a ${kind} chart has at most 50 labels (D78)`);
+    for (const one of series) {
+      for (const value of Array.isArray(one?.values) ? one.values : []) {
+        if (value !== null && chartFigure(value) < 0) problems.push(`${where}: ${kind} values must not be negative (D78)`);
+      }
+    }
+  }
+  if (CATEGORY_CHARTS.has(kind) && labels && (xType === "date" || xType === "datetime")) {
+    const pattern = xType === "date" ? DATE_LABEL : INSTANT_LABEL;
+    for (const label of labels) if (!pattern.test(label)) problems.push(`${where}: label ${JSON.stringify(label)} is not a ${xType} (D78)`);
   }
   return problems;
 }
