@@ -38,7 +38,7 @@
       }
     },
     {
-      "description": "D76: `twoFactor` only on, and always on, a `profile.twofactor` preset form, whose endpoint is under `/_xk/profile/` and which re-authenticates with a current-password input or a `code` field.",
+      "description": "D76: `twoFactor` only on, and always on, a `profile.twofactor` preset form, whose endpoint is under `/_xk/profile/` and which re-authenticates with a current-password input or a `code` field; a current-password input while two-factor is disabled (no code exists yet).",
       "if": {
         "required": [
           "preset"
@@ -90,6 +90,46 @@
                   "type": "object"
                 }
               ]
+            }
+          }
+        },
+        "if": {
+          "required": [
+            "twoFactor"
+          ],
+          "properties": {
+            "twoFactor": {
+              "type": "object",
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "status": {
+                  "const": "disabled"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "fields": {
+              "type": "array",
+              "contains": {
+                "type": "object",
+                "required": [
+                  "inputType",
+                  "autocomplete"
+                ],
+                "properties": {
+                  "inputType": {
+                    "const": "password"
+                  },
+                  "autocomplete": {
+                    "const": "current-password"
+                  }
+                }
+              }
             }
           }
         }

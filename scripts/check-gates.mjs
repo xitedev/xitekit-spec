@@ -663,6 +663,12 @@ const SETUP = "fixtures/auth/defs/twoFactorResponse/valid/setup.json";
 mustFail("D76: setup URI secret differs from setup.secret", "schema", [SETUP], () => editJson(SETUP, (answer) => {
   answer.setup.otpauthUri = answer.setup.otpauthUri.replace(answer.setup.secret, "KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU");
 }), "otpauthUri secret differs from setup.secret");
+mustFail("D76: setup URI hides a second secret behind percent-encoding", "schema", [SETUP], () => editJson(SETUP, (answer) => {
+  answer.setup.otpauthUri += "&%73ecret=KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU";
+}), "otpauthUri repeats the parameter secret");
+mustFail("D76: setup URI with an image parameter", "schema", [SETUP], () => editJson(SETUP, (answer) => {
+  answer.setup.otpauthUri += "&image=https%3A%2F%2Fexample.test%2Fa.png";
+}), "otpauthUri parameter image is not allowed");
 const CODES = "fixtures/auth/defs/twoFactorResponse/valid/recovery-codes.json";
 mustFail("D76: recovery codes equal after normalization", "schema", [CODES], () => editJson(CODES, (answer) => {
   answer.recoveryCodes[1] = answer.recoveryCodes[0].toUpperCase();
