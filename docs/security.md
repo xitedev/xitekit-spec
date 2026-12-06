@@ -52,6 +52,8 @@ Order on every call: `400` without `X-Xitekit` (plain-JSON calls), session and C
 | Media and file URLs (`existing`, media cells, media blocks (D77)) | served by an endpoint that checks session and scope on every request; never a guessable public path for private files; signed URLs only as the exception of §4 | this chapter |
 | Row links, command `href`s | the target page checks access itself; a link is not a grant | D21 |
 | Command palette (`GET /_xk/palette`), notifications | results and notifications only from the actor's scope; palette terms never match masked, hidden, `sensitive` or secret values, cursors re-scoped on every page, `no-store`; marking read only the actor's own | §6, §8.9, D79 |
+| Brand version (D89) | only on `app` pages to actors who may know it; rejected in `guest` and `auth` layouts | D89 |
+| Page tabs, user menu (D85, D86) | same-origin `get` links only; an entry or tab the actor may not open is absent; the target page re-authorizes | D85, D86 |
 | Locale switch | an allowed locale only; nothing else changes | §6 |
 | Menu (`xk.menu`, live `menuBadges`) | an entry the actor may not open is absent and never named in `menuBadges`; badge counts only from the actor's scope; the renderer drops answers from before an actor change | §6, D75 |
 

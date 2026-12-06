@@ -719,6 +719,22 @@ mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => edit
 mustFail("D79: one result twice in a palette module", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {
   answer.modules[0].items[1].id = answer.modules[0].items[0].id;
 }), "palette module orders: result id");
+// D85, D86: page tab ids unique, one active tab at most; user menu ids unique.
+const TABS = "fixtures/layout/defs/page/valid/tabs.json";
+mustFail("D85: two active tabs", "schema", [TABS], () => editJson(TABS, (page) => {
+  page.tabs[1].active = true;
+}), "page tabs: more than one tab is active");
+mustFail("D85: two tabs with one id", "schema", [TABS], () => editJson(TABS, (page) => {
+  page.tabs[1].id = page.tabs[0].id;
+}), "page tabs: id");
+mustFail("lib: D85/D86 chrome rule dropped", "schema", ["scripts/lib.mjs", "fixtures/layout/defs/page/invalid/tabs-two-active.json"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("export function chromeProblems(xk) {", "export function chromeProblems(xk) {\n  return [];"));
+}, "expected invalid, but passed: layout/defs/page/invalid/tabs-two-active.json");
+const USER_MENU = "fixtures/menu/defs/userMenu/valid/entries.json";
+mustFail("D86: two user menu entries with one id", "schema", [USER_MENU], () => editJson(USER_MENU, (menu) => {
+  menu[1].id = menu[0].id;
+}), "user menu: id");
 mustFail("lib: D78 exact decimal comparison replaced by Number()", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("const scale = Math.max(x.scale, y.scale);", "return Number(a) - Number(b);"));

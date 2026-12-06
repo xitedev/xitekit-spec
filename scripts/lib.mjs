@@ -771,3 +771,21 @@ export function paletteProblems(value) {
   }
   return problems;
 }
+
+/** D85, D86: page tab ids unique and at most one active tab; user menu ids unique. */
+export function chromeProblems(xk) {
+  const problems = [];
+  const tabs = xk?.page?.tabs ?? [];
+  const tabIds = new Set();
+  for (const tab of tabs) {
+    if (tabIds.has(tab?.id)) problems.push(`page tabs: id ${JSON.stringify(tab?.id)} is not unique`);
+    tabIds.add(tab?.id);
+  }
+  if (tabs.filter((tab) => tab?.active === true).length > 1) problems.push("page tabs: more than one tab is active");
+  const entryIds = new Set();
+  for (const entry of xk?.userMenu ?? []) {
+    if (entryIds.has(entry?.id)) problems.push(`user menu: id ${JSON.stringify(entry?.id)} is not unique`);
+    entryIds.add(entry?.id);
+  }
+  return problems;
+}
