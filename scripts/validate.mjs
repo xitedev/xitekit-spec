@@ -205,6 +205,8 @@ function checkProtocolBodies(file, protocol) {
     if (!step.schema) {
       continue;
     }
+    // A 200 page step may name only its schema: the page content is the backend's own (D91).
+    if (body === undefined && step.status === 200 && step.schema === "page.schema.json") continue;
     if (body === undefined) {
       fail(`${relPath}: step ${step.id} names a schema but has no body`);
       continue;

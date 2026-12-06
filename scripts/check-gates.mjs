@@ -1180,5 +1180,142 @@ mustFail("D68: a fractional JSON number on the wire", "schema", [D68_REVEAL], ()
   reveal.value = 12.75;
 }), "expected valid, but failed: reveal/valid/decimal-string.json");
 
+// D76 (XIT-174): sign-in cases replayed against the two-factor rules.
+const TF = (name) => `fixtures/access/two-factor-${name}`;
+const tfProtocol = (name) => `${TF(name)}/expected.member.protocol.json`;
+const tfStep = (protocol, id) => protocol.steps.find((step) => step.id === id);
+const tfAccept = (step) => {
+  Object.assign(step, { status: 200, schema: "auth.schema.json#/$defs/response", body: { redirect: "/dashboard" } });
+  delete step.ignore;
+};
+mustFail("D76 case: a replayed TOTP code accepted", "cases", [tfProtocol("challenge")], () => editJson(tfProtocol("challenge"), (protocol) => {
+  tfAccept(tfStep(protocol, "code-replayed"));
+}), "step code-replayed: a wrong, reused or out-of-window code answers 422 under code");
+mustFail("D76 case: a code two steps old accepted", "cases", [tfProtocol("challenge")], () => editJson(tfProtocol("challenge"), (protocol) => {
+  tfAccept(tfStep(protocol, "code-outside-window"));
+}), "step code-outside-window: a wrong, reused or out-of-window code");
+mustFail("D76 case: a recovery code accepted twice", "cases", [tfProtocol("challenge")], () => editJson(tfProtocol("challenge"), (protocol) => {
+  tfAccept(tfStep(protocol, "recovery-reused"));
+}), "step recovery-reused: a wrong, reused or out-of-window code answers 422 under recovery_code");
+mustFail("D76 case: a pending challenge counts as signed in", "cases", [tfProtocol("challenge")], () => editJson(tfProtocol("challenge"), (protocol) => {
+  const step = tfStep(protocol, "home-pending");
+  Object.assign(step, { status: 200, schema: "page.schema.json" });
+  delete step.location;
+}), "step home-pending: a signed-out visit (a pending challenge is not a sign-in) redirects to /login");
+mustFail("D76 case: a declared TOTP code that is not the code of its step", "cases", [`${TF("challenge")}/request.json`], () => editJson(`${TF("challenge")}/request.json`, (request) => {
+  request.steps.find((step) => step.id === "code-accepted").factor.offset = 0;
+}), "step code-accepted: values.code must be the TOTP of step");
+mustFail("D76 case: a \"wrong\" code that is the current TOTP", "cases", [`${TF("attempt-cap")}/request.json`], () => editJson(`${TF("attempt-cap")}/request.json`, (request) => {
+  const valid = request.steps.find((step) => step.id === "valid-after-cap").body.values.code;
+  request.steps.find((step) => step.id === "wrong-1").body.values.code = valid;
+}), "step wrong-1: a \"wrong\" code is the TOTP of step offset 0");
+mustFail("D76 case: a code submitted without factor", "cases", [`${TF("challenge")}/request.json`], () => editJson(`${TF("challenge")}/request.json`, (request) => {
+  delete request.steps.find((step) => step.id === "code-accepted").factor;
+}), "step code-accepted: submits a second-factor code without `factor`");
+mustFail("D76 case: a valid code accepted after the lifetime", "cases", [tfProtocol("expiry")], () => editJson(tfProtocol("expiry"), (protocol) => {
+  tfAccept(tfStep(protocol, "code-late"));
+}), "step code-late: an expired, exhausted or invalidated challenge answers 422 under code");
+mustFail("D76 case: the clock goes back", "cases", [`${TF("expiry")}/request.json`], () => editJson(`${TF("expiry")}/request.json`, (request) => {
+  request.steps.find((step) => step.id === "login-again").at = 100;
+}), "step login-again: at 100 is before the previous step's 301");
+mustFail("D76 case: a valid code accepted after the fifth failure", "cases", [tfProtocol("attempt-cap")], () => editJson(tfProtocol("attempt-cap"), (protocol) => {
+  tfAccept(tfStep(protocol, "valid-after-cap"));
+}), "step valid-after-cap: an expired, exhausted or invalidated challenge");
+mustFail("D76 case: maxAttempts above 5", "schema", [`${TF("attempt-cap")}/input.json`], () => editJson(`${TF("attempt-cap")}/input.json`, (input) => {
+  input.auth.maxAttempts = 6;
+}), "expected valid, but failed: access/two-factor-attempt-cap/input.json");
+mustFail("D76 case: a new challenge resets the per-actor throttle", "cases", [tfProtocol("throttle")], () => editJson(tfProtocol("throttle"), (protocol) => {
+  tfAccept(tfStep(protocol, "valid-throttled"));
+}), "step valid-throttled: the actor has 10 failed codes within 900 s");
+mustFail("D76 case: a login while locked refuses the password", "cases", [tfProtocol("throttle")], () => editJson(tfProtocol("throttle"), (protocol) => {
+  Object.assign(tfStep(protocol, "login-while-locked"), { status: 429 });
+  delete tfStep(protocol, "login-while-locked").schema;
+  delete tfStep(protocol, "login-while-locked").body;
+}), "step login-while-locked: a correct password of an actor with two-factor opens the challenge");
+mustFail("D76 case: the throttled Inertia submit loses the message under email", "cases", [tfProtocol("throttle")], () => editJson(tfProtocol("throttle"), (protocol) => {
+  tfStep(protocol, "challenge-page-throttled").has = ["/props/errors/code"];
+}), "step inertia-throttled: the next step is the Inertia visit of /two-factor-challenge that carries the message under email");
+mustFail("D76 case: a throttled step's code is not checked by the oracle", "cases", [`${TF("throttle")}/request.json`], () => editJson(`${TF("throttle")}/request.json`, (request) => {
+  request.steps.find((step) => step.id === "valid-throttled").body.values.code = "123123";
+}), "step valid-throttled: values.code must be the TOTP of step");
+mustFail("D76 case: an Inertia POST redirected with 302", "cases", [tfProtocol("expiry")], () => editJson(tfProtocol("expiry"), (protocol) => {
+  tfStep(protocol, "inertia-late").status = 302;
+}), "step inertia-late: an expired, exhausted or invalidated challenge answers 303 to /login");
+mustFail("D76 case: a challenge exactly at its lifetime", "cases", [`${TF("expiry")}/request.json`], () => editJson(`${TF("expiry")}/request.json`, (request) => {
+  const step = request.steps.find((s) => s.id === "code-late");
+  step.at = 300;
+}), "a challenge exactly 300 s old is left open by D76");
+mustFail("D91: a schema-only 200 step outside page.schema.json", "schema", ["fixtures/access/scoping/expected.admin.protocol.json"], () => editJson("fixtures/access/scoping/expected.admin.protocol.json", (protocol) => {
+  delete protocol.steps[0].bodyFile;
+}), "step list names a schema but has no body");
+mustPass("D91: a form case may echo a field named code", "cases", ["fixtures/access/fill-ignores-masked/request.json"], () => editJson("fixtures/access/fill-ignores-masked/request.json", (request) => {
+  const step = request.steps.find((s) => s.body?.values);
+  step.body.values.code = "Alpha Widget v2";
+}));
+mustFail("D91: the account shown on a guest step", "cases", [tfProtocol("challenge")], () => editJson(tfProtocol("challenge"), (protocol) => {
+  tfStep(protocol, "login").body.redirect = "/two-factor-challenge?user=member@example.com";
+}), "leak for member: \"member@example.com\"");
+mustFail("D91: a challenge submit with no code", "cases", [`${TF("attempt-cap")}/request.json`], () => editJson(`${TF("attempt-cap")}/request.json`, (request) => {
+  const step = request.steps.find((s) => s.id === "wrong-1");
+  step.body.values.code = "";
+  delete step.factor;
+}), "step wrong-1: submits no code");
+mustFail("D91: session on a non-auth case", "cases", [`${RLS}/case.json`], () => editJson(`${RLS}/case.json`, (manifest) => {
+  manifest.session = "guest";
+}), "session belongs to subject \"auth\" cases");
+mustFail("D91: at used outside an auth case", "cases", [`${RLS}/request.json`], () => editJson(`${RLS}/request.json`, (request) => {
+  request.steps[0].at = 5;
+}), "at, restart and factor belong to subject \"auth\" cases");
+mustFail("D91: an actor recovery code without digits", "cases", [`${TF("challenge")}/actor.json`], () => editJson(`${TF("challenge")}/actor.json`, (actors) => {
+  actors.member.twoFactor.recoveryCodes[9] = "abcde-fghij";
+}), "needs letters and digits");
+mustFail("D76 case: an old recovery code works after regenerating", "cases", [tfProtocol("settings-actions")], () => editJson(tfProtocol("settings-actions"), (protocol) => {
+  tfAccept(tfStep(protocol, "old-recovery-code"));
+}), "step old-recovery-code: a wrong, reused or out-of-window code answers 422 under recovery_code");
+mustFail("D76 case: a password reset signs in", "cases", [tfProtocol("no-bypass")], () => editJson(tfProtocol("no-bypass"), (protocol) => {
+  tfStep(protocol, "reset-password").body.redirect = "/dashboard";
+}), "step reset-password: a password reset ends at /login");
+mustFail("D76 case: a challenge survives a password reset", "cases", [tfProtocol("no-bypass")], () => editJson(tfProtocol("no-bypass"), (protocol) => {
+  tfAccept(tfStep(protocol, "code-on-old-challenge"));
+}), "step code-on-old-challenge: an expired, exhausted or invalidated challenge");
+mustFail("D76 case: a remember-me cookie issued before the challenge", "cases", [tfProtocol("no-bypass")], () => editJson(tfProtocol("no-bypass"), (protocol) => {
+  const step = tfStep(protocol, "home-after-restart");
+  Object.assign(step, { status: 200, schema: "page.schema.json" });
+  delete step.location;
+}), "step home-after-restart: a signed-out visit");
+mustFail("D76 case: disable allowed for an actor who must use two-factor", "cases", [tfProtocol("settings-actions")], () => editJson(tfProtocol("settings-actions"), (protocol) => {
+  Object.assign(tfStep(protocol, "disable-when-required"), { status: 200, schema: "auth.schema.json#/$defs/twoFactorResponse", body: { status: "disabled" } });
+}), "step disable-when-required: disable is not offered now");
+mustFail("D76 case: a settings action answered to an Inertia visit", "cases", [tfProtocol("settings-actions")], () => editJson(tfProtocol("settings-actions"), (protocol) => {
+  Object.assign(tfStep(protocol, "codes-as-inertia"), { status: 403 });
+}), "step codes-as-inertia: a two-factor settings action is plain JSON only");
+mustFail("D76 case: recovery codes without re-authentication", "cases", [tfProtocol("settings-actions")], () => editJson(tfProtocol("settings-actions"), (protocol) => {
+  const step = tfStep(protocol, "codes-wrong-password");
+  Object.assign(step, { status: 200, schema: "auth.schema.json#/$defs/twoFactorResponse", body: { recoveryCodes: ["k7m2q-x9p4t", "b3n8r-w5c2h", "d4f6j-t8v3m", "g2h5k-p9q7r", "m8n3p-c4x6w", "r5t7v-h2j8k", "w9x4y-f3g6n", "z2c8d-m5b7q"] }, ignore: ["/recoveryCodes"] });
+}), "step codes-wrong-password: recovery-codes re-authenticates");
+mustFail("D76 case: a recovery code of the actor echoed back", "cases", [tfProtocol("settings-actions")], () => editJson(tfProtocol("settings-actions"), (protocol) => {
+  tfStep(protocol, "codes-regenerated").body.recoveryCodes[0] = "q4w8e-r2t6y";
+}), "credential or second-factor code \"q4w8e-r2t6y\" of member comes back");
+mustFail("D76 case: a confined session reaches another call", "cases", [tfProtocol("enrollment-guard")], () => editJson(tfProtocol("enrollment-guard"), (protocol) => {
+  Object.assign(tfStep(protocol, "notifications-confined"), { status: 200, schema: "notifications.schema.json", body: { items: [] } });
+}), "step notifications-confined: the actor must enroll: every other authenticated call answers 403");
+mustFail("D76 case: a confined session sees the dashboard", "cases", [tfProtocol("enrollment-guard")], () => editJson(tfProtocol("enrollment-guard"), (protocol) => {
+  const step = tfStep(protocol, "home-still-confined");
+  Object.assign(step, { status: 200, schema: "page.schema.json" });
+  delete step.location;
+}), "step home-still-confined: the actor must enroll");
+mustFail("D76 case: confirm without a pending setup answered 422", "cases", [tfProtocol("enrollment-guard")], () => editJson(tfProtocol("enrollment-guard"), (protocol) => {
+  Object.assign(tfStep(protocol, "confirm-without-setup"), { status: 422, schema: "validation-error.schema.json", body: { errors: { code: ["x"] } } });
+}), "step confirm-without-setup: confirm without a live pending setup answers 409");
+mustFail("lib: D76 window rule dropped", "cases", ["scripts/check-cases.mjs"], () => {
+  const text = readFileSync(at("scripts/check-cases.mjs"), "utf8");
+  writeFileSync(at("scripts/check-cases.mjs"), text.replace("Math.abs(factor.offset) <= 1 && ", ""));
+}, "step code-outside-window: a valid code signs in");
+for (const name of ["attempt-cap", "challenge", "enrollment-guard", "expiry", "no-bypass", "settings-actions", "throttle"]) {
+  mustFail(`S2 two-factor-${name} directory deleted`, "cases", [TF(name)], () => {
+    rmSync(at(TF(name)), { recursive: true });
+  }, "required access case is missing");
+}
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

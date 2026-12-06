@@ -3,7 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root } from "./lib.mjs";
+import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
@@ -23,6 +23,13 @@ const REQUIRED_ACCESS_CASES = [
   "rate-limited-submit",
   "scoping",
   "table-query-rules",
+  "two-factor-attempt-cap",
+  "two-factor-challenge",
+  "two-factor-enrollment-guard",
+  "two-factor-expiry",
+  "two-factor-no-bypass",
+  "two-factor-settings-actions",
+  "two-factor-throttle",
 ];
 // A leaked digit run must be longer than any mask `keep`, so the mask itself never matches.
 const MIN_LEAK_DIGITS = 7;
@@ -630,6 +637,309 @@ function lintThrottle(where, input, request, actorName, protocol) {
 /** Whether the runner sends `X-Xitekit: 1` on a step (D24): explicitly, or by default on a step without headers. */
 const sendsXitekit = (step) => step.headers === undefined || headerOf(step, "X-Xitekit") === "1";
 
+const AUTH_RESPONSE = "auth.schema.json#/$defs/response";
+const TWO_FACTOR_RESPONSE = "auth.schema.json#/$defs/twoFactorResponse";
+const VALIDATION_ERROR = "validation-error.schema.json";
+const SETTINGS_ACTIONS = ["enable", "confirm", "recovery-codes", "disable"];
+
+/** Step times in unix seconds: the case clock plus `at`, which never goes back. */
+function stepTimes(where, clock, request) {
+  const start = Date.parse(clock) / 1000;
+  let at = 0;
+  return request.steps.map((step) => {
+    if (step.at !== undefined) {
+      if (step.at < at) fail(where, `step ${step.id}: at ${step.at} is before the previous step's ${at}; the clock never goes back`);
+      at = Math.max(at, step.at);
+    }
+    return start + at;
+  });
+}
+
+/**
+ * Checks the `factor` declaration of a step against the code it submits: a `totp` value must be
+ * the code of its step, a `recovery` value the actor's code at `index`, a `wrong` value none of the
+ * codes a server could accept (any step within ±10 of the step time, any recovery code).
+ */
+function factorProblem(step, value, actor, time) {
+  const factor = step.factor;
+  const twoFactor = actor.twoFactor;
+  if (!factor) return "submits a second-factor code without `factor`";
+  if (!twoFactor) return factor.type === "wrong" ? undefined : "declares a totp or recovery `factor`, but the actor has no twoFactor secret";
+  const now = Math.floor(time / 30);
+  if (factor.type === "totp") {
+    const expected = totp(twoFactor.secret, now + factor.offset);
+    if (value !== expected) return `values.code must be the TOTP of step ${now + factor.offset} (${expected}), is ${JSON.stringify(value)}`;
+    if (Math.abs(factor.offset) > 1 && [-1, 0, 1].some((near) => totp(twoFactor.secret, now + near) === value)) {
+      return `the out-of-window code of offset ${factor.offset} equals an in-window code; pick another time`;
+    }
+    return undefined;
+  }
+  if (factor.type === "recovery") {
+    const expected = twoFactor.recoveryCodes[factor.index];
+    return value === expected ? undefined : `values.recovery_code must be recovery code ${factor.index} (${expected})`;
+  }
+  for (let offset = -10; offset <= 10; offset += 1) {
+    if (value === totp(twoFactor.secret, now + offset)) return `a "wrong" code is the TOTP of step offset ${offset}`;
+  }
+  if (twoFactor.recoveryCodes.includes(value)) return `a "wrong" code is one of the actor's recovery codes`;
+  return undefined;
+}
+
+/**
+ * D76: replays a sign-in case (`input.auth`) as a small state machine and checks every expected
+ * answer against it. See `case-input.schema.json#/$defs/auth` for the rules it models.
+ */
+function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
+  const auth = input?.auth;
+  if (!auth) {
+    if (manifest.subject === "auth") fail(where, "an auth case declares auth in input.json");
+    if (manifest.session !== undefined) fail(where, `session belongs to subject "auth" cases (D91)`);
+    for (const step of request.steps) {
+      if (step.at !== undefined || step.restart !== undefined || step.factor !== undefined) {
+        fail(where, `step ${step.id}: at, restart and factor belong to subject "auth" cases (D91)`);
+      }
+    }
+    return;
+  }
+  if (manifest.subject !== "auth") fail(where, "input.json auth belongs to subject \"auth\"");
+  if (manifest.actors.length !== 1) fail(where, "an auth case runs exactly one actor (the request bodies carry its credentials)");
+  if (!actor.password) fail(where, `actor ${actorName} has no password`);
+  for (const problem of twoFactorResponseProblems({ recoveryCodes: actor.twoFactor?.recoveryCodes })) fail(where, `actor ${actorName}: ${problem}`);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const times = stepTimes(where, manifest.clock, request);
+  // A GET may be redirected with 302 or 303; a POST answered by an Inertia redirect is always 303 (D20).
+  const redirectsTo = (step, answer, url) =>
+    (answer.status === 303 || (answer.status === 302 && step.method === "GET")) && answer.location === url;
+  const expect = (step, ok, rule) => {
+    if (!ok) fail(where, `step ${step.id}: ${rule}, for ${actorName}`);
+  };
+  const ambiguous = (step, what) => fail(where, `step ${step.id}: ${what} is left open by D76; move the step off the boundary (D91)`);
+  const exempt = new Set(auth.exempt ?? []);
+  const endsAt = auth.reset?.endsAt ?? "login";
+
+  let password = actor.password;
+  let resetToken = actor.resetToken;
+  let enrolled = Boolean(actor.twoFactor);
+  let lastStep = actor.twoFactor?.lastStep ?? -1;
+  const usedRecovery = new Set();
+  let recoveryReplaced = false;
+  let credentials = 0;
+  let signedIn = (manifest.session ?? "actor") === "actor";
+  let rememberCookie = false;
+  let challenge = null;
+  let pendingSetup = null;
+  const failures = [];
+  const settingsPath = auth.settings ? (action) => `${auth.settings.endpoint}/${action}` : () => undefined;
+  const openChallenge = (time, remember) => {
+    challenge = { issued: time, failures: 0, credentials, remember };
+    signedIn = false;
+    pendingSetup = null;
+  };
+  let lastSuccess = -Infinity;
+  const live = (step, time) => {
+    if (challenge === null || challenge.credentials !== credentials || challenge.failures >= auth.maxAttempts) return false;
+    if (time - challenge.issued === auth.lifetimeSeconds) ambiguous(step, `a challenge exactly ${auth.lifetimeSeconds} s old`);
+    return time - challenge.issued < auth.lifetimeSeconds;
+  };
+  const throttled = (step, time) => {
+    if (failures.some((at) => at === time - auth.throttle.windowSeconds)) ambiguous(step, `a failure exactly ${auth.throttle.windowSeconds} s ago`);
+    const recent = failures.filter((at) => at > time - auth.throttle.windowSeconds);
+    const locked = recent.length >= auth.throttle.maxFailures;
+    // D76 does not say whether a successful sign-in clears the count, so a case never depends on it.
+    if (locked !== recent.filter((at) => at > lastSuccess).length >= auth.throttle.maxFailures) ambiguous(step, "a lock that depends on failures before a successful sign-in");
+    return locked;
+  };
+  const confined = () => signedIn && actor.twoFactorRequired === true && !enrolled;
+  const checkFactor = (step, value, time) => {
+    const problem = factorProblem(step, value, actor, time);
+    if (problem) fail(where, `step ${step.id}: ${problem}`);
+  };
+  /** Verifies a submitted code; a TOTP code is accepted for t-1..t+1 after the last accepted step, a recovery code once. */
+  const verify = (step, field, time) => {
+    const factor = step.factor ?? { type: "wrong" };
+    if (!enrolled || factor.type === "wrong") return false;
+    if (factor.type === "recovery") {
+      const ok = field === "recovery_code" && !recoveryReplaced && !usedRecovery.has(factor.index);
+      if (ok) usedRecovery.add(factor.index);
+      return ok;
+    }
+    const accepted = Math.floor(time / 30) + factor.offset;
+    const ok = field === "code" && Math.abs(factor.offset) <= 1 && accepted > lastStep;
+    if (ok) lastStep = accepted;
+    return ok;
+  };
+
+  request.steps.forEach((step, i) => {
+    const answer = answers.get(step.id);
+    const time = times[i];
+    if (step.restart) {
+      signedIn = rememberCookie;
+      challenge = null;
+      pendingSetup = null;
+    }
+    if (!answer) return;
+    const path = pathOf(step.url);
+    const inertia = headerOf(step, "X-Inertia") === "true";
+    const values = step.body?.values ?? {};
+    const filled = ["code", "recovery_code"].filter((name) => typeof values[name] === "string" && values[name] !== "");
+    if (filled.length > 0 && step.factor === undefined) fail(where, `step ${step.id}: submits a second-factor code without \`factor\``);
+    if (filled.length === 0 && step.factor !== undefined) fail(where, `step ${step.id}: declares \`factor\` but submits no code`);
+    if (filled.length === 2) fail(where, `step ${step.id}: submits both code and recovery_code; D76 leaves how such a submit counts open, so cases do not send it (D91)`);
+    const codeSubmit = step.method === "POST" && (path === auth.challenge.endpoint || path === settingsPath("confirm"));
+    if (codeSubmit && filled.length === 0) fail(where, `step ${step.id}: submits no code; D76 leaves how such a submit counts open, so cases do not send it (D91)`);
+    const field = filled[0] ?? "code";
+    if (filled.length === 1) checkFactor(step, values[field], time);
+
+    if (step.method === "POST" && path === auth.login.endpoint) {
+      const correct = values.email === actor.email && values.password === password;
+      if (!correct) {
+        expect(step, inertia ? redirectsTo(step, answer, auth.login.url) : answer.status === 422, `a wrong password answers ${inertia ? `303 to ${auth.login.url}` : "422"}, never the challenge (D20, D76)`);
+        return;
+      }
+      if (enrolled) {
+        openChallenge(time, values.remember === true);
+        const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.challenge.url;
+        expect(step, ok, `a correct password of an actor with two-factor opens the challenge: ${inertia ? `303 to ${auth.challenge.url}` : `200 ${AUTH_RESPONSE} with redirect ${auth.challenge.url}`}, whether or not the actor is throttled (D76 item 2)`);
+      } else {
+        signedIn = true;
+        rememberCookie = values.remember === true;
+        const target = inertia ? answer.location : answer.body?.redirect;
+        expect(step, (inertia ? answer.status === 303 : answer.status === 200) && target !== auth.challenge.url && target !== auth.login.url, "a correct password of an actor without two-factor signs in");
+      }
+      return;
+    }
+
+    if (step.method === "GET" && path === auth.challenge.url) {
+      if (live(step, time)) {
+        expect(step, answer.status === 200, "the challenge page shows while the challenge lives (D76 item 2)");
+      } else {
+        challenge = null;
+        expect(step, redirectsTo(step, answer, auth.login.url), `without a live challenge the challenge page redirects to ${auth.login.url} (D76 item 2)`);
+      }
+      return;
+    }
+
+    if (step.method === "POST" && path === auth.challenge.endpoint) {
+      const alive = live(step, time);
+      const locked = throttled(step, time);
+      if (!alive) {
+        if (locked) ambiguous(step, "a dead challenge while the actor is locked (422 or 429)");
+        challenge = null;
+        expect(step, inertia ? redirectsTo(step, answer, auth.login.url) : answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.body?.errors?.code !== undefined, `an expired, exhausted or invalidated challenge answers ${inertia ? `303 to ${auth.login.url}` : "422 under code"}, whatever the code (D76 item 2)`);
+        return;
+      }
+      if (locked) {
+        // A check refused by the lock is not a failure: it neither counts nor extends the window (D91).
+        const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) && expectedHeader(answer, "Retry-After") === null : answer.status === 429;
+        expect(step, ok, `the actor has ${auth.throttle.maxFailures} failed codes within ${auth.throttle.windowSeconds} s: every second-factor check is refused, ${inertia ? `303 to ${auth.challenge.url} pinning "Retry-After": null` : "429"}, a valid code included (D76 item 2, D26)`);
+        if (inertia) {
+          const next = request.steps[i + 1];
+          const visit = next && answers.get(next.id);
+          const isVisit = next?.method === "GET" && next.url === auth.challenge.url && headerOf(next, "X-Inertia") === "true";
+          const hasEmail = visit?.body?.props?.errors?.email !== undefined || (visit?.has ?? []).includes("/props/errors/email");
+          expect(step, isVisit && visit?.status === 200 && hasEmail, `the next step is the Inertia visit of ${auth.challenge.url} that carries the message under email (D76 item 2, D27)`);
+        }
+        return;
+      }
+      if (verify(step, field, time)) {
+        lastSuccess = time;
+        signedIn = true;
+        rememberCookie = challenge.remember;
+        challenge = null;
+        expect(step, inertia ? redirectsTo(step, answer, auth.home) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.home, `a valid code signs in: ${inertia ? `303 to ${auth.home}` : `200 with redirect ${auth.home}`} (D76 item 2)`);
+      } else {
+        challenge.failures += 1;
+        failures.push(time);
+        expect(step, inertia ? redirectsTo(step, answer, auth.challenge.url) : answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.body?.errors?.[field] !== undefined, `a wrong, reused or out-of-window code answers ${inertia ? `303 to ${auth.challenge.url}` : `422 under ${field}`} (D76 items 2, 6)`);
+      }
+      return;
+    }
+
+    if (auth.reset && step.method === "POST" && path === auth.reset.endpoint) {
+      const ok = resetToken !== undefined && values.token === resetToken && values.email === actor.email && typeof values.password === "string" && values.password !== "" && values.password === values.password_confirmation;
+      if (!ok) {
+        expect(step, inertia ? redirectsTo(step, answer, auth.reset.url) : answer.status === 422, "a refused password reset answers like a failed form (D20)");
+        return;
+      }
+      password = values.password;
+      resetToken = undefined;
+      credentials += 1;
+      pendingSetup = null;
+      rememberCookie = false;
+      signedIn = false;
+      const to = endsAt === "challenge" && enrolled ? auth.challenge.url : auth.login.url;
+      if (to === auth.challenge.url) openChallenge(time, false);
+      const target = inertia ? answer.location : answer.body?.redirect;
+      expect(step, (inertia ? answer.status === 303 : answer.status === 200) && target === to, `a password reset ends at ${to} (auth.reset.endsAt), never signed in (D76 item 2)`);
+      return;
+    }
+
+    const action = SETTINGS_ACTIONS.find((name) => step.method === "POST" && path === settingsPath(name));
+    if (action) {
+      if (!signedIn) {
+        fail(where, `step ${step.id}: a settings action while signed out (or with only a pending challenge) is outside what D91 models; sign in first`);
+        return;
+      }
+      if (inertia || !sendsXitekit(step)) {
+        expect(step, answer.status === 400, "a two-factor settings action is plain JSON only: 400 with X-Inertia or without X-Xitekit (D76 item 3, D24)");
+        return;
+      }
+      if (action === "confirm" && enrolled) {
+        expect(step, answer.status === 403 || answer.status === 409, "confirm while two-factor is on answers 403 (not offered) or 409 (no pending setup) (D76 item 3)");
+        return;
+      }
+      const offered = enrolled ? { "recovery-codes": true, disable: actor.twoFactorRequired !== true } : { enable: true, confirm: true };
+      if (!offered[action]) {
+        expect(step, answer.status === 403, `${action} is not offered now (status ${enrolled ? "enabled" : "disabled"}${actor.twoFactorRequired ? ", two-factor required" : ""}), so it is refused with 403 (D76 item 3)`);
+        return;
+      }
+      if (action === "confirm") {
+        if (pendingSetup !== null && time - pendingSetup.issued === auth.lifetimeSeconds) ambiguous(step, `a pending setup exactly ${auth.lifetimeSeconds} s old`);
+        if (pendingSetup !== null && time - pendingSetup.issued > auth.lifetimeSeconds) pendingSetup = null;
+        if (pendingSetup === null) {
+          expect(step, answer.status === 409, "confirm without a live pending setup answers 409 (D76 item 3)");
+        } else if (throttled(step, time)) {
+          expect(step, answer.status === 429, "a throttled confirm answers 429 (D76 item 2)");
+        } else {
+          // The pending secret is the server's, so a case can only send a code it cannot match.
+          if (step.factor?.type !== "wrong") fail(where, `step ${step.id}: a confirm code in a case is always \`factor: {type: "wrong"}\` (the pending secret is generated by the server)`);
+          failures.push(time);
+          pendingSetup.failures += 1;
+          if (pendingSetup.failures >= auth.maxAttempts) pendingSetup = null;
+          expect(step, answer.status === 422 && answer.body?.errors?.code !== undefined, "a confirm code that does not match the pending secret answers 422 under code and counts toward the per-actor throttle (D76 item 3)");
+        }
+        return;
+      }
+      if (values.current_password !== password) {
+        expect(step, answer.status === 422 && answer.body?.errors?.current_password !== undefined, `${action} re-authenticates: a wrong current_password answers 422 under current_password (D76 item 3)`);
+        return;
+      }
+      const shape = { enable: "setup", "recovery-codes": "recoveryCodes", disable: "status" }[action];
+      expect(step, answer.status === 200 && answer.schema === TWO_FACTOR_RESPONSE && answer.body?.[shape] !== undefined, `${action} answers 200 ${TWO_FACTOR_RESPONSE} with ${shape} (D76 item 3)`);
+      if (action === "enable") pendingSetup = { issued: time, failures: 0 };
+      if (action === "recovery-codes") recoveryReplaced = true;
+      if (action === "disable") enrolled = false;
+      return;
+    }
+
+    if (exempt.has(path)) return;
+    const page = step.method === "GET" && inertia && !path.startsWith("/_xk/");
+    if (page && path !== auth.login.url && path !== auth.reset?.url) {
+      if (!signedIn) {
+        expect(step, redirectsTo(step, answer, auth.login.url), `a signed-out visit (a pending challenge is not a sign-in) redirects to ${auth.login.url} (D76 item 2)`);
+      } else if (confined() && path !== auth.settings?.url) {
+        expect(step, redirectsTo(step, answer, auth.settings?.url), `the actor must enroll: every page but the two-factor settings redirects to ${auth.settings?.url} (D76 item 7)`);
+      } else {
+        expect(step, answer.status === 200, "a signed-in visit is answered 200");
+      }
+      return;
+    }
+    if (path.startsWith("/_xk/") && confined()) {
+      expect(step, answer.status === 403, "the actor must enroll: every other authenticated call answers 403 (D76 item 7; sign-out and the locale switch are listed in auth.exempt)");
+    }
+  });
+}
+
 /** Non-empty password values a form case submits, as [step id, field name, value]. */
 function submittedPasswords(form, request) {
   const names = new Set([...passwordFieldNames(form?.fields), ...oneTimeFieldNames(form)]);
@@ -759,6 +1069,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintRetryAfter(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintThrottle(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
+    lintAuth(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }
@@ -772,10 +1083,27 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       const hit = haystack.find((s) => s.includes(value));
       if (hit !== undefined) fail(where, `password value of ${name} submitted in step ${stepId} is echoed back to ${actor} in ${JSON.stringify(hit)} (D20)`);
     }
+    // D76, D91: credentials and accepted-kind codes of a sign-in case never come back.
+    const credentials = manifest.subject === "auth" ? actors[actor] ?? {} : {};
+    const secrets = [credentials.password, credentials.resetToken, credentials.twoFactor?.secret, ...(credentials.twoFactor?.recoveryCodes ?? [])];
+    if (manifest.subject === "auth") {
+      for (const step of request.steps) {
+        if (step.factor && step.factor.type !== "wrong") secrets.push(step.body?.values?.code, step.body?.values?.recovery_code);
+      }
+    }
+    for (const value of secrets) {
+      if (typeof value !== "string" || value.length < 6) continue;
+      const hit = haystack.find((s) => s.includes(value));
+      if (hit !== undefined) fail(where, `credential or second-factor code ${JSON.stringify(value)} of ${actor} comes back in ${JSON.stringify(hit)} (D76 item 8)`);
+    }
     for (const leak of manifest.leaks ?? []) {
       if (!leak.actors.includes(actor)) continue;
+      // A leak with `steps` covers only those steps' answers (D91: a guest step must not show the account).
+      const scoped = leak.steps
+        ? protocol.steps.filter((s) => leak.steps.includes(s.id)).flatMap((s) => [s.body ?? null, s.location ?? null, s.bodyFile ? files.get(s.bodyFile) ?? null : null]).flatMap((v) => strings(v))
+        : haystack;
       for (const value of leak.values) {
-        const hit = findLeak(value, haystack, minDigits);
+        const hit = findLeak(value, scoped, minDigits);
         if (hit !== undefined) fail(where, `leak for ${actor}: ${JSON.stringify(value)} occurs in ${JSON.stringify(hit)} (${leak.reason})`);
       }
     }
@@ -783,6 +1111,9 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   for (const leak of manifest.leaks ?? []) {
     for (const actor of leak.actors) {
       if (!manifest.actors.includes(actor)) fail(where, `leak lists unknown actor ${actor}`);
+    }
+    for (const id of leak.steps ?? []) {
+      if (!requestIds.includes(id)) fail(where, `leak lists unknown step ${id}`);
     }
   }
   if (basename(dirname(dir)) !== "access" && manifest.id.startsWith("access/")) {
