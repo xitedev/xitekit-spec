@@ -51,7 +51,7 @@ Order on every call: `400` without `X-Xitekit` (plain-JSON calls), session and C
 | Row links, command `href`s | the target page checks access itself; a link is not a grant | D21 |
 | Command palette, notifications | results and notifications only from the actor's scope; marking read only the actor's own | §6, §8.9 |
 | Locale switch | an allowed locale only; nothing else changes | §6 |
-| Menu (`xk.menu`) | an entry the actor may not open is absent; badge counts only from the actor's scope | §6 |
+| Menu (`xk.menu`, live `menuBadges`) | an entry the actor may not open is absent and never named in `menuBadges`; badge counts only from the actor's scope; the renderer drops answers from before an actor change | §6, D75 |
 
 Tenant and owner scoping is part of the scope: a tenant is never a filter the client sends. A filter, a search term, a key or a fill value can only narrow what the scope already allows.
 
@@ -111,4 +111,4 @@ Machine-checked today:
 - `check:schema`: closed objects for every payload and protocol body (the Inertia envelope is open by design for protocol keys), `localHref` and `endpoint` patterns, masked cells without raw keys (B1), password values never echoed (D20), handle formats (D66, D69, D73), child refs only on field refs and from key-like sources (D73), unique names (D68).
 - `check:cases` with `leaks`: the access cases `scoping`, `column-hidden`, `masked-sort-blocked`, `reveal-audit`, `form-readonly`, `fill-ignores-masked`, `filter-invalid-422`, `table-query-rules`, `page-form-errors`, `rate-limited-submit`, `reorder-invalid`, `reorder-policy` and `dashboard-widgets` scan every body an actor receives for values they must not see. `action-per-row-policy`, `hidden-not-saved` and `locked-selection` check statuses and effects but declare no `leaks` yet.
 
-Not yet machine-checked: run progress and channel authorization, options scoping, resolve and validate oracles, upload and media access, child-form handles, palette and notifications scope, account enumeration, response headers, history keys and the one-time secret. They are tracked as SEC-1 to SEC-3 in `docs/backlog.md`; until they are cases, every backend or renderer PR that touches one of them gets a security review against this chapter.
+Not yet machine-checked: run progress and channel authorization, options scoping, resolve and validate oracles, upload and media access, child-form handles, palette and notifications scope, `menuBadges` scope and no-naming of absent entries, account enumeration, response headers, history keys and the one-time secret. They are tracked as SEC-1 to SEC-3 in `docs/backlog.md`; until they are cases, every backend or renderer PR that touches one of them gets a security review against this chapter.
