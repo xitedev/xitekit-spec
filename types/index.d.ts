@@ -3251,7 +3251,7 @@ export interface NotificationsPage {
   unreadCount: number;
   hasMore?: boolean;
   /**
-   * D75: live menu badge counts, carried by the notifications poll (no timer of its own). Keys are `id`s of `item` and `group` entries of the actor's current `xk.menu`; a value is the new badge, or `null` to remove it. The renderer applies it to the menu it shows until the next page visit brings a fresh `xk.menu`, and ignores ids it does not have. Counts come only from the actor's scope; the server never names an entry the actor's menu lacks.
+   * D75: live menu badges, carried by the notifications poll (no timer of its own). Keys are `id`s of `item` and `group` entries of the actor's current `xk.menu` at any depth (not dividers, not topbar entries); a value is the new badge (any short text, e.g. `12`, `99+`, `new`), or `null` to remove it; an absent id keeps the badge the page was built with. The renderer applies it to every entry with that id in the menu it shows until the next page visit brings a fresh `xk.menu`, ignores ids it does not have, and discards an answer whose request started before the last full visit or an actor change. Counts come only from the actor's scope; the server never names an entry the actor's menu lacks.
    */
   menuBadges?: {
     [k: string]: Badge | null | undefined;

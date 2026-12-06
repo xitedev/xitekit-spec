@@ -6,11 +6,11 @@ Live menu badges (D75). Additive.
 
 ### Added
 
-- **D75:** optional `menuBadges` on the `GET /_xk/notifications` answer: `{menu entry id: badge | null}`, at most 200 keys, counted in the actor's scope, never naming an entry the actor's menu lacks; carried by the notifications poll or channel only (no new timer). Fixtures `notifications/valid/page-menu-badges.json`, `notifications/invalid/menu-badge-{empty-text,bad-id,number}.json`.
+- **D75:** optional `menuBadges` on the `GET /_xk/notifications` answer: `{menu entry id: badge | null}`, at most 200 keys, counted in the actor's scope, never naming an entry the actor's menu lacks; carried only by the poll the renderer runs to show notifications (a channel event refetches page 1; no new timer); absent id keeps the built badge, `null` removes it; stale answers dropped across visits and actor changes. Fixtures `notifications/valid/page-menu-badges{,-empty}.json`, `notifications/invalid/menu-badge-{empty-text,bad-id,number,css-color,extra-key}.json`, `menu-badges-201-keys.json`.
 
 ### Behaviour to adopt
 
-- **D75:** servers MAY send `menuBadges` to renderers pinned on 0.6.0-alpha.6 or later; renderers apply it to the shown menu until the next page visit and ignore unknown ids.
+- **D75:** servers MAY send `menuBadges` when the renderer is pinned (`spec.lock`) on 0.6.0-alpha.6 or later; renderers apply it to the shown menu until the next page visit and ignore unknown ids.
 
 ## [0.6.0-alpha.5] - 2026-12-06
 
