@@ -19,6 +19,7 @@ Rules JSON Schema cannot express are checked in `check:schema` too, and a fixtur
 Some rules are requirements on servers and renderers that no checker enforces yet, because enforcing them would reject payloads that validated before (`docs/versioning.md`):
 
 - **Labels of application fields (D29, D51).** A field a server adds to a preset form MUST carry a non-blank `label` unless a dictionary row labels it (a `ui.password.*` input, an `auth.field.<name>` key of the shared dictionaries, or an `auth.field.<name>` row the server sends in `xk.i18n`; the complete list is "Field labels" in `docs/dashboard.md`). A renderer MUST NOT render a form whose input names repeat (D51).
+- **Widget namespaces (D72).** On a page with a `history` table widget, the application's own query parameters do not start with `{id}[`, and a history widget's id is not `filter`, `search`, `sort`, `page` or `strict`. The page handler echoes the page query unchanged in the page `url` and in a `Location` built from `return`.
 - **Reorder keys (D52).** The keys of one reorder `order` are unique by `String(key)` (`[1, "1"]` is a 400); `uniqueItems` accepts `[1, "1"]`. The bound of 500 keys is `maxItems` since D68.
 
 ## Cases
@@ -129,6 +130,10 @@ Rules the search cases pin (see `schema/search.schema.json`):
 - A column the actor cannot see (`see` in `input.json`) drops out of `fields`, `exact` and `allowlist`; `search[hidden]=` is `unknown` (`hidden-column-key`).
 - `keyExact` reads a digits-only fragment as an integer without loss: `007` is key 7, a value above 2^63−1 matches no key.
 - `allowlist`, `normalize` and `strategy` keys must be declared in `fields`, `exact` or a relation; `check:schema` rejects a SearchSpec that breaks this, wherever it appears.
+
+### Widget query cases (`kind: "widgetQuery"`)
+
+`fixtures/widget-query/namespace/case.json` holds D72 vectors: `read` maps the decoded page query (ordered `[key, value]` pairs), a widget `id` and its `features` to the query of the widget's lazy request; `write` maps the page query, the widget and its state (bare pairs) to the new page query. `check:vectors` recomputes both with a reference oracle, and renderers run the same vectors against their own encoder.
 
 ### Codec cases (`kind: "money"`, `kind: "phone"`)
 
