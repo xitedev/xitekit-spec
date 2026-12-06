@@ -598,6 +598,15 @@ mustFail("validate: D73 child ref rule dropped", "schema", ["scripts/validate.mj
   writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(value), ...childRefProblems(value)];", "...inputNameProblems(value)];"));
 }, "expected invalid, but passed: form/invalid/child-fill-from-");
 
+mustFail("validate: D73 child ref placement rule dropped", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace(/const placement = ref === .*;/, "const placement = [];"));
+}, "expected invalid, but passed: command/invalid/row-modal-parent.json");
+mustFail("validate: D73 child ref rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(payload), ...childRefProblems(payload)];", "...inputNameProblems(payload)];"));
+}, "expected invalid, but passed: page/invalid/form-child-fill-from-unknown.json");
+
 // D20: page-form errors come back by 303 and the next visit; password values never come back.
 const PROFILE_PASSWORD = "fixtures/auth/valid/profile-password.json";
 const PAGE_ERRORS = "fixtures/page/valid/auth-login-errors.json";

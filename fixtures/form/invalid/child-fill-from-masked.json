@@ -12,12 +12,16 @@
       "disabled": false,
       "help": "Shown in lists.",
       "label": "Name",
+      "mask": {
+        "keep": 4,
+        "kind": "phone"
+      },
       "masked": true,
       "maxLength": 120,
       "name": "name",
       "placeholder": null,
       "prepend": null,
-      "readonly": false,
+      "readonly": true,
       "required": true,
       "rules": [
         "required",

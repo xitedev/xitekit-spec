@@ -309,7 +309,7 @@ export type Path = string;
  */
 export type Endpoint1 = string;
 /**
- * D73: handle for the child form opened from this ref, issued by the server that built the opening form (`#/$defs/parentHandle`). Only on the `create` and `edit` refs of a form field. Sent in the `X-Xitekit-Parent` header on every call to the child form's endpoints; never in the query.
+ * D73: handle for the child form opened from this ref, issued by the server that built the opening form (`#/$defs/parentHandle`). Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). Sent in the `X-Xitekit-Parent` header on every call to the child form's endpoints; never in a query or body.
  */
 export type ParentHandle = string;
 /**
@@ -1155,7 +1155,7 @@ export type ClientAction =
       event: string;
     };
 /**
- * D73: opaque server-issued handle that binds a child form to the form that opened it (actor, login session, parent form id, field, parent record or create instance, the ref, and depth). D66 hygiene: at least 128 bits from a CSPRNG or a reference with a 128-bit MAC, no identifier in clear. The client sends it only in the `X-Xitekit-Parent` request header on the child form's own calls, never in a URL, body, storage, log or telemetry.
+ * D73: opaque server-issued handle that binds a child form to the form that opened it (actor, login session, parent form id, field, ref, child form id, parent record or parent load, depth). D66 hygiene: at least 128 bits from a CSPRNG or a reference with a 128-bit MAC, no identifier in clear. The client sends it only in the `X-Xitekit-Parent` request header on the child form's own calls, never in a URL or body, never persisted beyond the Inertia page object or the loaded form, never logged; servers and proxies do not log the header.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "parentHandle".
@@ -1805,7 +1805,7 @@ export interface FormPage {
     href: LocalHref;
   } | null;
   /**
-   * D73: ask before leaving the page while the form (or a modal stacked on it) is dirty: an in-app visit with `ui.state.unsaved_changes`, an unload with the browser's own prompt. Default `true` for a page form without a preset; a form with an `auth.*` or `profile.*` preset is never guarded. `false` turns the guard off.
+   * D73: ask before leaving the page while the form (or a modal stacked on it) is dirty: an in-app visit with `ui.state.unsaved_changes`, an unload with the browser's own prompt. Default `true` for a page form (`profile.*` presets included); ignored on an `auth.*` preset, which is never guarded. `false` turns the guard off.
    */
   confirmDirtyLeave?: boolean;
 }
@@ -1984,7 +1984,7 @@ export interface FormRef {
     [k: string]: string | boolean | null | SafeInteger | undefined;
   };
   /**
-   * D73: prefill from the opening form's current values: child field name → field name of the opening form. The client sends each as `fill[<child name>]` with the D58 encoding of the parent field's current value (an object is not sent); on the same child name `fillFrom` wins over `fill`. Only on the `create` and `edit` refs of a form field; the named parent field is a field of the same form and never a password, hidden, masked, `file`, `media_gallery` or `component` field (`check:schema`). The values are untrusted fill: the server applies its fill allowlist (§6a.6).
+   * D73: prefill from the opening form's current values: child field name → field name of the opening form. The client sends each as `fill[<child name>]` with the D58 encoding of the parent field's current value (an object is not sent); on the same child name `fillFrom` wins over `fill`. Only on the `create` and `edit` refs of an `async_select` field (`check:schema`); the named parent field is a field of the same form and never a password, hidden, masked, `sensitive`, `file`, `media_gallery` or `component` field (`check:schema`). The values are untrusted fill: the server applies its fill allowlist (§6a.6).
    */
   fillFrom?: {
     [k: string]: Name | undefined;

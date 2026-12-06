@@ -381,8 +381,8 @@ export function inputNameProblems(form) {
 
 /**
  * D73: `fillFrom` of a form field's `create` / `edit` ref names fields of the same form, never a
- * password, hidden, masked, `file`, `media_gallery` or `component` field, whose current value must
- * not travel as fill.
+ * password, hidden, masked, `sensitive`, `file`, `media_gallery` or `component` field, whose current
+ * value must not travel as fill.
  */
 const CHILD_SOURCE_BANNED = new Set(["file", "media_gallery", "component"]);
 export function childRefProblems(form) {
@@ -397,11 +397,30 @@ export function childRefProblems(form) {
         const parent = byName.get(source);
         const where = `field ${field.name} ${ref}.fillFrom.${child}`;
         if (!parent) problems.push(`${where}: ${source} is not a field of this form (D73)`);
-        else if (CHILD_SOURCE_BANNED.has(parent.type) || parent.masked === true || (parent.type === "text" && (parent.inputType === "password" || parent.inputType === "hidden"))) {
+        else if (CHILD_SOURCE_BANNED.has(parent.type) || parent.masked === true || parent.sensitive === true || (parent.type === "text" && (parent.inputType === "password" || parent.inputType === "hidden"))) {
           problems.push(`${where}: ${source} may not be sent as fill (D73)`);
         }
       }
     }
+  }
+  return problems;
+}
+
+/**
+ * D73: `fillFrom` and `parent` belong only to the `create` / `edit` refs of an `async_select`
+ * field. Anywhere else (row, toolbar, detail and widget commands, table forms, columns) they are
+ * invalid.
+ */
+export function childRefPlacementProblems(value, path = "$", allowed = false) {
+  if (Array.isArray(value)) return value.flatMap((item, i) => childRefPlacementProblems(item, `${path}[${i}]`, false));
+  if (!value || typeof value !== "object") return [];
+  const problems = [];
+  if (!allowed && typeof value.form === "string" && ("fillFrom" in value || "parent" in value)) {
+    problems.push(`${path}: fillFrom and parent are only for create / edit refs of an async_select field (D73)`);
+  }
+  for (const [key, child] of Object.entries(value)) {
+    const fieldRef = value.type === "async_select" && (key === "create" || key === "edit");
+    problems.push(...childRefPlacementProblems(child, `${path}.${key}`, fieldRef));
   }
   return problems;
 }
