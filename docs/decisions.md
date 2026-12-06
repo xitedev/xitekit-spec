@@ -1296,6 +1296,23 @@ Owner requirement (XIT-164): two-factor authentication with an authenticator app
 
 **Why.** Two-factor is the same everywhere a xitekit UI runs in front of end users, so its flow, its answers and its traps (a secret in the Inertia history, a code echoed back, a reset or remember-me path that skips the second factor, an unthrottled challenge, a replayed code) are fixed once in the core. Storage and who must use it differ per application, so they stay there. The setup and the codes are secrets created for the user, so they follow D74's shown-once rule and use plain-JSON calls; the sign-in challenge carries no secret back and stays an ordinary preset form.
 
+## Detail blocks (0.6.0-alpha.8)
+
+### D77. Detail pages built from typed blocks, header status and meta
+
+Owner requirement (XIT-168): record pages are assembled from standard reusable blocks, quickly and uniformly. Proposal from the renderer side, decided here. Additive.
+
+1. **Two layouts.** A detail page carries either `sections` (with optional `widgets`, D54, unchanged) or `blocks`, never both and never `blocks` with `widgets`; `sections` is no longer required when `blocks` is present. Old pages stay valid.
+2. **Blocks.** `blocks` is an ordered list (at most 100) of blocks discriminated by `type`: `fields` (a section as a block: `columns`, `items`), `stat` and `table` (the dashboard widgets unchanged, D14, D17, D55, D56, D72), `media` (1 to 100 `common.schema.json#/$defs/media`), `activity` (1 to 100 entries `{at, text, actor?, icon?, color?}`, plain text, newest first as the server orders them, optional `href` to a full history page as a `localHref`) and `component` (a component registered in the renderer with JSON props; an unknown name renders nothing and MAY warn in development). Every block has `id` and optional `span`; `fields`, `media`, `activity` and `component` also have optional `title` and `description`, while `stat` keeps its `label` and `table` its `title` (the widgets are unchanged). `chart` is reserved for the chart widget (XIT-165) and invalid until its decision; any other unknown type is invalid.
+3. **Layout.** Blocks flow in order on `grid` (12 columns without it) by `span`; on phones one block per row. Without `span` a `stat` block covers `ceil(cols / 4)` columns (D62) and every other block the full row.
+4. **Header.** Optional `status` (`common.schema.json#/$defs/badge`) and `meta` (1 to 6 detail items without `span`; left out when the actor may see none) show under the title, in both layouts. A `status` the actor may not see is absent.
+5. **Checks.** Block ids unique across all blocks; table ids unique; item names unique across `meta`, `sections` and `fields` blocks (the reveal `column`); every `span` at most `grid.cols`; an item `span` at most its block's `columns`; media ids unique within a media block (`check:schema`, `detailProblems`). D62 defaults and D72 id rules (reserved ids, the URL namespace of `history`) apply to `stat` and `table` blocks as to widgets.
+6. **Security.** A block the actor may not see is absent, and an empty block is left out (no placeholder, no access key). Activity entries are filtered like values: an entry about something outside the actor's scope is absent, and an entry's `text` and `actor` never contain a value hidden from or masked for the actor (old or new), so such an entry is absent or names the field only; `actor` is display text, never an identifier the actor may not see. All texts are plain text rendered escaped; component props are JSON, never HTML, filtered for the actor, with nothing masked or hidden and no secret, handle or token, and a renderer without the component leaves the whole block out (heading included); media URLs are checked or signed and only raster images show inline (D74). Reveal, commands and widget endpoints keep every existing check.
+
+**Behaviour to adopt.** Servers MAY send `blocks`, `status` and `meta` only to renderers pinned on 0.6.0-alpha.8 or later (the detail payload is closed). Renderers render the blocks, the header and the defaults of item 3; a renderer offers a block registry for `component`. New dictionary key `ui.detail.activity_all`. Fixtures: `detail/valid/{blocks,blocks-empty,sections-status-meta}.json`, `page/valid/detail-blocks.json`, `page/invalid/detail-blocks-duplicate-item-name.json`, 24 invalid fixtures `detail/invalid/{blocks-*,block-*,fields-block-*,meta-*,status-*,media-block-*,activity-block-*,component-block-*,without-sections-or-blocks}.json`.
+
+**Why.** Sections plus a widget list below them cannot place a timeline next to a figure or files next to the fields; one ordered list of typed blocks on the dashboard grid can, and reuses the stat and table widgets unchanged. Keeping `sections` valid makes the change additive. Charts get their own decision, so the name is only reserved here.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1349,3 +1366,7 @@ New in 0.6.0-alpha.5:
 New in 0.6.0-alpha.7:
 
 27. **Other second factors** (D76 item 10). WebAuthn and passkeys, passwordless enrollment (re-authentication for `enable` without a password), codes by SMS, email or messenger, and push approval: fields, answers and the challenge choice when an actor has several factors.
+
+New in 0.6.0-alpha.8:
+
+28. **Paging inside an activity block** (D77). An activity block carries at most 100 entries and an optional link to a full page; a lazy `url` with a cursor, as for a lazy table, is not defined.

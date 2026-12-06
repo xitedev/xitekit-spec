@@ -271,6 +271,8 @@ export function statMoneyProblems(where, stat) {
  * D54: section ids are unique, item names are unique across the page (an item name is the
  * `column` of a reveal request), an item `span` is at most its section's `columns`, and the
  * widgets follow the dashboard rules (unique ids and table ids, span <= grid.cols, money scale).
+ * D77: the same for `meta` items and `blocks`: block ids unique across all blocks, `stat` and
+ * `table` blocks checked as dashboard widgets, every span <= grid.cols, media ids unique per media block.
  */
 export function detailProblems(page) {
   if (!page || typeof page !== "object") return [];
@@ -295,6 +297,39 @@ export function detailProblems(page) {
     keys.add(button.key);
   }
   if (Array.isArray(page.widgets)) problems.push(...dashboardProblems({ grid: page.grid, widgets: page.widgets }));
+  for (const item of Array.isArray(page.meta) ? page.meta : []) {
+    if (names.has(item?.name)) problems.push(`item name ${item.name} is not unique`);
+    names.add(item?.name);
+  }
+  if (Array.isArray(page.blocks)) {
+    const widgets = page.blocks.filter((block) => block?.type === "stat" || block?.type === "table");
+    problems.push(...dashboardProblems({ grid: page.grid, widgets }));
+    const blockIds = new Set(widgets.map((block) => block?.id));
+    const cols = page.grid?.cols ?? DEFAULT_GRID_COLS;
+    for (const block of page.blocks) {
+      if (block?.type === "stat" || block?.type === "table") continue;
+      if (blockIds.has(block?.id)) problems.push(`block id ${block.id} is not unique (D77)`);
+      blockIds.add(block?.id);
+      if (typeof block?.span === "number" && block.span > cols) {
+        problems.push(`block ${block.id}: span ${block.span} exceeds grid.cols ${cols} (D77)`);
+      }
+      if (block?.type === "media") {
+        const mediaIds = new Set();
+        for (const media of Array.isArray(block.items) ? block.items : []) {
+          if (mediaIds.has(media?.id)) problems.push(`block ${block.id}: media id ${media.id} is not unique (D77)`);
+          mediaIds.add(media?.id);
+        }
+      }
+      if (block?.type !== "fields") continue;
+      for (const item of Array.isArray(block.items) ? block.items : []) {
+        if (names.has(item?.name)) problems.push(`item name ${item.name} is not unique`);
+        names.add(item?.name);
+        if (typeof item?.span === "number" && typeof block.columns === "number" && item.span > block.columns) {
+          problems.push(`item ${item.name}: span ${item.span} exceeds block columns ${block.columns}`);
+        }
+      }
+    }
+  }
   return problems;
 }
 

@@ -1,6 +1,6 @@
 # Detail pages
 
-Contract for `kind: "detail"` (`schema/detail.schema.json`), added in `0.4.0-alpha.0` by D54 (`docs/decisions.md`). A detail page shows one record, read-only: labelled values in sections, the record's commands, and related lists and figures as dashboard widgets. Fixtures: `fixtures/detail/`, `fixtures/page/valid/detail.json`, `fixtures/page/valid/detail-command-error.json`.
+Contract for `kind: "detail"` (`schema/detail.schema.json`), added in `0.4.0-alpha.0` by D54 (`docs/decisions.md`). A detail page shows one record, read-only: labelled values in sections, the record's commands, and related lists and figures as dashboard widgets; or, since D77, the same built from typed blocks (fields, stats, tables, media, activity, application components) with a header status and key facts. Fixtures: `fixtures/detail/`, `fixtures/page/valid/detail.json`, `fixtures/page/valid/detail-command-error.json`.
 
 It replaces two workarounds: a dashboard that embeds a one-row table, and a form whose fields are all `readonly`. Neither is the canonical shape of a record page.
 
@@ -44,9 +44,12 @@ A detail page is a page payload like `form`, `table` and `dashboard`, carried by
 | `model` | yes | `{key, updatedAt?}`: the record key and its version when the page was built |
 | `back` | no | `{href}`, a same-origin `localHref` (D68), as on a form page |
 | `breadcrumbs` | no | as on a form page |
-| `sections` | yes | sections in display order, already filtered for the actor; may be empty |
+| `status` | no | D77: the record's status as a badge `{text, color?}` under the title |
+| `meta` | no | D77: 1 to 6 key facts under the title, as items `{name, label, value}` (no `span`); left out when the actor may see none |
+| `sections` | one of `sections` / `blocks` | sections in display order, already filtered for the actor; may be empty |
+| `blocks` | one of `sections` / `blocks` | D77: typed blocks in display order (see "Blocks"); never together with `sections` or `widgets` |
 | `buttons` | no | the record's commands, see below |
-| `grid` | no | `{cols}` for `widgets`, as on a dashboard |
+| `grid` | no | `{cols}` for `widgets` or `blocks`, as on a dashboard |
 | `widgets` | no | dashboard widgets (stats and tables) below the sections |
 
 Every object is closed. Texts are server-localized plain text, rendered escaped.
@@ -59,7 +62,7 @@ A section is `{id, title?, description?, columns?, items}`. Sections do not nest
 
 **Hidden and masked values.** A value the actor may not see is absent: the item is left out, and a section left with no item is left out (§6a.2; `items` has at least one entry). A masked value is a masked cell: `{v: mask, masked: true}` plus at most `class`, `color` and `icon`, with every key that could carry the raw value rejected (B1, Q3; `detail/invalid/item-masked-with-{text,href}.json`). The actor reveals it with `POST {endpoint}/reveal` and the body `{key: model.key, column: item name}` (`reveal.schema.json`, D25), answered and audited exactly as a table reveal: out of scope is 404, without the reveal right 403.
 
-**Names.** Section `id`s are unique on the page, and item `name`s are unique across all sections, because the name is the reveal `column`. `check:schema` checks both, and that an item `span` does not exceed its section's `columns` (`scripts/lib.mjs`, `detailProblems`).
+**Names.** Section `id`s are unique on the page, and item `name`s are unique across all sections, `fields` blocks and `meta`, because the name is the reveal `column`. `check:schema` checks both, and that an item `span` does not exceed its section's `columns` (`scripts/lib.mjs`, `detailProblems`).
 
 ## Commands
 
@@ -75,9 +78,28 @@ Command `key`s are unique in `buttons` (D39; `check:schema` checks it, D68). `ca
 
 `widgets` holds dashboard widgets (`dashboard.schema.json#/$defs/widget`) with every dashboard rule: stats (including the value types of D55 and lazy stats of D56), embedded and lazy table widgets for relations (each with a table id of its own, D17), `span` within `grid.cols` (12 without `grid`; without `span` the default of D62), ids unique, a widget the actor may not see absent. Actions of a widget table are plain JSON calls (D40). Lazy URLs are under `/_xk/`; the fixtures put them below the record's endpoint (`/_xk/items/12/widgets/orders`), and the server re-checks access on each call. Several interactive related tables go here as lazy widgets; with `features.history` each keeps its filters, search, sort and page in the page URL under its widget id (D72, `docs/dashboard.md`).
 
+## Blocks (D77)
+
+A record page assembled from standard reusable blocks instead of sections plus widgets. A page carries either `sections` (with optional `widgets`) or `blocks`, never both (`detail/invalid/blocks-with-{sections,widgets}.json`). Blocks flow in order on the grid (`grid.cols`, 12 without it) by `span`, several per row on wide screens and one per row on phones. Without `span` a `stat` block covers `ceil(cols / 4)` columns (D62) and every other block the full row.
+
+| `type` | Shape | Notes |
+| --- | --- | --- |
+| `fields` | `{id, title?, description?, span?, columns?, items}` | a section as a block; same items, reveal and name rules |
+| `stat` | a dashboard stat widget | D55 value types, D56 lazy stats |
+| `table` | a dashboard table widget | embedded or lazy, `features`, D72 `history` |
+| `media` | `{id, title?, description?, span?, items}` | 1 to 100 `common.schema.json#/$defs/media`; raster images inline, other files as download links |
+| `activity` | `{id, title?, description?, span?, items, href?}` | 1 to 100 entries `{at, text, actor?, icon?, color?}`, plain text; `href` (a `localHref`) is the "show all" link, `ui.detail.activity_all` |
+| `component` | `{id, title?, description?, span?, component, props?}` | an application block registered in the renderer (`registerBlock`), JSON props filtered for the actor (nothing masked or hidden, no secret, handle or token); a renderer without the component leaves the whole block out |
+
+`chart` is reserved for the chart widget (XIT-165) and is invalid until its decision lands (`detail/invalid/block-chart-reserved.json`). Block ids are unique across all blocks, stat and table blocks included; table ids are unique; item names are unique across `meta` and every `fields` block; every `span` is at most `grid.cols`; an item `span` is at most its block's `columns`; media ids are unique within a media block (`check:schema`, `detailProblems`).
+
+**Header.** `status` (a badge) and `meta` (up to 6 items) show under the title in both layouts. A masked `meta` value is revealed like any item.
+
+**Access.** A block the actor may not see is absent (no placeholder, no access key), and a block with nothing to show is left out (`items` has at least one entry). Activity entries are filtered like values: an entry about something outside the actor's scope is absent, an entry's `text` and `actor` never contain a value hidden from or masked for the actor (such an entry is absent or names the field only), and `actor` is display text only. D62 defaults and D72 id rules (reserved ids, the `history` namespace) apply to `stat` and `table` blocks as to widgets. Media URLs are checked or signed (`docs/security.md`). Example: `detail/valid/blocks.json`.
+
 ## Access
 
-The page URL (`/items/12`) loads the record through the actor's scope. A record outside the scope is `404`, never `403` (§6a.2): to an Inertia visit the server answers its framework's 404 page, so a record that exists elsewhere is indistinguishable from a missing one. A record the actor may see but not a part of it lacks that part (items, sections, commands, widgets), with no placeholder and no access key on the wire.
+The page URL (`/items/12`) loads the record through the actor's scope. A record outside the scope is `404`, never `403` (§6a.2): to an Inertia visit the server answers its framework's 404 page, so a record that exists elsewhere is indistinguishable from a missing one. A record the actor may see but not a part of it lacks that part (items, sections, blocks, `meta` items, `status`, commands, widgets), with no placeholder and no access key on the wire.
 
 ## Relation to `form` and `table`
 

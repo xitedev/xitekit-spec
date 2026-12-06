@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.8] - 2026-12-06
+
+Detail blocks (D77). Additive.
+
+### Added
+
+- **D77:** optional `blocks` on a detail page, an alternative to `sections` + `widgets` (never together): typed blocks `fields`, `stat`, `table`, `media`, `activity`, `component`, each with `id` and `span?` (`title?` and `description?` on the detail blocks; `stat` keeps `label`, `table` `title`), on the grid in order (stat default `ceil(cols / 4)`, others full row; one per row on phones); `chart` reserved for XIT-165. Optional header `status` (badge) and `meta` (1 to 6 items without `span`) in both layouts. Activity text and component props never carry hidden or masked values or secrets; a renderer without a component leaves the whole block out. `check:schema`: unique block ids (stat and table included), unique item names across meta, sections and fields blocks, unique media ids within a media block, spans within `grid.cols` and block `columns`. Page fixtures `page/{valid/detail-blocks,invalid/detail-blocks-duplicate-item-name}.json`. Dictionary key `ui.detail.activity_all`. Fixtures in `detail/valid/` and `detail/invalid/`. Open question 28 (activity paging).
+
+### Behaviour to adopt
+
+- **D77:** servers send `blocks`, `status` and `meta` only to renderers pinned on 0.6.0-alpha.8 or later; renderers render the blocks, header and span defaults and offer a block component registry.
+
 ## [0.6.0-alpha.7] - 2026-12-06
 
 Two-factor authentication (D76). Additive, plus one check tightening (below).

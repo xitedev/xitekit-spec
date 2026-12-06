@@ -56,7 +56,9 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | XIT-152 | Child forms: open a related form from a form, pass parameters, return the created record, guard unsaved changes | P1 | — | **Done** in `0.6.0-alpha.4` (D73): `fillFrom`, `parent` handle in `X-Xitekit-Parent`, answer back, depth 3, `page.confirmDirtyLeave`. Additive. |
 | XIT-153 | Security model chapter (secure by default, D74), then live menu badge counts (D75, own PR) | P1 | — | **Done**: D74 in `0.6.0-alpha.5` (`docs/security.md`, `saveResponse.secret`, serialized widget queries), D75 in `0.6.0-alpha.6` (`menuBadges` on the notifications poll). |
 | XIT-164 | Two-factor authentication in the core: TOTP challenge, recovery codes, profile settings (D76) | P1 | — | **Done** in `0.6.0-alpha.7` (D76). Package work: xitekit-rs primitives and guard, xitekit-vue challenge toggle and settings flow (their backlogs). |
-| SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, `menuBadges` scope (D75), account enumeration, two-factor (D76: expired challenge, attempt cap, per-actor throttle, replayed code, no bypass through reset or remember-me, `actions` enforced, enrollment guard) | P1 | case DSL support for those endpoints | After D74. One PR per group. |
+| XIT-165 | Chart widget: base chart types, data contract, live update (reserves `chart` in D77 blocks) | P1 | — | Next in the spec thread; backlog entry first. |
+| XIT-168 | Detail pages built from typed blocks, header status and meta (D77) | P1 | — | **Done** in `0.6.0-alpha.8` (D77). Package work: xitekit-rs block builders (XIT-169), xitekit-vue blocks rendering (XIT-170). |
+| SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, `menuBadges` scope (D75), account enumeration, detail blocks (D77: absent blocks, activity entries and component props with `leaks`), two-factor (D76: expired challenge, attempt cap, per-actor throttle, replayed code, no bypass through reset or remember-me, `actions` enforced, enrollment guard) | P1 | case DSL support for those endpoints | After D74. One PR per group. |
 | SEC-2 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; cases for upload and media access and child-form handles | P1 | case DSL multipart and nested forms | After D74. |
 | SEC-3 | Package follow-ups of `docs/security.md`: headers, history keys, CORS, the one-time secret dialog, signed media URLs (xitekit-rs, xitekit-vue backlogs) | P1 | — | Now, in the package repositories. |
 | — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
@@ -200,6 +202,21 @@ This is the security task. An independent security review is required.
 ### Security
 
 Secrets never in props, URLs, logs or the Inertia history; setup and codes only in `no-store` plain-JSON answers, shown once (D74 §5); codes never echoed (`check:schema`). An independent security review is required.
+
+---
+
+## XIT-168 — Detail pages from typed blocks
+
+- **Priority:** P1 (owner: record pages assembled from standard reusable blocks, quickly and uniformly).
+- **Dependencies:** D54. **Can start:** now. Decision **D77**, `0.6.0-alpha.8`.
+
+### Scope
+
+Optional `blocks` on a detail page instead of `sections` + `widgets`: `fields`, `stat`, `table`, `media`, `activity`, `component`, with `span` on the grid; `chart` reserved for XIT-165. Header `status` and `meta`. Checks for unique ids and names and span bounds. xitekit side only: block contract and rendering rules; which blocks a record page shows is the application's.
+
+### Security
+
+Absent, not hidden: no placeholder for a block the actor may not see; activity entries scoped; plain text only; component props JSON only; media URLs checked or signed.
 
 ---
 

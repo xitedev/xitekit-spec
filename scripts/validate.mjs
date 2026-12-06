@@ -217,6 +217,8 @@ function checkProtocolBodies(file, protocol) {
 // than silently shrink what consumers test against.
 const REQUIRED_FIXTURES = [
   "auth/valid/forgot.json",
+  "detail/valid/blocks.json",
+  "page/valid/detail-blocks.json",
   "auth/valid/login.json",
   "auth/valid/login-without-links.json",
   "auth/valid/login-without-remember.json",
