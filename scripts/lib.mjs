@@ -379,6 +379,33 @@ export function inputNameProblems(form) {
   return problems;
 }
 
+/**
+ * D73: `fillFrom` of a form field's `create` / `edit` ref names fields of the same form, never a
+ * password, hidden, masked, `file`, `media_gallery` or `component` field, whose current value must
+ * not travel as fill.
+ */
+const CHILD_SOURCE_BANNED = new Set(["file", "media_gallery", "component"]);
+export function childRefProblems(form) {
+  if (!form || typeof form !== "object" || !Array.isArray(form.fields)) return [];
+  const byName = new Map(form.fields.filter((f) => typeof f?.name === "string").map((f) => [f.name, f]));
+  const problems = [];
+  for (const field of form.fields) {
+    for (const ref of ["create", "edit"]) {
+      const fillFrom = field?.[ref]?.fillFrom;
+      if (!fillFrom || typeof fillFrom !== "object") continue;
+      for (const [child, source] of Object.entries(fillFrom)) {
+        const parent = byName.get(source);
+        const where = `field ${field.name} ${ref}.fillFrom.${child}`;
+        if (!parent) problems.push(`${where}: ${source} is not a field of this form (D73)`);
+        else if (CHILD_SOURCE_BANNED.has(parent.type) || parent.masked === true || (parent.type === "text" && (parent.inputType === "password" || parent.inputType === "hidden"))) {
+          problems.push(`${where}: ${source} may not be sent as fill (D73)`);
+        }
+      }
+    }
+  }
+  return problems;
+}
+
 const DECIMAL = /^-?(0|[1-9][0-9]*)\.[0-9]*[1-9]$/;
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;

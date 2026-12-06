@@ -581,7 +581,7 @@ mustFail("lib: D25 update-target rule dropped", "schema", ["scripts/lib.mjs"], d
   "expected invalid, but passed: form/invalid/model-target-too-long.json");
 mustFail("validate: D25 update-target rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
 }, "expected invalid, but passed: page/invalid/form-model-target-too-long.json");
 // Expected to pass: without the two length fixtures, every other D25 fixture is also rejected by the
 // endpoint pattern, so dropping the semantic check alone changes no verdict.
@@ -591,6 +591,12 @@ mustPass("D25: semantic check dropped and the length fixtures removed (the endpo
     rmSync(at("fixtures/form/invalid/model-target-too-long.json"));
     rmSync(at("fixtures/page/invalid/form-model-target-too-long.json"));
   });
+
+// D73: fillFrom names a field of the same form that may travel as fill.
+mustFail("validate: D73 child ref rule dropped", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(value), ...childRefProblems(value)];", "...inputNameProblems(value)];"));
+}, "expected invalid, but passed: form/invalid/child-fill-from-");
 
 // D20: page-form errors come back by 303 and the next visit; password values never come back.
 const PROFILE_PASSWORD = "fixtures/auth/valid/profile-password.json";

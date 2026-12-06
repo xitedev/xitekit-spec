@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.4] - 2026-12-06
+
+Child forms and the unsaved-changes guard (D73). Additive.
+
+### Added
+
+- **D73:** child forms from `async_select` `create` / `edit`, stacked over the parent (page or modal), at most 3 child levels (server derives depth from the handle and omits refs at depth 3). `formRef.fillFrom` (child field → parent field; parent's current values sent as `fill`, never from password, hidden, masked, `file`, `media_gallery` or `component` fields — `check:schema` `childRefProblems`, gated). `formRef.parent` (`common.schema.json#/$defs/parentHandle`): a D66-style handle bound to actor, login session, parent form, field, ref, parent record or create instance and depth, sent only in the `X-Xitekit-Parent` header on the child's calls; uniform refusal (404 on load/options/resolve/validate/upload, 422 on save). A child save answers `saveResponse.model`; its `key` goes into the parent field, then dependent fields resolve; the parent's save re-validates. `form.page.confirmDirtyLeave` (default `true` without a preset) guards in-app visits and unload; "dirty" defined; exemptions listed. Dictionary keys `ui.action.leave`, `ui.action.stay`. Fixtures under `common/defs/formRef/`, `common/defs/parentHandle/`, `form/`.
+
+### Behaviour to adopt
+
+- **D73:** servers issue and resolve `parent` handles, answer `model` on child saves, omit refs at depth 3, and send `fillFrom` / `parent` / `confirmDirtyLeave` only to renderers pinned on 0.6.0-alpha.4 or later; renderers stack child forms, send the handle as a header, take the answer back, cap the depth and implement the guard (page forms guarded by default).
+
 ## [0.6.0-alpha.3] - 2026-12-06
 
 Several interactive tables on one page (D72). Additive on the wire; amends D14.
