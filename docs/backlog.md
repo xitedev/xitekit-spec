@@ -55,6 +55,7 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | XIT-151 | Several interactive tables on one page: opt-in query namespace per lazy table widget (D72) | P1 | — | **Done** in `0.6.0-alpha.3` (D72): `features.history`. Additive on the wire; amends D14. |
 | XIT-152 | Child forms: open a related form from a form, pass parameters, return the created record, guard unsaved changes | P1 | — | **Done** in `0.6.0-alpha.4` (D73): `fillFrom`, `parent` handle in `X-Xitekit-Parent`, answer back, depth 3, `page.confirmDirtyLeave`. Additive. |
 | XIT-153 | Security model chapter (secure by default, D74), then live menu badge counts (D75, own PR) | P1 | — | **Done**: D74 in `0.6.0-alpha.5` (`docs/security.md`, `saveResponse.secret`, serialized widget queries), D75 in `0.6.0-alpha.6` (`menuBadges` on the notifications poll). |
+| XIT-164 | Two-factor authentication in the core: TOTP challenge, recovery codes, profile settings (D76) | P1 | — | **Done** in `0.6.0-alpha.7` (D76). Package work: xitekit-rs primitives and guard, xitekit-vue challenge toggle and settings flow (their backlogs). |
 | SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, `menuBadges` scope (D75), account enumeration | P1 | case DSL support for those endpoints | After D74. One PR per group. |
 | SEC-2 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; cases for upload and media access and child-form handles | P1 | case DSL multipart and nested forms | After D74. |
 | SEC-3 | Package follow-ups of `docs/security.md`: headers, history keys, CORS, the one-time secret dialog, signed media URLs (xitekit-rs, xitekit-vue backlogs) | P1 | — | Now, in the package repositories. |
@@ -181,6 +182,24 @@ Live menu badge counts refreshed without a full reload, reusing the notification
 ### Security
 
 This is the security task. An independent security review is required.
+
+---
+
+## XIT-164 — Two-factor authentication in the core
+
+- **Priority:** P1 (owner: 2FA for every xitekit app, security first, in the core).
+- **Dependencies:** D74. **Can start:** now. Decision **D76**, `0.6.0-alpha.7`.
+
+### Scope
+
+- **Challenge.** `auth.twofactor` after a correct password: pending challenge in the guest session, fields `code` / `recovery_code` (toggle) / optional `remember_device`, answers, lifetime, attempts, per-actor throttle, sign-in on success, no bypass through reset, remember-me, verification, invitation or registration.
+- **Settings.** New preset `profile.twofactor` with `twoFactor` state; enable (setup shown once, QR drawn locally from the `otpauth://` URI) → confirm with a code → recovery codes shown once; regenerate codes; disable; re-authentication on every action.
+- **Primitives.** TOTP verification (RFC 6238, window, replay guard), recovery codes (generate, hash, consume atomically), remember-device tokens, the enrollment guard.
+- **Boundary.** xitekit: contract, flows, renderer duties, verification helpers and guard. Application: storage of the secret (encrypted) and code hashes, policy (who must use 2FA, grace, remember-device lifetime), audit, notifications, admin reset.
+
+### Security
+
+Secrets never in props, URLs, logs or the Inertia history; setup and codes only in `no-store` plain-JSON answers, shown once (D74 §5); codes never echoed (`check:schema`). An independent security review is required.
 
 ---
 
