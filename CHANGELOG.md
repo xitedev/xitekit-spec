@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.3] - 2026-12-06
+
+Several interactive tables on one page (D72). Additive on the wire; amends D14.
+
+### Added
+
+- **D72:** `tableFeatures.history` (lazy table widgets only; invalid on an embedded widget): the widget keeps its state in the page URL under the flat prefix `{id}[` (`orders[filter][status]`, `orders[page]`, `orders[search][sku]`), only for enabled features; selection, tokens and locked values never go there. The renderer sends the namespaced keys as bare parameters on the lazy request, rewrites them from `meta` after each answer, and replaces the history entry and the Inertia page `url` without a request; the page handler ignores them, the widget endpoint checks them as always (422 shown in the widget, then dropped). New case kind `widgetQuery` with vectors in `fixtures/widget-query/namespace/` (`check:vectors`, gated). Fixtures `dashboard/valid/two-tables-history.json`, `dashboard/invalid/embedded-table-history.json`.
+
+### Behaviour to adopt
+
+- **D72:** renderers implement `history` (read, write, restore, the 422 retry) and pass the `widgetQuery` vectors; servers send `history: true` where a widget's state should survive a reload, only to renderers on 0.6.0-alpha.3 or later, and ignore namespaced parameters on page URLs.
+
 ## [0.6.0-alpha.2] - 2026-12-05
 
 Live validation of a stored record (D70) and translatable values of every field type (D71). Additive.

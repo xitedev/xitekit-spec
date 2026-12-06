@@ -1,4 +1,4 @@
-// Reference oracle for the codec and search cases: recomputes every expected value and
+// Reference oracle for the codec, search and widget query cases: recomputes every expected value and
 // fails on any difference. It documents the semantics, it is not a backend.
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
@@ -424,6 +424,50 @@ function runSearchCase(where, dir, manifest) {
   expectEqual(`${where}: expected_ignored`, reported, manifest.expected_ignored ?? []);
 }
 
+// ---------------------------------------------------------------- widget query (D72)
+
+/** The `features` flag that owns a bare table query key, or null when no flag does. */
+function widgetFeatureOf(bare) {
+  if (bare === "page" || bare === "perPage") return "pagination";
+  if (bare === "sort") return "sort";
+  if (/^filter\[[^\]]+\](\[[^\]]*\])*$/.test(bare)) return "filters";
+  if (bare === "search" || bare === "strict" || /^search\[[^\]]+\]$/.test(bare)) return "search";
+  return null;
+}
+
+const NAMESPACED_REST = /^([A-Za-z]+)\]((?:\[[^\]]*\])*)$/;
+const BARE_KEY = /^([A-Za-z]+)((?:\[[^\]]*\])*)$/;
+
+/** Page query → query of the lazy widget `url`: flat string match on the prefix `{id}[`. */
+function widgetRead({ widget, features, page }) {
+  if (features.history !== true) return [];
+  const prefix = `${widget}[`;
+  const out = [];
+  for (const [key, value] of page) {
+    if (!key.startsWith(prefix)) continue;
+    const match = NAMESPACED_REST.exec(key.slice(prefix.length));
+    if (!match) continue;
+    const bare = match[1] + match[2];
+    const feature = widgetFeatureOf(bare);
+    if (feature && features[feature] === true) out.push([bare, value]);
+  }
+  return out;
+}
+
+/** Page query + widget state (bare pairs) → new page query: own keys replaced, others kept in order. */
+function widgetWrite({ widget, features, page, state }) {
+  if (features.history !== true) return page;
+  const prefix = `${widget}[`;
+  const out = page.filter(([key]) => !key.startsWith(prefix));
+  for (const [bare, value] of state) {
+    const feature = widgetFeatureOf(bare);
+    const match = BARE_KEY.exec(bare);
+    if (!feature || features[feature] !== true || !match) continue;
+    out.push([`${prefix}${match[1]}]${match[2]}`, value]);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- driver
 
 function fail(message) {
@@ -475,6 +519,12 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       });
       break;
     }
+    case "widgetQuery":
+      manifest.vectors.forEach((vector, i) => {
+        const run = vector.op === "read" ? widgetRead : widgetWrite;
+        expectEqual(`${where} vectors[${i}]`, run(vector.input), vector.expected);
+      });
+      break;
     default:
       fail(`${where}: unknown case kind ${manifest.kind}`);
   }

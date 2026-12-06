@@ -130,6 +130,10 @@ Rules the search cases pin (see `schema/search.schema.json`):
 - `keyExact` reads a digits-only fragment as an integer without loss: `007` is key 7, a value above 2^63−1 matches no key.
 - `allowlist`, `normalize` and `strategy` keys must be declared in `fields`, `exact` or a relation; `check:schema` rejects a SearchSpec that breaks this, wherever it appears.
 
+### Widget query cases (`kind: "widgetQuery"`)
+
+`fixtures/widget-query/namespace/case.json` holds D72 vectors: `read` maps the decoded page query (ordered `[key, value]` pairs), a widget `id` and its `features` to the query of the widget's lazy request; `write` maps the page query, the widget and its state (bare pairs) to the new page query. `check:vectors` recomputes both with a reference oracle, and renderers run the same vectors against their own encoder.
+
 ### Codec cases (`kind: "money"`, `kind: "phone"`)
 
 `fixtures/money/{canonicalize,divide,convert,format}/` and `fixtures/phone/parse/` hold input → output vectors. Money arithmetic is exact decimal: HALF_EVEN for division and conversion, HALF_UP for display.
