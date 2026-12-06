@@ -1449,7 +1449,7 @@ export type Cell = {
   masked?: boolean;
   id?: Key1;
   /**
-   * D90: on a `relation` cell (and its `items[].href`) a link only when it is a `localHref`, otherwise plain text; on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter and the actor may open it.
+   * D90: on a `relation` cell (and its `items[].href`) a link only when it is a `localHref`, otherwise plain text; on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter, the key is a valid value of it and the actor may open the page, whether or not related rows exist.
    */
   href?: Href | null;
   class?: CssClass;
@@ -2133,7 +2133,7 @@ export type Cell1 = {
   masked?: boolean;
   id?: Key1;
   /**
-   * D90: on a `relation` cell (and its `items[].href`) a link only when it is a `localHref`, otherwise plain text; on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter and the actor may open it.
+   * D90: on a `relation` cell (and its `items[].href`) a link only when it is a `localHref`, otherwise plain text; on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter, the key is a valid value of it and the actor may open the page, whether or not related rows exist.
    */
   href?: Href | null;
   class?: CssClass;
