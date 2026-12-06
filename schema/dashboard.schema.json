@@ -835,7 +835,7 @@
     },
     "widgetUrl": {
       "title": "WidgetUrl",
-      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget) `#/$defs/statWidgetResponse` (lazy stat, D56) or `#/$defs/chartWidgetResponse` (lazy chart, D78), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
+      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget), `#/$defs/statWidgetResponse` (lazy stat, D56) or `#/$defs/chartWidgetResponse` (lazy chart, D78), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
       "allOf": [
         {
           "$ref": "common.schema.json#/$defs/endpoint"
@@ -935,7 +935,8 @@
             },
             {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 200
             }
           ]
         },
@@ -981,12 +982,11 @@
     },
     "chartData": {
       "title": "ChartData",
-      "description": "D78: the data of a chart, embedded as the widget's `data` or answered by `GET {url}`: values only, no markup, no formatting code. `labels` (1 to 1000 plain-text labels, or dates or instants per `xType`) for category and part-of-whole charts; `series` (at most 20; empty means no data); `value`, `min` and `max` for `gauge`. Which keys a chart kind needs, equal lengths of `values` and `labels`, non-negative part-of-whole values, one series for part-of-whole charts, unique series keys and `min` < `max` are checked by `check:schema` (`chartProblems`).",
+      "description": "D78: the data of a chart, embedded as the widget's `data` or answered by `GET {url}`: values only, no markup, no formatting code. Either the series group (`series`, at most 20, and `labels`, at most 1000 unique plain-text labels, or ascending dates or instants per `xType`; `labels` required once a series has `values`) or the gauge group (`value`, `min`, `max`), never both. `series: []` (or no plotted value) means no data. Per-kind rules (which group, equal lengths, signs, one series for part-of-whole charts, radar at least 3 labels, scatter points only, gauge `min` <= `value` <= `max` with `min` < `max`), unique series keys and labels, and date and instant labels are checked by `check:schema` (`chartProblems`).",
       "type": "object",
       "properties": {
         "labels": {
           "type": "array",
-          "minItems": 1,
           "maxItems": 1000,
           "items": {
             "allOf": [
@@ -1018,11 +1018,60 @@
           "$ref": "#/$defs/chartNumber"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "description": "Series charts: `series`, optional `labels`, no gauge keys.",
+          "required": [
+            "series"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "min"
+                ]
+              },
+              {
+                "required": [
+                  "max"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "description": "Gauge: `value`, `min`, `max`, no `labels` or `series`.",
+          "required": [
+            "value",
+            "min",
+            "max"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "labels"
+                ]
+              },
+              {
+                "required": [
+                  "series"
+                ]
+              }
+            ]
+          }
+        }
+      ]
     },
     "chartFormat": {
       "title": "ChartValueFormat",
-      "description": "D78: how the renderer formats values on axes and in tooltips, with the locale's `Intl.NumberFormat`: `number` (default), `percent` (the value is already a percentage, `12.5` shows as 12.5 %), or `money` with an ISO 4217 `currency` (values are amounts in currency units). `decimals` fixes the fraction digits (0 to 6).",
+      "description": "D78: how the renderer formats values on axes, tooltips and the table view with the locale's `Intl.NumberFormat`: `number` (the default, also for `{}`), `percent` (the value is already a percentage, `12.5` shows as 12.5 %), or `money` with an ISO 4217 `currency` (values are amounts in currency units as canonical chart figures, `\"1250.5\"`, not money amounts at the currency scale; the renderer shows the currency's own fraction digits and ignores `decimals`). `decimals` fixes the fraction digits for `number` and `percent` (0 to 6); without it the renderer's default applies. Axes MAY use compact notation; tooltips and the table view never do. On `scatter` the format applies to `y`; `x` is a plain number.",
       "type": "object",
       "properties": {
         "style": {
@@ -1033,8 +1082,7 @@
           ]
         },
         "currency": {
-          "type": "string",
-          "pattern": "^[A-Z]{3}$"
+          "$ref": "money.schema.json#/$defs/currency"
         },
         "decimals": {
           "type": "integer",
@@ -1073,6 +1121,7 @@
       "required": [
         "type",
         "id",
+        "title",
         "chart"
       ],
       "properties": {
@@ -1091,7 +1140,8 @@
               "type": "string",
               "minLength": 1
             }
-          ]
+          ],
+          "description": "Server-localized title, required: it is the chart's accessible name."
         },
         "description": {
           "$ref": "common.schema.json#/$defs/plainText"
@@ -1108,7 +1158,7 @@
           "type": "boolean"
         },
         "xType": {
-          "description": "Category axis of a category chart: `category` (default, plain labels), `date` (labels are `YYYY-MM-DD`) or `datetime` (labels are UTC instants), formatted by the renderer in the actor's locale and time zone.",
+          "description": "Category axis of a category chart: `category` (default, plain labels in the order sent), `date` (labels `YYYY-MM-DD`, strictly ascending, shown without time-zone conversion: the server buckets days in the application's or actor's zone) or `datetime` (labels UTC instants, strictly ascending, shown in the browser's time zone as D55 `datetime`). A time axis is spaced evenly, one step per label.",
           "enum": [
             "category",
             "date",
@@ -1124,7 +1174,7 @@
           ]
         },
         "legend": {
-          "description": "Show the legend; default `true` when there are two or more series or a part-of-whole chart.",
+          "description": "Show the legend; default `true` when the received data has two or more series or the chart is part-of-whole. A gauge has no legend.",
           "type": "boolean"
         },
         "valueFormat": {
@@ -1137,10 +1187,47 @@
           "$ref": "#/$defs/widgetUrl"
         },
         "refreshMs": {
-          "description": "Live update of a lazy chart (D78): re-`GET {url}` every `refreshMs` milliseconds (15000 to 3600000) while the page is visible, keeping the shown data until the answer arrives; at most one request in flight, paused while the document is hidden, stopped on 401, 403, 404 or 419, after a failure retried with backoff and never before `Retry-After`.",
+          "description": "Live update of a lazy chart (D78 item 5): re-`GET {url}` every `refreshMs` milliseconds (15000 to 3600000) while the page is visible. See docs/dashboard.md, \"Lazy and live\".",
           "type": "integer",
           "minimum": 15000,
           "maximum": 3600000
+        },
+        "xUnit": {
+          "description": "Bucket size of a `date` or `datetime` axis, for label formatting only: `hour`, `day`, `week`, `month`, `quarter` or `year`. Default `day` for `date`, `hour` for `datetime`.",
+          "enum": [
+            "hour",
+            "day",
+            "week",
+            "month",
+            "quarter",
+            "year"
+          ]
+        },
+        "xLabel": {
+          "description": "Axis title of the category (or scatter x) axis, plain text.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          ]
+        },
+        "yLabel": {
+          "description": "Axis title of the value (or scatter y) axis, plain text.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -1216,12 +1303,61 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "xUnit"
+            ]
+          },
+          "then": {
+            "required": [
+              "xType"
+            ],
+            "properties": {
+              "xType": {
+                "enum": [
+                  "date",
+                  "datetime"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "xLabel"
+                ]
+              },
+              {
+                "required": [
+                  "yLabel"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "chart": {
+                "enum": [
+                  "line",
+                  "area",
+                  "bar",
+                  "bar_horizontal",
+                  "scatter"
+                ]
+              }
+            }
+          }
         }
       ]
     },
     "chartWidgetResponse": {
       "title": "ChartWidgetResponse",
-      "description": "Body of `GET {url}` for a lazy chart (D78): exactly `#/$defs/chartData`, under the same `check:schema` rules for the widget's `chart` kind as embedded data (the case DSL and the renderer check the kind; the schema alone cannot). Transport, states and caching as a lazy stat (D56), plus `refreshMs`.",
+      "description": "Body of `GET {url}` for a lazy chart (D78): exactly `#/$defs/chartData`. Kind-independent rules are checked by the schema and `check:schema`; the kind rules depend on the widget, so a renderer checks the answer against the widget's `chart` and `xType` and shows the widget's error state when it does not fit (as D56 for a `valueType` mismatch). Transport, states and caching as a lazy stat (D56), plus `refreshMs`.",
       "$ref": "#/$defs/chartData"
     }
   }

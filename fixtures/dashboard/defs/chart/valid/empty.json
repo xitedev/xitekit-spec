@@ -1,11 +1,9 @@
 {
   "chart": "bar",
   "data": {
-    "labels": [
-      "A"
-    ],
     "series": []
   },
   "id": "nothing",
+  "title": "Nothing yet",
   "type": "chart"
 }

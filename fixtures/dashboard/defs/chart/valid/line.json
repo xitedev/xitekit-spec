@@ -41,5 +41,7 @@
   "id": "orders-trend",
   "title": "Orders",
   "type": "chart",
-  "xType": "date"
+  "xType": "date",
+  "xUnit": "month",
+  "yLabel": "Orders"
 }

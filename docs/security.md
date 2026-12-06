@@ -33,7 +33,7 @@ Order on every call: `400` without `X-Xitekit` (plain-JSON calls), session and C
 | --- | --- | --- |
 | Page visit, full or partial reload (`only: [...]`) | page ability; the record through the scope (detail and edit pages); what the actor may see of the payload | §6a, D16, D54 |
 | Table data, filters, sort, search, pagination | table ability; row scope (`meta.total` counted inside it); hidden columns absent from `sort.allowed`, `filters`, `search`; masked columns not sortable, filterable or searchable | §6a.1–3, D41, D48 |
-| Lazy widgets (stat, table) | widget visibility; scope of every figure and row; the URL is not a grant | D14, D56 |
+| Lazy widgets (stat, table, chart) | widget visibility; scope of every figure and row; the URL is not a grant | D14, D56; every chart refresh (D78) re-authorized like the first request |
 | Selection (`selection`) | table ability; state keyed by table id and actor; `all` counts only the scope | Q17, D66 |
 | Row, global and bulk commands (`buttons/{key}`, `actions/{key}`) | command ability **per row** (S3), scope of every key, the locked state | D39, D40, D66 |
 | Run progress (`actions/runs/{runId}`) and its broadcast channel | `runId` is unguessable (at least 128 bits); the run belongs to the actor and login session; a foreign or unknown run is the same `404` or channel denial | §3 |

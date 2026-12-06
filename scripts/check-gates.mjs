@@ -701,7 +701,20 @@ mustFail("D78: a pie with a negative value", "schema", [PIE], () => editJson(PIE
 const GAUGE = "fixtures/dashboard/defs/chart/valid/gauge.json";
 mustFail("D78: a gauge without max", "schema", [GAUGE], () => editJson(GAUGE, (chart) => {
   delete chart.data.max;
-}), "a gauge needs value, min and max");
+}), "expected valid, but failed: dashboard/defs/chart/valid/gauge.json");
+mustFail("D78: two series with one key", "schema", [LINE], () => editJson(LINE, (chart) => {
+  chart.data.series[1].key = chart.data.series[0].key;
+}), "series key orders is not unique");
+mustFail("D78: date labels out of order", "schema", [LINE], () => editJson(LINE, (chart) => {
+  chart.data.labels.reverse();
+}), "date labels are not strictly ascending");
+mustFail("D78: a gauge value above max", "schema", [GAUGE], () => editJson(GAUGE, (chart) => {
+  chart.data.value = 500;
+}), "value is outside min and max");
+mustFail("lib: D78 exact decimal comparison replaced by Number()", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("const scale = Math.max(x.scale, y.scale);", "return Number(a) - Number(b);"));
+}, "expected valid, but failed: dashboard/defs/chart/valid/precise-gauge.json");
 // D23: one message string per key in props.errors; the 422 body keeps lists.
 mustFail("D23: page errors as a list of messages", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
   page.props.errors.email = ["These credentials do not match our records."];

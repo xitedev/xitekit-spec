@@ -663,13 +663,41 @@ export function twoFactorResponseProblems(answer) {
 
 const CATEGORY_CHARTS = new Set(["line", "area", "bar", "bar_horizontal", "radar"]);
 const PART_CHARTS = new Set(["pie", "donut", "funnel"]);
-const DATE_LABEL = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-const INSTANT_LABEL = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/;
-const chartFigure = (value) => (typeof value === "string" ? Number(value) : value);
+const DATE_LABEL = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/;
+const INSTANT_LABEL = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})Z$/;
+
+/** A chart figure (safe integer or canonical decimal string) as an exact scaled BigInt pair. */
+function figure(value) {
+  const text = String(value);
+  const negative = text.startsWith("-");
+  const [whole, fraction = ""] = (negative ? text.slice(1) : text).split(".");
+  return { digits: BigInt(whole + fraction) * (negative ? -1n : 1n), scale: fraction.length };
+}
+
+/** Exact comparison of two chart figures: negative, zero or positive like a - b. */
+export function compareFigures(a, b) {
+  const x = figure(a);
+  const y = figure(b);
+  const scale = Math.max(x.scale, y.scale);
+  const left = x.digits * 10n ** BigInt(scale - x.scale);
+  const right = y.digits * 10n ** BigInt(scale - y.scale);
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function calendarLabel(label, xType) {
+  const match = (xType === "date" ? DATE_LABEL : INSTANT_LABEL).exec(label);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return false;
+  return xType === "date" || (Number(match[4]) < 24 && Number(match[5]) < 60 && Number(match[6]) < 60);
+}
 
 /**
  * D78: chart data fits its kind. With `kind` undefined (a lazy answer checked alone) only the
- * kind-independent rules run: unique series keys, `values` as long as `labels`, `min` < `max`.
+ * kind-independent rules run: unique series keys and labels, `values` as long as `labels`,
+ * `labels` present once a series has values, `min` < `max` and `min` <= `value` <= `max`.
+ * Figures are compared exactly (canonical decimals, no floating point).
  * Returns a list of problems; empty means consistent.
  */
 export function chartProblems(where, data, kind, xType) {
@@ -679,44 +707,51 @@ export function chartProblems(where, data, kind, xType) {
   const labels = Array.isArray(data.labels) ? data.labels : undefined;
   const keys = new Set();
   for (const one of series) {
-    if (keys.has(one?.key)) problems.push(`${where}: series key ${one.key} is not unique (D78)`);
+    if (one?.key !== undefined && keys.has(one.key)) problems.push(`${where}: series key ${one.key} is not unique (D78)`);
     keys.add(one?.key);
     if (Array.isArray(one?.values) && Array.isArray(one?.points)) problems.push(`${where}: series ${one.key} has both values and points (D78)`);
+    if (Array.isArray(one?.values) && one.values.length > 0 && !labels) problems.push(`${where}: series ${one.key} has values but the chart has no labels (D78)`);
     if (Array.isArray(one?.values) && labels && one.values.length !== labels.length) {
       problems.push(`${where}: series ${one.key} has ${one.values.length} values for ${labels.length} labels (D78)`);
     }
   }
-  if (data.min !== undefined && data.max !== undefined && !(chartFigure(data.min) < chartFigure(data.max))) {
-    problems.push(`${where}: min is not below max (D78)`);
+  if (labels && new Set(labels).size !== labels.length) problems.push(`${where}: labels are not unique (D78)`);
+  const gauge = data.min !== undefined && data.max !== undefined && data.value !== undefined;
+  if (gauge) {
+    if (compareFigures(data.min, data.max) >= 0) problems.push(`${where}: min is not below max (D78)`);
+    else if (compareFigures(data.value, data.min) < 0 || compareFigures(data.value, data.max) > 0) problems.push(`${where}: value is outside min and max (D78)`);
   }
   if (kind === undefined) return problems;
-  const has = (key) => data[key] !== undefined;
   if (kind === "gauge") {
-    if (!has("value") || !has("min") || !has("max")) problems.push(`${where}: a gauge needs value, min and max (D78)`);
-    if (has("labels") || has("series")) problems.push(`${where}: a gauge has no labels or series (D78)`);
+    if (!gauge) problems.push(`${where}: a gauge needs value, min and max (D78)`);
     return problems;
   }
-  if (has("value") || has("min") || has("max")) problems.push(`${where}: only a gauge has value, min and max (D78)`);
   if (!Array.isArray(data.series)) problems.push(`${where}: a ${kind} chart needs series (D78)`);
   if (kind === "scatter") {
     if (labels) problems.push(`${where}: a scatter chart has no labels (D78)`);
     for (const one of series) if (!Array.isArray(one?.points)) problems.push(`${where}: series ${one?.key} of a scatter chart needs points (D78)`);
     return problems;
   }
-  if (!labels) problems.push(`${where}: a ${kind} chart needs labels (D78)`);
   for (const one of series) if (!Array.isArray(one?.values)) problems.push(`${where}: series ${one?.key} of a ${kind} chart needs values (D78)`);
+  if (kind === "radar" && labels && series.length > 0 && labels.length < 3) problems.push(`${where}: a radar chart needs at least 3 labels (D78)`);
   if (PART_CHARTS.has(kind)) {
     if (series.length > 1) problems.push(`${where}: a ${kind} chart has at most one series (D78)`);
     if (labels && labels.length > 50) problems.push(`${where}: a ${kind} chart has at most 50 labels (D78)`);
     for (const one of series) {
       for (const value of Array.isArray(one?.values) ? one.values : []) {
-        if (value !== null && chartFigure(value) < 0) problems.push(`${where}: ${kind} values must not be negative (D78)`);
+        if (value !== null && String(value).startsWith("-")) problems.push(`${where}: ${kind} values must not be negative (D78)`);
       }
     }
   }
   if (CATEGORY_CHARTS.has(kind) && labels && (xType === "date" || xType === "datetime")) {
-    const pattern = xType === "date" ? DATE_LABEL : INSTANT_LABEL;
-    for (const label of labels) if (!pattern.test(label)) problems.push(`${where}: label ${JSON.stringify(label)} is not a ${xType} (D78)`);
+    let previous;
+    let ascending = true;
+    for (const label of labels) {
+      if (!calendarLabel(label, xType)) problems.push(`${where}: label ${JSON.stringify(label)} is not a ${xType} (D78)`);
+      else if (previous !== undefined && label <= previous) ascending = false;
+      previous = label;
+    }
+    if (!ascending) problems.push(`${where}: ${xType} labels are not strictly ascending (D78)`);
   }
   return problems;
 }
