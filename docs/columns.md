@@ -30,6 +30,8 @@ Common keys on every primitive: `name`, `title`, `titleIcon`, `sortable` (bool o
 | TextColumn | `text` | none (`format` defaults to `plain`) |
 | ViewColumn | `component` | `component` (registered client name), `props` (JSON only) |
 
+Interactions (D90): badge and relation `variant` (`soft`, `solid`, `outline`, `subtle`, `dot`), many-relation `display` (`chips`, `text`), stack children, relation and counter links to the related table filtered by this record, and click to filter through the `quick_filter` decoration and `cell.filter`.
+
 Removed: the `html` type (§8.2). Arbitrary markup is only possible through `component`.
 
 ## Cells
