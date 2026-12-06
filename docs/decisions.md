@@ -384,6 +384,8 @@ Owner decision.
 
 ### D34. Reorder request shape confirmed
 
+*Since 0.6.0-alpha.15 renderers send only `order` with on-screen keys, in the default order (D92, D93); servers keep accepting `up`/`down`.*
+
 Owner decision. Closes open question 3.
 
 `table.schema.json#/$defs/reorderRequest` stays as it is: `{op: "up" | "down", key}` (moveUp, moveDown: swap with the neighbour among the rows the actor can see; nothing changes at the edge) and `{op: "order", keys}` (drag and drop, at least two unique keys: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order). Every call is checked as S9 says: every key through the actor scope first (404 for the whole call, nothing changes), then the reorder ability (403); success is 204 without a body (`access/reorder-policy`). D52 puts the 400 of a missing `X-Xitekit` or a broken body and the 404 of a table without `sortableRows` before those checks, makes keys unique by `String(key)` and bounds `keys` at 500. Backends may build on it.
@@ -1527,9 +1529,32 @@ Backlog XIT-189, for the renderer's VUE-20 (XIT-177): a dashboard or detail page
 
 **Security.** The flag is presentation only; the server's checks (scope of every key, ability, 404 for a table without `sortableRows`) decide every call, so a forged flag or a hand-made request gains nothing. Keys come only from rows the actor received, and every move names only rows on screen, so a move permutes only the order values of rows the actor received; rows outside the actor's scope keep their values, though their position relative to moved rows can change, as with D34. Reordering is off while filters or search hide rows. The reorder endpoint's scope equals the widget's rows (item 2), so a widget on a record page cannot move rows of another record. Keys travel only in the body, never in a URL. Not yet machine-checked: an access case posting to a widget table's own reorder endpoint (scope, ability, `sortableRows`), tracked in SEC-1.
 
-**Behaviour to adopt.** Renderers implement items 1, 3–5 for lazy widgets (VUE-20). Servers send `reorder` only to renderers pinned on 0.6.0-alpha.14 or later (`tableFeatures` is closed), only under item 2, and keep their reorder endpoint as it is. Dictionary key `ui.table.reorder_default_order`. Fixtures: `dashboard/valid/lazy-table-reorder.json`, `dashboard/defs/tableWidgetResponse/valid/sortable-rows.json`, `detail/valid/blocks-table-reorder.json`, `dashboard/invalid/embedded-table-reorder.json`. Page tables keep their current behaviour; whether the default-order rule applies to them too is open question 31.
+**Behaviour to adopt.** Renderers implement items 1, 3–5 for lazy widgets (VUE-20). Servers send `reorder` only to renderers pinned on 0.6.0-alpha.14 or later (`tableFeatures` is closed), only under item 2, and keep their reorder endpoint as it is. Dictionary key `ui.table.reorder_default_order`. Fixtures: `dashboard/valid/lazy-table-reorder.json`, `dashboard/defs/tableWidgetResponse/valid/sortable-rows.json`, `detail/valid/blocks-table-reorder.json`, `dashboard/invalid/embedded-table-reorder.json`. Page tables: D93 (was open question 31).
 
 **Why.** Reordering is the same operation on a page table and in a widget; reusing the D34/D52 call keeps one server path, `order` with on-screen keys keeps every move visible, and the default-order rule removes the ambiguity of moving rows within a filtered or re-sorted subset.
+
+## Reorder on page tables (0.6.0-alpha.15)
+
+### D93. Page tables reorder only in the default order, with on-screen keys
+
+Answers open question 31 (XIT-191): page tables follow the rules D92 gave widget tables, so reordering behaves the same wherever a `sortableRows` table is shown. No JSON shape changes; renderer and server behaviour change (see the rollout below).
+
+1. **Server.** A page table with `sortableRows` lists its rows, without a `sort` parameter, by the order column ascending, then key, with distinct order values among the rows of the actor's scope (D92 item 2). A server whose default order is something else either makes the order column the default sort or does not set `sortableRows` on that table. The renderer cannot verify this; the one misconfiguration it can detect is a descending first key of `sort.default` (item 2).
+2. **Active only in the default order.** The handle column, move up and move down are enabled only while the table's current data has `meta.sort` equal to `sort.default` (or `""` without one), `meta.filters` equal to `{}`, `meta.search.term` empty and `meta.search.fields` equal to `{}`, and `sort.default` does not start with `-`. Otherwise they stay visible but disabled with `ui.table.reorder_default_order` (D92 item 3). A filter `default` (D36) counts as a filter, so a table that should be reorderable on load sends no filter `default`. The controls live in the `drag_handle` column: without one nothing is offered, and without `sortableRows` the column is not rendered.
+3. **Calls.** Every move is `POST {endpoint}/reorder`, a plain JSON call with `X-Xitekit: 1` and CSRF, never an Inertia visit and never answered 303 (D24, D40), with `{op: "order", keys}` naming only rows on screen: move up and move down send the two adjacent keys in their new order and are disabled on the first and last row on screen; a drag sends the keys of the rows on screen in their new order (at most 500, D68). Renderers no longer send `{op: "up" | "down"}`; servers keep accepting them (D34, D52 unchanged). A row moves only within the page on screen; a table that needs longer moves offers a larger `perPage` (up to 500).
+4. **After a call.** One reorder call at a time; while it, a table visit or the reload is in flight the controls are disabled, and sort, filter, page and action visits of the table wait for the reorder call. A failed move is rolled back first. Then the renderer reloads the rows: a partial Inertia visit of the current page `url` with its query (so the kept blank parameters of D36 survive), `only: ["data"]`, replacing the history entry, preserving state and scroll. Answers:
+   - 204: the reload;
+   - 400, 403, 404: `{message}`, or without one `ui.state.error`, `ui.state.forbidden` or `ui.state.not_found` (D40), as a toast (the reload's empty `errors` clears the table's error area, D33), then the reload;
+   - 429: the message as a toast, and no reload before `Retry-After` (D26); the rollback already shows the old order;
+   - 401 and 419: the session-expiry rule, no reload;
+   - 5xx and network failures: `ui.state.error` as a toast, then the reload.
+   A failed reload is handled like any failed partial visit of the table. After a 403 or 404 the controls stay disabled until the next full visit of the page (the partial reload refreshes only `data`, so a stale `sortableRows` would otherwise repeat the refusal). Reordering changes neither the selection nor the page URL.
+
+**Security.** The default-order rule is renderer behaviour, not a control: the server's D52 checks (header, body, `sortableRows`, scope of every key, ability) decide every call, and a hand-made `up`, `down` or `order` on any in-scope rows is still accepted within them. A move from the renderer names only rows the actor received and on screen and permutes only the order values those rows hold; rows outside the actor's scope or on other pages keep their values, though their position relative to moved rows can change, as with D34. Reordering is off while filters or search hide rows. Keys travel only in the body, never in a URL, and the reload is re-authorized like any page visit.
+
+**Behaviour to adopt.** Servers first: every `sortableRows` page table makes the order column (ascending) its default sort or drops `sortableRows`; dropping it makes the reorder endpoint 404 for every renderer (D52). Then renderers apply items 2–4 (the xitekit-vue page-table reorder). A new renderer against a server that still sorts by another column enables reordering in that order and the reload snaps the rows back while the values changed, which is why servers go first; a descending default or a filter `default` keeps reordering disabled; moves across a page boundary, which `up`/`down` allowed, are gone. The access cases `reorder-policy` and `reorder-invalid` now declare the order column `position` as their default sort (their expected answers are unchanged), and `check:cases` requires it of any case table with `reorder`. Not machine-checked: the renderer rule itself (default order only, on-screen keys).
+
+**Why.** One rule for every reorderable table is easier to learn and to secure; a drag within a filtered or re-sorted subset reassigned order values the user could not see, and `up`/`down` across a page edge moved a row past one that was not on screen.
 
 ## Still open
 
@@ -1599,4 +1624,4 @@ New in 0.6.0-alpha.11:
 
 New in 0.6.0-alpha.14:
 
-31. **Reordering on page tables in a non-default order** (D92). Widgets enable reordering only in the default order and send only on-screen keys; page tables have no such rule, so a drag on a filtered or re-sorted page table reassigns order values within the subset. Applying the D92 rule to page tables changes renderer behaviour and waits for an owner call.
+31. ~~Reordering on page tables in a non-default order~~ (D92). Resolved by D93: page tables follow the D92 rule. Was: widgets enable reordering only in the default order and send only on-screen keys; page tables have no such rule, so a drag on a filtered or re-sorted page table reassigns order values within the subset. Applying the D92 rule to page tables changes renderer behaviour and waits for an owner call.

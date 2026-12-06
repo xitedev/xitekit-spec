@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.15] - 2026-12-06
+
+Reorder on page tables (D93, XIT-191). No JSON shape changes; renderer and server behaviour changes.
+
+### Changed
+
+- Descriptions of `sortableRows` and `reorderRequest`; the access cases `reorder-policy` and `reorder-invalid` default-sort by their order column `position`; `check:cases` requires a case table with `reorder` to default-sort by its order column (gated).
+
+### Behaviour to adopt
+
+- **D93** (answers open question 31): page tables follow D92. Servers first: make the order column (ascending, distinct values) the default sort of every `sortableRows` page table, or drop `sortableRows` (the endpoint then answers 404 to every renderer). Then renderers enable page-table reordering only in the default order (from `meta`, no filters or search, not descending; `ui.table.reorder_default_order` otherwise), send every move as `{op: "order", keys}` naming only rows on screen (no more moves across a page boundary), reload `data` after every answer except 401/419, and keep the controls disabled after a 403 or 404 until the next full visit. Servers keep accepting `up`/`down`.
+
 ## [0.6.0-alpha.14] - 2026-12-06
 
 Row reordering in lazy table widgets (D92, XIT-189). Additive.
