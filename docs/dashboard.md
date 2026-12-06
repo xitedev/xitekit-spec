@@ -217,6 +217,39 @@ The path shape below `/_xk/` is the backend's choice; the fixtures use `/_xk/das
 
 A "view all" link, if wanted, belongs in the table's own global buttons.
 
+### `chart` (D78)
+
+A chart widget: `{type: "chart", id, title, description?, span?, chart, stacked?, xType?, xUnit?, xLabel?, yLabel?, height?, legend?, valueFormat?, data | url, refreshMs?}`. `title` is required: it is the chart's accessible name. Without `span` it covers the full row (D62 rule for non-stat widgets).
+
+| `chart` | Data | Notes |
+| --- | --- | --- |
+| `line`, `area`, `bar`, `bar_horizontal`, `radar` | `labels` + `series[].values` (one per label, `null` for a gap) | `stacked` on line, area and both bars; `xType` `category` (default), `date` or `datetime`; radar needs at least 3 labels |
+| `pie`, `donut`, `funnel` | `labels` (at most 50) + one series, values not negative | funnel stages in the order sent |
+| `scatter` | `series[].points` `{x, y}` | no `labels`; `valueFormat` applies to `y` |
+| `gauge` | `value`, `min`, `max` (`min` <= `value` <= `max`, `min` < `max`) | no `labels`, no `series`, no legend |
+
+**Data.** Every figure is a safe integer or a canonical decimal string (D68), compared exactly; at most 1000 labels, 20 series and 1000 points per series; series keys and category labels unique (two series may share a label); series labels at most 200 characters. `valueFormat` `{style?, currency?, decimals?}` formats axes, tooltips and the table view with the locale's `Intl.NumberFormat`: `number` (default), `percent` (values already in percent) or `money` with an ISO 4217 `currency` (values in currency units as chart figures, `"1250.5"`, not money amounts at the currency scale; the currency's own fraction digits apply and `decimals` is ignored). Axes MAY use compact notation; tooltips and the table never do. Labels, series labels and axis titles (`xLabel`, `yLabel`, on line, area, bars and scatter) are plain text; colors are tokens; the renderer picks its own palette for series without `color`. `check:schema` checks the per-kind rules (`chartProblems`).
+
+**Time axes.** With `xType: "date"` labels are `YYYY-MM-DD`, strictly ascending, bucketed by the server in the application's or actor's zone and shown without conversion; with `datetime` they are UTC instants, strictly ascending, shown in the browser's time zone (as D55 `datetime`). `xUnit` (`hour`, `day`, `week`, `month`, `quarter`, `year`; default `day` for dates, `hour` for instants) only picks the label format ("Jul 2026" for `month`). A time axis is spaced evenly, one step per label: missing buckets are sent as labels with `null`.
+
+**Rendering rules.** Bars and areas start at zero; a line axis MAY start elsewhere. In a stacked chart `null` counts as 0, positive values stack up and negative values stack down from zero; `stacked` on `line` stacks the lines like areas without fill. An unstacked line or area breaks at `null`. Pie and donut tooltips show the value and its share of the total. No data (`series: []`, every value `null`, no points, or a part-of-whole total of 0) shows `ui.chart.empty`; an embedded chart block with no data is left out of a detail page (D77), a lazy one shows `ui.chart.empty`. The renderer draws the chart itself (no third-party origin, no remote fonts or scripts; D74 CSP unchanged), sizes it by `height` (`sm`, `md`, `lg`), shows a legend by `legend` (default: two or more series in the received data, or a part-of-whole chart; never on a gauge), and tooltips as escaped text.
+
+**Accessibility.** The accessible name is `title`; series stay distinguishable without color (markers, dash patterns or direct labels); the same data is offered as a table (`ui.chart.show_table` / `ui.chart.show_chart`), formatted with `valueFormat`, `null` shown as the empty-cell placeholder, scrolling when large. A live refresh is not announced.
+
+**Lazy and live.** With `url` instead of `data` the chart loads like a lazy stat (D56: transport, states, `Cache-Control: private, max-age` with `Vary: Cookie` or `no-store`), and `GET {url}` answers exactly the data (`chartWidgetResponse`); an answer that does not fit the widget's `chart` or `xType` shows the error state. With `refreshMs` (15000 to 3600000, only with `url`) the renderer re-requests while the page is visible:
+
+- the shown data stays until the answer arrives; a renderer that refreshes MUST cap the widget requests in flight across the page (at most 4), refreshes queued behind first loads, and at most one request per chart is in flight;
+- polling pauses while the document is hidden and resumes with one request when it is shown again; timers stop on unmount, Inertia navigation, sign-out and any change of `xk.user`;
+- on `403` or `404` the shown data is discarded and replaced by `ui.state.forbidden` or `ui.state.not_found`, and polling stops; on `401` or `419` the data is discarded, polling stops and the app's session-expiry handling runs;
+- on `429`, `5xx`, any other `4xx`, a network error or an answer that does not validate, the shown data stays, marked stale with the text `ui.chart.stale` (not by color alone; a `429` `{message}` is not shown during a refresh), and the next request backs off (doubling, capped at `min(10 × refreshMs, 1 hour)`), never before `Retry-After`;
+- a refresh never starts in `guest` or `auth` layouts.
+
+The server MUST NOT extend an idle-session window on a `GET` to the `url` of a chart declared with `refreshMs` (it knows the URL), so an unattended tab does not keep a session alive.
+
+A server SHOULD cache a refreshed chart per actor for at least `refreshMs`, so several tabs do not multiply the cost.
+
+**Access.** Figures are computed in the actor's scope, like `meta.total`; a chart whose figures derive from values the actor would only see masked, or not at all, is absent. A lazy chart's endpoint re-checks the widget's ability and scope on every request, refreshes included. A backend data builder takes already scoped and authorized aggregates and never queries data itself.
+
 ## Access and visibility
 
 There is no access key on a widget. The contract keeps one access vocabulary, the one used for columns, fields, commands and menu entries: the server evaluates its policies (the `see` ability of the case DSL, `canSee` of §6, policies of §6a), and **a widget the actor may not see is absent from `widgets`**. It is never sent with a `hidden` or `visible: false` flag, never as an empty shell or placeholder. The same holds for the data behind a widget: a stat derived from rows outside the actor's scope counts only the rows inside it, exactly like `meta.total`.

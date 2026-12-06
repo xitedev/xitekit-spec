@@ -87,11 +87,12 @@ A record page assembled from standard reusable blocks instead of sections plus w
 | `fields` | `{id, title?, description?, span?, columns?, items}` | a section as a block; same items, reveal and name rules |
 | `stat` | a dashboard stat widget | D55 value types, D56 lazy stats |
 | `table` | a dashboard table widget | embedded or lazy, `features`, D72 `history` |
+| `chart` | a dashboard chart widget (D78) | ten chart kinds, embedded or lazy, optional live refresh; an embedded chart with no data is left out (a lazy one shows `ui.chart.empty`) |
 | `media` | `{id, title?, description?, span?, items}` | 1 to 100 `common.schema.json#/$defs/media`; raster images inline, other files as download links |
 | `activity` | `{id, title?, description?, span?, items, href?}` | 1 to 100 entries `{at, text, actor?, icon?, color?}`, plain text; `href` (a `localHref`) is the "show all" link, `ui.detail.activity_all` |
 | `component` | `{id, title?, description?, span?, component, props?}` | an application block registered in the renderer (`registerBlock`), JSON props filtered for the actor (nothing masked or hidden, no secret, handle or token); a renderer without the component leaves the whole block out |
 
-`chart` is reserved for the chart widget (XIT-165) and is invalid until its decision lands (`detail/invalid/block-chart-reserved.json`). Block ids are unique across all blocks, stat and table blocks included; table ids are unique; item names are unique across `meta` and every `fields` block; every `span` is at most `grid.cols`; an item `span` is at most its block's `columns`; media ids are unique within a media block (`check:schema`, `detailProblems`).
+Block ids are unique across all blocks, stat, table and chart blocks included; table ids are unique; item names are unique across `meta` and every `fields` block; every `span` is at most `grid.cols`; an item `span` is at most its block's `columns`; media ids are unique within a media block (`check:schema`, `detailProblems`).
 
 **Header.** `status` (a badge) and `meta` (up to 6 items) show under the title in both layouts. A masked `meta` value is revealed like any item.
 

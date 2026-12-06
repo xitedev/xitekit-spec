@@ -56,9 +56,9 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | XIT-152 | Child forms: open a related form from a form, pass parameters, return the created record, guard unsaved changes | P1 | — | **Done** in `0.6.0-alpha.4` (D73): `fillFrom`, `parent` handle in `X-Xitekit-Parent`, answer back, depth 3, `page.confirmDirtyLeave`. Additive. |
 | XIT-153 | Security model chapter (secure by default, D74), then live menu badge counts (D75, own PR) | P1 | — | **Done**: D74 in `0.6.0-alpha.5` (`docs/security.md`, `saveResponse.secret`, serialized widget queries), D75 in `0.6.0-alpha.6` (`menuBadges` on the notifications poll). |
 | XIT-164 | Two-factor authentication in the core: TOTP challenge, recovery codes, profile settings (D76) | P1 | — | **Done** in `0.6.0-alpha.7` (D76). Package work: xitekit-rs primitives and guard, xitekit-vue challenge toggle and settings flow (their backlogs). |
-| XIT-165 | Chart widget: base chart types, data contract, live update (reserves `chart` in D77 blocks) | P1 | — | Next in the spec thread; backlog entry first. |
+| XIT-165 | Chart widget: ten kinds, value-only data, live refresh (D78) | P1 | — | **Done** in `0.6.0-alpha.9` (D78). Package work: xitekit-rs data builder (XIT-166), xitekit-vue renderer (XIT-167). |
 | XIT-168 | Detail pages built from typed blocks, header status and meta (D77) | P1 | — | **Done** in `0.6.0-alpha.8` (D77). Package work: xitekit-rs block builders (XIT-169), xitekit-vue blocks rendering (XIT-170). |
-| SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, `menuBadges` scope (D75), account enumeration, detail blocks (D77: absent blocks, activity entries and component props with `leaks`), two-factor (D76; tracked as XIT-174) | P1 | case DSL support for those endpoints | After D74. One PR per group. |
+| SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, `menuBadges` scope (D75), account enumeration, detail blocks (D77: absent blocks, activity entries and component props with `leaks`), charts (D78: scope of figures, refresh re-authorized, data dropped on 403/401), two-factor (D76; tracked as XIT-174) | P1 | case DSL support for those endpoints | After D74. One PR per group. |
 | XIT-174 | SEC-1 subset: access cases for the two-factor endpoints (D76: expired challenge, attempt cap, per-actor throttle, replayed code, no bypass through reset or remember-me, `actions` enforced, enrollment guard) | P1 | case DSL support for those endpoints | After the case DSL supports these endpoints; one PR (follow-up of XIT-164 / XIT-171). |
 | SEC-2 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; cases for upload and media access and child-form handles | P1 | case DSL multipart and nested forms | After D74. |
 | SEC-3 | Package follow-ups of `docs/security.md`: headers, history keys, CORS, the one-time secret dialog, signed media URLs (xitekit-rs, xitekit-vue backlogs) | P1 | — | Now, in the package repositories. |
@@ -203,6 +203,21 @@ This is the security task. An independent security review is required.
 ### Security
 
 Secrets never in props, URLs, logs or the Inertia history; setup and codes only in `no-store` plain-JSON answers, shown once (D74 §5); codes never echoed (`check:schema`). An independent security review is required.
+
+---
+
+## XIT-165 — Chart widget
+
+- **Priority:** P1 (owner: charts that render well, a standard backend data builder, live update).
+- **Dependencies:** D56, D77. **Can start:** now. Decision **D78**, `0.6.0-alpha.9`.
+
+### Scope
+
+Widget and detail block `chart`: ten base kinds, value-only data contract (labels, series, points, gauge), value formats, lazy loading, live refresh bounded by visibility and backoff, accessible table view. xitekit: contract, rendering rules, data builder in the packages; the application: which figures.
+
+### Security
+
+No code, markup or CSS from the server; figures in the actor's scope; no chart derived from masked or hidden values; lazy endpoint re-checked on every refresh.
 
 ---
 

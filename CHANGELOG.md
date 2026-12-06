@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.9] - 2026-12-06
+
+Chart widget (D78). Additive.
+
+### Added
+
+- **D78:** dashboard widget and detail block `chart` (required `title`) with ten kinds (`line`, `area`, `bar`, `bar_horizontal`, `radar`, `pie`, `donut`, `funnel`, `scatter`, `gauge`), `stacked`, `xType` (`category`, `date`, `datetime`), `xUnit`, `xLabel`/`yLabel`, `height`, `legend`, `valueFormat` (`number`, `percent`, `money` + `currency`, `decimals`); value-only data (series group: `labels`, `series[].values` or `points`; or gauge group: `value`/`min`/`max`; safe integers or canonical decimals compared exactly; limits 1000 labels, 20 series, 1000 points; unique keys and labels; ascending valid date labels); rendering rules (zero baseline, stacking with nulls and negatives, empty state, legend, accessible table view); lazy `url` answered by `chartWidgetResponse` (renderer checks the kind); live `refreshMs` (15 s to 1 h, visible page only, shared in-flight cap, data dropped on 401/403/404/419, stale on failure with backoff capped at 1 h, `Retry-After`). `check:schema` `chartProblems` (gated). Dictionary keys `ui.chart.empty`, `ui.chart.show_table`, `ui.chart.show_chart`, `ui.chart.stale`. Servers never extend an idle-session window on a refreshed chart URL; renderers that refresh cap requests in flight (at most 4). Open question 5 answered for charts; open question 6 now only lists and progress.
+
+### Behaviour to adopt
+
+- **D78:** servers send charts only to renderers pinned on 0.6.0-alpha.9 or later; renderers draw the ten kinds themselves with a table view and the refresh rules; backend libraries ship a data builder.
+
 ## [0.6.0-alpha.8] - 2026-12-06
 
 Detail blocks (D77). Additive.
