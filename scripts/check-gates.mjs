@@ -675,6 +675,9 @@ mustFail("D76: recovery codes equal after normalization", "schema", [CODES], () 
 }), "repeats another after normalization");
 // D77: block ids and item names are unique across a blocks page, spans within the grid.
 const BLOCKS = "fixtures/detail/valid/blocks.json";
+mustFail("D77: blocks and sections together", "schema", [BLOCKS], () => editJson(BLOCKS, (page) => {
+  page.sections = [];
+}), "expected valid, but failed: detail/valid/blocks.json");
 mustFail("D77: two blocks with one id", "schema", [BLOCKS], () => editJson(BLOCKS, (page) => {
   page.blocks[3].id = page.blocks[0].id;
 }), "is not unique (D77)");

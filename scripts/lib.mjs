@@ -272,7 +272,7 @@ export function statMoneyProblems(where, stat) {
  * `column` of a reveal request), an item `span` is at most its section's `columns`, and the
  * widgets follow the dashboard rules (unique ids and table ids, span <= grid.cols, money scale).
  * D77: the same for `meta` items and `blocks`: block ids unique across all blocks, `stat` and
- * `table` blocks checked as dashboard widgets, every span <= grid.cols.
+ * `table` blocks checked as dashboard widgets, every span <= grid.cols, media ids unique per media block.
  */
 export function detailProblems(page) {
   if (!page || typeof page !== "object") return [];
