@@ -10,7 +10,7 @@ Table column variants and interactions (D90, XIT-182). Additive.
 
 ### Behaviour to adopt
 
-- **D90:** servers send `variant` and `display` only to renderers pinned on 0.6.0-alpha.12 or later; counts and related-table links computed inside the actor's scope.
+- **D90:** servers send `variant` and `display` only to renderers pinned on 0.6.0-alpha.12 or later; counts, items and related-table links computed inside the actor's scope, links independent of row existence. Renderers draw the variants and stack children, link relations only through `localHref`, follow related-table links, and apply click to filter (scalar or `multiple` filters, replace, page 1).
 
 ## [0.6.0-alpha.11] - 2026-12-06
 

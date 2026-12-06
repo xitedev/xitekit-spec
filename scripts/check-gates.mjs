@@ -731,6 +731,14 @@ mustFail("lib: D85/D86 chrome rule dropped", "schema", ["scripts/lib.mjs", "fixt
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("export function chromeProblems(xk) {", "export function chromeProblems(xk) {\n  return [];"));
 }, "expected invalid, but passed: layout/defs/page/invalid/tabs-two-active.json");
+// D90: badge variant and relation display are closed enums.
+const VARIANTS = "fixtures/table/valid/column-variants.json";
+mustFail("D90: an unknown badge variant", "schema", [VARIANTS], () => editJson(VARIANTS, (table) => {
+  table.columns[1].variant = "glow";
+}), "expected valid, but failed: table/valid/column-variants.json");
+mustFail("D90: an unknown relation display", "schema", [VARIANTS], () => editJson(VARIANTS, (table) => {
+  table.columns[3].display = "table";
+}), "expected valid, but failed: table/valid/column-variants.json");
 const USER_MENU = "fixtures/menu/defs/userMenu/valid/entries.json";
 mustFail("D86: two user menu entries with one id", "schema", [USER_MENU], () => editJson(USER_MENU, (menu) => {
   menu[1].id = menu[0].id;

@@ -973,7 +973,7 @@ export type ColumnBase = {
    */
   sortable?: boolean | Path;
   /**
-   * `true` or the filter name used by quick filters from cells.
+   * `true` or the name of the filter this column's header offers. Click to filter from cells uses the `quick_filter` decoration and `cell.filter` instead (D90).
    */
   filterable?: boolean | Name;
   searchable?: boolean;
@@ -1449,7 +1449,7 @@ export type Cell = {
   masked?: boolean;
   id?: Key1;
   /**
-   * D90: on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter and the actor may open it.
+   * D90: on a `relation` cell (and its `items[].href`) a link only when it is a `localHref`, otherwise plain text; on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter and the actor may open it.
    */
   href?: Href | null;
   class?: CssClass;
@@ -2133,7 +2133,7 @@ export type Cell1 = {
   masked?: boolean;
   id?: Key1;
   /**
-   * D90: on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter and the actor may open it.
+   * D90: on a `relation` cell (and its `items[].href`) a link only when it is a `localHref`, otherwise plain text; on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter and the actor may open it.
    */
   href?: Href | null;
   class?: CssClass;

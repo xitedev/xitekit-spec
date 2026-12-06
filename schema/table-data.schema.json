@@ -137,7 +137,7 @@
               "type": "null"
             }
           ],
-          "description": "D90: on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter and the actor may open it."
+          "description": "D90: on a `relation` cell (and its `items[].href`) a link only when it is a `localHref`, otherwise plain text; on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter and the actor may open it."
         },
         "class": {
           "$ref": "common.schema.json#/$defs/cssClass"

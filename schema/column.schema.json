@@ -79,7 +79,7 @@
           ]
         },
         "filterable": {
-          "description": "`true` or the filter name used by quick filters from cells.",
+          "description": "`true` or the name of the filter this column's header offers. Click to filter from cells uses the `quick_filter` decoration and `cell.filter` instead (D90).",
           "anyOf": [
             {
               "type": "boolean"
