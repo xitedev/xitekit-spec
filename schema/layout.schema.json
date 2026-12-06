@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.10/schema/layout.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.11/schema/layout.schema.json",
   "title": "Layout",
   "description": "`shared.xk.layout` (§8.5). `kind` picks the page chrome: `app` (signed-in shell with sidebar and topbar), `guest` (public pages that are not auth pages) and `auth` (sign-in, registration, password reset, email verification and two-factor pages: a centered card without app navigation). `auth` allows only `brand`, `showLocaleSwitcher` and `showThemeToggle`; `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with it. A form with an `auth.*` preset is always rendered with `kind: \"auth\"`: the server must send it for those pages, overriding any global layout (docs/decisions.md, D18); without `shared.xk.layout` the client falls back to `auth` for them, and renders every other page in `guest`, never inferring `app` from `user` (D65). A server SHOULD send `layout` on every page. Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.",
   "type": "object",
@@ -122,7 +122,7 @@
     },
     "page": {
       "title": "PageChrome",
-      "description": "Per-page breadcrumbs and an explicit back link (`null` means none; there is no automatic back).",
+      "description": "Per-page breadcrumbs, an explicit back link (`null` means none; there is no automatic back) and optional sibling-page `tabs` (D85).",
       "type": "object",
       "required": [
         "breadcrumbs",
@@ -154,6 +154,46 @@
               "type": "null"
             }
           ]
+        },
+        "tabs": {
+          "description": "D85: sibling pages shown as a tab bar under the page title (Profile / Password / Two-factor). Each tab is its own page with its own URL; a tab is an Inertia visit of `href`, never a client-side panel. 2 to 12 tabs, ids unique, at most one `active` (`check:schema`, `pageTabsProblems`). A tab the actor may not open is absent.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 12,
+          "items": {
+            "$ref": "#/$defs/pageTab"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "pageTab": {
+      "title": "PageTab",
+      "description": "D85: one tab of `page.tabs`. `href` is a same-origin `localHref`; `active: true` marks the current page (without it the renderer marks the tab whose `href` path equals the current URL path). `badge` counts come from the actor's scope.",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "href"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "href": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "badge": {
+          "$ref": "common.schema.json#/$defs/badge"
+        },
+        "active": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

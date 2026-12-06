@@ -24,6 +24,7 @@ import {
   twoFactorResponseProblems,
   chartProblems,
   paletteProblems,
+  chromeProblems,
 } from "./lib.mjs";
 
 let failed = 0;
@@ -101,9 +102,14 @@ function payloadProblems(ref, value) {
   if (ref === "dashboard#/$defs/chart") return chartProblems(`chart ${value?.id}`, value?.data, value?.chart, value?.xType);
   if (ref === "auth#/$defs/twoFactorResponse") return twoFactorResponseProblems(value);
   if (ref === "shared-props#/$defs/paletteResponse") return paletteProblems(value);
+  if (ref === "shared-props") return chromeProblems(value);
+  if (ref === "layout#/$defs/page") return chromeProblems({ page: value });
+  if (ref === "menu#/$defs/userMenu") return chromeProblems({ userMenu: value });
   if (ref === "form#/$defs/resolveResponse") return [...passwordValueProblems(value), ...inputNameProblems(value)];
   // The Xitekit page carries the payload in props.schema; the payload's own rules apply there too.
   if (ref === "page") {
+    const chrome = chromeProblems(value?.props?.xk);
+    if (chrome.length > 0) return chrome;
     const payload = value?.props?.schema;
     if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload)];
     if (payload?.kind === "dashboard") return dashboardProblems(payload);

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.10/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.11/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -286,7 +286,7 @@
     },
     "confirm": {
       "title": "Confirm",
-      "description": "Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `\"\"` still shows the dialog (title only); a server that wants no confirmation sends no `confirm` (D43). A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43).",
+      "description": "Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `\"\"` still shows the dialog (title only; D43). D87: an `action` command that runs without a form (every row and global `action`, and a bulk `action` without `fields`) is confirmed by default: without `confirm` the renderer shows the default dialog (`ui.confirm.title`, `ui.confirm.run` with the command title); only `confirm: false` runs it in one click. `false` on a `link` or `modal` command means the same as no `confirm`. A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43).",
       "anyOf": [
         {
           "$ref": "#/$defs/plainText"
@@ -314,6 +314,9 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "const": false
         }
       ]
     },

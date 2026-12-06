@@ -59,6 +59,8 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | XIT-165 | Chart widget: ten kinds, value-only data, live refresh (D78) | P1 | — | **Done** in `0.6.0-alpha.9` (D78). Package work: xitekit-rs data builder (XIT-166), xitekit-vue renderer (XIT-167). |
 | XIT-168 | Detail pages built from typed blocks, header status and meta (D77) | P1 | — | **Done** in `0.6.0-alpha.8` (D77). Package work: xitekit-rs block builders (XIT-169), xitekit-vue blocks rendering (XIT-170). |
 | XIT-178 | Renderer gaps from the vue audit: palette server search, `createForm`/`editForm`/`fillOnCreate`, `generator` protocol, realtime events, chart table keys, `rulesClient` vocabulary (D79–D84) | P1 | — | **Done** in `0.6.0-alpha.10` (D79–D84). Package work: xitekit-rs endpoints and builders, xitekit-vue renderer (their backlogs). |
+| XIT-181 | Profile area and safe actions: page tabs, server-driven user menu, one-click actions confirmed by default (D85–D87) | P1 | — | **Done** in `0.6.0-alpha.11`. Package work: xitekit-vue tab bar, user menu, default dialog; xitekit-rs builders. |
+| XIT-183 | Time zone and hour cycle for instants, `xk.datetime` (D88) | P1 | — | **Done** in `0.6.0-alpha.11`. Package work: xitekit-vue formatting and datetime input; xitekit-rs setting; apps store the choice. |
 | SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, `menuBadges` scope (D75), account enumeration, detail blocks (D77: absent blocks, activity entries and component props with `leaks`), charts (D78: scope of figures, refresh re-authorized, data dropped on 403/401), two-factor (D76; tracked as XIT-174) | P1 | case DSL support for those endpoints | After D74. One PR per group. |
 | XIT-174 | SEC-1 subset: access cases for the two-factor endpoints (D76: expired challenge, attempt cap, per-actor throttle, replayed code, no bypass through reset or remember-me, `actions` enforced, enrollment guard) | P1 | case DSL support for those endpoints | After the case DSL supports these endpoints; one PR (follow-up of XIT-164 / XIT-171). |
 | SEC-2 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; cases for upload and media access and child-form handles | P1 | case DSL multipart and nested forms | After D74. |
@@ -249,6 +251,17 @@ D79 palette search answer, paging and opt-in (`xk.palette`); D80 `createForm`/`e
 ### Security
 
 Palette results scoped, never matching masked or secret values, `no-store`; edits through commands with per-row policy; fill only from applied filters, through the server allowlist; generate authorized like the save, secrets left out, CSPRNG; socket payloads without content (counts, `{}`), HTTP stays the authority; client rules never reveal data (no `in:`, `regex:`, `unique`, `exists`). Review items are listed in `docs/security.md` §8 until SEC-1 covers them.
+
+---
+
+## XIT-181 and XIT-183 — Profile area, user menu, safe actions, time zone
+
+- **Priority:** P1 (owner layout review 2026-12-06: tabs Profile / Password / Two-factor, Profile in the user dropdown, misclick protection, 24-hour Europe/Kyiv).
+- **Dependencies:** D43, D55, D68, D73, D78. **Can start:** now. Decisions **D85–D88**, `0.6.0-alpha.11`.
+
+### Security
+
+Tabs and user menu entries are same-origin `get` links, absent when not allowed; one-click actions confirmed unless the server says `confirm: false`; the time zone is the actor's own setting.
 
 ---
 

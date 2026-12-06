@@ -626,7 +626,7 @@ Owner decision. Answers VUE5, VUE6, VUE8, VUE9, VUE15 and VUE17.
 1. **Fail closed.** A renderer MUST NOT show or run a command that does not validate against `command.schema.json` for its scope (`table.schema.json` `buttons.global`, `buttons.row`, `actions`): any unknown key (such as `action` or `global`), `fields`, `backgroundOnly` or `realtime` on a non-bulk command, a global `link` without `href`, a malformed `confirm`. The whole command is dropped, so a confirmation can never be skipped (VUE9, VUE17).
 2. **`can` and command keys.** `table.can.<commandKey>: false` hides the command with that key (a `can.<key>: false` hides every command of that key, in every scope it appears in, D39). The key pattern of `common.schema.json#/$defs/can` is widened to the command `key` pattern (`^[a-z][A-Za-z0-9_-]*$`, a `-` allowed after the first character) so that every command key can be named, `mark-paid` included; a widening like D40's error keys (fixtures `common/defs/can/{valid,invalid}`). `can` never shows a command the server did not send, and other `can` keys are not command-related. The server SHOULD simply leave out the commands the actor may not use; visibility is a UI hint and every call is checked again (§6a.7) (VUE5).
 3. **Row links.** `rows[].links[key]` wins over the command `href`. A row link that is present but not a `localHref` drops the command for that row, with no fallback to `href` (which might lead elsewhere). A row `link` command with neither is not shown for that row. A `links` key without a command is ignored (VUE6).
-4. **Empty `confirm`.** `confirm: ""` is present, so the confirmation dialog IS shown (title only, `ui.confirm.title`). A server SHOULD NOT send it: no confirmation is no `confirm` (VUE8).
+4. **Empty `confirm`.** `confirm: ""` is present, so the confirmation dialog IS shown (title only, `ui.confirm.title`). A server SHOULD NOT send it: no confirmation is no `confirm` (VUE8). *Amended by D87: an `action` without a form is confirmed by default; no confirmation is `confirm: false`.*
 5. **`link` with `confirm`.** A renderer shows the confirmation dialog before navigating and MUST NOT expose the link as a plain anchor that bypasses it (a middle click or "open in new tab" would skip the dialog). Cancel goes nowhere. Confirmed: the same tab makes an Inertia visit of `href`; `target: "_blank"` opens the URL with `noopener,noreferrer` (VUE15).
 6. **The §2.3 example** of `docs/02-schema-contract.md` showed the old command shape (`global: false`, `"action": {"method", "confirm"}`), which `command.schema.json` rejects (`command/invalid/{global-flag,inline-method}.json`). It now shows the schema shape: `scope`, `kind`, a top-level `confirm`, no `global` or `action` key (VUE17).
 
@@ -1404,6 +1404,57 @@ D78's table view needed headers for gauge rows and scatter axes, and the rendere
 **Behaviour to adopt (D79–D84).** Servers send `xk.palette`, palette answers, `generator` calls and channel events only to renderers pinned on 0.6.0-alpha.10 or later (`xk` is closed). Renderers implement the palette search (D79), the `fillOnCreate` fill and no `createForm`/`editForm` buttons (D80), the generate button (D81), the realtime subscriptions when the host gives a client (D82), the chart keys (D83) and the rule vocabulary (D84; only `required` blocks a submit). Backend libraries audit the rules they already emit in `rulesClient` and `rules` against D84 and add the palette endpoint and builder, deprecate `createForm`/`editForm`, add the generate endpoint and a generator registry, broadcast the two events and authorize their channels, and emit only vocabulary rules. Fixtures: `shared-props/defs/{paletteSettings,paletteRequest,paletteResponse}/`, `shared-props/valid/app-palette.json`, `form/defs/{generateRequest,generateResponse}/`, `form/valid/generator-rules-client.json`, `table/valid/fill-on-create-modal.json`, `notifications/defs/changedEvent/`.
 
 **Why.** Each gap blocked a renderer feature or let two renderers disagree. Closing them in the core, with the scope and secret rules written next to the wire, keeps every backend and renderer secure by default instead of per application.
+
+## Profile area, user menu, safe one-click actions, time zone (0.6.0-alpha.11)
+
+Owner requests from the layout review: XIT-181 (D85–D87) and XIT-183 (D88). All additive: new optional keys, one new value (`confirm: false`), dictionary keys.
+
+### D85. Page tabs
+
+Owner: Profile, Password and Two-factor are one profile area; "change password" lives inside Profile.
+
+1. **Wire.** `xk.page.tabs` (`layout.schema.json#/$defs/page`): 2 to 12 `pageTab` `{id, title, href, icon?, badge?, active?}`. `href` is a `localHref`; ids unique; at most one `active: true` (`check:schema`, `chromeProblems`). It works on every page kind (form, table, dashboard, detail).
+2. **Each tab is a page.** A tab is an Inertia visit of `href` (the leave guard of D73 applies), never a client-side panel and never a request of its own: each tab's page is built, authorized and filtered by its own handler.
+3. **Renderer.** A tab bar under the page title and breadcrumbs: a `nav` named `ui.a11y.page_tabs` with links, the current one marked `aria-current="page"` (`active: true`, else the tab whose `href` path equals the current URL path, query ignored; else none). Horizontally scrollable on phones, the current tab scrolled into view. A tab whose `href` fails `localHref` is dropped; fewer than two left shows no bar. Only in the `app` layout.
+4. **Server.** A tab the actor may not open is absent (not disabled); badges count only the actor's scope.
+
+**Security.** Same-origin links only, absent not hidden, every tab's page re-authorizes; tabs carry no state, so a tab is never a grant.
+
+### D86. Server-driven user menu
+
+Owner: "Profile" moves into the user dropdown. The renderer's dropdown had only sign-out.
+
+1. **Wire.** `xk.userMenu` (`menu.schema.json#/$defs/userMenu`): at most 20 entries, each a `userMenuItem` `{type: "item", id, title, href, icon?, badge?, active?}` or a `divider`; ids unique (`check:schema`). `href` is a `localHref`, an Inertia visit with `get`. No external links, no `post`, no children, no groups.
+2. **Renderer.** Shows the entries in order in the user dropdown above its own sign-out (which stays a renderer control bound to the host's sign-out endpoint), only with a signed-in `xk.user` in the `app` layout; on phones in the drawer's user section. Not touched by `menuBadges` (D75). An entry whose `href` fails `localHref` is dropped.
+3. **Server.** Entries the actor may not open are absent; badges from the actor's scope.
+
+**Security.** Same-origin `get` links only: a user menu entry can never post, sign out or leave the app, so a forged or misread entry cannot trigger a state change; every target page re-authorizes.
+
+### D87. One-click actions are confirmed by default
+
+Owner: every action started by one click in a table asks first, because a misclick is easy.
+
+1. **Default.** An `action` command that runs without a form is confirmed by default: every `row` and `global` `action` (tables, widget tables, detail pages) and every `bulk` `action` without `fields`. Without `confirm` the renderer shows the default dialog: title `ui.confirm.title`, message `ui.confirm.run` with `{command}` = the command title, for a bulk action also `ui.confirm.selected` with the count, buttons `ui.action.confirm` and `ui.action.cancel`. A string or object `confirm` keeps its meaning (D43); `""` still shows the title only.
+2. **Opt-out.** `confirm: false` (new value) runs the action in one click; servers use it only for harmless, easily undone actions (star, mark read, refresh). On `link` and `modal` commands, and on a bulk action with `fields` (its fields step is the deliberate step), `false` means the same as no `confirm`: no dialog.
+3. **Dialog.** Focus starts on cancel when the confirm is `danger`, on confirm otherwise; Escape and a click outside cancel; the dialog cannot be skipped by a double click (the confirm button reacts only after the dialog has opened), and one confirmation runs the action once.
+
+**Behaviour to adopt.** Renderers ask before every one-click action without `confirm: false`; servers that relied on "no `confirm` = no dialog" for harmless actions add `confirm: false`. This changes D43 item 4's "no confirmation is no `confirm`" to "no confirmation is `confirm: false`". Safe in both directions: an old server gets more dialogs, never fewer.
+
+**Security.** Misclick protection by default in the core; a confirmation can be dropped only by an explicit server choice, never by a missing key or a malformed `confirm` (D43 still drops the command). The server re-checks every call anyway; the dialog is UX, not authorization.
+
+### D88. Time zone and hour cycle for instants
+
+Owner: date and time display must be configurable, for example 24-hour time in Europe/Kyiv.
+
+1. **Wire.** `xk.datetime` (`shared-props.schema.json#/$defs/datetimeSettings`): `timeZone` (IANA name or `UTC`), `hourCycle` (`h23`, `h12`), `dateStyle` (`short`, `medium` default, `long`); all optional. Instants stay UTC on the wire (`instant`, D55); calendar dates (`date`) are never converted.
+2. **Renderer.** Every instant it shows (datetime columns and cells, stat and detail values, `datetime` chart axes and tooltips, notification and activity times, `datetime` field values) uses `timeZone` instead of the browser's zone (D55, D78 amended) and `hourCycle` for the time; `dateStyle` where no CLDR `pattern` is given. A column or field `pattern` keeps its date and time layout; the zone still applies, and the hour cycle applies when the pattern does not fix it (`HH` is 24-hour, `h` 12-hour). A `datetime` input edits wall time in `timeZone` and sends the UTC instant; a wall time that does not exist (a spring-forward gap) moves forward by the gap, an ambiguous one (fall-back) takes the earlier instant. An unknown zone falls back to the browser's zone (no error shown to the user). The input shows the zone's short name when it differs from the browser's.
+3. **Server.** The application decides the value: an app default, overridden per actor (stored app-side, a profile field), sent on every page. Text the server formats itself (toasts, notifications, exports) SHOULD use the same zone and hour cycle. Date buckets of charts (D78 `xType: "date"`) are cut in the same zone.
+
+**Security.** The zone is the actor's own setting and appears only in the actor's own props; it is never taken from a request parameter of another actor's page. No other change.
+
+**Behaviour to adopt (D85–D88).** Servers send `tabs`, `userMenu`, `confirm: false` and `datetime` only to renderers pinned on 0.6.0-alpha.11 or later (closed objects). Renderers (xitekit-vue) render the tab bar, the user menu entries, the default confirmation and the zone and hour cycle. Backend libraries (xitekit-rs) offer builders for tabs and the user menu, `Command::confirm_off()` (or similar) and a `datetime` setting; applications store the time zone choice. Fixtures: `layout/defs/page/{valid,invalid}/tabs*.json`, `menu/defs/userMenu/`, `shared-props/defs/datetimeSettings/`, `shared-props/valid/app-tabs-user-menu-datetime.json`, `shared-props/invalid/user-menu-duplicate-id.json`, `command/valid/row-action-no-confirm.json`, `command/invalid/confirm-true.json`.
+
+**Why.** The profile area, the dropdown, misclick protection and the time zone are the same in every xitekit app, so they belong to the core contract; content (which tabs, entries, zone) stays with the application.
 
 ## Still open
 

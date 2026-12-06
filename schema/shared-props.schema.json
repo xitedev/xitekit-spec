@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.10/schema/shared-props.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.11/schema/shared-props.schema.json",
   "title": "SharedProps",
   "description": "`props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.",
   "type": "object",
@@ -11,6 +11,10 @@
   "properties": {
     "menu": {
       "$ref": "menu.schema.json"
+    },
+    "userMenu": {
+      "description": "D86: entries of the user dropdown above sign-out; only with a signed-in `user` on `app` layout pages.",
+      "$ref": "menu.schema.json#/$defs/userMenu"
     },
     "layout": {
       "description": "Optional. A server SHOULD send it on every page and MUST send `kind: \"app\"` where the app shell is needed; without it a renderer uses `guest` (`auth` for an `auth.*` preset), never inferring `app` from `user` or `menu` (D65).",
@@ -65,6 +69,10 @@
     },
     "palette": {
       "$ref": "#/$defs/paletteSettings"
+    },
+    "datetime": {
+      "description": "D88: how instants are shown: the app's or the actor's time zone and hour cycle.",
+      "$ref": "#/$defs/datetimeSettings"
     }
   },
   "additionalProperties": false,
@@ -243,6 +251,32 @@
           "items": {
             "$ref": "#/$defs/paletteModule"
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "datetimeSettings": {
+      "title": "DatetimeSettings",
+      "description": "D88: display settings for instants (`datetime` values, which stay UTC on the wire). `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`); the renderer shows every instant in it instead of the browser's zone and reads `datetime` inputs as wall time in it. `hourCycle`: `h23` (24-hour) or `h12`. `dateStyle`: `short`, `medium` (default) or `long`, used where no CLDR `pattern` is given. Calendar dates (`date`) are never converted. The application stores the choice (app default, per-actor override).",
+      "type": "object",
+      "properties": {
+        "timeZone": {
+          "type": "string",
+          "pattern": "^(UTC|[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){1,2})$",
+          "maxLength": 64
+        },
+        "hourCycle": {
+          "enum": [
+            "h23",
+            "h12"
+          ]
+        },
+        "dateStyle": {
+          "enum": [
+            "short",
+            "medium",
+            "long"
+          ]
         }
       },
       "additionalProperties": false
