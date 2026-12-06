@@ -1000,6 +1000,12 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   const requestIds = request.steps.map((s) => s.id);
   if (new Set(requestIds).size !== requestIds.length) fail(where, "request step ids must be unique");
 
+  // D93: a reorderable table lists by its order column ascending when no sort is asked for.
+  const caseTable = (load(join(dir, "input.json")) ?? {}).table;
+  const firstSortKey = caseTable?.sort?.default?.split(",")[0];
+  if (caseTable?.reorder && firstSortKey !== undefined && firstSortKey !== caseTable.reorder.column) {
+    fail(`${where}/input.json`, `a reorderable table's default sort is its order column ${caseTable.reorder.column} ascending, not ${JSON.stringify(caseTable.sort.default)} (D93)`);
+  }
   const present = readdirSync(dir).filter((name) => name.startsWith("expected."));
   const referenced = new Set();
   const perActor = new Map();

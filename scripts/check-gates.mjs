@@ -1321,5 +1321,9 @@ mustFail("D92: embedded widgets may switch on reorder", "schema", ["schema/dashb
   delete schema.$defs.embeddedTable.properties.features.allOf[1].properties.reorder;
 }), "expected invalid, but passed: dashboard/invalid/embedded-table-reorder.json");
 
+mustFail("D93: a reorderable case table sorted by another column", "cases", ["fixtures/access/reorder-policy/input.json"], () => editJson("fixtures/access/reorder-policy/input.json", (input) => {
+  input.table.sort = { allowed: ["id"], default: "id" };
+}), "a reorderable table's default sort is its order column position ascending");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
