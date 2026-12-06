@@ -54,7 +54,7 @@
     },
     "componentName": {
       "title": "ComponentName",
-      "description": "Name of a client component registered in the renderer (`registerColumn`, `registerField`). Never markup.",
+      "description": "Name of a client component registered in the renderer (`registerColumn`, `registerField`, `registerBlock`). Never markup.",
       "type": "string",
       "pattern": "^[A-Z][A-Za-z0-9]*$",
       "maxLength": 128

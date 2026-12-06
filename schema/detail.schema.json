@@ -110,12 +110,22 @@
       "$ref": "common.schema.json#/$defs/badge"
     },
     "meta": {
-      "description": "D77: up to 6 key facts under the title, as detail items (label and a value in the cell shape). Item names are unique across the page, meta included, so a masked meta value is revealed like any item.",
+      "description": "D77: up to 6 key facts under the title, as detail items (label and a value in the cell shape). Item names are unique across the page, meta included, so a masked meta value is revealed like any item. A meta item has no `span`. When the actor may see none, `meta` is left out (it is never empty).",
       "type": "array",
       "minItems": 1,
       "maxItems": 6,
       "items": {
-        "$ref": "#/$defs/item"
+        "allOf": [
+          {
+            "$ref": "#/$defs/item"
+          },
+          {
+            "properties": {
+              "span": false
+            },
+            "type": "object"
+          }
+        ]
       }
     },
     "blocks": {
@@ -219,7 +229,7 @@
           "$ref": "table-data.schema.json#/$defs/cell"
         },
         "span": {
-          "description": "How many of the section's `columns` the item covers; at most `columns` (`check:schema`).",
+          "description": "How many of the section's or `fields` block's `columns` the item covers; at most `columns` (`check:schema`). Not on `meta` items.",
           "type": "integer",
           "minimum": 1,
           "maximum": 4
@@ -306,7 +316,7 @@
     },
     "mediaBlock": {
       "title": "DetailMediaBlock",
-      "description": "Files and images of the record (`common.schema.json#/$defs/media`, as a media cell and D69). Only raster images are shown inline; every other file is a download link with its name and size. URLs come from the server (checked or signed, `docs/security.md` §4 and §6); the renderer never builds one.",
+      "description": "Files and images of the record (`common.schema.json#/$defs/media`, as a media cell and D69). Only raster images are shown inline; every other file is a download link with its name and size. URLs come from the server, served by a session-checked endpoint or signed (`docs/security.md` §4 and §6), from the app's origin or a media host listed in the CSP; the renderer never builds one. Item `id`s are unique within the block (`check:schema`).",
       "type": "object",
       "required": [
         "type",
@@ -354,7 +364,7 @@
     },
     "activityEntry": {
       "title": "DetailActivityEntry",
-      "description": "One timeline entry: when (`at`, UTC), what (`text`), optionally who (`actor`, display text only, never an id or email the actor may not see), an icon and a color token. All plain text.",
+      "description": "One timeline entry: when (`at`, UTC), what (`text`), optionally who (`actor`, display text only, never an id or email the actor may not see), an icon and a color token. All plain text. An entry's `text` and `actor` never contain a value hidden from or masked for the actor (old or new): such an entry is absent or names the field only.",
       "type": "object",
       "required": [
         "at",
@@ -449,7 +459,7 @@
     },
     "componentBlock": {
       "title": "DetailComponentBlock",
-      "description": "An application block: a component registered in the renderer (`registerBlock`) with JSON props. A renderer that has no component of that name renders nothing in its place (and MAY warn in development).",
+      "description": "An application block: a component registered in the renderer (`registerBlock`) with JSON props. A renderer that has no component of that name leaves the whole block out (heading and grid cell included) and MAY warn in development.",
       "type": "object",
       "required": [
         "type",
@@ -488,44 +498,29 @@
           "$ref": "common.schema.json#/$defs/componentName"
         },
         "props": {
-          "description": "JSON props for the component; never markup, never rendered as HTML (`docs/security.md` §4).",
+          "description": "JSON props for the component; never markup, never rendered as HTML. Filtered for the actor like every value: nothing hidden from or masked for the actor, no secret, handle or token (`docs/security.md` §4), every number a safe integer and fractions as decimal strings (D68).",
           "type": "object"
         }
       },
       "additionalProperties": false
     }
   },
-  "oneOf": [
-    {
-      "description": "Sections layout (D54): `sections`, optionally `widgets`, no `blocks`.",
-      "required": [
-        "sections"
-      ],
-      "not": {
-        "required": [
-          "blocks"
-        ]
-      }
-    },
-    {
-      "description": "Blocks layout (D77): `blocks`, no `sections` and no `widgets`.",
-      "required": [
-        "blocks"
-      ],
-      "not": {
-        "anyOf": [
-          {
-            "required": [
-              "sections"
-            ]
-          },
-          {
-            "required": [
-              "widgets"
-            ]
-          }
-        ]
-      }
+  "if": {
+    "required": [
+      "blocks"
+    ]
+  },
+  "then": {
+    "description": "Blocks layout (D77): no `sections`, no `widgets`.",
+    "properties": {
+      "sections": false,
+      "widgets": false
     }
-  ]
+  },
+  "else": {
+    "description": "Sections layout (D54): `sections` required.",
+    "required": [
+      "sections"
+    ]
+  }
 }

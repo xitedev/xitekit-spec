@@ -490,7 +490,7 @@ export type ComponentField = FieldBase & {
   props?: {};
 };
 /**
- * Name of a client component registered in the renderer (`registerColumn`, `registerField`). Never markup.
+ * Name of a client component registered in the renderer (`registerColumn`, `registerField`, `registerBlock`). Never markup.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "componentName".
@@ -1519,66 +1519,6 @@ export type StatWidgetResponse = StatValueRules & {
   delta?: StatDelta;
 };
 /**
- * Detail page (`kind: "detail"`, docs/detail.md, D54): one record, read-only. Labelled values in sections (each value in the cell shape of `table-data.schema.json`), the record's commands, and optional dashboard widgets for related lists and figures. Carried by the `Xitekit` Inertia page like every other kind (D16), with no `data` prop. Editing is a form (a `link` or `modal` command), never inline. A value the actor may not see is absent; a masked value is a masked cell (B1, Q3) and is revealed through `POST {endpoint}/reveal` with `{key: model.key, column: item name}`. A page is laid out either with `sections` (and optional `widgets`) or, since D77, with `blocks`: typed, reusable blocks in display order on the grid; never both. An optional header `status` badge and `meta` items show under the title in both layouts. Section and block ids are unique, item names are unique across the page, and widget ids, embedded table ids and spans follow the dashboard rules; `check:schema` checks these rules, which JSON Schema cannot express.
- */
-export type Detail = {
-  $v: SchemaVersion;
-  kind: "detail";
-  id: Identifier3;
-  /**
-   * Server-localized title of the record (usually its label), not empty.
-   */
-  title: PlainText;
-  description?: PlainText;
-  endpoint: Endpoint4;
-  model: DetailModel;
-  /**
-   * Back link of the page, a same-origin `localHref` (D68), as on a form page.
-   */
-  back?: {
-    href: LocalHref;
-  };
-  breadcrumbs?: Breadcrumb[];
-  /**
-   * Sections in display order, already filtered for the actor. A section of which the actor may see no value is absent. May be empty.
-   */
-  sections?: DetailSection[];
-  /**
-   * Commands of the record in display order, already filtered for the actor. Every command has `scope: "global"`; `kind` is `link`, `modal` or `action` (D54). Keys are unique in this list (D39; `check:schema` checks it, D68).
-   */
-  buttons?: (Command & {
-    scope?: "global";
-    kind?: "link" | "modal" | "action";
-  })[];
-  grid?: DashboardGrid;
-  /**
-   * Related lists and figures below the sections, as dashboard widgets (D14, D17, D55, D56): table widgets for relations, stats. Same rules as on a dashboard: ids unique, each widget table with an id of its own, `span` within `grid.cols` (the D62 default without it), a widget the actor may not see absent.
-   */
-  widgets?: DashboardWidget[];
-  status?: Badge1;
-  /**
-   * D77: up to 6 key facts under the title, as detail items (label and a value in the cell shape). Item names are unique across the page, meta included, so a masked meta value is revealed like any item.
-   *
-   * @minItems 1
-   * @maxItems 6
-   */
-  meta?:
-    | [DetailItem]
-    | [DetailItem, DetailItem]
-    | [DetailItem, DetailItem, DetailItem]
-    | [DetailItem, DetailItem, DetailItem, DetailItem]
-    | [DetailItem, DetailItem, DetailItem, DetailItem, DetailItem]
-    | [DetailItem, DetailItem, DetailItem, DetailItem, DetailItem, DetailItem];
-  /**
-   * D77: the page body as typed blocks in display order, already filtered for the actor: a block the actor may not see is absent, and a block with nothing to show is left out. Blocks flow on the grid (`grid.cols`, 12 without it) by `span`; on phones one block per row. Without `span` a `stat` block covers `ceil(cols / 4)` columns (D62) and every other block the full row. Block ids are unique across the page, table ids are unique, every `span` is at most `grid.cols` (`check:schema`). May be empty.
-   *
-   * @maxItems 100
-   */
-  blocks?: DetailBlock[];
-} & {
-  [k: string]: unknown | undefined;
-};
-/**
  * Stable id of a table, form, menu entry or command, e.g. `admin.items.edit-form`.
  */
 export type Identifier3 = string;
@@ -1651,7 +1591,7 @@ export type Cell1 = {
 /**
  * D77: one block, discriminated by `type`. `fields`, `media`, `activity` and `component` are detail blocks; `stat` and `table` are the dashboard widgets unchanged (D14, D17, D55, D56, D72). The type `chart` is reserved for the chart widget (XIT-165) and invalid until a decision defines it; any other unknown `type` is invalid.
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "block".
  */
 export type DetailBlock =
@@ -3130,9 +3070,136 @@ export interface TableData1 {
   meta: TableMeta;
 }
 /**
+ * Detail page (`kind: "detail"`, docs/detail.md, D54): one record, read-only. Labelled values in sections (each value in the cell shape of `table-data.schema.json`), the record's commands, and optional dashboard widgets for related lists and figures. Carried by the `Xitekit` Inertia page like every other kind (D16), with no `data` prop. Editing is a form (a `link` or `modal` command), never inline. A value the actor may not see is absent; a masked value is a masked cell (B1, Q3) and is revealed through `POST {endpoint}/reveal` with `{key: model.key, column: item name}`. A page is laid out either with `sections` (and optional `widgets`) or, since D77, with `blocks`: typed, reusable blocks in display order on the grid; never both. An optional header `status` badge and `meta` items show under the title in both layouts. Section and block ids are unique, item names are unique across the page, and widget ids, embedded table ids and spans follow the dashboard rules; `check:schema` checks these rules, which JSON Schema cannot express.
+ */
+export interface Detail {
+  $v: SchemaVersion;
+  kind: "detail";
+  id: Identifier3;
+  /**
+   * Server-localized title of the record (usually its label), not empty.
+   */
+  title: PlainText;
+  description?: PlainText;
+  endpoint: Endpoint4;
+  model: DetailModel;
+  /**
+   * Back link of the page, a same-origin `localHref` (D68), as on a form page.
+   */
+  back?: {
+    href: LocalHref;
+  };
+  breadcrumbs?: Breadcrumb[];
+  /**
+   * Sections in display order, already filtered for the actor. A section of which the actor may see no value is absent. May be empty.
+   */
+  sections?: DetailSection[];
+  /**
+   * Commands of the record in display order, already filtered for the actor. Every command has `scope: "global"`; `kind` is `link`, `modal` or `action` (D54). Keys are unique in this list (D39; `check:schema` checks it, D68).
+   */
+  buttons?: (Command & {
+    scope?: "global";
+    kind?: "link" | "modal" | "action";
+  })[];
+  grid?: DashboardGrid;
+  /**
+   * Related lists and figures below the sections, as dashboard widgets (D14, D17, D55, D56): table widgets for relations, stats. Same rules as on a dashboard: ids unique, each widget table with an id of its own, `span` within `grid.cols` (the D62 default without it), a widget the actor may not see absent.
+   */
+  widgets?: DashboardWidget[];
+  status?: Badge1;
+  /**
+   * D77: up to 6 key facts under the title, as detail items (label and a value in the cell shape). Item names are unique across the page, meta included, so a masked meta value is revealed like any item. A meta item has no `span`. When the actor may see none, `meta` is left out (it is never empty).
+   *
+   * @minItems 1
+   * @maxItems 6
+   */
+  meta?:
+    | [
+        DetailItem & {
+          span?: never;
+        },
+      ]
+    | [
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+      ]
+    | [
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+      ]
+    | [
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+      ]
+    | [
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+      ]
+    | [
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+        DetailItem & {
+          span?: never;
+        },
+      ];
+  /**
+   * D77: the page body as typed blocks in display order, already filtered for the actor: a block the actor may not see is absent, and a block with nothing to show is left out. Blocks flow on the grid (`grid.cols`, 12 without it) by `span`; on phones one block per row. Without `span` a `stat` block covers `ceil(cols / 4)` columns (D62) and every other block the full row. Block ids are unique across the page, table ids are unique, every `span` is at most `grid.cols` (`check:schema`). May be empty.
+   *
+   * @maxItems 100
+   */
+  blocks?: DetailBlock[];
+}
+/**
  * The record shown. `key` is the record key used for reveal (`{key, column}`) and by any form opened from the page. `updatedAt` is the record's version when the page was built (`common.schema.json#/$defs/instant`); a form opened from the page carries its own `model.updatedAt` (or `model.version`, D67) as the lock token (Q22); the detail `model` has no `version`.
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "model".
  */
 export interface DetailModel {
@@ -3142,7 +3209,7 @@ export interface DetailModel {
 /**
  * A titled group of values. Sections do not nest.
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "section".
  */
 export interface DetailSection {
@@ -3164,7 +3231,7 @@ export interface DetailSection {
 /**
  * One labelled value. `name` is unique across the page and is the `column` of a reveal request for a masked value.
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "item".
  */
 export interface DetailItem {
@@ -3175,7 +3242,7 @@ export interface DetailItem {
   label: PlainText;
   value: Cell1;
   /**
-   * How many of the section's `columns` the item covers; at most `columns` (`check:schema`).
+   * How many of the section's or `fields` block's `columns` the item covers; at most `columns` (`check:schema`). Not on `meta` items.
    */
   span?: number;
 }
@@ -3189,7 +3256,7 @@ export interface Badge1 {
 /**
  * Labelled values, as a section (D54): items in the cell shape, masked values revealed with `{key: model.key, column: item name}`; item names unique across the page; an item `span` at most `columns`.
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "fieldsBlock".
  */
 export interface DetailFieldsBlock {
@@ -3214,9 +3281,9 @@ export interface DetailFieldsBlock {
   items: [DetailItem, ...DetailItem[]];
 }
 /**
- * Files and images of the record (`common.schema.json#/$defs/media`, as a media cell and D69). Only raster images are shown inline; every other file is a download link with its name and size. URLs come from the server (checked or signed, `docs/security.md` §4 and §6); the renderer never builds one.
+ * Files and images of the record (`common.schema.json#/$defs/media`, as a media cell and D69). Only raster images are shown inline; every other file is a download link with its name and size. URLs come from the server, served by a session-checked endpoint or signed (`docs/security.md` §4 and §6), from the app's origin or a media host listed in the CSP; the renderer never builds one. Item `id`s are unique within the block (`check:schema`).
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "mediaBlock".
  */
 export interface DetailMediaBlock {
@@ -3240,7 +3307,7 @@ export interface DetailMediaBlock {
 /**
  * A timeline of the record (changes, comments, events), newest first as the server orders it, at most 100 entries. Entries are filtered for the actor like every value: an entry about something the actor may not see is absent. Paging inside the block is not defined (open question 28); `href` leads to a full page.
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "activityBlock".
  */
 export interface DetailActivityBlock {
@@ -3263,9 +3330,9 @@ export interface DetailActivityBlock {
   href?: LocalHref8;
 }
 /**
- * One timeline entry: when (`at`, UTC), what (`text`), optionally who (`actor`, display text only, never an id or email the actor may not see), an icon and a color token. All plain text.
+ * One timeline entry: when (`at`, UTC), what (`text`), optionally who (`actor`, display text only, never an id or email the actor may not see), an icon and a color token. All plain text. An entry's `text` and `actor` never contain a value hidden from or masked for the actor (old or new): such an entry is absent or names the field only.
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "activityEntry".
  */
 export interface DetailActivityEntry {
@@ -3276,9 +3343,9 @@ export interface DetailActivityEntry {
   color?: Color;
 }
 /**
- * An application block: a component registered in the renderer (`registerBlock`) with JSON props. A renderer that has no component of that name renders nothing in its place (and MAY warn in development).
+ * An application block: a component registered in the renderer (`registerBlock`) with JSON props. A renderer that has no component of that name leaves the whole block out (heading and grid cell included) and MAY warn in development.
  *
- * This interface was referenced by `undefined`'s JSON-Schema
+ * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "componentBlock".
  */
 export interface DetailComponentBlock {
@@ -3295,7 +3362,7 @@ export interface DetailComponentBlock {
   span?: number;
   component: ComponentName;
   /**
-   * JSON props for the component; never markup, never rendered as HTML (`docs/security.md` §4).
+   * JSON props for the component; never markup, never rendered as HTML. Filtered for the actor like every value: nothing hidden from or masked for the actor, no secret, handle or token (`docs/security.md` §4), every number a safe integer and fractions as decimal strings (D68).
    */
   props?: {};
 }

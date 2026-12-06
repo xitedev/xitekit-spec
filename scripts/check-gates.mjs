@@ -683,7 +683,7 @@ mustFail("D77: a meta item repeats a fields item name", "schema", [BLOCKS], () =
 }), "item name name is not unique");
 mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(BLOCKS, (page) => {
   page.grid = { cols: 6 };
-  page.blocks[3].span = 6;
+  for (const block of page.blocks) delete block.span;
   page.blocks[4].span = 8;
 }), "block history: span 8 exceeds grid.cols 6 (D77)");
 // D23: one message string per key in props.errors; the 422 body keeps lists.

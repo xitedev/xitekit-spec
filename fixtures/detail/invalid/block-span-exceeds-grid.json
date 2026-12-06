@@ -24,20 +24,17 @@
           }
         }
       ],
-      "span": 8,
       "title": "Item",
       "type": "fields"
     },
     {
       "id": "orders-total",
       "label": "Orders",
-      "span": 4,
       "type": "stat",
       "value": 7
     },
     {
       "id": "orders",
-      "span": 12,
       "title": "Orders",
       "type": "table",
       "url": "/_xk/items/12/widgets/orders"
@@ -81,7 +78,6 @@
           "text": "Created"
         }
       ],
-      "span": 6,
       "title": "History",
       "type": "activity"
     },

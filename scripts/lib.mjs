@@ -313,6 +313,13 @@ export function detailProblems(page) {
       if (typeof block?.span === "number" && block.span > cols) {
         problems.push(`block ${block.id}: span ${block.span} exceeds grid.cols ${cols} (D77)`);
       }
+      if (block?.type === "media") {
+        const mediaIds = new Set();
+        for (const media of Array.isArray(block.items) ? block.items : []) {
+          if (mediaIds.has(media?.id)) problems.push(`block ${block.id}: media id ${media.id} is not unique (D77)`);
+          mediaIds.add(media?.id);
+        }
+      }
       if (block?.type !== "fields") continue;
       for (const item of Array.isArray(block.items) ? block.items : []) {
         if (names.has(item?.name)) problems.push(`item name ${item.name} is not unique`);
