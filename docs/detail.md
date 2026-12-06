@@ -44,7 +44,10 @@ A detail page is a page payload like `form`, `table` and `dashboard`, carried by
 | `model` | yes | `{key, updatedAt?}`: the record key and its version when the page was built |
 | `back` | no | `{href}`, a same-origin `localHref` (D68), as on a form page |
 | `breadcrumbs` | no | as on a form page |
-| `sections` | yes | sections in display order, already filtered for the actor; may be empty |
+| `status` | no | D77: the record's status as a badge `{text, color?}` under the title |
+| `meta` | no | D77: 1 to 6 key facts under the title, as items `{name, label, value, span?}` |
+| `sections` | one of `sections` / `blocks` | sections in display order, already filtered for the actor; may be empty |
+| `blocks` | one of `sections` / `blocks` | D77: typed blocks in display order (see "Blocks"); never together with `sections` or `widgets` |
 | `buttons` | no | the record's commands, see below |
 | `grid` | no | `{cols}` for `widgets`, as on a dashboard |
 | `widgets` | no | dashboard widgets (stats and tables) below the sections |
@@ -74,6 +77,25 @@ Command `key`s are unique in `buttons` (D39; `check:schema` checks it, D68). `ca
 ## Widgets
 
 `widgets` holds dashboard widgets (`dashboard.schema.json#/$defs/widget`) with every dashboard rule: stats (including the value types of D55 and lazy stats of D56), embedded and lazy table widgets for relations (each with a table id of its own, D17), `span` within `grid.cols` (12 without `grid`; without `span` the default of D62), ids unique, a widget the actor may not see absent. Actions of a widget table are plain JSON calls (D40). Lazy URLs are under `/_xk/`; the fixtures put them below the record's endpoint (`/_xk/items/12/widgets/orders`), and the server re-checks access on each call. Several interactive related tables go here as lazy widgets; with `features.history` each keeps its filters, search, sort and page in the page URL under its widget id (D72, `docs/dashboard.md`).
+
+## Blocks (D77)
+
+A record page assembled from standard reusable blocks instead of sections plus widgets. A page carries either `sections` (with optional `widgets`) or `blocks`, never both (`detail/invalid/blocks-with-{sections,widgets}.json`). Blocks flow in order on the grid (`grid.cols`, 12 without it) by `span`, several per row on wide screens and one per row on phones. Without `span` a `stat` block covers `ceil(cols / 4)` columns (D62) and every other block the full row.
+
+| `type` | Shape | Notes |
+| --- | --- | --- |
+| `fields` | `{id, title?, description?, span?, columns?, items}` | a section as a block; same items, reveal and name rules |
+| `stat` | a dashboard stat widget | D55 value types, D56 lazy stats |
+| `table` | a dashboard table widget | embedded or lazy, `features`, D72 `history` |
+| `media` | `{id, title?, description?, span?, items}` | 1 to 100 `common.schema.json#/$defs/media`; raster images inline, other files as download links |
+| `activity` | `{id, title?, description?, span?, items, href?}` | 1 to 100 entries `{at, text, actor?, icon?, color?}`, plain text; `href` (a `localHref`) is the "show all" link, `ui.detail.activity_all` |
+| `component` | `{id, title?, description?, span?, component, props?}` | an application block registered in the renderer, JSON props only; an unknown name renders nothing |
+
+`chart` is reserved for the chart widget (XIT-165) and is invalid until its decision lands (`detail/invalid/block-chart-reserved.json`). Block ids are unique across all blocks, stat and table blocks included; table ids are unique; item names are unique across `meta` and every `fields` block; every `span` is at most `grid.cols`; an item `span` is at most its block's `columns` (`check:schema`, `detailProblems`).
+
+**Header.** `status` (a badge) and `meta` (up to 6 items) show under the title in both layouts. A masked `meta` value is revealed like any item.
+
+**Access.** A block the actor may not see is absent (no placeholder, no access key), and a block with nothing to show is left out (`items` has at least one entry). Activity entries are filtered like values: an entry about something outside the actor's scope is absent, and `actor` is display text only. Media URLs are checked or signed (`docs/security.md`). Example: `detail/valid/blocks.json`.
 
 ## Access
 

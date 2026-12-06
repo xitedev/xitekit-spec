@@ -673,6 +673,19 @@ const CODES = "fixtures/auth/defs/twoFactorResponse/valid/recovery-codes.json";
 mustFail("D76: recovery codes equal after normalization", "schema", [CODES], () => editJson(CODES, (answer) => {
   answer.recoveryCodes[1] = answer.recoveryCodes[0].toUpperCase();
 }), "repeats another after normalization");
+// D77: block ids and item names are unique across a blocks page, spans within the grid.
+const BLOCKS = "fixtures/detail/valid/blocks.json";
+mustFail("D77: two blocks with one id", "schema", [BLOCKS], () => editJson(BLOCKS, (page) => {
+  page.blocks[3].id = page.blocks[0].id;
+}), "is not unique (D77)");
+mustFail("D77: a meta item repeats a fields item name", "schema", [BLOCKS], () => editJson(BLOCKS, (page) => {
+  page.meta[0].name = page.blocks[0].items[0].name;
+}), "item name name is not unique");
+mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(BLOCKS, (page) => {
+  page.grid = { cols: 6 };
+  page.blocks[3].span = 6;
+  page.blocks[4].span = 8;
+}), "block history: span 8 exceeds grid.cols 6 (D77)");
 // D23: one message string per key in props.errors; the 422 body keeps lists.
 mustFail("D23: page errors as a list of messages", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
   page.props.errors.email = ["These credentials do not match our records."];
