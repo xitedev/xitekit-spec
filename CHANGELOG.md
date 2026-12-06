@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0-alpha.13] - 2026-12-06
+
+Two-factor sign-in conformance cases (D91, XIT-174). Additive to the wire; D91 item 6 clarifies D76 normatively (sliding per-actor count, checks refused by the lock do not count, `confirm` while enabled is 403 or 409).
+
+### Added
+
+- **D91:** case DSL for sign-in flows: `case.json` `session` (`actor`, `guest`) and subject `auth`; `actor.json` `password`, `resetToken`, `twoFactor` (`secret`, `recoveryCodes`, `lastStep`) and `twoFactorRequired`; request steps `at` (seconds after `clock`), `restart` (end the browser session) and `factor` (`totp`/`recovery`/`wrong`); `input.json` `auth` (login, challenge, reset (`endsAt`) and settings pages, `exempt`, `home`, `lifetimeSeconds` ≤ 900, `maxAttempts` ≤ 5, per-actor `throttle`). `check:cases` recomputes every TOTP code (RFC 6238) and replays the steps against D76; credentials and codes are automatic leak values. A 200 page step may name only `page.schema.json` plus `has` pointers (`case-protocol`); in `auth` cases a GET redirect may be 302 or 303 and an auth response compares only `redirect`; leak entries may list `steps`.
+- Required access cases `access/two-factor-{challenge,expiry,attempt-cap,throttle,no-bypass,settings-actions,enrollment-guard}` (window and replay, recovery codes once, lifetime, attempt cap, per-actor throttle across challenges, no bypass through a password reset or a remember-me cookie, settings actions plain-JSON, re-authenticated and refused when not offered, the enrollment guard), with gates.
+
+### Behaviour to adopt
+
+- **D91:** case runners support guest sessions, a step clock, `restart`, leak `steps` and `has`, configure the flow limits from `input.json` `auth` and provision credentials through a backend test adapter; backend libraries expose that adapter and pass the seven cases. D76 item 9 amended: those rules are no longer review-only.
+
 ## [0.6.0-alpha.12] - 2026-12-06
 
 Table column variants and interactions (D90, XIT-182). Additive.

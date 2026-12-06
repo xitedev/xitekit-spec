@@ -33,12 +33,12 @@ A case is a directory with a `case.json` manifest (`schema/case.schema.json`). I
 
 | File | Schema | Content |
 | --- | --- | --- |
-| `case.json` | `case` | subject (`table`, `form` or `dashboard`), actors, frozen `clock`, `leaks` |
-| `input.json` | `case-input` | language-neutral DSL: resource, scope, table, form or dashboard declaration |
+| `case.json` | `case` | subject (`table`, `form`, `dashboard` or `auth`), actors, frozen `clock`, `session` (`actor` or `guest`), `leaks` |
+| `input.json` | `case-input` | language-neutral DSL: resource, scope, table, form, dashboard or sign-in flow (`auth`) declaration |
 | `seed.sql` | SQLite | dataset; must run on `node:sqlite` |
-| `actor.json` | `case-actors` | actors by name with roles, abilities and attributes |
-| `request.json` | `case-request` | ordered steps: method, URL, optional headers, body |
-| `expected.<actor>.protocol.json` | `case-protocol` | per step: status, body or body file, schema of the body; side effects |
+| `actor.json` | `case-actors` | actors by name with roles, abilities and attributes; in `auth` cases also `password`, `resetToken`, `twoFactor`, `twoFactorRequired` |
+| `request.json` | `case-request` | ordered steps: method, URL, optional headers, body; in `auth` cases also `at`, `restart`, `factor` |
+| `expected.<actor>.protocol.json` | `case-protocol` | per step: status, body or body file (or, on a 200 page, only the schema plus `has`), schema of the body; side effects |
 | `expected.<actor>.schema.json` | `table` / `form` / `dashboard` (by `kind`; auth and profile pages are `kind: "form"` with a `preset`) | the schema this actor receives |
 | `expected.<actor>[.<step>].rows.json` | `table-data` | `rows` + `meta` for a table step |
 
@@ -94,7 +94,7 @@ These keep expected files byte-stable across backends:
 
 `check:cases` enforces the file set, step alignment with `request.json`, the conventions above that can be linted, and the `leaks` list: none of those strings may appear in what the listed actors receive (`meta.ignored` is excluded because it echoes client input). A leak value is matched as a substring and, when it has at least 7 digits (more than any mask `keep` in the case), also on digits only: any 7 consecutive digits of the leak inside the digits of a received string count. That catches formatted forms of a phone number (`+380 50 123 4567`, `050 123 4567`) without matching the mask `•••• •• 4567` itself.
 
-`check:cases` also fails when one of the required access cases is missing (`action-per-row-policy`, `column-hidden`, `dashboard-widgets`, `fill-ignores-masked`, `filter-invalid-422`, `form-readonly`, `hidden-not-saved`, `locked-selection`, `masked-sort-blocked`, `page-form-errors`, `rate-limited-submit`, `reorder-invalid`, `reorder-policy`, `reveal-audit`, `scoping`, `table-query-rules`; the list is `REQUIRED_ACCESS_CASES` in `scripts/check-cases.mjs`) and when a directory under `fixtures/access/` has no `case.json`.
+`check:cases` also fails when one of the required access cases is missing (`action-per-row-policy`, `column-hidden`, `dashboard-widgets`, `fill-ignores-masked`, `filter-invalid-422`, `form-readonly`, `hidden-not-saved`, `locked-selection`, `masked-sort-blocked`, `page-form-errors`, `rate-limited-submit`, `reorder-invalid`, `reorder-policy`, `reveal-audit`, `scoping`, `table-query-rules`, and the two-factor cases `two-factor-attempt-cap`, `two-factor-challenge`, `two-factor-enrollment-guard`, `two-factor-expiry`, `two-factor-no-bypass`, `two-factor-settings-actions`, `two-factor-throttle`; the list is `REQUIRED_ACCESS_CASES` in `scripts/check-cases.mjs`) and when a directory under `fixtures/access/` has no `case.json`.
 
 For `subject: "dashboard"` it also checks, per actor: the received widgets are exactly the declared widgets whose `see` ability the actor holds, in declared order; `count` and `sum` stats equal the values recomputed from `seed.sql` inside the actor scope; a lazy widget step answers 400 when the runner sends no `X-Xitekit: 1`, 403 without `see`, and otherwise 200 with `{table, data}` whose `table.id` and `endpoint` are the widget's and whose table passes the same lint as table cases; and a widget `tableId` differs from the full-page table id.
 
@@ -110,6 +110,15 @@ For every form case, no non-empty password value submitted in a step (`inputType
 For a table case whose `input.json` declares a filter `default` (D36, D37) it checks, per actor the filter is visible to, that the expected table schema sends the default, that every `GET` step answered with rows reports exactly the default in `meta.filters` when its URL has no parameter for the filter, and that a parameter whose every value is blank leaves the filter out of `meta.filters` (`access/table-query-rules`).
 
 For a table case it also checks the answers to action calls (D39, D40): a `POST {endpoint}/buttons/{key}` step sent as an Inertia visit is answered 303 (never to the endpoint), 403 or 404; a JSON step is never redirected, its 200 names `command.schema.json#/$defs/buttonResponse` (a 204 without a body is allowed) and its 422 `validation-error.schema.json`; a step to the `buttons/` or `actions/` path of a dashboard widget table is never an Inertia visit and never answered 303, and its `buttons/` answers are checked like any JSON client's (a 200 names `buttonResponse`, a 422 `validation-error.schema.json`). An Inertia `GET` of the table page (`table.url`) is never answered 422, and its 200 is a Xitekit page (D48). A 422 of a table step never names (`filter.x`, `filter.x.from`, `filter.x.to`) a filter whose parameters are all blank (D37).
+
+For `subject: "auth"` (D91) a case runs one actor whose `actor.json` entry carries the credentials a runner provisions through the backend's test adapter (`password`, `resetToken`, `twoFactor` with the TOTP `secret`, `recoveryCodes` and `lastStep`, the policy flag `twoFactorRequired`); `case.json` `session: "guest"` starts signed out. `input.json` `auth` declares the login, challenge, reset (with `endsAt`) and settings pages and endpoints, the guard's `exempt` endpoints, the intended `home`, the challenge `lifetimeSeconds` and `maxAttempts`, and the per-actor `throttle`. Request steps may carry `at` (seconds after `clock`, never going back), `restart: true` (the runner drops non-persistent cookies first) and `factor` (`totp` with `offset`, `recovery` with `index`, or `wrong`), which declares the code the body submits. `check:cases`:
+
+- recomputes every declared code (RFC 6238, HMAC-SHA1, 6 digits, 30 s) from the actor's secret and the step time, and fails a `wrong` code that a server could accept;
+- replays the steps against D76 and checks each expected answer: login (challenge redirect, also while throttled), challenge page and submits (window `t-1..t+1`, last accepted step, recovery codes once, lifetime, `maxAttempts`, per-actor throttle across challenges, invalidation by a password reset), the password reset (ends at the login page), visits of `home` and other pages (signed in, signed out, or confined to the settings page while the actor must enroll), and the settings actions (400 for Inertia or a missing `X-Xitekit`, 403 when not offered, 422 under `current_password`, 409 for `confirm` without a pending setup);
+- treats the password, reset token, secret, recovery codes and every submitted `totp` or `recovery` code as leak values; runners apply the same values to the actual answers, and configure the backend from `auth`;
+- fails steps on boundaries D76 leaves open (exactly at a lifetime or window edge, a challenge exhausted by the failure that locks the actor), a challenge or confirm submit with both or neither code field, a lock that depends on failures before a successful sign-in, a settings action while signed out, and `at`, `restart` or `factor` in a case of another subject.
+
+A 200 page step may name only `schema: "page.schema.json"` without `body`: it is checked against the schema plus the pointers listed in `has`, and its content is the backend's own. In an `auth` case a runner accepts 302 or 303 for a `GET` step that expects 302 (a redirect that answers a `POST` is always 303), and a step with `schema: "auth.schema.json#/$defs/response"` compares only `/redirect`. A leak entry may list `steps`: it then covers only those answers (the account stays out of the guest steps while signed-in pages carry `xk.user`).
 
 For every case, a step under `/_xk/` that sets `headers` without `X-Xitekit: 1` and without `X-Inertia` must expect 400 (D24).
 
