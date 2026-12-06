@@ -228,7 +228,7 @@ A chart widget: `{type: "chart", id, title, description?, span?, chart, stacked?
 | `scatter` | `series[].points` `{x, y}` | no `labels`; `valueFormat` applies to `y` |
 | `gauge` | `value`, `min`, `max` (`min` <= `value` <= `max`, `min` < `max`) | no `labels`, no `series`, no legend |
 
-**Data.** Every figure is a safe integer or a canonical decimal string (D68), compared exactly; at most 1000 labels, 20 series and 1000 points per series; series keys and labels unique; series labels at most 200 characters. `valueFormat` `{style?, currency?, decimals?}` formats axes, tooltips and the table view with the locale's `Intl.NumberFormat`: `number` (default), `percent` (values already in percent) or `money` with an ISO 4217 `currency` (values in currency units as chart figures, `"1250.5"`, not money amounts at the currency scale; the currency's own fraction digits apply and `decimals` is ignored). Axes MAY use compact notation; tooltips and the table never do. Labels, series labels and axis titles (`xLabel`, `yLabel`, on line, area, bars and scatter) are plain text; colors are tokens; the renderer picks its own palette for series without `color`. `check:schema` checks the per-kind rules (`chartProblems`).
+**Data.** Every figure is a safe integer or a canonical decimal string (D68), compared exactly; at most 1000 labels, 20 series and 1000 points per series; series keys and category labels unique (two series may share a label); series labels at most 200 characters. `valueFormat` `{style?, currency?, decimals?}` formats axes, tooltips and the table view with the locale's `Intl.NumberFormat`: `number` (default), `percent` (values already in percent) or `money` with an ISO 4217 `currency` (values in currency units as chart figures, `"1250.5"`, not money amounts at the currency scale; the currency's own fraction digits apply and `decimals` is ignored). Axes MAY use compact notation; tooltips and the table never do. Labels, series labels and axis titles (`xLabel`, `yLabel`, on line, area, bars and scatter) are plain text; colors are tokens; the renderer picks its own palette for series without `color`. `check:schema` checks the per-kind rules (`chartProblems`).
 
 **Time axes.** With `xType: "date"` labels are `YYYY-MM-DD`, strictly ascending, bucketed by the server in the application's or actor's zone and shown without conversion; with `datetime` they are UTC instants, strictly ascending, shown in the browser's time zone (as D55 `datetime`). `xUnit` (`hour`, `day`, `week`, `month`, `quarter`, `year`; default `day` for dates, `hour` for instants) only picks the label format ("Jul 2026" for `month`). A time axis is spaced evenly, one step per label: missing buckets are sent as labels with `null`.
 
@@ -238,11 +238,13 @@ A chart widget: `{type: "chart", id, title, description?, span?, chart, stacked?
 
 **Lazy and live.** With `url` instead of `data` the chart loads like a lazy stat (D56: transport, states, `Cache-Control: private, max-age` with `Vary: Cookie` or `no-store`), and `GET {url}` answers exactly the data (`chartWidgetResponse`); an answer that does not fit the widget's `chart` or `xType` shows the error state. With `refreshMs` (15000 to 3600000, only with `url`) the renderer re-requests while the page is visible:
 
-- the shown data stays until the answer arrives; refreshes share the D56 in-flight cap with every other widget request, and at most one request per chart is in flight;
+- the shown data stays until the answer arrives; a renderer that refreshes MUST cap the widget requests in flight across the page (at most 4), refreshes queued behind first loads, and at most one request per chart is in flight;
 - polling pauses while the document is hidden and resumes with one request when it is shown again; timers stop on unmount, Inertia navigation, sign-out and any change of `xk.user`;
 - on `403` or `404` the shown data is discarded and replaced by `ui.state.forbidden` or `ui.state.not_found`, and polling stops; on `401` or `419` the data is discarded, polling stops and the app's session-expiry handling runs;
-- on `5xx`, a network error or an answer that does not validate the shown data stays, marked stale, and the next request backs off (doubling, capped at `min(10 × refreshMs, 1 hour)`), never before `Retry-After`;
-- a refresh never starts in `guest` or `auth` layouts, and a refresh request does not count as user activity for an idle-session timeout.
+- on `429`, `5xx`, any other `4xx`, a network error or an answer that does not validate, the shown data stays, marked stale with the text `ui.chart.stale` (not by color alone; a `429` `{message}` is not shown during a refresh), and the next request backs off (doubling, capped at `min(10 × refreshMs, 1 hour)`), never before `Retry-After`;
+- a refresh never starts in `guest` or `auth` layouts.
+
+The server MUST NOT extend an idle-session window on a `GET` to the `url` of a chart declared with `refreshMs` (it knows the URL), so an unattended tab does not keep a session alive.
 
 A server SHOULD cache a refreshed chart per actor for at least `refreshMs`, so several tabs do not multiply the cost.
 
