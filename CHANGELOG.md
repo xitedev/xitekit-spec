@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.12] - 2026-12-06
+
+Table column variants and interactions (D90, XIT-182). Additive.
+
+### Added
+
+- **D90:** `column.schema.json#/$defs/badgeVariant` (`soft`, `solid`, `outline`, `subtle`, `dot`) as `badge.variant` and `relation.variant`; `relation.display` (`chips`, `text`); renderer rules for stack children, single and many relations, counters, related-table links (`cell.href` with `filter[<name>]=<key>`, only when the page declares the filter and the actor may open it) and click to filter (`quick_filter` + `cell.filter`); dictionary key `ui.table.quick_filter`. Fixtures `table/valid/column-variants.json`, `table-data/valid/column-variants.json`, `column/invalid/{badge-variant-unknown,relation-display-unknown}.json`.
+
+### Behaviour to adopt
+
+- **D90:** servers send `variant` and `display` only to renderers pinned on 0.6.0-alpha.12 or later; counts, items and related-table links computed inside the actor's scope, links independent of row existence. Renderers draw the variants and stack children, link relations only through `localHref`, follow related-table links, and apply click to filter (scalar or `multiple` filters, replace, page 1).
+
 ## [0.6.0-alpha.11] - 2026-12-06
 
 Profile area, user menu, safe one-click actions, time zone, brand version (D85–D89, XIT-181, XIT-183). Additive.

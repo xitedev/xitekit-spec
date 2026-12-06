@@ -20,6 +20,7 @@ Some rules are requirements on servers and renderers that no checker enforces ye
 
 - **Labels of application fields (D29, D51).** A field a server adds to a preset form MUST carry a non-blank `label` unless a dictionary row labels it (a `ui.password.*` input, an `auth.field.<name>` key of the shared dictionaries, or an `auth.field.<name>` row the server sends in `xk.i18n`; the complete list is "Field labels" in `docs/dashboard.md`). A renderer MUST NOT render a form whose input names repeat (D51).
 - **Widget namespaces (D72).** On a page with a `history` table widget, the application's own query parameters do not start with `{id}[`, and a history widget's id is not `filter`, `search`, `sort`, `page` or `strict`. The page handler echoes the page query unchanged in the page `url` and in a `Location` built from `return`.
+- **Stack children (D90).** Child column names are unique among all the table's cell names; the stack itself has no cell.
 - **Reorder keys (D52).** The keys of one reorder `order` are unique by `String(key)` (`[1, "1"]` is a 400); `uniqueItems` accepts `[1, "1"]`. The bound of 500 keys is `maxItems` since D68.
 
 ## Cases
