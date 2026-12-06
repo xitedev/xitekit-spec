@@ -52,6 +52,9 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **Done** when `SPEC_VERSION` on `main` is `0.3.0-alpha.2`. Until then: do not start a second copy. |
 | SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | — | **Done** in `0.4.0-alpha.0` (XIT-088, #7): D54 detail page, D55 stat value types, D56 lazy stats. Follow-up: access cases once the case DSL can declare them. |
 | SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | One question per PR. **Done so far:** D57 integer keys ≤ 2^53−1 (XIT-091, #8, `0.5.0-alpha.0`, breaking); D58 options `values[name]=` encoding (XIT-096, #9, `0.5.0-alpha.1`); D59 modal commands (XIT-097, #10, `0.5.0-alpha.2`); D60 tags / text_list values, Q18 (XIT-099, #11, `0.5.0-alpha.3`); D61 `nullable` on every filter (XIT-100, #12, `0.5.0-alpha.4`); D62 default widget `span`, question 12 (XIT-101, #13, `0.5.0-alpha.5`); D63 `attrs` on `select`, question 19 (XIT-102, #14, `0.5.0-alpha.6`); D64 `delta.label`, question 8 (XIT-103, #15, `0.5.0-alpha.7`); D65 layout default `guest`, question 9 (XIT-104, #16, `0.5.0-alpha.8`); D66 `state.token` issue and rotation, Q16 (XIT-105, #17, `0.5.0-alpha.9`); D67 `model.version`, question 2 (XIT-106, #18, `0.5.0-alpha.10`); D68 breaking batch, questions 10 (rest), 13, 15, 18, 22, 23 (XIT-107, #19, `0.6.0-alpha.0`, **breaking**, owner approved); D69 upload answer and `file` / `media_gallery` value (XIT-121, #20, `0.6.0-alpha.1`); D70 `key` in `validateRequest` and D71 translatable values of every type (XIT-138, `0.6.0-alpha.2`). |
+| XIT-151 | Several interactive tables on one page: opt-in query namespace per lazy table widget (D72) | P1 | — | **Now.** Additive on the wire; amends D14. |
+| XIT-152 | Child forms: open a related form from a form, pass parameters, return the created record, guard unsaved changes | P1 | — | **Now** (D73, after D72). Additive. |
+| XIT-153 | Security model chapter (secure by default, D74), then live menu badge counts (D75, own PR) | P1 | Best after XIT-151 and XIT-152, so the chapter covers them | **Now.** Additive unless a rule turns out to need a schema rejection; ask before a breaking change. |
 | — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
 Priority: **P0** is what a downstream Rust app needs to launch the auth flow and the dashboard (for the spec, that work is XIT-077). **P1** is the next contract slice those apps already workaround. **P2** can wait.
@@ -96,6 +99,85 @@ Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14�
 | VR6, VR7, VR9, RR13 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | **Decided:** D53 |
 
 Still open on `main` and **not** scheduled as a launch task (see SPEC-2): ~~Q16~~ (`state.token`; resolved by D66), ~~Q18~~ (resolved by D60), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), ~~2~~ (optimistic lock precision; resolved by D67), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), ~~8~~ (delta comparison period; resolved by D64), ~~9~~ (layout without `shared.xk.layout`; resolved by D65), ~~10~~ (fractional and large numbers; resolved by D57 and D68), ~~12~~ (widget width without `span`; resolved by D62), ~~13~~ (which display links may leave the app; resolved by D68), ~~19~~ (`attrs` on a `select`; resolved by D63).
+
+---
+
+## XIT-151 — Several interactive tables on one page
+
+- **Priority:** P1 (owner requirement: several tables with filters, search, sort and pagination on one page is a must).
+- **Dependencies:** none. **Can start:** now. Decision **D72**, `0.6.0-alpha.3`.
+
+### Context
+
+A dashboard or detail page can already hold several lazy table widgets with `features` (filters, search, sort, pagination). Their state is sent only on the lazy `url`: the Features section of `docs/dashboard.md` says "the page's own query string is never touched", and still-open question 7 of `docs/decisions.md` is marked resolved by D14 with "never on the page's query string". So a reload, a back/forward navigation or a shared link loses every widget's filters, page and search. Embedded widgets cannot paginate at all.
+
+### Scope
+
+D72 amends D14 (and the resolution of question 7). Additive on the wire; renderers change behaviour only for widgets that opt in (`### Behaviour to adopt` per `docs/versioning.md`).
+
+- **Opt-in.** A new optional `features` flag (for example `history`, default `false`) puts a lazy widget's state into the page URL. Without it nothing changes.
+- **Keys are flat strings.** A namespaced key is the literal prefix `{widgetId}[` followed by the bare key rewritten (`filter[x]` → `{id}[filter][x]`, `sort` → `{id}[sort]`, `search[sku]` → `{id}[search][sku]`). A client matches and rewrites keys as strings and never decodes them as nested objects, so `{id}[search]` and `{id}[search][field]` coexist as they do bare. Widget ids may contain `.` and `-`. Bare keys keep their meaning for the one page table of a table page; a table page keeps exactly one page table, and extra tables go on a dashboard or detail page. An app's own query parameters on such a page MUST NOT start with `{id}[` of a history widget (backend requirement; no new schema rejection).
+- **Write and restore.** The renderer replaces the current history entry and the Inertia page object `url` (no request to the page URL), so D40 and D59 "full visit of the current page URL" and a reload keep the state; `return` path matching ignores the query. On load, reload and back/forward it reads the namespaced keys of each history widget and sends them to the lazy `url` as bare parameters. A blank parameter that clears a filter default (D36, D37) stays in the URL. After each answer the URL is rewritten from `meta` (D40, D42): `meta.ignored` entries dropped, page and perPage as applied. Keys of an absent or unknown widget id, or of a feature that is off, are dropped and never sent anywhere. Define a fallback for an over-long URL (state kept in memory only).
+- **Server.** The page handler ignores namespaced parameters (never a 4xx because of them). The widget endpoint keeps all its checks (D41, D42, D48): a bad restored value is a 422 the widget shows with its filter errors, then the renderer drops that parameter; the page stays usable.
+- Mapping vectors (page query + widget id + features → lazy request query, and the rewrite back) in `check:vectors`, including ids with `.` and `-`.
+- Update `docs/dashboard.md` (features), `docs/detail.md`, §3 of `docs/02-schema-contract.md`, still-open question 7, CHANGELOG, version.
+
+Out of scope: embedded widgets with pagination, sort, filters or search (use a lazy widget); widget refresh (open question 5).
+
+### Security
+
+URL state holds only what a page table already puts in its URL (filter values, search terms, sort, page), so it reaches the address bar, history, shared links and access logs. That is why it is opt-in per widget. No token, selection or locked state ever goes into the URL (D66). A namespaced value is untrusted input to the widget endpoint exactly like a bare one. A shared link confers nothing: a widget the actor may not see is absent and its parameters are dropped silently, with no existence signal. `Referrer-Policy` and the post-login intended URL are covered by XIT-153.
+
+---
+
+## XIT-152 — Child forms and the unsaved-changes guard
+
+- **Priority:** P1 (owner requirement).
+- **Dependencies:** none. **Can start:** now. Decision **D73**, `0.6.0-alpha.4`.
+
+### Context
+
+`async_select` `create` / `edit` open a related form, and §5 of `docs/02-schema-contract.md` still shows `GET {endpoint}?…&parent=…` and says the saved `{value, label}` goes back into the parent field, but D59 left `parent` out of the contract. There is no way to pass the parent's current values, no depth limit, and `confirmDirtyClose` covers only closing a modal: leaving a page form with unsaved changes is unguarded.
+
+### Scope
+
+- **Presentation.** Child forms open as a modal stack over the parent form (page or modal); the parent stays mounted with its values, so closing the child returns to it unchanged. Page-to-page navigation to a child form and back is out of scope (it would need the parent's unsaved values stored across visits); the modal stack is the "back". In scope: `async_select` `create` and `edit`. Out of scope: `select` (static options), form-level commands, a table's `createForm` inside a form, and a child that needs the key of a parent that is not saved yet (the server offers `create` only when what the child needs exists).
+- **Parameters.** `formRef.fill` as today, plus a map child field → parent field whose current values the client sends as fill (D58 encoding). Password, masked, hidden, `file`, `media_gallery` and locked fields are never mapped. Mapped values are untrusted fill and go through the §6a.6 allowlist.
+- **`parent` handle.** An opaque server-issued handle on the child `formRef`, with D66 hygiene: at least 128 bits or a MAC, bound to actor, login session, parent form, field, parent record (or one create instance: issued per load, so two create forms open at once never share one) and depth. It is never in a URL, `return`, `Location`, toast, storage or log: the child load sends it in a request header, the child save in the body. Session, CSRF, ability and scope run first; the handle is not a credential. One uniform refusal for a handle that cannot be resolved.
+- **Trust.** Identity context (parent form, field, record, depth) comes only from resolving the handle; parent values are untrusted fill.
+- **Answer back.** A save that carries `parent` MUST answer `saveResponse.model` `{key, label}`. `key` becomes the parent field's value (single) or is added (multiple); an `edit` child updates the label; dependent fields resolve as after a user change. The parent's own save re-validates the value against the field's options source and scope: a key is never trusted because a child returned it.
+- **Depth.** A fixed maximum (for example 3 children). The server derives depth from the handle, never from a client counter, and offers no `create` / `edit` at the maximum; the client refuses to open deeper.
+- **Unsaved-changes guard.** A named key for page forms (for example `page.confirmDirtyLeave`, with a stated default) next to `modal.confirmDirtyClose`; a modal stack asks for each dirty form it would close. Define "dirty" (values vs. the loaded ones, pending uploads of D69; locked values excluded). Exemptions: `auth.*` presets, navigation caused by the form's own successful save or `redirect`, session-expiry handling (401, 419) and the D30 409 reload. `beforeunload` shows the browser's own text; `ui.state.unsaved_changes` applies to in-app navigation.
+- **Compatibility.** `formRef`, `loadRequest` and `saveRequest` are closed objects: as with D67, a server sends the new keys only to clients on `0.6.0-alpha.4` or later.
+- Update §5 of `docs/02-schema-contract.md` (the `parent` query), CHANGELOG, version.
+
+### Security
+
+See the handle and trust bullets. Fill values are still filtered by the allowlist (§6a.6). Access is re-checked on every load and save, of the child and of the parent.
+
+---
+
+## XIT-153 — Security model chapter, then live menu badges
+
+- **Priority:** P1 (owner: the UI goes to a client cabinet for ordinary users; key leaks and access checks must be rock-solid and live in the core).
+- **Dependencies:** best after XIT-151 and XIT-152. **Can start:** now. Decision **D74** (`0.6.0-alpha.5`); live badges are a separate decision **D75** in their own PR.
+
+### Scope (D74)
+
+- `docs/security.md`: one normative chapter that collects and completes the rules spread over §6a, D20, D24, D25, D66, D69, D70 and the rest.
+- **No secret leaves the server unasked:** not in page props, shared props (`xk.user` minimal; no permission or policy names), Inertia `history.state` and the inlined page HTML, URLs, client storage, logs, telemetry or error bodies. History is cleared or encrypted on logout.
+- **Authorization on every endpoint, deny by default** (an endpoint without a declared ability is refused), with tenant and owner scoping: page visits and partial reloads, table data, lazy widgets, options, resolve, validate, load, save, upload, media and file download URLs, reveal, commands, run progress (`actions/runs/{runId}`) and its broadcast channel, selection, reorder, palette, notifications, the locale switch, row links.
+- Uniform refusals that do not reveal existence; `Cache-Control: no-store` on authenticated pages and JSON; `Referrer-Policy`; a CSP baseline; no raw HTML, sanitising `rich_text`, `markdown` and `component` props; the post-login intended URL never restores another actor's state.
+- **One-time display of a created secret** (an API key shown once): only in a plain-JSON answer with `no-store`, never in Inertia props, `xk.notify` or a 303 flash (they land in `history.state` and the page HTML), never persisted or logged. If that needs more than a small additive key, it stays an open question.
+- **Machine conformance:** access cases and negative fixtures per endpoint (`fixtures/access`, `check:cases`), and follow-up tasks in the renderer and backend backlogs for enforcement, so "in the core" is checked, not only written.
+
+### Scope (D75, separate PR)
+
+Live menu badge counts refreshed without a full reload, reusing the notifications poll (no new timer, the no-hammering rule of D56 and open question 5), counted only within the actor's scope, and absent for absent menu items.
+
+### Security
+
+This is the security task. An independent security review is required.
 
 ---
 
