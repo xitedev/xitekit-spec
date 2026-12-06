@@ -116,6 +116,7 @@
   "ui.phone.search_country": "Search country",
   "ui.search.placeholder": "Search…",
   "ui.search.strict": "Exact match",
+  "ui.secret.notice": "Copy this value now. It will not be shown again.",
   "ui.state.conflict": "Someone else changed this record. Reload to see the latest version.",
   "ui.state.empty": "Nothing here yet",
   "ui.state.error": "Something went wrong",

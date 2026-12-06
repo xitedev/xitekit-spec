@@ -116,6 +116,7 @@
   "ui.phone.search_country": "ქვეყნის ძიება",
   "ui.search.placeholder": "ძიება…",
   "ui.search.strict": "ზუსტი დამთხვევა",
+  "ui.secret.notice": "დააკოპირეთ ეს მნიშვნელობა ახლავე. ის აღარ გამოჩნდება.",
   "ui.state.conflict": "ეს ჩანაწერი სხვამ შეცვალა. განაახლეთ ბოლო ვერსიის სანახავად.",
   "ui.state.empty": "აქ ჯერ არაფერია",
   "ui.state.error": "რაღაც შეცდომა მოხდა",

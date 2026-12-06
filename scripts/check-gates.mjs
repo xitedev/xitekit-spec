@@ -216,6 +216,12 @@ mustFail("D72 write vector that touches the URL without history", "vectors", ["f
     manifest.vectors.find((v) => v.note === "without history the page URL is left as it is").expected = [["tab", "overview"], ["orders[page]", "2"]];
   }), "fixtures/widget-query/namespace/case.json vectors[10]");
 
+mustFail("D74 serialize vector that leaves & unencoded", "vectors", ["fixtures/widget-query/namespace/case.json"], () =>
+  editJson("fixtures/widget-query/namespace/case.json", (manifest) => {
+    const vector = manifest.vectors.find((v) => v.op === "serialize");
+    vector.expected = vector.expected.replace("a%26b", "a&b");
+  }), "fixtures/widget-query/namespace/case.json vectors[");
+
 // Q10/S8: a CLDR mismatch is a warning by default and a failure with XK_STRICT_DATA=1.
 mustFail("Q10 CLDR mismatch with XK_STRICT_DATA=1", "vectors", ["fixtures/money/format/case.json"], () =>
   editJson("fixtures/money/format/case.json", (manifest) => {
