@@ -156,7 +156,7 @@ A stat may carry `url` instead of `value`: a heavy aggregate (a sum over a large
 
 **No hammering.** A client loads each lazy stat once per page visit (a full load, or an Inertia visit that renders the page again), and again only when the user asks for it with the retry control after a failure, never before a `Retry-After` has passed. It never reloads a lazy stat on a timer, on focus or on visibility change: refresh and polling stay open question 5. A client MAY cap the number of lazy widget requests in flight (for example 4) and queue the rest. Each lazy stat is its own request; batching several stats into one call is not defined.
 
-**Caching.** A server MAY answer with `Cache-Control: private, max-age=N` when a figure may be a little stale, and SHOULD send `Cache-Control: no-store` otherwise. A client relies on the browser's HTTP cache only and keeps no cache of its own across page visits. `ETag` and conditional requests are allowed but not required.
+**Caching.** A server MAY answer with `Cache-Control: private, max-age=N` when a figure may be a little stale, together with `Vary: Cookie` or an actor-specific URL (D74), and SHOULD send `Cache-Control: no-store` otherwise. A client relies on the browser's HTTP cache only and keeps no cache of its own across page visits. `ETag` and conditional requests are allowed but not required.
 
 Fixtures: `dashboard/valid/lazy-stat.json`, `dashboard/defs/stat/valid/{lazy,lazy-datetime}.json`, `dashboard/defs/statWidgetResponse/valid/{money,integer,datetime,date-null,badge,delta-label}.json`, `dashboard/defs/statWidgetResponse/invalid/*.json` (including the money scale of the value and of a money delta, which `check:schema` checks).
 

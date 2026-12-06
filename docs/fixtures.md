@@ -133,7 +133,7 @@ Rules the search cases pin (see `schema/search.schema.json`):
 
 ### Widget query cases (`kind: "widgetQuery"`)
 
-`fixtures/widget-query/namespace/case.json` holds D72 vectors: `read` maps the decoded page query (ordered `[key, value]` pairs), a widget `id` and its `features` to the query of the widget's lazy request; `write` maps the page query, the widget and its state (bare pairs) to the new page query. `check:vectors` recomputes both with a reference oracle, and renderers run the same vectors against their own encoder.
+`fixtures/widget-query/namespace/case.json` holds D72 vectors: `read` maps the decoded page query (ordered `[key, value]` pairs), a widget `id` and its `features` to the query of the widget's lazy request; `write` maps the page query, the widget and its state (bare pairs) to the new page query. `serialize` (D74) maps pairs to the query string the WHATWG urlencoded serializer writes, so keys and values holding `&`, `=`, `#`, `%` or `+` never inject a parameter. `check:vectors` recomputes both with a reference oracle, and renderers run the same vectors against their own encoder.
 
 ### Codec cases (`kind: "money"`, `kind: "phone"`)
 

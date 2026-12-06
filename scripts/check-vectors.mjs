@@ -468,6 +468,11 @@ function widgetWrite({ widget, features, page, state }) {
   return out;
 }
 
+/** D74: the page query as the WHATWG urlencoded serializer writes it. */
+function widgetSerialize({ page }) {
+  return new URLSearchParams(page).toString();
+}
+
 // ---------------------------------------------------------------- driver
 
 function fail(message) {
@@ -521,7 +526,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     }
     case "widgetQuery":
       manifest.vectors.forEach((vector, i) => {
-        const run = vector.op === "read" ? widgetRead : widgetWrite;
+        const run = { read: widgetRead, write: widgetWrite, serialize: widgetSerialize }[vector.op];
         expectEqual(`${where} vectors[${i}]`, run(vector.input), vector.expected);
       });
       break;

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.4/schema/case.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.5/schema/case.schema.json",
   "title": "ConformanceCase",
   "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget.",
   "oneOf": [
@@ -583,7 +583,7 @@
     },
     "widgetQuery": {
       "title": "WidgetQueryCase",
-      "description": "D72 vectors. `read`: the page query and a lazy table widget (`id`, `features`) give the query the renderer sends on the widget's `url`. `write`: the page query and the widget's current state (bare pairs) give the new page query.",
+      "description": "D72 vectors. `read`: the page query and a lazy table widget (`id`, `features`) give the query the renderer sends on the widget's `url`. `write`: the page query and the widget's current state (bare pairs) give the new page query. `serialize`: the page query as the serialized query string (D74).",
       "type": "object",
       "required": [
         "vectors"
@@ -619,7 +619,8 @@
         "op": {
           "enum": [
             "read",
-            "write"
+            "write",
+            "serialize"
           ]
         },
         "note": {
@@ -649,7 +650,14 @@
           "additionalProperties": false
         },
         "expected": {
-          "$ref": "#/$defs/queryPairs"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/queryPairs"
+            },
+            {
+              "type": "string"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -682,7 +690,36 @@
             }
           }
         }
-      }
+      },
+      "description": "`read` and `write` expect pairs; `serialize` expects the query string (without `?`) that the WHATWG `application/x-www-form-urlencoded` serializer (`URLSearchParams.toString()`) writes for `input.page`, so a key or value holding `&`, `=`, `#`, `%`, `+` or a space never injects or splits a parameter (D74).",
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "serialize"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "expected": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "expected": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

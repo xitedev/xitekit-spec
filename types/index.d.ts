@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.4. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.5. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -895,7 +895,7 @@ export type E164 = string;
  */
 export type CountryCode = string;
 /**
- * D72 vectors. `read`: the page query and a lazy table widget (`id`, `features`) give the query the renderer sends on the widget's `url`. `write`: the page query and the widget's current state (bare pairs) give the new page query.
+ * D72 vectors. `read`: the page query and a lazy table widget (`id`, `features`) give the query the renderer sends on the widget's `url`. `write`: the page query and the widget's current state (bare pairs) give the new page query. `serialize`: the page query as the serialized query string (D74).
  */
 export type WidgetQueryCase = CaseHead & {
   kind?: "widgetQuery";
@@ -903,6 +903,30 @@ export type WidgetQueryCase = CaseHead & {
    * @minItems 1
    */
   vectors: [WidgetQueryVector, ...WidgetQueryVector[]];
+};
+/**
+ * `read` and `write` expect pairs; `serialize` expects the query string (without `?`) that the WHATWG `application/x-www-form-urlencoded` serializer (`URLSearchParams.toString()`) writes for `input.page`, so a key or value holding `&`, `=`, `#`, `%`, `+` or a space never injects or splits a parameter (D74).
+ */
+export type WidgetQueryVector = {
+  op: "read" | "write" | "serialize";
+  note?: string;
+  input: {
+    widget: Identifier;
+    features: TableWidgetFeatures;
+    page: QueryPairs;
+    state?: QueryPairs;
+  };
+  expected: QueryPairs | string;
+} & {
+  op: "read" | "write" | "serialize";
+  note?: string;
+  input: {
+    widget: Identifier;
+    features: TableWidgetFeatures;
+    page: QueryPairs;
+    state?: QueryPairs;
+  };
+  expected: QueryPairs | string;
 };
 /**
  * A decoded query string (`application/x-www-form-urlencoded`, as `URLSearchParams` yields it) as ordered `[key, value]` pairs; keys are flat strings, never decoded into nested objects.
@@ -2077,6 +2101,14 @@ export interface FormSaveResponse {
     version?: LockVersion;
   };
   redirect?: LocalHref;
+  secret?: CreatedSecret;
+}
+/**
+ * D74: a secret created by this save and shown once (an API key, a signing secret). Only in the JSON answer of a modal, drawer or other plain-JSON save, with `Cache-Control: no-store`; never in Inertia props, `xk.notify`, a flash, a redirect, a toast or a log, and never sent again. The renderer shows it once in a dialog with a copy control and `ui.secret.notice`, keeps it only in memory and drops it when the dialog closes (docs/security.md §5).
+ */
+export interface CreatedSecret {
+  label: PlainText;
+  value: string;
 }
 /**
  * 409: the lock did not match the stored model. `version`, when the model has one, else `updatedAt`, is the current lock token (D67). The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them. A client reloads the form instead of retrying with this lock.
@@ -2646,17 +2678,6 @@ export interface Money {
 export interface Phone {
   number: E164;
   country: CountryCode;
-}
-export interface WidgetQueryVector {
-  op: "read" | "write";
-  note?: string;
-  input: {
-    widget: Identifier;
-    features: TableWidgetFeatures;
-    page: QueryPairs;
-    state?: QueryPairs;
-  };
-  expected: QueryPairs;
 }
 export interface TextFormatOptions {
   /**
