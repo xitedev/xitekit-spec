@@ -51,7 +51,7 @@ Order on every call: `400` without `X-Xitekit` (plain-JSON calls), session and C
 | Row links, command `href`s | the target page checks access itself; a link is not a grant | D21 |
 | Command palette, notifications | results and notifications only from the actor's scope; marking read only the actor's own | §6, §8.9 |
 | Locale switch | an allowed locale only; nothing else changes | §6 |
-| Menu (`xk.menu`) | an entry the actor may not open is absent; badge counts only from the actor's scope | §6 |
+| Menu (`xk.menu`, live `menuBadges`) | an entry the actor may not open is absent and never named in `menuBadges`; badge counts only from the actor's scope | §6, D75 |
 
 Tenant and owner scoping is part of the scope: a tenant is never a filter the client sends. A filter, a search term, a key or a fill value can only narrow what the scope already allows.
 

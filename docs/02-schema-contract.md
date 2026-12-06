@@ -323,7 +323,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 `{ "kind": "diff", "properties": {…new}, "old": {…}, "labels": {"field":"Назва"}, "resolvers": {"brand_id": {"label":"Бренд"}} }` — сервер вирішує зв'язки й маски; клієнт показує old → new без HTML.
 
 ### 8.9 Notifications API
-`GET /_xk/notifications?page=` → `{items:[{id,title,message,url,read,created_at}], unreadCount}`; `POST /_xk/notifications/{id}/read`; `POST /_xk/notifications/read-all`; поллінг `poll_ms` або Reverb. Toast: `shared.xk.notify[] = {id, type, message, description?, timeout?}` (id від сервера, `timeout` з даних).
+`GET /_xk/notifications?page=` → `{items:[{id,title,message,url,read,created_at}], unreadCount}`; `POST /_xk/notifications/{id}/read`; `POST /_xk/notifications/read-all`; поллінг `poll_ms` або Reverb. Відповідь може нести `menuBadges` `{id пункту меню: badge | null}` — живі бейджі меню без окремого таймера, лише в скоупі актора (D75). Toast: `shared.xk.notify[] = {id, type, message, description?, timeout?}` (id від сервера, `timeout` з даних).
 
 ### 8.10 i18n
 `shared.xk.i18n` має простори `ui.*` (≈ 80 ключів: кнопки, стани, a11y, пагінація, password/phone), `table.*`, `form.*`, `auth.*`. Локалі: en, uk, ru, ka (розширюється). Словники — з `xitekit-spec/i18n/*.json` (спільне джерело, не копіюється вручну в бекенди).

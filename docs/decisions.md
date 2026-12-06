@@ -1248,6 +1248,21 @@ Owner requirement: the UI goes to a client cabinet used by ordinary end users; p
 
 **Why.** The rules were spread over §6a, §8.3 and twenty decisions; an implementer of a new backend or a migrating application needs one checklist, and a reviewer needs one place to point at. A created secret has to reach the user once, and every Inertia channel ends in the page HTML or the browser history, so only a plain-JSON answer qualifies. Percent-encoding every key closes the injection a renderer found when a bracketed key held `&`.
 
+## Live menu badges (0.6.0-alpha.6)
+
+### D75. Menu badge counts through the notifications poll
+
+Second part of XIT-153: menu badges (new orders, pending reviews) update without a full reload. `xk.menu` carries badges computed when the page was built, and a page stays open for hours. Additive.
+
+1. **Carrier.** The answer of `GET /_xk/notifications` (§8.9, `notifications.schema.json`) gains an optional `menuBadges`: an object whose keys are `id`s of `item` and `group` entries of the actor's current menu and whose values are a badge (`common.schema.json#/$defs/badge`, `{text, color?}`) or `null` (no badge), at most 200 keys. A server that pushes notifications over its channel MAY send the same object in a channel event.
+2. **No new timer.** Badges ride on the notifications poll (`xk.notifications.pollMs`) or channel only; there is no badge endpoint and no badge interval. Without notifications settings there are no live badges, and a renderer never polls for them. This keeps D56's no-hammering rule and leaves widget refresh (open question 5) open.
+3. **Renderer.** It applies `menuBadges` to the menu it shows: a listed id gets the badge (text rendered escaped, color a token), `null` removes it, an id it does not have is ignored (the menu may have changed). The next page visit's `xk.menu` replaces everything. It announces no change to assistive technology more often than once per poll.
+4. **Server.** It computes each count inside the actor's scope, like `meta.total`, and only for entries of the actor's menu; an entry the actor may not see is never named (no existence signal). Counts are cheap or cached per actor; a count that is expensive is left out of `menuBadges` and stays as built. The answer carries `Cache-Control: no-store` (D74).
+
+**Behaviour to adopt.** Servers MAY add `menuBadges` to the notifications answer, only to renderers pinned on 0.6.0-alpha.6 or later (the answer is closed). Renderers apply it as item 3 says. Fixtures: `notifications/valid/page-menu-badges.json`, `notifications/invalid/menu-badge-{empty-text,bad-id,number}.json`.
+
+**Why.** The notifications poll already runs on every authenticated page at a rate the server chose, so badges add no request; a map keyed by menu id keeps the payload small and lets the server send only what changed.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers 1–23 below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

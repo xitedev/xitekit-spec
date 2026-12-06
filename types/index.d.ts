@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.5. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.6. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -3244,12 +3244,18 @@ export interface MenuDivider {
   id: Identifier;
 }
 /**
- * `GET /_xk/notifications?page=` (§8.9). `POST /_xk/notifications/{id}/read` and `POST /_xk/notifications/read-all` answer 204. Updates arrive by polling every `pollMs` or over Reverb.
+ * `GET /_xk/notifications?page=` (§8.9). `POST /_xk/notifications/{id}/read` and `POST /_xk/notifications/read-all` answer 204. Updates arrive by polling every `pollMs` or over Reverb. The answer MAY carry `menuBadges` (D75), live badge counts for the menu.
  */
 export interface NotificationsPage {
   items: Notification[];
   unreadCount: number;
   hasMore?: boolean;
+  /**
+   * D75: live menu badge counts, carried by the notifications poll (no timer of its own). Keys are `id`s of `item` and `group` entries of the actor's current `xk.menu`; a value is the new badge, or `null` to remove it. The renderer applies it to the menu it shows until the next page visit brings a fresh `xk.menu`, and ignores ids it does not have. Counts come only from the actor's scope; the server never names an entry the actor's menu lacks.
+   */
+  menuBadges?: {
+    [k: string]: Badge | null | undefined;
+  };
 }
 /**
  * This interface was referenced by `NotificationsPage`'s JSON-Schema
