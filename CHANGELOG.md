@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0-alpha.4] - 2026-12-06
+
+Child forms and the unsaved-changes guard (D73). Additive.
+
+### Added
+
+- **D73:** child forms from `async_select` `create` / `edit`, stacked over the parent (page or modal), at most 3 child levels (server derives depth from the handle and omits refs at depth 3). `formRef.fillFrom` (child field → parent field; parent's current values sent as `fill`, only key-like sources: `select`, `async_select`, `radio`, `checkbox`, `boolean`, `datetime`, `time`, number `text`, never masked, `sensitive` or `visible: false` — `check:schema` `childRefProblems`; `fillFrom` / `parent` only on `async_select` `create` / `edit` refs — `childRefPlacementProblems`; both gated). `formRef.parent` (`common.schema.json#/$defs/parentHandle`): a D66-style handle bound to actor, login session, parent form, field, ref, child form, parent record or parent load and depth, never rotated, alive as long as the login session and the parent record, parent ability and scope re-checked on every call, sent only in the `X-Xitekit-Parent` header on the child's calls (never logged, answers `no-store`); uniform refusal (404 on load/options/resolve/validate/upload, 422 on save), no retry without the header. A child save answers `saveResponse.model`; its `key` goes into the parent field, then dependent fields resolve; the parent's save re-validates. `form.page.confirmDirtyLeave` (default `true`, `profile.*` included; ignored on `auth.*`) guards in-app visits and unload; "dirty" defined; exemptions listed. Dictionary keys `ui.action.leave`, `ui.action.stay`. Fixtures under `common/defs/formRef/`, `common/defs/parentHandle/`, `form/`.
+
+### Behaviour to adopt
+
+- **D73:** servers issue and resolve `parent` handles, answer `model` on child saves, omit refs at depth 3, and send `fillFrom` / `parent` / `confirmDirtyLeave` only to renderers pinned on 0.6.0-alpha.4 or later; renderers stack child forms, send the handle as a header, take the answer back, cap the depth and implement the guard.
+- **D73:** every existing page form (not `auth.*`) becomes guarded against leaving with unsaved changes once its renderer adopts D73 (`confirmDirtyLeave` defaults to `true`), with no payload change.
+
 ## [0.6.0-alpha.3] - 2026-12-06
 
 Several interactive tables on one page (D72). Additive on the wire; amends D14.

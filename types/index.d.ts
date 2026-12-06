@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.3. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.4. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -308,6 +308,10 @@ export type Path = string;
  * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  */
 export type Endpoint1 = string;
+/**
+ * D73: handle for the child form opened from this ref, issued by the server that built the opening form (`#/$defs/parentHandle`). Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). Sent in the `X-Xitekit-Parent` header on every call to the child form's endpoints; never in a query or body.
+ */
+export type ParentHandle = string;
 /**
  * Date or date-time picker. Values are `date` strings, or canonical UTC instants when `time` is true; `mode: range` values are `{from, to}`.
  */
@@ -1151,6 +1155,13 @@ export type ClientAction =
       event: string;
     };
 /**
+ * D73: opaque server-issued handle that binds a child form to the form that opened it (actor, login session, parent form id, field, ref, child form id, parent record or parent load, depth). D66 hygiene: at least 128 bits from a CSPRNG or a reference with a 128-bit MAC, no identifier in clear; never rotated, alive as long as the login session and the parent record. The server re-checks the parent's ability and scope on every call. The client sends it only in the `X-Xitekit-Parent` request header on the child form's own calls, never in a URL or body, never persisted beyond the Inertia page object or the loaded form, never logged; servers and proxies do not log the header.
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "parentHandle".
+ */
+export type ParentHandle1 = string;
+/**
  * Stable id of a table, form, menu entry or command, e.g. `admin.items.edit-form`.
  */
 export type Identifier1 = string;
@@ -1775,6 +1786,9 @@ export interface ModalOptions {
   closeOnClickAway?: boolean;
   destroyOnClose?: boolean;
   skipPrevious?: boolean;
+  /**
+   * Ask before closing the form while it is dirty (D73: values differ from the loaded ones, or an upload of D69 is pending or unsaved). Applies to every form of a modal stack, children included.
+   */
   confirmDirtyClose?: boolean;
 }
 /**
@@ -1790,6 +1804,10 @@ export interface FormPage {
   back?: {
     href: LocalHref;
   } | null;
+  /**
+   * D73: ask before leaving the page while the form (or a modal stacked on it) is dirty: an in-app visit with `ui.state.unsaved_changes`, an unload with the browser's own prompt. Default `true` for a page form (`profile.*` presets included); ignored on an `auth.*` preset, which is never guarded. `false` turns the guard off.
+   */
+  confirmDirtyLeave?: boolean;
 }
 /**
  * This interface was referenced by `Common`'s JSON-Schema
@@ -1947,7 +1965,7 @@ export interface SearchState {
   strict: boolean;
 }
 /**
- * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page.
+ * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "formRef".
@@ -1965,6 +1983,13 @@ export interface FormRef {
   fill?: {
     [k: string]: string | boolean | null | SafeInteger | undefined;
   };
+  /**
+   * D73: prefill from the opening form's current values: child field name → field name of the opening form. The client sends each as `fill[<child name>]` with the D58 encoding of the parent field's current value (an object is not sent); on the same child name `fillFrom` wins over `fill`. Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). The fill goes into the load query, so a source is key-like: `select`, `async_select`, `radio`, `checkbox`, `boolean`, `datetime`, `time` or a number `text`, never masked, `sensitive` or `visible: false` (`check:schema`). The values are untrusted fill: the server applies its fill allowlist (§6a.6).
+   */
+  fillFrom?: {
+    [k: string]: Name | undefined;
+  };
+  parent?: ParentHandle;
 }
 /**
  * Stored file or image, with URLs resolved by the server.

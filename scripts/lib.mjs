@@ -379,6 +379,65 @@ export function inputNameProblems(form) {
   return problems;
 }
 
+/**
+ * D73: `fillFrom` of a form field's `create` / `edit` ref names fields of the same form whose
+ * value is key-like (an allowlist: option, boolean, number, date and time types), never masked,
+ * `sensitive` or statically `visible: false`. Free text and personal data never travel as fill,
+ * because fill goes into the load query and so into access logs.
+ */
+const CHILD_SOURCE_TYPES = new Set(["select", "async_select", "radio", "checkbox", "boolean", "datetime", "time"]);
+function childSourceAllowed(field) {
+  if (field.masked === true || field.sensitive === true || field.visible === false) return false;
+  if (field.type === "text") return field.inputType === "number";
+  return CHILD_SOURCE_TYPES.has(field.type);
+}
+export function childRefProblems(form) {
+  if (!form || typeof form !== "object" || !Array.isArray(form.fields)) return [];
+  const byName = new Map(form.fields.filter((f) => typeof f?.name === "string").map((f) => [f.name, f]));
+  const problems = [];
+  for (const field of form.fields) {
+    for (const ref of ["create", "edit"]) {
+      const fillFrom = field?.[ref]?.fillFrom;
+      if (!fillFrom || typeof fillFrom !== "object") continue;
+      for (const [child, source] of Object.entries(fillFrom)) {
+        const parent = byName.get(source);
+        const where = `field ${field.name} ${ref}.fillFrom.${child}`;
+        if (!parent) problems.push(`${where}: ${source} is not a field of this form (D73)`);
+        else if (!childSourceAllowed(parent)) problems.push(`${where}: ${source} may not be sent as fill (D73)`);
+      }
+    }
+  }
+  return problems;
+}
+
+/**
+ * D73: `fillFrom` and `parent` belong only to the `create` / `edit` refs of an `async_select`
+ * entry of a form's `fields`. Anywhere else (row, toolbar, detail and widget commands, table
+ * forms, columns, filters) they are invalid. Free-form data (`values`, `selected`, `props`) is
+ * not walked.
+ */
+const FREE_FORM = new Set(["values", "selected", "props"]);
+export function childRefPlacementProblems(value, path = "$", allowed = false, inFields = false) {
+  if (Array.isArray(value)) {
+    return value.flatMap((item, i) => {
+      const fieldRefs = inFields && item?.type === "async_select";
+      if (!fieldRefs) return childRefPlacementProblems(item, `${path}[${i}]`, false);
+      return Object.entries(item).flatMap(([key, child]) =>
+        childRefPlacementProblems(child, `${path}[${i}].${key}`, key === "create" || key === "edit"));
+    });
+  }
+  if (!value || typeof value !== "object") return [];
+  const problems = [];
+  if (!allowed && typeof value.form === "string" && ("fillFrom" in value || "parent" in value)) {
+    problems.push(`${path}: fillFrom and parent are only for create / edit refs of an async_select field (D73)`);
+  }
+  for (const [key, child] of Object.entries(value)) {
+    if (FREE_FORM.has(key)) continue;
+    problems.push(...childRefPlacementProblems(child, `${path}.${key}`, false, key === "fields"));
+  }
+  return problems;
+}
+
 const DECIMAL = /^-?(0|[1-9][0-9]*)\.[0-9]*[1-9]$/;
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
