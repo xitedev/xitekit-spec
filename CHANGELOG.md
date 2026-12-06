@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.7] - 2026-12-06
+
+Two-factor authentication (D76). Additive.
+
+### Added
+
+- **D76:** TOTP two-factor with recovery codes. The `auth.twofactor` challenge is defined: only after a correct password, a pending challenge in the guest session (new session id, at most 15 minutes, at most 5 failed codes, per-actor throttle), fields `code`, `recovery_code` (toggle) and optional `remember_device`, one `422` for every wrong code, sign-in with a new session and `clearHistory` on success, no path that skips the second factor. New preset `profile.twofactor` with the required form key `twoFactor` (`form.schema.json#/$defs/twoFactorState`: `status`, `actions`, `recoveryCodesLeft?`) and plain-JSON actions `POST {endpoint}/enable|confirm|recovery-codes|disable`, answered by `auth.schema.json#/$defs/twoFactorResponse` (`setup {secret, otpauthUri}`, `recoveryCodes`, or `status: "disabled"`), `no-store`, shown once, QR drawn locally. Recovery codes hashed and single-use; TOTP SHA1/6/30 s by default, one step either side, no replay; remember-device as an app opt-in `HttpOnly` token. Storage and policy (who must use two-factor) belong to the application; the confinement guard to the core. `check:schema` rejects an echoed `code` or `recovery_code` on the two-factor presets (gated). Dictionary keys `auth.field.recovery_code`, `auth.field.remember_device`, `auth.twofactor.use_recovery`, `auth.twofactor.use_code`, `auth.profile.twofactor` and 13 `auth.profile.twofactor.*` keys. Fixtures under `auth/valid/`, `auth/invalid/` and `auth/defs/twoFactorResponse/`. Open question 27 (other second factors).
+
+### Behaviour to adopt
+
+- **D76:** backend libraries ship the TOTP, recovery-code, remember-device, challenge and setup primitives, the throttles and the enrollment guard, and send `profile.twofactor` only to renderers pinned on 0.6.0-alpha.7 or later; renderers implement the challenge toggle, the settings flow, the one-time codes dialog and the reload; applications store and decide.
+
 ## [0.6.0-alpha.6] - 2026-12-06
 
 Live menu badges (D75). Additive.

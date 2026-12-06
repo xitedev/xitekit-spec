@@ -651,6 +651,14 @@ for (const prop of ["old", "values"]) {
     page.props[prop] = { email: "user@example.com" };
   }), "expected valid, but failed: page/valid/auth-login-errors.json");
 }
+// D76: two-factor codes are never echoed either.
+const TWO_FACTOR = "fixtures/auth/valid/twofactor-recovery-remember.json";
+mustFail("D76: two-factor challenge pre-fills the code", "schema", [TWO_FACTOR], () => editJson(TWO_FACTOR, (form) => {
+  form.values.code = "123456";
+}), "one-time input code carries a value");
+mustFail("D76: two-factor challenge pre-fills the recovery code", "schema", [TWO_FACTOR], () => editJson(TWO_FACTOR, (form) => {
+  form.values.recovery_code = "k7m2q-x9p4t";
+}), "one-time input recovery_code carries a value");
 // D23: one message string per key in props.errors; the 422 body keeps lists.
 mustFail("D23: page errors as a list of messages", "schema", [PAGE_ERRORS], () => editJson(PAGE_ERRORS, (page) => {
   page.props.errors.email = ["These credentials do not match our records."];

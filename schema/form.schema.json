@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.6/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.7/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -36,6 +36,37 @@
           }
         }
       }
+    },
+    {
+      "description": "D76: `twoFactor` only on, and always on, a `profile.twofactor` preset form, which re-authenticates with at least one field.",
+      "if": {
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "const": "profile.twofactor"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "twoFactor"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "twoFactor"
+          ]
+        }
+      }
     }
   ],
   "properties": {
@@ -47,6 +78,9 @@
     },
     "links": {
       "$ref": "#/$defs/authLinks"
+    },
+    "twoFactor": {
+      "$ref": "#/$defs/twoFactorState"
     }
   },
   "unevaluatedProperties": false,
@@ -143,7 +177,7 @@
     },
     "preset": {
       "title": "FormPreset",
-      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`.",
+      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76).",
       "enum": [
         "auth.login",
         "auth.register",
@@ -152,7 +186,8 @@
         "auth.verify",
         "auth.twofactor",
         "profile.edit",
-        "profile.password"
+        "profile.password",
+        "profile.twofactor"
       ]
     },
     "presetRules": {
@@ -528,6 +563,78 @@
       "minLength": 1,
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9._~-]+$"
+    },
+    "twoFactorState": {
+      "title": "TwoFactorState",
+      "description": "D76: the actor's two-factor state on a `profile.twofactor` form, and the actions the server offers now (absent, not hidden: an action the policy forbids, such as `disable` for an actor who must use two-factor, is not listed). `disabled` offers only `enable`; `enabled` offers `disable` and `regenerate`, either or both or neither. Each action is a plain-JSON `POST {endpoint}/enable|disable|recovery-codes` with the form's `{values}` (re-authentication); `enable` is followed by `POST {endpoint}/confirm` with `{values: {code}}`. Answers: `auth.schema.json#/$defs/twoFactorResponse`, always `Cache-Control: no-store`. The TOTP secret, a pending setup and recovery codes are never part of this state.",
+      "type": "object",
+      "required": [
+        "status",
+        "actions"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "disabled",
+            "enabled"
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2,
+          "items": {
+            "enum": [
+              "enable",
+              "disable",
+              "regenerate"
+            ]
+          }
+        },
+        "recoveryCodesLeft": {
+          "description": "Unused recovery codes, only when `enabled`. A renderer MAY warn when it is low (`auth.profile.twofactor.recovery_low` at 3 or fewer).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "status": {
+            "const": "disabled"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actions": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "const": "enable"
+            }
+          }
+        },
+        "not": {
+          "required": [
+            "recoveryCodesLeft"
+          ]
+        }
+      },
+      "else": {
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "disable",
+                "regenerate"
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

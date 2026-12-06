@@ -317,6 +317,9 @@ export function passwordFieldNames(fields) {
  * old input after a failed page submit, a resolve patch) every password input is absent,
  * `""` or null. Returns a list of problems; empty means consistent.
  */
+const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor"]);
+const ONE_TIME_INPUTS = ["code", "recovery_code"];
+
 export function passwordValueProblems(form) {
   if (!form || typeof form !== "object" || !form.values || typeof form.values !== "object") return [];
   const problems = [];
@@ -324,6 +327,14 @@ export function passwordValueProblems(form) {
     const value = form.values[name];
     if (value !== undefined && value !== null && value !== "") {
       problems.push(`password input ${name} carries a value; password values are never echoed (D20)`);
+    }
+  }
+  if (TWO_FACTOR_PRESETS.has(form.preset)) {
+    for (const name of ONE_TIME_INPUTS) {
+      const value = form.values[name];
+      if (value !== undefined && value !== null && value !== "") {
+        problems.push(`one-time input ${name} carries a value; two-factor codes are never echoed (D76)`);
+      }
     }
   }
   return problems;
