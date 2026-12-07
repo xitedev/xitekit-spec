@@ -111,7 +111,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles: options scope (done, D101); validate (done, D102); resolve (done, D103); notifications and `menuBadges` (done, D104); palette (done, D105); account enumeration (done, D106, D107) |
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts and live lazy stats (D110), D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
 | XIT-216 | Breaking batch | §3: done (D112, 0.7.0-alpha.0) |
-| XIT-217, XIT-218, XIT-219, XIT-220 | Owner-confirmed additive items (2026-12-07) | Open question 4 (`full`, `partial` masks, XIT-217: done, D113), open question 1 (non-geographic numbers, XIT-218: done, D114), open question 6 (list and progress widgets, XIT-219), Q20 (`include=`, XIT-220); open question 5 done (D110) |
+| XIT-217, XIT-218, XIT-219, XIT-220 | Owner-confirmed additive items (2026-12-07) | Open question 4 (`full`, `partial` masks, XIT-217: done, D113), open question 1 (non-geographic numbers, XIT-218: done, D114), open question 6 (list and progress widgets, XIT-219: done, D119), Q20 (`include=`, XIT-220); open question 5 done (D110) |
 | XIT-241 | Roadmap P1.1 | Exit rule: 1.0 without xitekit-php (done) |
 | XIT-242 | Roadmap P1.2 | Compatibility in 1.x: consumers ignore unknown keys (done, D115) |
 | XIT-243 | Roadmap P1.2 | "Behaviour to adopt" after 1.0 and `since` on required cases (done, D116) |

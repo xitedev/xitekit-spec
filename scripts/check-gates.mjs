@@ -1245,6 +1245,22 @@ mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(
   for (const block of page.blocks) delete block.span;
   page.blocks.find((block) => block.id === "history").span = 8;
 }), "block history: span 8 exceeds grid.cols 6 (D77)");
+// D119: list and progress widgets.
+const PROGRESS = "fixtures/dashboard/defs/progress/valid/integers.json";
+mustFail("D119: progress value over max", "schema", [PROGRESS], () => editJson(PROGRESS, (w) => {
+  w.value = 6;
+}), "exceeds max");
+mustFail("D119: progress max zero", "schema", [PROGRESS], () => editJson(PROGRESS, (w) => {
+  w.value = 0;
+  w.max = 0;
+}), "must be greater than 0");
+const LIST_PAGE = "fixtures/dashboard/valid/list-progress.json";
+mustFail("D119: list item money off scale on a page", "schema", [LIST_PAGE], () => editJson(LIST_PAGE, (page) => {
+  page.widgets[0].items[0].value.amount = "129.9";
+}), "ISO 4217 minor unit");
+mustFail("D119: progress over max on a page", "schema", [LIST_PAGE], () => editJson(LIST_PAGE, (page) => {
+  page.widgets[1].value = 5;
+}), "exceeds max");
 // D78: chart data fits its kind.
 const LINE = "fixtures/dashboard/defs/chart/valid/line.json";
 mustFail("D78: chart values shorter than labels", "schema", [LINE], () => editJson(LINE, (chart) => {

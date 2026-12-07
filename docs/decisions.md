@@ -2132,6 +2132,18 @@ Owner 2026-12-07 (roadmap P1.2, recommendations accepted):
 3. Packages (xitekit-rs, xitekit-vue) keep their own semver; each README has a table "package X.Y ↔ spec 1.x".
 4. Publishing, tags and Pages are owner steps; nothing is published before the 1.0 gate (`docs/v1-readiness.md`).
 
+### D119. List and progress widgets (XIT-219)
+
+Open question 6 (owner: in 1.0). Additive: `dashboard.schema.json` gains `list`, `progress`, `listWidgetResponse` and `progressWidgetResponse`.
+
+1. **`list`.** `{type, id, title, icon?, span?, items | url, refreshMs?}`; `items` at most 50 rows `{label, description?, value?, valueType?, icon?, href?}` with the stat value rules (D19, D55; a `link` item has no `href`). Flat: no nested lists, row commands or selection.
+2. **`progress`.** `{type, id, label, icon?, span?, href?, value, max, valueText?, tone? | url, refreshMs?}`. `value` and `max` are non-negative safe integers or decimal strings (D68); `max > 0` and `value <= max` (`check:schema`, exact comparison). Accessible as a `progressbar`, never color alone.
+3. **Lazy and live.** `url` answers `{items}` or `{value, max, valueText?, tone?}`; `refreshMs` and error handling as D110 for lazy stats.
+4. **Access.** As stats: an item or bar the actor may not see is absent, values never masked, links `localHref`. Access case `access/list-progress-scope` follows in P2.
+5. **Where.** Dashboard `widgets` and detail-page `widgets` (the shared `widget` def); detail `blocks` (D77) do not take them yet (a 1.x minor can add them). `progress` is one labelled bar from 0 without axis or series, while a `gauge` chart (D78) keeps min/max scales; `list` has no columns, sort or row commands, which stay with table widgets.
+
+**Behaviour to adopt.** Renderers draw both kinds (an older renderer shows the D115 placeholder); servers build them with the same scope as stats. Key `ui.dashboard.list_empty` in every locale.
+
 ### D125. Document head metadata (XIT-227)
 
 The browser tab showed only the host name: nothing in the contract named a document title or head tags. The owner asked for a page title, a description and the rest (2026-12-07). Additive: a new optional `shared.xk.head`. Numbered D125 because the xitekit 1.0 roadmap (owner, 2026-12-07) reserves D115–D118 for the four rules of `docs/v1-readiness.md` §1 and D119–D124 for later drafts.
@@ -2163,7 +2175,7 @@ New in 0.2.0-alpha.0:
 New in 0.3.0-alpha.0:
 
 5. ~~Widget refresh.~~ Resolved by D78 item 7 (charts) and D110 (lazy stats); table widgets are decided not in 1.0 (D110 item 4).
-6. **More widget types** (deferred). Lists and progress are not defined; charts are defined by D78. Lazy stats are defined by D56, and stats with text, date, instant, badge and link values by D55.
+6. ~~More widget types~~. Resolved by D119: `list` and `progress` widgets.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL. Amended by D72: with `history: true` the state is also kept in the page URL under the widget's namespace.
 8. ~~Delta comparison period.~~ Resolved by D64: optional `delta.label`, server-localized plain text.
 9. ~~Layout without `shared.xk.layout` on non-auth pages.~~ Resolved by D65: `guest`, never inferred from `user`.

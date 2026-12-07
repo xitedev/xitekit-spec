@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.7] - 2026-12-07
+
+List and progress widgets (D119, XIT-219). Minor, additive.
+
+- **D119:** `dashboard.schema.json` gains `list` (up to 50 flat rows with stat values) and `progress` (`value` of `max`, exact `max > 0`, `value <= max` in `check:schema`), embedded or lazy with `listWidgetResponse` / `progressWidgetResponse`, live with `refreshMs` like lazy stats (D110). Key `ui.dashboard.list_empty`.
+
 ## [0.7.0-alpha.6] - 2026-12-07
 
 Data update rule (D117, XIT-244) and release path (D118, XIT-245). Documentation and gates; no schema change.

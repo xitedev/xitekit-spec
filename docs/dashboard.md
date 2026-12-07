@@ -76,7 +76,7 @@ Every object is closed (`additionalProperties: false`), keys are camelCase, and 
 
 Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:schema` checks it (`scripts/lib.mjs`, `dashboardProblems`); backends must guarantee it.
 
-**Grid and span.** `span` (on every widget type) is the number of grid columns the widget covers, counted in `grid.cols` columns (12 when `grid` is absent): `1 <= span <= cols`. A span wider than `cols` is invalid; `check:schema` rejects it (`dashboard/invalid/span-exceeds-cols.json`), because JSON Schema cannot compare two values at different levels. With `grid: {cols: 2}`, `span: 1` is half the row and `span: 2` the full row. Without `span` the width is fixed by D62: a `stat` covers `ceil(cols / 4)` columns (3 of 12, 2 of 6 or 8, 1 of 1 to 4) and a `table` widget the full row (`cols`). The same default holds for the widgets of a detail page. Widgets flow left to right in array order and wrap when the next one does not fit in the row; leftover columns at the end of a row stay empty. The default is computed from the declared `cols`, before any reflow to fewer columns on narrow screens. On narrow screens the client may reflow to fewer columns, keeping the proportions.
+**Grid and span.** `span` (on every widget type) is the number of grid columns the widget covers, counted in `grid.cols` columns (12 when `grid` is absent): `1 <= span <= cols`. A span wider than `cols` is invalid; `check:schema` rejects it (`dashboard/invalid/span-exceeds-cols.json`), because JSON Schema cannot compare two values at different levels. With `grid: {cols: 2}`, `span: 1` is half the row and `span: 2` the full row. Without `span` the width is fixed by D62: a `stat`, `list` or `progress` covers `ceil(cols / 4)` columns (3 of 12, 2 of 6 or 8, 1 of 1 to 4) and a `table` widget the full row (`cols`). The same default holds for the widgets of a detail page. Widgets flow left to right in array order and wrap when the next one does not fit in the row; leftover columns at the end of a row stay empty. The default is computed from the declared `cols`, before any reflow to fewer columns on narrow screens. On narrow screens the client may reflow to fewer columns, keeping the proportions.
 
 ### Page commands (D100)
 
@@ -171,7 +171,7 @@ A stat may carry `url` instead of `value`: a heavy aggregate (a sum over a large
 - on `429`, `5xx`, any other `4xx`, a network error or an answer that does not fit (including another `valueType`), the value stays, marked stale with `ui.dashboard.stale` (not by color alone; no retry control, and a `429` `{message}` is not shown), and the next request backs off (doubling, capped at `min(10 × refreshMs, 1 hour)`), never before `Retry-After`;
 - a refresh is not announced to assistive technology.
 
-**Caching.** A server MAY answer with `Cache-Control: private, max-age=N` when a figure may be a little stale, together with `Vary: Cookie` or an actor-specific URL (D74), and SHOULD send `Cache-Control: no-store` otherwise. For a stat or chart with `refreshMs`, `N` MUST be below `refreshMs`, so every refresh reaches the server and is re-authorized (D110). A client relies on the browser's HTTP cache only and keeps no cache of its own across page visits. `ETag` and conditional requests are allowed but not required.
+**Caching.** A server MAY answer with `Cache-Control: private, max-age=N` when a figure may be a little stale, together with `Vary: Cookie` or an actor-specific URL (D74), and SHOULD send `Cache-Control: no-store` otherwise. For a stat, chart, list or progress with `refreshMs`, `N` MUST be below `refreshMs`, so every refresh reaches the server and is re-authorized (D110). A client relies on the browser's HTTP cache only and keeps no cache of its own across page visits. `ETag` and conditional requests are allowed but not required.
 
 Fixtures: `dashboard/valid/lazy-stat.json`, `dashboard/defs/stat/valid/{lazy,lazy-datetime,lazy-live,lazy-live-bounds,lazy-live-max}.json`, `dashboard/defs/stat/invalid/refresh-*.json`, `dashboard/defs/statWidgetResponse/valid/{money,integer,datetime,date-null,badge,delta-label}.json`, `dashboard/defs/statWidgetResponse/invalid/*.json` (including the money scale of the value and of a money delta, which `check:schema` checks).
 
@@ -233,9 +233,13 @@ The path shape below `/_xk/` is the backend's choice; the fixtures use `/_xk/das
 
 A "view all" link, if wanted, belongs in the table's own global buttons.
 
+### `list` and `progress` (D119)
+
+A `list` widget shows up to 50 flat rows (`title`, `items[]` of `{label, description?, value?, valueType?, icon?, href?}`); item values follow the stat rules (D19, D55), `[]` shows `ui.dashboard.list_empty`. A `progress` widget shows one bar (`label`, `value`, `max`, `valueText?`, `tone?`, `href?`) with `role="progressbar"` and `aria-valuemin`/`aria-valuemax`/`aria-valuenow`/`aria-valuetext`; without `valueText` the reading is `floor(100 × value / max)` percent. Both are embedded or lazy (`url`, answers `listWidgetResponse` / `progressWidgetResponse`) and refresh with `refreshMs` exactly like lazy stats (D56, D110): `403`/`404` discard the data, `401`/`419` discard the data, stop refreshing and hand over to session expiry, HTTP `max-age` below `refreshMs`. Without `span` they cover `ceil(cols / 4)` columns. Items and bars the actor may not see are absent; a value the actor would only see masked is never sent.
+
 ### `chart` (D78)
 
-A chart widget: `{type: "chart", id, title, description?, span?, chart, stacked?, xType?, xUnit?, xLabel?, yLabel?, yScale?, yMin?, yMax?, height?, legend?, valueFormat?, data | url, refreshMs?}`. `title` is required: it is the chart's accessible name. Without `span` it covers the full row (D62 rule for non-stat widgets).
+A chart widget: `{type: "chart", id, title, description?, span?, chart, stacked?, xType?, xUnit?, xLabel?, yLabel?, yScale?, yMin?, yMax?, height?, legend?, valueFormat?, data | url, refreshMs?}`. `title` is required: it is the chart's accessible name. Without `span` it covers the full row (D62, like a table).
 
 | `chart` | Data | Notes |
 | --- | --- | --- |
@@ -261,9 +265,9 @@ A chart widget: `{type: "chart", id, title, description?, span?, chart, stacked?
 - a refresh never starts in `guest` or `auth` layouts;
 - the timer starts after the first successful answer (a failed first load shows the error state and starts no timer), and an HTTP `max-age` on the answer MUST be below `refreshMs` (D110).
 
-The server MUST NOT extend an idle-session window on a `GET` to the `url` of a chart or lazy stat declared with `refreshMs` (D78, D110; it knows the URL), so an unattended tab does not keep a session alive.
+The server MUST NOT extend an idle-session window on a `GET` to the `url` of a chart, lazy stat, list or progress declared with `refreshMs` (D78, D110; it knows the URL), so an unattended tab does not keep a session alive.
 
-A server SHOULD keep a server-side cache (not HTTP `max-age`) of a refreshed chart or stat figure for at least `refreshMs`, computed after the ability and scope check and keyed by actor and scope (or dropped when the actor's abilities or scope change), so several tabs do not multiply the cost.
+A server SHOULD keep a server-side cache (not HTTP `max-age`) of a refreshed chart, stat, list or progress figure for at least `refreshMs`, computed after the ability and scope check and keyed by actor and scope (or dropped when the actor's abilities or scope change), so several tabs do not multiply the cost.
 
 **Access.** Figures are computed in the actor's scope, like `meta.total`; a chart whose figures derive from values the actor would only see masked, or not at all, is absent. A lazy chart's endpoint re-checks the widget's ability and scope on every request, refreshes included. A backend data builder takes already scoped and authorized aggregates and never queries data itself.
 

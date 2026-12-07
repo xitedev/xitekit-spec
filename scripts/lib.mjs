@@ -264,7 +264,26 @@ export function dashboardProblems(page) {
     if (widget?.type === "table" && widget.features?.history === true && HISTORY_RESERVED.has(widget.id)) problems.push(`widget ${widget.id}: a history widget id is none of the page query's own names (D72, D112)`);
     if (widget?.type === "stat") problems.push(...statMoneyProblems(`widget ${widget.id}`, widget));
     if (widget?.type === "chart") problems.push(...chartProblems(`widget ${widget.id}`, widget.data, widget.chart, widget.xType), ...chartAxisProblems(`widget ${widget.id}`, widget));
+    if (widget?.type === "list") problems.push(...listProblems(`widget ${widget.id}`, widget));
+    if (widget?.type === "progress") problems.push(...progressProblems(`widget ${widget.id}`, widget));
   }
+  return problems;
+}
+
+/** D119: money values of list items are at the currency scale (as stats, D19). */
+export function listProblems(where, list) {
+  const items = Array.isArray(list?.items) ? list.items : [];
+  return items.flatMap((item, index) => statMoneyProblems(`${where} item ${index}`, item));
+}
+
+/** D119: a progress bar has `max` > 0 and 0 <= `value` <= `max`, compared exactly. */
+export function progressProblems(where, progress) {
+  const { value, max } = progress ?? {};
+  const isFigure = (v) => (typeof v === "number" && Number.isInteger(v)) || typeof v === "string";
+  if (!isFigure(value) || !isFigure(max)) return [];
+  const problems = [];
+  if (compareFigures(max, 0) <= 0) problems.push(`${where}: max ${max} must be greater than 0 (D119)`);
+  if (compareFigures(value, max) > 0) problems.push(`${where}: value ${value} exceeds max ${max} (D119)`);
   return problems;
 }
 

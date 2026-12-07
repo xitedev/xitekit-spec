@@ -30,6 +30,8 @@ import {
   twoFactorResponseProblems,
   chartAxisProblems,
   chartProblems,
+  listProblems,
+  progressProblems,
   paletteProblems,
   chromeProblems,
 } from "./lib.mjs";
@@ -102,6 +104,8 @@ function payloadProblems(ref, value) {
   if (ref === "detail") return detailProblems(value);
   if (ref === "dashboard#/$defs/stat") return statMoneyProblems("stat", value);
   if (ref === "dashboard#/$defs/statWidgetResponse") return statMoneyProblems("lazy stat", value);
+  if (ref === "dashboard#/$defs/list" || ref === "dashboard#/$defs/listWidgetResponse") return listProblems("list", value);
+  if (ref === "dashboard#/$defs/progress" || ref === "dashboard#/$defs/progressWidgetResponse") return progressProblems("progress", value);
   // D20: password inputs are never pre-filled, on any form a client can receive.
   // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
   if (ref === "form" || ref === "auth") return [...phoneValueProblems(value), ...passwordValueProblems(value), ...modelTargetProblems(value), ...inputNameProblems(value), ...childRefProblems(value), ...authIdentifierProblems(value), ...secretInputProblems(value)];

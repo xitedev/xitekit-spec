@@ -118,6 +118,7 @@
   "ui.dashboard.delta_down": "Зменшення",
   "ui.dashboard.delta_flat": "Без змін",
   "ui.dashboard.delta_up": "Зростання",
+  "ui.dashboard.list_empty": "Немає що показати",
   "ui.dashboard.no_value": "Ще немає значення",
   "ui.dashboard.stale": "Не оновлено",
   "ui.dashboard.title": "Панель керування",
