@@ -360,6 +360,97 @@ mustFail("resolve-scope directory deleted", "cases", [RS], () => {
   rmSync(at(RS), { recursive: true });
 }, "required access case is missing");
 
+// D104: notifications and menu badges come only from the actor's own rows and scope.
+const NS = "fixtures/access/notifications-scope";
+const NS_ALL = [`${NS}/request.json`, `${NS}/expected.admin.protocol.json`, `${NS}/expected.manager.protocol.json`];
+const nsStep = (p, id) => p.steps.find((x) => x.id === id);
+const nsGate = (name, actor, id, change, expect) =>
+  mustFail(`notifications-scope: ${name}`, "cases", [`${NS}/expected.${actor}.protocol.json`], () => editJson(`${NS}/expected.${actor}.protocol.json`, (p) => { const step = nsStep(p, id); if (typeof change === "function") change(step); else Object.assign(step, change); }), expect);
+const nsDrop = (...ids) => () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json"]) {
+    editJson(`${NS}/${file}`, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); });
+  }
+};
+const NS_LIST = "GET /_xk/notifications must answer 200";
+nsGate("manager lists the admin's notification", "manager", "list", (st) => { st.body.items.push({ createdAt: "2026-12-04T10:00:00Z", id: "n1", read: false, title: "Export ready", url: "/exports/7" }); }, NS_LIST);
+nsGate("manager's unread count includes another actor's rows", "manager", "list", (st) => { st.body.unreadCount = 3; }, NS_LIST);
+nsGate("oldest first", "manager", "list", (st) => { st.body.items.reverse(); }, NS_LIST);
+nsGate("manager gets a badge it may not see", "manager", "list", (st) => { st.body.menuBadges["internal-review"] = { text: "1" }; }, NS_LIST);
+nsGate("badge counted outside the scope", "manager", "list", (st) => { st.body.menuBadges["items-draft"] = { text: "3" }; }, NS_LIST);
+nsGate("zero badge sent as text", "manager", "list", (st) => { st.body.menuBadges["items-archived"] = { text: "0" }; }, NS_LIST);
+mustFail("notifications-scope: read-all marks another actor's rows", "cases", [`${NS}/expected.manager.protocol.json`],
+  () => editJson(`${NS}/expected.manager.protocol.json`, (p) => { p.effects.db.notifications.find((r) => r.id === "n1").read_at = "2026-12-04T12:00:00Z"; }), "effects.db.notifications must list every row with exactly id and read_at");
+mustFail("notifications-scope: a 404 read still marks the row", "cases", [`${NS}/expected.admin.protocol.json`],
+  () => editJson(`${NS}/expected.admin.protocol.json`, (p) => { p.effects.db.notifications.find((r) => r.id === "n5").read_at = "2026-12-04T12:00:00Z"; }), "effects.db.notifications must list every row with exactly id and read_at");
+mustFail("notifications-scope: effects missing", "cases", [`${NS}/expected.admin.protocol.json`],
+  () => editJson(`${NS}/expected.admin.protocol.json`, (p) => { delete p.effects; }), "effects.db.notifications must list every row with exactly id and read_at");
+nsGate("manager marks the admin's notification", "manager", "read-n1", { status: 204 }, "must answer 404 without a body (not the actor's notification)");
+nsGate("admin marks a notification of a third actor", "admin", "read-n5", { status: 204 }, "must answer 404 without a body (not the actor's notification)");
+nsGate("unknown id marked", "admin", "read-unknown", { status: 204 }, "must answer 404 without a body");
+nsGate("own notification refused", "admin", "read-n1", { status: 404 }, "must answer 204 without a body (the actor's own notification)");
+nsGate("404 with a body", "manager", "read-n1", { schema: "common.schema.json#/$defs/errorBody", body: { message: "Notification n1 belongs to admin@example.com." } }, "with this body");
+nsGate("ignore on a notifications step", "manager", "list", { ignore: ["/items"] }, "a notifications step compares the whole answer, no ignore");
+mustFail("notifications-scope: another actor's title not a declared leak", "cases", [`${NS}/case.json`],
+  () => editJson(`${NS}/case.json`, (c) => { c.leaks[1].values = c.leaks[1].values.filter((v) => v !== "Export ready"); }), "Export ready (notification n1 of another actor) is not a declared leak for manager");
+mustFail("notifications-scope: hidden menu entry not a declared leak", "cases", [`${NS}/case.json`],
+  () => editJson(`${NS}/case.json`, (c) => { c.leaks.pop(); }), "menu entry internal-review, which manager may not see, is not a declared leak");
+mustFail("notifications-scope: query on a list step", "cases", [`${NS}/request.json`],
+  () => editJson(`${NS}/request.json`, (r) => { r.steps[0].url += "?page=1"; }), "a notifications step carries no query or fragment");
+mustFail("notifications-scope: unknown notifications call", "cases", NS_ALL, () => {
+  editJson(`${NS}/request.json`, (r) => { r.steps.push({ id: "delete", method: "DELETE", url: "/_xk/notifications/n1" }); });
+  for (const a of ["admin", "manager"]) editJson(`${NS}/expected.${a}.protocol.json`, (p) => { p.steps.push({ id: "delete", status: 204 }); });
+}, "DELETE /_xk/notifications/n1 is no notifications call the oracle knows");
+mustFail("notifications-scope: no unknown id", "cases", NS_ALL, nsDrop("read-unknown"), "no read-unknown step for admin");
+mustFail("notifications-scope: no read-all", "cases", NS_ALL, nsDrop("read-all"), "no read-all step for admin");
+mustFail("notifications-scope: no list after the last read", "cases", NS_ALL, nsDrop("list-after-read-all"), "lists again after its last read call");
+mustFail("notifications-scope: badges removed", "cases", [`${NS}/input.json`], () => editJson(`${NS}/input.json`, (i) => { delete i.notifications.badges; }), "has subject notifications and declares notifications with badges and a scope");
+mustFail("notifications-scope: every badge visible to every actor", "cases", [`${NS}/input.json`, `${NS}/case.json`, `${NS}/expected.admin.protocol.json`], () => {
+  editJson(`${NS}/input.json`, (i) => { i.notifications.badges.pop(); });
+  editJson(`${NS}/case.json`, (c) => { c.leaks.pop(); });
+  editJson(`${NS}/expected.admin.protocol.json`, (p) => { for (const st of p.steps) if (st.body) delete st.body.menuBadges["internal-review"]; });
+}, "has no badge hidden from an actor for whom it would count above 0");
+mustFail("notifications-scope: leaks limited to a body-less step", "cases", [`${NS}/case.json`],
+  () => editJson(`${NS}/case.json`, (c) => { for (const l of c.leaks) l.steps = ["read-all"]; }), "is not a declared leak for admin");
+mustFail("notifications-scope: another actor's url not a declared leak", "cases", [`${NS}/case.json`],
+  () => editJson(`${NS}/case.json`, (c) => { c.leaks[1].values = c.leaks[1].values.filter((v) => v !== "/exports/7"); }), "/exports/7 (notification n1 of another actor) is not a declared leak for manager");
+mustFail("notifications-scope: the manager bypasses the scope", "cases", [`${NS}/actor.json`],
+  () => editJson(`${NS}/actor.json`, (a) => { a.manager.abilities.push("items.view_any"); }), "has no actor inside the scope whose badge count is above 0 and below the unscoped count");
+mustFail("notifications-scope: no actor sees any badge", "cases", [`${NS}/input.json`],
+  () => editJson(`${NS}/input.json`, (i) => { for (const b of i.notifications.badges) b.see = "nobody.view"; }), "has no badge that counts 0 for an actor who sees it");
+mustFail("notifications-scope: subject table", "cases", [`${NS}/case.json`], () => editJson(`${NS}/case.json`, (c) => { c.subject = "table"; }), "input.json notifications belongs to subject \"notifications\"");
+mustFail("notifications-scope: no list", "cases", NS_ALL, nsDrop("list", "list-after-read", "list-after-read-all"), "no list step for admin");
+mustFail("notifications-scope: no own unread row marked", "cases", NS_ALL, nsDrop("read-n1", "read-n3"), "no read-own step for admin");
+mustFail("notifications-scope: no other actor's row", "cases", NS_ALL, nsDrop("read-n3", "read-n5"), "no read-other step for admin");
+mustFail("notifications-scope: last list replaced by a refused one", "cases", NS_ALL, () => {
+  nsDrop("list-after-read-all")();
+  editJson(`${NS}/request.json`, (r) => { r.steps.push({ headers: { Accept: "application/json" }, id: "late-list", method: "GET", url: "/_xk/notifications" }); });
+  for (const a of ["admin", "manager"]) editJson(`${NS}/expected.${a}.protocol.json`, (p) => { p.steps.push({ id: "late-list", status: 400 }); });
+}, "lists again after its last read call");
+mustFail("notifications-scope: admin removed", "cases", [`${NS}/case.json`, `${NS}/expected.admin.protocol.json`], () => {
+  editJson(`${NS}/case.json`, (c) => { c.actors = ["manager"]; c.leaks = c.leaks.filter((l) => !l.actors.includes("admin")); });
+  rmSync(at(`${NS}/expected.admin.protocol.json`));
+}, "has two or more actors, one of them bypassing the scope");
+mustFail("notifications-scope: a step outside the inbox", "cases", NS_ALL, () => {
+  editJson(`${NS}/request.json`, (r) => { r.steps.unshift({ id: "archive", method: "POST", url: "/_xk/items/commands/archive" }); });
+  for (const a of ["admin", "manager"]) editJson(`${NS}/expected.${a}.protocol.json`, (p) => { p.steps.unshift({ id: "archive", status: 204 }); });
+}, "a notifications case has only notifications steps");
+mustFail("notifications-scope: effects with another column", "cases", [`${NS}/expected.manager.protocol.json`],
+  () => editJson(`${NS}/expected.manager.protocol.json`, (p) => { p.effects.db.notifications[0].user_id = 2; }), "must list every row with exactly id and read_at");
+mustFail("notifications-scope: effects of another table", "cases", [`${NS}/expected.manager.protocol.json`],
+  () => editJson(`${NS}/expected.manager.protocol.json`, (p) => { p.effects.db.items = [{ id: 1, status: "archived" }]; }), "a notifications case replays only notifications");
+mustFail("notifications-scope: own row left unread", "cases", [`${NS}/expected.manager.protocol.json`],
+  () => editJson(`${NS}/expected.manager.protocol.json`, (p) => { p.effects.db.notifications.find((r) => r.id === "n3").read_at = null; }), "must list every row with exactly id and read_at");
+mustFail("notifications-scope: an already read row restamped", "cases", [`${NS}/expected.admin.protocol.json`],
+  () => editJson(`${NS}/expected.admin.protocol.json`, (p) => { p.effects.db.notifications.find((r) => r.id === "n2").read_at = "2026-12-04T12:00:00Z"; }), "must list every row with exactly id and read_at");
+nsGate("no no-store on a list", "manager", "list", (st) => { delete st.headers; }, "expects Cache-Control: no-store");
+mustFail("notifications-scope: body on a read call", "cases", [`${NS}/request.json`],
+  () => editJson(`${NS}/request.json`, (r) => { r.steps.find((x) => x.id === "read-n1").body = { ids: ["n3"] }; }), "a notifications step sends no body");
+mustFail("notifications-scope: another actor's message not a declared leak", "cases", [`${NS}/case.json`],
+  () => editJson(`${NS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Alpha Widget was assigned to you."); }), "Alpha Widget was assigned to you. (notification n3 of another actor) is not a declared leak for admin");
+mustFail("notifications-scope directory deleted", "cases", [NS], () => {
+  rmSync(at(NS), { recursive: true });
+}, "required access case is missing");
+
 // should 8: dashboard access case. A widget the actor may not see is absent, stats count
 // inside the scope, widget tables have their own id (D17), the lazy URL re-checks access.
 const DW = "fixtures/access/dashboard-widgets";

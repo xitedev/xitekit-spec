@@ -16,6 +16,7 @@ const REQUIRED_ACCESS_CASES = [
   "hidden-not-saved",
   "locked-selection",
   "masked-sort-blocked",
+  "notifications-scope",
   "options-scope",
   "page-form-errors",
   "reorder-invalid",
@@ -655,6 +656,173 @@ function lintLeakedNames(where, manifest, actorName, fields, has, bypasses) {
   const declared = new Set((manifest.leaks ?? []).filter((l) => !l.actors || l.actors.includes(actorName)).flatMap((l) => l.values ?? []));
   for (const f of fields) {
     if (!has(f.see) && !declared.has(f.name)) fail(where, `the case declares the name of the absent field ${f.name} as a leak for ${actorName}`);
+  }
+}
+
+/**
+ * D104, SEC-1: `GET /_xk/notifications` and the read calls (§8.9) from `input.notifications`.
+ * Every answer is recomputed from `seed.sql` as the steps run: only the actor's own rows, newest
+ * first; read calls change only the actor's own rows (`404` for any other id), and the expected
+ * `effects` hold every row's read state at the end; `menuBadges` names only entries the actor may
+ * see, counted inside its scope.
+ */
+function lintNotifications(where, dir, input, request, actorName, actor, protocol, manifest, actors) {
+  const required = manifest?.id === "access/notifications-scope";
+  const n = input.notifications;
+  if (required && (manifest.subject !== "notifications" || !n || !n.badges || !input.scope?.where?.length)) fail(where, "the notifications case has subject notifications and declares notifications with badges and a scope (D104)");
+  if (manifest?.subject === "notifications" && !n) fail(where, "a notifications case declares input.json notifications (D104)");
+  if (n && manifest?.subject !== "notifications") fail(where, "input.json notifications belongs to subject \"notifications\" (D104)");
+  if (!n) return;
+  const holds = (who, ability) => typeof ability === "string" && (who.abilities ?? []).includes(ability);
+  const mine = (row) => String(row[n.owner]) === String(actor.id);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+  const clock = manifest?.clock;
+  if (typeof clock !== "string") {
+    fail(where, "a notifications case has a clock (read calls stamp it)");
+    return;
+  }
+  const seen = new Set();
+  let lastList = -1;
+  let lastWrite = -1;
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    const q = (name) => `"${name}"`;
+    const rowsNow = () => db.prepare(`SELECT * FROM ${q(n.table)}`).all();
+    const all = rowsNow();
+    // A leak limited to some steps scans only those; the inbox leaks must hold for every answer.
+    const declared = new Set((manifest?.leaks ?? []).filter((l) => (!l.actors || l.actors.includes(actorName)) && !l.steps).flatMap((l) => l.values ?? []));
+    for (const row of all) {
+      if (mine(row)) continue;
+      for (const column of [n.title, n.message, n.url].filter(Boolean)) {
+        if (row[column] !== null && !declared.has(String(row[column]))) fail(where, `${String(row[column])} (notification ${row[n.key]} of another actor) is not a declared leak for ${actorName} (D104)`);
+      }
+    }
+    for (const badge of n.badges ?? []) {
+      if (!holds(actor, badge.see) && !declared.has(badge.id)) fail(where, `menu entry ${badge.id}, which ${actorName} may not see, is not a declared leak for ${actorName} (D104)`);
+    }
+    const byKeyDesc = (a, b) => (a[n.key] === b[n.key] ? 0 : a[n.key] < b[n.key] ? 1 : -1);
+    const page = () => {
+      const rows = rowsNow().filter(mine).sort((a, b) => (a[n.createdAt] !== b[n.createdAt] ? (a[n.createdAt] < b[n.createdAt] ? 1 : -1) : byKeyDesc(a, b)));
+      if (rows.length > 20) fail(where, `a notifications case keeps 20 or fewer rows per actor`);
+      const items = rows.map((row) => {
+        const item = { createdAt: row[n.createdAt], id: String(row[n.key]), read: row[n.readAt] !== null, title: row[n.title], url: row[n.url] };
+        if (n.message && row[n.message] !== null) item.message = row[n.message];
+        return item;
+      });
+      const body = { hasMore: false, items, unreadCount: rows.filter((row) => row[n.readAt] === null).length };
+      if (n.badges) {
+        body.menuBadges = {};
+        for (const badge of n.badges.filter((b) => holds(actor, b.see))) {
+          let count;
+          try {
+            count = scopedRows(db, input, actor, badge.where ?? []).length;
+          } catch (error) {
+            fail(where, `badge ${badge.id} cannot be counted: ${error.message}`);
+            continue;
+          }
+          body.menuBadges[badge.id] = count === 0 ? null : { text: String(count) };
+        }
+      }
+      return body;
+    };
+    request.steps.forEach((step, index) => {
+      const path = pathOf(step.url);
+      if (path !== "/_xk/notifications" && !path.startsWith("/_xk/notifications/")) {
+        // The oracle replays only notifications calls; any other step could change what badges count.
+        fail(where, `step ${step.id}: a notifications case has only notifications steps, not ${step.method} ${path} (D104)`);
+        return;
+      }
+      const answer = answers.get(step.id);
+      if (!answer) return;
+      const known = (step.method === "GET" && path === "/_xk/notifications") || (step.method === "POST" && (path === "/_xk/notifications/read-all" || /^\/_xk\/notifications\/[^/]+\/read$/.test(path)));
+      if (!known) {
+        fail(where, `step ${step.id}: ${step.method} ${path} is no notifications call the oracle knows`);
+        return;
+      }
+      if (step.body !== undefined) fail(where, `step ${step.id}: a notifications step sends no body`);
+      if (answer.status === 400 && step.headers && headerOf(step, "X-Xitekit") !== "1" && headerOf(step, "X-Inertia") === undefined) return;
+      if (/[?#]/.test(step.url)) fail(where, `step ${step.id}: a notifications step carries no query or fragment (page 1 holds every row)`);
+      if (answer.ignore !== undefined) fail(where, `step ${step.id}: a notifications step compares the whole answer, no ignore (D104)`);
+      const expect = (ok, what) => {
+        if (!ok) fail(where, `step ${step.id}: ${step.method} ${path} must answer ${what} for ${actorName}, not ${answer.status}${answer.body !== undefined || answer.schema !== undefined || answer.bodyFile !== undefined ? " with this body" : ""} (D104)`);
+      };
+      if (step.method === "GET" && path === "/_xk/notifications") {
+        const want = page();
+        expect(answer.status === 200 && answer.schema === "notifications.schema.json" && answer.bodyFile === undefined && canonical(answer.body) === canonical(want), `200 ${JSON.stringify(want)}`);
+        const cache = Object.entries(answer.headers ?? {}).find(([name]) => name.toLowerCase() === "cache-control")?.[1];
+        if (cache !== "no-store") fail(where, `step ${step.id}: the notifications answer expects Cache-Control: no-store (D75 item 4, D104)`);
+        seen.add("list");
+        lastList = index;
+        return;
+      }
+      lastWrite = index;
+      if (step.method === "POST" && path === "/_xk/notifications/read-all") {
+        expect(answer.status === 204 && bare(answer), "204 without a body");
+        const changed = db.prepare(`UPDATE ${q(n.table)} SET ${q(n.readAt)} = ? WHERE ${q(n.owner)} = ? AND ${q(n.readAt)} IS NULL`).run(clock, actor.id).changes;
+        const othersUnread = rowsNow().some((row) => !mine(row) && row[n.readAt] === null);
+        if (changed > 0 && othersUnread) seen.add("read-all");
+        return;
+      }
+      const match = /^\/_xk\/notifications\/([^/]+)\/read$/.exec(path);
+      let id;
+      try {
+        id = decodeURIComponent(match[1]);
+      } catch {
+        id = undefined;
+      }
+      const row = rowsNow().find((r) => String(r[n.key]) === id);
+      if (row && mine(row)) {
+        expect(answer.status === 204 && bare(answer), "204 without a body (the actor's own notification)");
+        if (row[n.readAt] === null) seen.add("read-own");
+        db.prepare(`UPDATE ${q(n.table)} SET ${q(n.readAt)} = COALESCE(${q(n.readAt)}, ?) WHERE ${q(n.key)} = ?`).run(clock, row[n.key]);
+      } else {
+        expect(answer.status === 404 && bare(answer), "404 without a body (not the actor's notification)");
+        if (row && row[n.readAt] === null) seen.add("read-other");
+        else if (!row) seen.add("read-unknown");
+      }
+    });
+    // Read calls are checked where a runner sees them: the row state after the last step.
+    const effects = protocol.effects?.db?.[n.table];
+    const finalRows = rowsNow();
+    const want = canonical(finalRows.map((row) => ({ id: row[n.key], [n.readAt]: row[n.readAt] })).sort((a, b) => (a.id < b.id ? -1 : 1)));
+    const got = canonical((effects ?? []).map((row) => ({ id: row.id, [n.readAt]: row[n.readAt] })).sort((a, b) => (a.id < b.id ? -1 : 1)));
+    if (n.key !== "id") fail(where, "a notifications case keys its table by id (effects match rows by id)");
+    if (want !== got || (effects ?? []).some((row) => Object.keys(row).some((k) => k !== "id" && k !== n.readAt))) {
+      fail(where, `effects.db.${n.table} must list every row with exactly id and ${n.readAt} after the last step for ${actorName}: ${want} (D104)`);
+    }
+    for (const table of Object.keys(protocol.effects?.db ?? {})) if (table !== n.table) fail(where, `effects.db.${table}: a notifications case replays only ${n.table}`);
+  } finally {
+    db.close();
+  }
+  if (required) {
+    for (const k of ["list", "read-own", "read-other", "read-unknown", "read-all"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} step for ${actorName} (D104)`);
+    if (lastList < lastWrite) fail(where, "the notifications case lists again after its last read call (D104)");
+    if (actorName === manifest.actors.at(-1)) lintBadgeCoverage(where, dir, input, manifest, actors);
+  }
+}
+
+/** The required notifications case must make the badge rules observable (D104). */
+function lintBadgeCoverage(where, dir, input, manifest, actors) {
+  const badges = input.notifications.badges ?? [];
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    const unscoped = (badge) => scopedRows(db, { ...input, scope: undefined }, {}, badge.where ?? []).length;
+    const people = manifest.actors.map((name) => actors[name] ?? {});
+    if (people.length < 2 || !people.some((who) => (who.abilities ?? []).includes(input.scope.bypass))) fail(where, "the notifications case has two or more actors, one of them bypassing the scope (D104)");
+    for (const b of badges) if (!people.some((who) => (who.abilities ?? []).includes(b.see))) fail(where, `badge ${b.id} is seen by no actor of the case (D104)`);
+    const bypasses = (who) => (who.abilities ?? []).includes(input.scope.bypass);
+    const sees = (who, badge) => (who.abilities ?? []).includes(badge.see);
+    const scoped = (who, badge) => scopedRows(db, input, who, badge.where ?? []).length;
+    if (!people.some((who) => !bypasses(who) && badges.some((b) => sees(who, b) && scoped(who, b) > 0 && scoped(who, b) < unscoped(b)))) {
+      fail(where, "the notifications case has no actor inside the scope whose badge count is above 0 and below the unscoped count (D104)");
+    }
+    if (!people.some((who) => badges.some((b) => sees(who, b) && scoped(who, b) === 0))) fail(where, "the notifications case has no badge that counts 0 for an actor who sees it (D104)");
+    if (!people.some((who) => badges.some((b) => !sees(who, b) && scoped(who, b) > 0))) fail(where, "the notifications case has no badge hidden from an actor for whom it would count above 0 (D104)");
+  } finally {
+    db.close();
   }
 }
 
@@ -1487,6 +1655,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintOptions(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintValidate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);

@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.24. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.25. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -679,6 +679,10 @@ export type Endpoint4 = string;
  */
 export type LocalHref4 = string;
 /**
+ * Column, field, filter or attribute name.
+ */
+export type Name5 = string;
+/**
  * This interface was referenced by `CaseProtocol`'s JSON-Schema
  * via the `definition` "step".
  */
@@ -744,7 +748,7 @@ export type ConformanceCase = ScenarioCase | SearchCase | MoneyCase | PhoneCase 
  */
 export type ScenarioCase = CaseHead & {
   kind?: "scenario";
-  subject: "table" | "form" | "dashboard" | "auth";
+  subject: "table" | "form" | "dashboard" | "auth" | "notifications";
   /**
    * @minItems 1
    */
@@ -791,7 +795,7 @@ export type SearchCase = CaseHead & {
   seed: RelativeFile;
   input: RelativeFile;
   actors?: RelativeFile;
-  actor?: Name5;
+  actor?: Name6;
   spec: SearchSpec;
   url: string;
   /**
@@ -807,7 +811,7 @@ export type RelativeFile = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name5 = string;
+export type Name6 = string;
 export type MoneyCase = CaseHead & {
   kind?: "money";
   /**
@@ -3307,7 +3311,7 @@ export interface CaseTwoFactor {
   lastStep?: number;
 }
 /**
- * Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard and/or sign-in flow as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.
+ * Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow and/or notifications inbox as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.
  */
 export interface CaseInput {
   $v: SchemaVersion;
@@ -3317,6 +3321,7 @@ export interface CaseInput {
   form?: CaseForm;
   dashboard?: CaseDashboard;
   auth?: CaseAuth;
+  notifications?: CaseNotifications;
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -3708,6 +3713,2379 @@ export interface CaseAuthPage2 {
 export interface CaseTwoFactorThrottle {
   maxFailures: number;
   windowSeconds: number;
+}
+/**
+ * D104: the notifications inbox of `GET /_xk/notifications` (§8.9) as a backend would declare it. Rows of `table` whose `owner` column equals the actor's `id` are the actor's notifications, newest first (`createdAt` descending, then `key` descending), all on page 1 (a case keeps 20 or fewer per actor). Each item is `{id: String(key), title, message (omitted when NULL), url, read: readAt IS NOT NULL, createdAt}`; `unreadCount` counts the actor's unread rows; `hasMore` is `false`. `POST /_xk/notifications/{id}/read` marks the actor's own row read (`204`) and answers `404` for any other id; `POST /_xk/notifications/read-all` marks only the actor's own rows (`204`). `badges`, when present, make every answer carry `menuBadges` (D75).
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "notifications".
+ */
+export interface CaseNotifications {
+  table: Name;
+  key: Name;
+  owner: Name5;
+  title: Name;
+  message?: Name;
+  url: Name;
+  readAt: Name;
+  createdAt: Name;
+  /**
+   * D104: live menu badges (D75). For each entry whose `see` ability the actor holds, the badge text is the number of rows of the case resource inside the actor's scope (`scope`) matching every `where` condition; `0` is `null` (no badge). An entry without `see` for the actor is never named.
+   *
+   * @minItems 1
+   * @maxItems 20
+   */
+  badges?:
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+        {
+          id: Identifier;
+          see: Ability;
+          where?: {
+            column: Name;
+            /**
+             * @minItems 1
+             */
+            in: [string | number, ...(string | number)[]];
+          }[];
+        },
+      ];
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
