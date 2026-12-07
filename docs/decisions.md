@@ -2262,6 +2262,18 @@ Owner decision (2026-12-07): the shared dictionaries ship in `en` and `uk` only;
 
 **Behaviour to adopt.** Backends and renderers that bundled `ru` or `ka` from this repository drop them or keep them as application catalogs; a locale without a catalog falls back to `en` as before. No schema or payload change.
 
+### D130. Media access (XIT-252)
+
+`docs/security.md` §3 said stored files are "served by an endpoint that checks session and scope on every request", but nothing fixed the answers, so a server could serve another team's file to anyone who guessed its id, or serve an uploaded SVG or HTML file inline on the app's origin. Additive: the case DSL gains `media` (subject `media`) and an expected `file`, and one required access case.
+
+1. **Access.** The media endpoint (its path is the server's, outside `/_xk/`, because `<img>` and download links send no `X-Xitekit`) answers a file only when the session is valid, the media's record is inside the actor's scope and the actor may see the field or block that shows it; the check runs on every request, `GET` and `HEAD` only. An unknown id, a record outside the scope and a missing ability get the same bare `404`, so ids are no oracle.
+2. **Answer.** `200` with the stored bytes, `Content-Type` exactly the type detected at upload (D69 item 3), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'` (as `docs/security.md` §6 already asks of uploaded files) `Cross-Origin-Resource-Policy: same-origin` and no `Access-Control-Allow-Origin` (another site cannot embed the file and use its load or error as an oracle), and `Cache-Control: no-store` (a shared device or proxy keeps no private file; a server that needs caching uses signed URLs, `docs/security.md` §4). Anything but a raster image (`image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/avif`) is served with `Content-Disposition: attachment; filename="<name>"`, so an SVG, HTML or text file never runs or renders as a page of the app. The name is the stored base name (D69 `fileName`) as a quoted string: control characters dropped, `"` and `\` replaced by `_`, non-ASCII characters replaced by `_` in `filename` and carried only in an added `filename*=UTF-8''<percent-encoded>`; nothing from the name ever ends the header value or adds a parameter. The case uses ASCII names.
+3. **Case.** Required case `access/media-access`, replayed by `check:cases` (`docs/fixtures.md`). The test adapter stores each seeded media row as the synthetic file of its `kind` (D126).
+
+**Not yet checked.** Media URLs inside payloads (`existing`, media cells and blocks pointing at this endpoint), signed URLs, a session that ended (the answer to a document request without a session is the server's sign-in redirect), `HEAD` (the same checks and headers, no body), `Range` (ignored, or a `206` after the same checks with the same headers; no `304` or ETag path skips them), equal timing for unknown and out-of-scope ids, a request without a session (the server's sign-in redirect or `401`, the same for every id; the case DSL signs every actor in) and a separate cookieless media origin (which `docs/security.md` §6 allows instead) stay review items.
+
+**Behaviour to adopt.** Servers route media through one checked endpoint with these headers; renderers change nothing.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

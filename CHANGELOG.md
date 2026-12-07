@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.24] - 2026-12-07
+
+SEC-2 cases, part 3 (XIT-252). Minor, additive (case schemas, required case).
+
+- **D130:** stored files are served only for a record inside the actor's scope and with the ability, with one bare `404` for an unknown id, another scope or a missing ability; a served file carries its stored type, `nosniff`, `no-store`, a sandbox CSP and `Cross-Origin-Resource-Policy: same-origin`, and anything but a raster image is an attachment with a safely quoted name. Case input `media` (subject `media`), expected step `file {kind}`, new required case `access/media-access`.
+
 ## [0.7.0-alpha.23] - 2026-12-07
 
 Catalog locales (XIT-273). Data update; no schema or payload change.

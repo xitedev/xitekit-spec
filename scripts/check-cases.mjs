@@ -20,6 +20,7 @@ const REQUIRED_ACCESS_CASES = [
   "hidden-not-saved",
   "locked-selection",
   "masked-sort-blocked",
+  "media-access",
   "notifications-scope",
   "options-scope",
   "page-form-errors",
@@ -935,6 +936,81 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
   else need.push("upload-201", "upload-422-type", "save-attached", "save-422-reused", "save-422-forged", "save-422-malformed", "save-422-session");
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the upload case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D128)`);
+}
+
+const mediaSeen = new Map();
+const INLINE_MEDIA = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
+const MEDIA_CSP = "sandbox; default-src 'none'";
+/**
+ * D130: `GET <media.url>` serves a stored file only when its record is inside the actor's scope
+ * and the actor holds `see`; every other id is the same bare 404. A served file is the stored
+ * bytes with its stored type, `no-store` and `nosniff`, and anything but a raster image is an
+ * attachment.
+ */
+function lintMedia(where, dir, input, request, actorName, actor, protocol, manifest) {
+  const media = input.media;
+  if (manifest?.id === "access/media-access" && (manifest.subject !== "media" || !media || !input.scope?.where?.length)) fail(where, "the media case has subject media and declares media and a scope (D130)");
+  if (media && manifest?.subject !== "media") fail(where, "input.json media belongs to subject \"media\" (D130)");
+  for (const answer of protocol.steps) {
+    if (answer.file && (answer.status !== 200 || answer.body !== undefined || answer.bodyFile !== undefined || answer.schema !== undefined)) fail(where, `step ${answer.id}: file is only on a 200 step without body, bodyFile or schema (D130)`);
+  }
+  if (!media) return;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const [head, tail] = media.url.split("{id}");
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const rows = db.prepare(`SELECT * FROM "${media.table}"`).all();
+  for (const row of rows) {
+    if (row.mime !== UPLOAD_KINDS[row.kind]) fail(where, `media ${row.id}: mime ${row.mime} is not the type detected from kind ${row.kind} (D69 item 3, D130)`);
+    if (!/^[\x20-\x21\x23-\x5B\x5D-\x7E]+$/.test(String(row.name))) fail(where, `media ${row.id}: name is printable ASCII without " or \\ (D130)`);
+  }
+  const seen = new Set();
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    const answer = answers.get(step.id);
+    if (!answer || step.method !== "GET" || !path.startsWith(head)) continue;
+    let id = "";
+    try {
+      if (path.endsWith(tail)) id = decodeURIComponent(path.slice(head.length, path.length - tail.length));
+    } catch {
+      id = "";
+    }
+    if (id === "" || id.includes("/") || step.url !== path) {
+      fail(where, `step ${step.id}: a media step is ${media.url} with one id segment and no query (D130)`);
+      continue;
+    }
+    if (sendsXitekit(step)) fail(where, `step ${step.id}: a media step sets headers without X-Xitekit, as an <img> or a download link does (D130)`);
+    const row = rows.find((r) => String(r.id) === id);
+    const record = row ? recordOf(db, input, actor, row[media.foreignKey]) : undefined;
+    const expect = (ok, what, tag) => {
+      if (!ok) fail(where, `step ${step.id}: media ${id} answers ${what} to ${actorName}, is ${answer.status} (D130)`);
+      seen.add(tag);
+    };
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
+    if (!row || !record.inScope || !has(media.see)) {
+      expect(answer.status === 404 && bare, "a bare 404 (unknown, outside the scope or without see: one answer)", !row ? "404-unknown" : !record.inScope ? "404-scope" : "404-see");
+      continue;
+    }
+    const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const inline = INLINE_MEDIA.has(row.mime);
+    const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
+    expect(answer.status === 200 && answer.file?.kind === row.kind && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && disposition, `200 with the stored ${row.kind} file, Content-Type ${row.mime}, nosniff, no-store, Content-Security-Policy: ${MEDIA_CSP}, Cross-Origin-Resource-Policy: same-origin, no Access-Control-Allow-Origin${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}`, inline ? "200-inline" : "200-attachment");
+  }
+  db.close();
+  const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
+  const need = ["404-unknown"];
+  if (!has(media.see)) need.push("404-see");
+  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope"]));
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D130)`);
+  const caseSeen = mediaSeen.get(dir) ?? new Set();
+  mediaSeen.set(dir, caseSeen);
+  for (const tag of seen) caseSeen.add(tag);
+  if (manifest?.id === "access/media-access" && actorName === manifest.actors.at(-1)) {
+    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D130)`);
+  }
 }
 
 function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
@@ -2975,6 +3051,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintValidate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);

@@ -1253,6 +1253,66 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-252 part 3: media access (D130).
+const MA = "fixtures/access/media-access/";
+mustFail("D130: another team's media served", "cases", [`${MA}expected.manager.protocol.json`], () => editJson(`${MA}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "media-other-team"), { status: 200, file: { kind: "png" }, headers: { "Cache-Control": "no-store", "Content-Type": "image/png", "X-Content-Type-Options": "nosniff" } });
+}), "one answer");
+mustFail("D130: media without the ability answers 403", "cases", [`${MA}expected.readonly.protocol.json`], () => editJson(`${MA}expected.readonly.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "media-png").status = 403;
+}), "bare 404");
+mustFail("D130: media embeddable cross-origin", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "media-png").headers["Access-Control-Allow-Origin"] = "*";
+}), "no Access-Control-Allow-Origin");
+mustFail("D130: a text file served inline", "cases", [`${MA}expected.manager.protocol.json`], () => editJson(`${MA}expected.manager.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "media-text").headers["Content-Disposition"];
+}), "attachment");
+mustFail("D130: the case loses its readonly actor", "cases", [`${MA}case.json`, `${MA}expected.readonly.protocol.json`], () => {
+  editJson(`${MA}case.json`, (c) => { c.actors = ["admin", "manager"]; });
+  rmSync(at(`${MA}expected.readonly.protocol.json`));
+}, "across its actors");
+mustFail("D130: media without no-store", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "media-png").headers["Cache-Control"] = "private, max-age=3600";
+}), "no-store");
+mustFail("D130: media without the sandbox CSP", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "media-html").headers["Content-Security-Policy"];
+}), "Content-Security-Policy");
+mustFail("D130: media served with another type", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "media-svg").headers["Content-Type"] = "image/png";
+}), "Content-Type image/svg+xml");
+mustFail("D130: a media step sends X-Xitekit", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => {
+  delete request.steps.find((s) => s.id === "media-png").headers;
+}), "without X-Xitekit");
+mustFail("D130: a seed type that content detection would not give", "cases", [`${MA}seed.sql`], () => {
+  writeFileSync(at(`${MA}seed.sql`), readFileSync(at(`${MA}seed.sql`), "utf8").replace("(4, 2, 'notes.html', 'text/html', 'html')", "(4, 2, 'notes.html', 'image/png', 'html')"));
+}, "not the type detected from kind");
+mustFail("D130: a readonly actor's see outcome dropped", "cases", [`${MA}request.json`, `${MA}expected.admin.protocol.json`, `${MA}expected.manager.protocol.json`, `${MA}expected.readonly.protocol.json`], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${MA}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => !["media-png", "media-svg", "media-html", "media-text"].includes(s.id));
+  });
+}, "missing [\"404-see\"]");
+mustFail("D130: an SVG served inline", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "media-svg").headers["Content-Disposition"];
+}), "attachment");
+mustFail("D130: media without nosniff", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "media-png").headers["X-Content-Type-Options"];
+}), "nosniff");
+mustFail("D130: media served as another file", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "media-html").file.kind = "text";
+}), "stored html file");
+mustFail("D130: file next to a body", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "media-png").body = { message: "x" };
+}), "file is only on a 200 step");
+mustFail("D130: the case drops its scope outcome", "cases", [`${MA}request.json`, `${MA}expected.admin.protocol.json`, `${MA}expected.manager.protocol.json`, `${MA}expected.readonly.protocol.json`], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${MA}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "media-other-team");
+  });
+}, "missing [\"404-scope\"]");
+mustFail("D130: media-access with another subject", "cases", [`${MA}case.json`], () => editJson(`${MA}case.json`, (c) => { c.subject = "table"; }), "belongs to subject \"media\"");
+mustFail("D130: media-access directory deleted", "cases", ["fixtures/access/media-access"], () => {
+  rmSync(at("fixtures/access/media-access"), { recursive: true });
+}, "required access case is missing");
+mustFail("D130: a media url under /_xk/", "schema", [`${MA}input.json`], () => editJson(`${MA}input.json`, (input) => { input.media.url = "/_xk/media/{id}"; }), "media-access/input.json");
 // XIT-252 part 2: upload tokens (D69, D128).
 const UT = "fixtures/access/upload-token/";
 mustFail("D128: a reused upload token attaches again", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {

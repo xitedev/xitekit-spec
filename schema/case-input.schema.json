@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.23/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.24/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -26,6 +26,9 @@
     },
     "dashboard": {
       "$ref": "#/$defs/dashboard"
+    },
+    "media": {
+      "$ref": "#/$defs/media"
     },
     "detail": {
       "$ref": "#/$defs/detail"
@@ -536,6 +539,32 @@
             }
           },
           "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "media": {
+      "title": "CaseMedia",
+      "description": "D130 (`subject: \"media\"`): stored files of the case resource, served by `GET <url>` with `{id}` the media id, outside `/_xk/` (an `<img>` or a download link cannot send `X-Xitekit`). The seed `table` has the columns `id`, `<foreignKey>` (the record key), `name` (an ASCII file name without `\"` or `\\`), `mime` and `kind` (the synthetic file the test adapter stores, D126). A media is served only when its record is inside the actor's scope and the actor holds `see`; every other id, unknown ones included, is the same bare `404`.",
+      "type": "object",
+      "required": [
+        "table",
+        "foreignKey",
+        "url"
+      ],
+      "properties": {
+        "table": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "foreignKey": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^/(?!_xk(/|$))(?!.*//)(?!(.*/)?\\.\\.?(/|\\{|$))[A-Za-z0-9_~-][A-Za-z0-9._~/-]*\\{id\\}[A-Za-z0-9._~/-]*$"
+        },
+        "see": {
+          "type": "string"
         }
       },
       "additionalProperties": false
