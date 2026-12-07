@@ -168,23 +168,24 @@ function checkMoney(where, vector, compareFormatted) {
 
 // ---------------------------------------------------------------- phone
 
-// Calling codes without a region (ITU non-geographic numbering). The contract rejects them.
+// Calling codes without a region (ITU non-geographic numbering). Rejected unless the field opts in (D114: `country: null`).
 const NON_GEOGRAPHIC = new Set(["800", "808", "870", "878", "881", "882", "883", "888", "979"]);
 
-function parsePhone({ text, country }) {
+function parsePhone({ text, country, nonGeographic = false }) {
   const parsed = parsePhoneNumberFromString(text, country);
   if (!parsed) {
     return { error: "not_a_number" };
   }
-  if (NON_GEOGRAPHIC.has(parsed.countryCallingCode)) {
+  const regionless = NON_GEOGRAPHIC.has(parsed.countryCallingCode);
+  if (regionless && !nonGeographic) {
     return { error: "non_geographic" };
   }
-  if (!parsed.isValid() || !parsed.country) {
+  if (!parsed.isValid() || (!regionless && !parsed.country)) {
     return { error: "invalid_number" };
   }
   return {
     expected: {
-      value: { number: parsed.number, country: parsed.country },
+      value: { number: parsed.number, country: regionless ? null : parsed.country },
       international: parsed.formatInternational(),
       national: parsed.formatNational(),
       uri: parsed.getURI(),

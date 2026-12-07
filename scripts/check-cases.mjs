@@ -1692,7 +1692,7 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   const mine = actor.phone?.number;
   if (typeof mine !== "string") return;
   const mineParsed = parsePhoneNumberFromString(mine);
-  if (!mineParsed?.isValid() || mineParsed.number !== mine || mineParsed.country !== actor.phone.country) fail(where, `${actorName}'s phone ${mine} is a valid E.164 number of its country (D111)`);
+  if (typeof actor.phone?.country !== "string" || !mineParsed?.isValid() || mineParsed.number !== mine || mineParsed.country !== actor.phone.country) fail(where, `${actorName}'s phone ${mine} is a valid E.164 number of its country; never non-geographic (D111, D114)`);
   if ((required || paired) && manifest.session !== "guest") fail(where, "the phone enumeration case runs in a guest session (D111)");
   if (required && !(manifest.leaks ?? []).some((l) => !l.steps && (!l.actors || l.actors.includes(actorName)) && (l.values ?? []).includes(actor.name))) {
     fail(where, `the phone enumeration case declares the account name ${actor.name} a leak on every step (D111)`);

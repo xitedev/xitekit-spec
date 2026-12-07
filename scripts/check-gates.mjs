@@ -1106,7 +1106,7 @@ mustFail("lib: D25 update-target rule dropped", "schema", ["scripts/lib.mjs"], d
   "expected invalid, but passed: form/invalid/model-target-too-long.json");
 mustFail("validate: D25 update-target rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...phoneValueProblems(payload), ...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
 }, "expected invalid, but passed: page/invalid/form-model-target-too-long.json");
 // Expected to pass: without the two length fixtures, every other D25 fixture is also rejected by the
 // endpoint pattern, so dropping the semantic check alone changes no verdict.
@@ -1557,6 +1557,39 @@ mustFail("D113: a masked cell longer than its keep", "cases", ["fixtures/access/
 mustFail("D113: a masked form value under a full mask", "cases", ["fixtures/access/form-readonly/expected.readonly.schema.json"], () => editJson("fixtures/access/form-readonly/expected.readonly.schema.json", (form) => {
   for (const field of form.fields) if (field.masked) field.mask = { kind: "full" };
 }), "does not have the shape of its full mask");
+// D114: non-geographic phone numbers.
+mustFail("D114: non-geographic numbers refused by the schema", "schema", ["schema/phone.schema.json"], () => editJson("schema/phone.schema.json", (schema) => {
+  schema.oneOf = schema.oneOf.filter((branch) => branch.title !== "NonGeographicPhone");
+}), "expected valid, but failed: phone/parse/case.json");
+mustFail("D114: a geographic number without a region accepted", "schema", ["schema/phone.schema.json"], () => editJson("schema/phone.schema.json", (schema) => {
+  schema.oneOf.find((branch) => branch.title === "GeographicPhone").properties.country = { type: ["string", "null"] };
+}), "expected invalid, but passed: phone/invalid/geographic-null-country.json");
+mustFail("D114: non-geographic phone accounts accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('field?.type === "phone" && field.nonGeographic === true', "false"));
+}, "expected invalid, but passed: auth/invalid/login-phone-non-geographic.json");
+mustFail("D114: the parse oracle ignores nonGeographic", "vectors", ["scripts/check-vectors.mjs"], () => {
+  const text = readFileSync(at("scripts/check-vectors.mjs"), "utf8");
+  writeFileSync(at("scripts/check-vectors.mjs"), text.replace("if (regionless && !nonGeographic) {", "if (regionless) {"));
+}, "fixtures/phone/parse/case.json vectors[");
+mustFail("D114: a non-geographic number of any length accepted", "schema", ["schema/phone.schema.json"], () => editJson("schema/phone.schema.json", (schema) => {
+  schema.oneOf.find((branch) => branch.title === "NonGeographicPhone").properties.number.pattern = "^\\+(?:800|808|870|878|881|882|883|888|979)[0-9]+$";
+}), "expected invalid, but passed: phone/invalid/non-geographic-too-long.json");
+mustFail("D114: a non-geographic value on a field without the option accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('value && typeof value === "object" && value.country === null', "false"));
+}, "expected invalid, but passed: form/invalid/phone-non-geographic-value-without-option.json");
+mustFail("D114: non-geographic profile phones accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('(preset.startsWith("auth.") || preset.startsWith("profile."))', 'preset.startsWith("auth.")'));
+}, "expected invalid, but passed: auth/invalid/profile-edit-phone-non-geographic.json");
+mustFail("D114: a resolve patch with a stray non-geographic value accepted", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (ref === "form#/$defs/resolveResponse") return [...phoneValueProblems(value), ', 'if (ref === "form#/$defs/resolveResponse") return ['));
+}, "expected invalid, but passed: form/defs/resolveResponse/invalid/phone-non-geographic-value-without-option.json");
+mustFail("D114: a non-geographic phone-case actor", "cases", ["fixtures/access/phone-enumeration/actor.json"], () => editJson("fixtures/access/phone-enumeration/actor.json", (actors) => {
+  actors.member.phone = { number: "+80012345678", country: null };
+}), "never non-geographic");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {
