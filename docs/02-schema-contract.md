@@ -332,7 +332,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 `GET /_xk/notifications?page=` → `{items:[{id,title,message,url,read,createdAt}], unreadCount, hasMore?, menuBadges?}`; `POST /_xk/notifications/{id}/read`; `POST /_xk/notifications/read-all`; поллінг `pollMs` або Reverb. Відповідь може нести `menuBadges` `{id пункту меню: badge | null}` — живі бейджі меню без окремого таймера (лише там, де показуються нотифікації; подія каналу — повторний запит сторінки 1), лише в скоупі актора (D75). Toast: `shared.xk.notify[] = {id, type, message, description?, timeout?}` (id від сервера, `timeout` з даних).
 
 ### 8.10 i18n
-`shared.xk.i18n` має простори `ui.*` (≈ 80 ключів: кнопки, стани, a11y, пагінація, password/phone), `table.*`, `form.*`, `auth.*`. Локалі: en, uk, ru, ka (розширюється). Словники — з `xitekit-spec/i18n/*.json` (спільне джерело, не копіюється вручну в бекенди).
+`shared.xk.i18n` має простори `ui.*` (≈ 80 ключів: кнопки, стани, a11y, пагінація, password/phone), `table.*`, `form.*`, `auth.*`. Локалі: en, uk (D129; інші додаватимуться пізніше). Словники — з `xitekit-spec/i18n/*.json` (спільне джерело, не копіюється вручну в бекенди).
 
 ### 8.11 Locale
 `POST /_xk/locale {locale}` → `204` + cookie/session; **middleware в ядрі кожного бекенду** застосовує збережену локаль до кожного запиту (не залежить від змонтованого switcher). `shared.xk.locales = [{code,label}]`, `shared.xk.locale`.

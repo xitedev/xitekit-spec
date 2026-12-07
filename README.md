@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: alpha, pre-1.0 (`SPEC_VERSION` is `0.7.0-alpha.22`). The specification may still change; `docs/v1-readiness.md` lists what 1.0 still needs. See `CONTRIBUTING.md` and `SECURITY.md`.
+Status: alpha, pre-1.0 (`SPEC_VERSION` is `0.7.0-alpha.23`). The specification may still change; `docs/v1-readiness.md` lists what 1.0 still needs. See `CONTRIBUTING.md` and `SECURITY.md`.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
@@ -18,7 +18,7 @@ Related repositories:
 - `fixtures/<schema>/{valid,invalid}/` — unit fixtures per schema (and `defs/<def>/` per definition); `fixtures/<schema>/consumer/` — later-minor payloads with unknown keys (D115)
 - `fixtures/access/<case>/` — access scenarios per actor (admin, manager, readonly)
 - `fixtures/search/`, `fixtures/money/`, `fixtures/phone/`, `fixtures/mask/`, `fixtures/widget-query/`, `fixtures/head/` — search, money, phone, mask, widget query and document title cases
-- `i18n/<locale>.json` — shared dictionaries (en, uk, ru, ka)
+- `i18n/<locale>.json` — shared dictionaries (en, uk; D129)
 - `types/index.d.ts` — TypeScript types generated from `schema/`
 - `docs/fixtures.md` — fixture layout and conventions for expected output
 - `docs/columns.md` — column primitives and the legacy presets they replace

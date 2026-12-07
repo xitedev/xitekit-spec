@@ -2,7 +2,7 @@ import { basename, join } from "node:path";
 import { listFiles, loadJson, loadSchemas, rel, resolveRef, root } from "./lib.mjs";
 
 const i18nDir = join(root, "i18n");
-const LOCALES = ["en", "uk", "ru", "ka"];
+const LOCALES = ["en", "uk"];
 const PLACEHOLDER = /\{([a-z][a-zA-Z0-9_]*)\}/g;
 
 let failed = 0;

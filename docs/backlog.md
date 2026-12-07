@@ -24,7 +24,7 @@ Read `SPEC_VERSION`, `CHANGELOG.md` and `docs/v1-readiness.md` for the current v
 
 Walk the whole `git diff origin/main...HEAD` against this list before every hand-off and before every push.
 
-1. **Contract.** Follow `SPEC_VERSION` on `main` and every decision merged in `docs/decisions.md`. Do not silently diverge. A payload that validated before must keep validating, or the change is marked Breaking in `docs/versioning.md` and `CHANGELOG.md`. Update every place a rule appears: `docs/decisions.md`, `docs/security.md`, the overview in `docs/02-schema-contract.md` where it states the rule, `docs/dashboard.md`, `docs/detail.md`, `docs/fixtures.md`, schemas, fixtures, case DSL, checkers and their gates, i18n in all four locales (`en`, `uk`, `ru`, `ka`), generated `types/`, `SPEC_VERSION` / `$id` / `package.json` / `CHANGELOG.md` when the version changes.
+1. **Contract.** Follow `SPEC_VERSION` on `main` and every decision merged in `docs/decisions.md`. Do not silently diverge. A payload that validated before must keep validating, or the change is marked Breaking in `docs/versioning.md` and `CHANGELOG.md`. Update every place a rule appears: `docs/decisions.md`, `docs/security.md`, the overview in `docs/02-schema-contract.md` where it states the rule, `docs/dashboard.md`, `docs/detail.md`, `docs/fixtures.md`, schemas, fixtures, case DSL, checkers and their gates, i18n in both locales (`en`, `uk`; D129), generated `types/`, `SPEC_VERSION` / `$id` / `package.json` / `CHANGELOG.md` when the version changes.
 2. **URLs.** Same-origin rules stay intact (`localHref`, `navHref`, `endpoint`). No new open redirect. Computed targets stay `endpoint + "/" + encodeURIComponent(String(key))` (D25).
 3. **Secrets and XSS.** No password or secret echo in fixtures, examples, or error bodies. Fixture data is synthetic only (`example.test`, never real people or tenants).
 4. **Names.** No private application, company, host, or person names in this public repository or in the PR body. Say "a downstream app".
@@ -254,7 +254,7 @@ Out of scope: Vue and Rust implementations (they get their own tasks after this 
 
 ### Acceptance criteria
 
-- `npm run check` is green. New schemas have valid and invalid fixtures. `check:gates` covers every new checker rule. All four locale files contain any new dictionary keys.
+- `npm run check` is green. New schemas have valid and invalid fixtures. `check:gates` covers every new checker rule. Both locale files (`en`, `uk`; D129) contain any new dictionary keys.
 - `docs/decisions.md`, `docs/dashboard.md`, `docs/02-schema-contract.md`, `docs/fixtures.md`, `CHANGELOG.md`, and `docs/versioning.md` (if `SPEC_VERSION` changes) tell the same story. Generated `types/` are committed and `check:types` is clean.
 - No previously valid fixture changes verdict. If a previously valid payload becomes invalid, it is explicitly Breaking and the version bump follows `docs/versioning.md`.
 - A backend author can implement the page and the lazy stat from the docs and schemas alone; a renderer author can render them without guessing status codes or prop names.

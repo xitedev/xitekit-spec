@@ -660,7 +660,7 @@ A renderer SHOULD tell the user that parameters of the address were not applied:
 
 **Why.** A bookmark or a hand-edited URL that silently shows another list than asked for looks like a bug; a quiet notice explains it without blocking the table. The keys move from a renderer dictionary into the shared ones, so every renderer and the server-side i18n prop use the same text.
 
-`check:i18n` checks the four locales and the `{param}` placeholder. The `ignored` description of `table-data.schema.json` points to the notice.
+`check:i18n` checks the catalog locales (en and uk since D129) and the `{param}` placeholder. The `ignored` description of `table-data.schema.json` points to the notice.
 
 ### D45. Values of a `select` field
 
@@ -2248,7 +2248,7 @@ Renderers and backends already used an Inertia component `XitekitError` for HTTP
 
 D69 item 8 asked for one answer to every unresolvable token, but the message text was the server's own, so a case could not pin that two refusals are identical, and the access cases had no upload at all. Additive: one catalog key, one optional `accept` in the case DSL, one required access case.
 
-1. **Message.** Every token a save cannot use (unknown, malformed, expired, already used, issued in another login session, to another actor, form or field) is refused with `422` and the message `form.validation.upload_invalid` (all four catalogs) under the key D69 item 8 names, with no `{attribute}` and nothing else in the body. The same body for every cause is what makes the refusal no oracle; a server MAY log the cause, never the token.
+1. **Message.** Every token a save cannot use (unknown, malformed, expired, already used, issued in another login session, to another actor, form or field) is refused with `422` and the message `form.validation.upload_invalid` (en and uk, D129) under the key D69 item 8 names, with no `{attribute}` and nothing else in the body. The same body for every cause is what makes the refusal no oracle; a server MAY log the cause, never the token.
 2. **Upload answer.** `201` carries `Cache-Control: no-store`, as D73 item 5, D81 and D99 already ask for answers that carry or depend on a handle. A server sends `name`, `mime` and `size` (D69 item 4 keeps them optional for clients; a conforming server fills them, so the case pins them).
 3. **Case.** Required case `access/upload-token`: the order of D69 item 2 (`400`, `404` for an unknown field (a hidden one answers the same; not pinned here), `403` without the form's save ability or for a readonly field), the type detected from the content (an SVG with a script sent as `image/png` is a `422`), one attach per token, a reused token, a forged token, a malformed token and a token issued before a new login session (`restart`) refused alike, and a readonly field ignoring its value. `check:cases` replays it with an upload oracle (`docs/fixtures.md`).
 
@@ -2256,11 +2256,17 @@ D69 item 8 asked for one answer to every unresolvable token, but the message tex
 
 **Behaviour to adopt.** Servers use the new key for every unusable token and add `no-store` to the upload answer; nothing changes for renderers, which show the message under the field as any `422`.
 
+### D129. Catalog locales en and uk (XIT-273)
+
+Owner decision (2026-12-07): the shared dictionaries ship in `en` and `uk` only; `i18n/ru.json` and `i18n/ka.json` are removed (renderers dropped them too, XIT-231), and other locales come later. `check:i18n` checks the two. Earlier decisions that say "all four locales" now mean `en` and `uk`; new keys go into both. An application that needs another locale ships its own catalog with every key and placeholder of `en.json`; the conformance texts of the cases stay the `en` catalog (D102). Q21 is narrowed to the `uk` review.
+
+**Behaviour to adopt.** Backends and renderers that bundled `ru` or `ka` from this repository drop them or keep them as application catalogs; a locale without a catalog falls back to `en` as before. No schema or payload change.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
 
-From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), ~~**Q16**~~ (who issues and rotates `state.token`; resolved by D66), ~~**Q18**~~ (`tags` and `text_list` as string arrays; resolved by D60), ~~**Q20**~~ (`include=`; resolved by D120), **Q21** (native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
+From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.0 adds `dashboard`, request `headers` and status 400, 0.3.0-alpha.1 status 429, 0.3.0-alpha.2 filter `default`, `table.perPageOptions`, `throttle` and expected response `headers`), ~~**Q16**~~ (who issues and rotates `state.token`; resolved by D66), ~~**Q18**~~ (`tags` and `text_list` as string arrays; resolved by D60), ~~**Q20**~~ (`include=`; resolved by D120), **Q21** (*narrowed by D129:* only the uk review remains; was: native review of ka and ru, and the uk apostrophe; now also the 16 keys added in 0.3.0-alpha.0, including `ui.password.new`, whose "New password" also labels the sign-up password; and the five `ui.table.ignored.*` keys of 0.3.0-alpha.2, D44, whose ka text is a best translation; and `ui.dashboard.no_value` of 0.4.0-alpha.0, D55).
 
 New in 0.2.0-alpha.0:
 

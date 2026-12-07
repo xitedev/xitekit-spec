@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.23] - 2026-12-07
+
+Catalog locales (XIT-273). Data update; no schema or payload change.
+
+- **D129 (owner):** the shared dictionaries ship in `en` and `uk` only; `i18n/ru.json` and `i18n/ka.json` are removed and `check:i18n` checks the two. Other locales come later as application catalogs. Q21 narrowed to the `uk` review.
+
 ## [0.7.0-alpha.22] - 2026-12-07
 
 SEC-2 cases, part 2 (XIT-252). Minor, additive (catalog key, case schema, required case).
