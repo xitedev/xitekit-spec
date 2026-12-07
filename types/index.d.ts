@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.15. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.16. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -2293,6 +2293,10 @@ export type Href1 = string;
  */
 export type Menu = MenuEntry[];
 /**
+ * Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + "/" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key is a JSON number within the IEEE 754 safe range, |n| <= 2^53-1 (`#/$defs/safeInteger`, D57): a larger number reaches a JavaScript client as a different id, so `PUT {endpoint}/{key}` could target another record. An id that can exceed 2^53-1 is sent as a string key of its decimal digits (`"9007199254740993"`), never as a number. A client sends a key back with the JSON type it received.
+ */
+export type Key2 = SafeInteger | string;
+/**
  * Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: "Xitekit"` for every kind (form, table, dashboard, detail; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: ["data"]`) answers the same envelope with `props` reduced to `errors` and, when asked for, `data` (`errors` required since D68) (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.
  */
 export type XitekitPage = InertiaPageEnvelope & {
@@ -3053,7 +3057,7 @@ export interface FormConflictResponse {
   version?: LockVersion;
 }
 /**
- * `POST {endpoint}/resolve` (exactly `endpoint + "/resolve"`, D25) after a field with dependents changed.
+ * `POST {endpoint}/resolve` (exactly `endpoint + "/resolve"`, D25) after a field with dependents changed. `key` (D94): the form's `model.key` when the form edits a stored record, absent otherwise; the server loads the record through the actor's scope and resolves with the load's field rules (order, refusals and the rules without `key` in D70 and D94). Send it only to peers on 0.6.0-alpha.16 or later.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "resolveRequest".
@@ -3061,6 +3065,7 @@ export interface FormConflictResponse {
 export interface FormResolveRequest {
   values: {};
   changed: Name;
+  key?: Key;
 }
 /**
  * Only fields that changed, as full field specs, and value patches (dependent fields cleared).
@@ -4827,6 +4832,7 @@ export interface OptionsRequest {
    * Values of the fields the requesting `async_select` field names in `dependsOn`, as the server decodes them from the query string (D58): `values[<name>]=<v>` for a single value, `values[<name>][]=<v>` once per item for a list, a boolean as `1` or `0` (D32), a safe integer in decimal, `null`, an absent value and an empty list as `values[<name>]=` (empty). Object values (money, phone, translatable, ranges) are not sent. The client sends every `dependsOn` name and no other; the server ignores names the field does not depend on, treats a missing name as empty, validates and scopes each value as it would the field's value, and answers an invalid or out-of-scope dependency value with an empty `items` list, never 422.
    */
   values?: {};
+  key?: Key2;
 }
 /**
  * Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).
