@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **D97** (answers open question 26, XIT-197): created secrets stay one printable value per save answer in 1.0; multi-line material (PEM keys) is not covered and stays on the application's own page under `docs/security.md` §5. No schema change, no new behaviour.
+
 ## [0.6.0-alpha.18] - 2026-12-07
 
 Row-specific confirmation text (D96, XIT-195). Additive.
