@@ -255,7 +255,7 @@ export function dashboardProblems(page) {
       problems.push(...tableProblems(widget.table).map((p) => `widget ${widget.id}: ${p}`));
     }
     if (widget?.type === "stat") problems.push(...statMoneyProblems(`widget ${widget.id}`, widget));
-    if (widget?.type === "chart") problems.push(...chartProblems(`widget ${widget.id}`, widget.data, widget.chart, widget.xType));
+    if (widget?.type === "chart") problems.push(...chartProblems(`widget ${widget.id}`, widget.data, widget.chart, widget.xType), ...chartAxisProblems(`widget ${widget.id}`, widget));
   }
   return problems;
 }
@@ -781,6 +781,12 @@ export function chartProblems(where, data, kind, xType) {
     if (!ascending) problems.push(`${where}: ${xType} labels are not strictly ascending (D78)`);
   }
   return problems;
+}
+
+/** D108: `yMin` below `yMax` on a chart's value axis. */
+export function chartAxisProblems(where, chart) {
+  if (chart?.yMin !== undefined && chart?.yMax !== undefined && compareFigures(chart.yMin, chart.yMax) >= 0) return [`${where}: yMin is not below yMax (D108)`];
+  return [];
 }
 
 /** D79: module ids unique in a palette answer, result ids unique within each module. */

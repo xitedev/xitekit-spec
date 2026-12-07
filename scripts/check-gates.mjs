@@ -1245,6 +1245,44 @@ mustFail("D78: date labels out of order", "schema", [LINE], () => editJson(LINE,
 mustFail("D78: a gauge value above max", "schema", [GAUGE], () => editJson(GAUGE, (chart) => {
   chart.data.value = 500;
 }), "value is outside min and max");
+// D108: value-axis keys only on unstacked line and scatter; yMin below yMax, compared exactly.
+const AXIS = "fixtures/dashboard/defs/chart/valid/line-y-bounds.json";
+mustFail("D108: yMin above yMax by a tiny decimal", "schema", [AXIS], () => editJson(AXIS, (chart) => {
+  chart.yMin = "45.5000001";
+}), "yMin is not below yMax (D108)");
+mustFail("D108: yMin equal to yMax", "schema", [AXIS], () => editJson(AXIS, (chart) => {
+  chart.yMin = chart.yMax;
+}), "yMin is not below yMax (D108)");
+mustFail("D108: axis bounds on a bar chart", "schema", [AXIS], () => editJson(AXIS, (chart) => {
+  chart.chart = "bar";
+}), "expected valid, but failed: dashboard/defs/chart/valid/line-y-bounds.json");
+mustFail("D108: axis bounds on a stacked line", "schema", [AXIS], () => editJson(AXIS, (chart) => {
+  chart.stacked = true;
+}), "expected valid, but failed: dashboard/defs/chart/valid/line-y-bounds.json");
+mustFail("D108: yScale zero with yMax", "schema", [AXIS], () => editJson(AXIS, (chart) => {
+  delete chart.yMin;
+  chart.yScale = "zero";
+}), "expected valid, but failed: dashboard/defs/chart/valid/line-y-bounds.json");
+mustFail("D108: yScale on a gauge", "schema", [GAUGE], () => editJson(GAUGE, (chart) => {
+  chart.yScale = "auto";
+}), "expected valid, but failed: dashboard/defs/chart/valid/gauge.json");
+mustFail("D108: a dashboard line widget with yMin not below yMax", "schema", ["fixtures/dashboard/valid/charts.json"], () =>
+  editJson("fixtures/dashboard/valid/charts.json", (page) => {
+    const widget = page.widgets.find((w) => w.id === "orders-trend");
+    widget.yMin = 30;
+    widget.yMax = 12;
+  }), "widget orders-trend: yMin is not below yMax (D108)");
+mustFail("D108: a detail chart block with yMin not below yMax", "schema", ["fixtures/detail/valid/blocks.json"], () =>
+  editJson("fixtures/detail/valid/blocks.json", (page) => {
+    const block = page.blocks.find((b) => b.id === "revenue");
+    block.chart = "line";
+    block.yMin = "9.5";
+    block.yMax = "9.5";
+  }), "widget revenue: yMin is not below yMax (D108)");
+mustFail("lib: D108 axis check dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("export function chartAxisProblems(where, chart) {", "export function chartAxisProblems(where, chart) {\n  return [];"));
+}, "expected invalid, but passed: dashboard/defs/chart/invalid/y-min-above-y-max.json");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {

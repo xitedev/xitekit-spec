@@ -23,6 +23,7 @@ import {
   filterDefaultProblems,
   caseInputProblems,
   twoFactorResponseProblems,
+  chartAxisProblems,
   chartProblems,
   paletteProblems,
   chromeProblems,
@@ -100,7 +101,7 @@ function payloadProblems(ref, value) {
   // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
   if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value), ...inputNameProblems(value), ...childRefProblems(value)];
   if (ref === "dashboard#/$defs/chartWidgetResponse") return chartProblems("lazy chart", value);
-  if (ref === "dashboard#/$defs/chart") return chartProblems(`chart ${value?.id}`, value?.data, value?.chart, value?.xType);
+  if (ref === "dashboard#/$defs/chart") return [...chartProblems(`chart ${value?.id}`, value?.data, value?.chart, value?.xType), ...chartAxisProblems(`chart ${value?.id}`, value)];
   if (ref === "auth#/$defs/twoFactorResponse") return twoFactorResponseProblems(value);
   if (ref === "shared-props#/$defs/paletteResponse") return paletteProblems(value);
   if (ref === "shared-props") return chromeProblems(value);
