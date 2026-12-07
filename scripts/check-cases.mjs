@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems } from "./lib.mjs";
+import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
@@ -134,6 +134,8 @@ function lintTable(where, schema, rowsFiles) {
         if (masked.has(name) && row.cells[name].v !== null && row.cells[name].masked !== true) {
           fail(at, `row ${row.key} sends an unmasked value for masked column ${name}`);
         }
+        const mask = schema.columns.find((c) => c.name === name)?.mask;
+        if (masked.has(name) && !maskShapeOk(mask, row.cells[name].v)) fail(at, `row ${row.key}: masked cell ${name} does not have the shape of its ${mask?.kind} mask (D113)`);
       }
       if (("buttons" in row) !== rowCommands.size > 0) {
         fail(at, `row ${row.key}: buttons must be present exactly when the table declares row commands`);
@@ -156,6 +158,8 @@ function lintForm(where, form) {
       fail(where, `values has ${name}, which is not a field`);
     } else if (field.masked && value !== null && typeof value !== "string") {
       fail(where, `masked field ${name} must carry the mask string or null`);
+    } else if (field.masked && !maskShapeOk(field.mask, value)) {
+      fail(where, `masked field ${name} does not have the shape of its ${field.mask?.kind} mask (D113)`);
     }
   }
 }

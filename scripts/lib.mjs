@@ -970,3 +970,35 @@ export function totp(secret, step) {
   const number = (mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
   return String(number).padStart(6, "0");
 }
+
+// D113: the mask kinds. The input is the value an unmasked actor would receive: a cell's `v` or a form's
+// `values[name]`, and for a phone value its `number`.
+const BULLETS = "\u2022\u2022\u2022\u2022";
+const FULL_MASK = BULLETS + BULLETS;
+const PHONE_MASK = `${BULLETS} \u2022\u2022`;
+const E164 = /^\+[1-9][0-9]{6,14}$/;
+const TRIM = /^\p{White_Space}+|\p{White_Space}+$/gu;
+/** D113: the masked string a server sends for a raw value; null stays null. */
+export function applyMask(mask, value) {
+  if (value === null) return null;
+  const keep = mask?.keep ?? 0;
+  if (mask?.kind === "phone") {
+    const number = typeof value === "object" && value !== null && !Array.isArray(value) ? value.number : value;
+    if (typeof number !== "string" || !E164.test(number) || keep === 0 || number.length - 1 < keep + 7) return PHONE_MASK;
+    return `${PHONE_MASK} ${number.slice(-keep)}`;
+  }
+  if (mask?.kind !== "partial" || typeof value !== "string") return FULL_MASK;
+  const points = [...value.replace(TRIM, "")];
+  const tail = points.slice(-keep);
+  if (points.length < 2 * keep + 4 || !tail.every((c) => /^[0-9A-Za-z]$/.test(c))) return FULL_MASK;
+  return `${BULLETS} ${tail.join("")}`;
+}
+/** D113: whether a masked string on the wire has the shape its mask allows (table cells and form values). */
+export function maskShapeOk(mask, masked) {
+  if (masked === null) return true;
+  if (typeof masked !== "string") return false;
+  const keep = mask?.keep ?? 0;
+  if (mask?.kind === "phone") return masked === PHONE_MASK || (keep > 0 && new RegExp(`^${PHONE_MASK} [0-9]{${keep}}$`).test(masked));
+  if (mask?.kind === "partial") return masked === FULL_MASK || new RegExp(`^${BULLETS} [0-9A-Za-z]{${keep}}$`).test(masked);
+  return masked === FULL_MASK;
+}

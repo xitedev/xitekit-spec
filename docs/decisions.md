@@ -147,7 +147,7 @@ A protocol step without `body` and `bodyFile` expects no body: empty for 204, 30
 
 ### N8. Mask kinds
 
-Only the `phone` mask is defined (`•••• •• ` plus the last `keep` digits, constant prefix). `email`, `partial` and `full` were described in alpha.1 without vectors and are removed until they come with vectors (new open question 4). Breaking against alpha.1.
+Only the `phone` mask is defined (`•••• •• ` plus the last `keep` digits, constant prefix). `email`, `partial` and `full` were described in alpha.1 without vectors and are removed until they come with vectors (new open question 4). Breaking against alpha.1. *Amended by D113:* `full` and `partial` return with vectors; `email` stays out.
 
 ### Same-origin action URLs (0.3.0-alpha.0)
 
@@ -2035,6 +2035,23 @@ The owner approved one marked breaking release before 1.0 (2026-12-07). It turns
 
 **Why.** Each rule was already normative (a MUST or a SHOULD that the owner made binding) but could not be checked without rejecting payloads that validated. One breaking release before 1.0 collects them, so 1.x starts with the checks in place.
 
+## Mask kinds (0.7.0-alpha.1)
+
+### D113. `full` and `partial` masks (XIT-217, open question 4)
+
+N8 kept only the `phone` mask until other kinds came with vectors. The owner chose `full` and `partial` for 1.0 and no `email` mask (2026-12-07). Additive on the schema: `mask.kind` gains two values, and every mask that validated before still validates.
+
+1. **Input.** A mask applies to the value an unmasked actor would receive: a table cell's `v` or a form's `values[name]` (never `text`, `formatted` or a storage form such as a ciphertext); for a phone value, its `number`. A null value stays null, so a masked actor still learns whether a value exists; a value whose presence is itself sensitive is hidden (§6a.2), not masked. For `full` and `partial`, a value that is not a string (a number, a boolean, a date, a list, a `translatable` map) gets the `full` mask.
+2. **`full`.** Always `••••••••` (eight U+2022), whatever the value, an empty string, `0` and `false` included. No `keep`: nothing of the value, not even its length, leaves the server. The right kind for secrets, tokens, document numbers and any value whose tail identifies it.
+3. **`partial`** (`keep` 1 to 4, required). The value is trimmed of Unicode White_Space (the N3 set; U+FEFF is not in it) and counted in code points, not graphemes, UTF-16 units or bytes. When it has at least `2 × keep + 4` code points and each of its last `keep` code points is an ASCII letter or digit (`[0-9A-Za-z]`), the mask is `•••• ` followed by those `keep` code points; otherwise it is the `full` mask. No other filtering: a tail `6-78` is not `5678`. The tail never carries a combining mark, an emoji fragment, a control or a bidi character. For IBANs, card and account numbers, where the tail lets an actor recognise the record; it still narrows the value, so a short value with `keep` 4 should use `full`.
+4. **`phone`** (`keep` 0 to 8, default 0). The mask is `•••• ••`. When `keep` is at least 1 and the number is an E.164 string (`^\+[1-9][0-9]{6,14}$`, no formatting stripped) with at least `keep + 7` digits (the country code plus four digits stay hidden), a space and its last `keep` digits follow. *This narrows N8*, which kept the tail of any number and left `keep` 0 open. Implementations known today send `keep` 4 on numbers of 11 or more digits, which keep their tail. Non-geographic numbers follow XIT-218.
+5. **All kinds.** The server computes the mask; the raw value never travels (§6a.3, B1). Every prefix is constant. Which form a value gets discloses only whether it met the conditions above (length, an ASCII tail, a valid E.164 number). A renderer shows the masked string as it arrives and derives nothing from it.
+6. **Checks.** `check:vectors` applies the masks of `fixtures/mask/apply/case.json` (case kind `mask`, op `apply`) with a reference implementation (`applyMask` in `scripts/lib.mjs`). `check:cases` checks masked table cells and masked form values of a case against the shape their mask allows (`maskShapeOk`); detail items and diffs carry no mask and are not checked. Schema fixtures `common/defs/mask/valid/{full,partial}.json`, `common/defs/mask/invalid/{full-with-keep,partial-without-keep,partial-keep-zero,partial-keep-five}.json`; `email-kind.json` stays invalid.
+
+**Behaviour to adopt.** Backend libraries offer the `full` and `partial` masks, apply the `phone` rule of item 4, and pass the vectors. Servers send the new kinds only to renderers pinned on 0.7.0-alpha.1 or later (§8.17: `mask` is a closed object, so an older renderer rejects the kind). Renderers accept the new kinds and render the masked string as before. TypeScript consumers narrow `Mask` by `kind` before reading `keep`.
+
+**Why.** `full` is the safe default for secrets; `partial` covers the identifiers people recognise by their tail. The floors, the ASCII-only tail and the constant prefixes keep a mask from revealing short values, lengths or unreadable fragments. `email` would disclose the domain and the first letter, which the owner did not accept.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -2046,7 +2063,7 @@ New in 0.2.0-alpha.0:
 1. **Non-geographic phone numbers.** Rejected for now. Should a later version accept them, and with which `country`: libphonenumber's `001`, or `null`?
 2. ~~Optimistic lock precision.~~ Resolved by D67 (optional opaque `model.version`). Was: `updatedAt` has second precision, so two saves in the same second do not conflict. An opaque `version` or ETag would not have that gap.
 3. ~~Reorder request shape.~~ Resolved by D34: `table.schema.json#/$defs/reorderRequest` as it is (`{op: "up"|"down", key}`, `{op: "order", keys}`, reassigning the existing order values), checked as S9 says.
-4. **Mask kinds beyond phone** (email, partial, full): format and vectors.
+4. ~~Mask kinds beyond phone~~ (email, partial, full). Resolved by D113: `full` and `partial` with vectors; no `email` mask.
 
 New in 0.3.0-alpha.0:
 

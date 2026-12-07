@@ -1514,6 +1514,49 @@ mustFail("D112: bare command fields unchecked", "schema", ["scripts/validate.mjs
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
   writeFileSync(at("scripts/validate.mjs"), text.replace('  if (ref === "command") return Array.isArray(value?.fields) ? secretInputProblems({ fields: value.fields }) : [];\n', ""));
 }, "expected invalid, but passed: command/invalid/bulk-fields-depends-on-password.json");
+// D113: mask kinds and vectors.
+const maskBranch = (schema, kind) => schema.$defs.mask.oneOf.find((b) => b.properties.kind.const === kind);
+mustFail("D113: full mask with keep accepted", "schema", ["schema/common.schema.json"], () => editJson("schema/common.schema.json", (schema) => {
+  maskBranch(schema, "full").properties.keep = { type: "integer" };
+}), "expected invalid, but passed: common/defs/mask/invalid/full-with-keep.json");
+mustFail("D113: partial mask without keep accepted", "schema", ["schema/common.schema.json"], () => editJson("schema/common.schema.json", (schema) => {
+  maskBranch(schema, "partial").required = ["kind"];
+}), "expected invalid, but passed: common/defs/mask/invalid/partial-without-keep.json");
+mustFail("D113: partial keep above 4 accepted", "schema", ["schema/common.schema.json"], () => editJson("schema/common.schema.json", (schema) => {
+  maskBranch(schema, "partial").properties.keep.maximum = 8;
+}), "expected invalid, but passed: common/defs/mask/invalid/partial-keep-five.json");
+const MASK_CASE = "fixtures/mask/apply/case.json";
+const maskVectors = JSON.parse(readFileSync(join(root, MASK_CASE), "utf8")).vectors;
+const maskVector = (name, value, wrong) => {
+  const index = maskVectors.findIndex((v) => JSON.stringify(v.input.value) === JSON.stringify(value));
+  if (index < 0) throw new Error(`no mask vector for ${JSON.stringify(value)}`);
+  mustFail(`D113: ${name}`, "vectors", [MASK_CASE], () => editJson(MASK_CASE, (c) => { c.vectors[index].expected = wrong; }), `${MASK_CASE} vectors[${index}]\n  expected ${JSON.stringify(wrong)}`);
+};
+maskVector("a partial vector keeps a short value", "1234567890A", "•••• 890A");
+maskVector("a partial vector keeps an untrimmed tail", "      abcd", "•••• cd");
+maskVector("a partial vector filters to alphanumerics", "1234567890 56-78", "•••• 5678");
+maskVector("a partial vector keeps a non-ASCII tail", "Иван Петрович", "•••• ич");
+maskVector("a partial vector counts UTF-16 units", "🔑🔑🔑🔑🔑12", "•••• 12");
+maskVector("a phone vector keeps most of a short number", "+4712345678", "•••• •• 5678");
+maskVector("a phone vector strips formatting", "+380 50 123 45 67", "•••• •• 4567");
+maskVector("a full vector treats 0 as null", 0, null);
+maskVector("a full vector shows the length", "x", "•");
+mustFail("D113: partial keep 0 accepted", "schema", ["schema/common.schema.json"], () => editJson("schema/common.schema.json", (schema) => {
+  maskBranch(schema, "partial").properties.keep.minimum = 0;
+}), "expected invalid, but passed: common/defs/mask/invalid/partial-keep-zero.json");
+const D113_MASKED_SCHEMA = "fixtures/access/masked-sort-blocked/expected.readonly.schema.json";
+const maskedColumnAs = (mask) => () => editJson(D113_MASKED_SCHEMA, (schema) => {
+  for (const column of schema.columns) if (column.masked) column.mask = mask;
+});
+mustFail("D113: phone cells under a full mask", "cases", [D113_MASKED_SCHEMA], maskedColumnAs({ kind: "full" }), "does not have the shape of its full mask");
+mustFail("D113: phone cells under a partial mask", "cases", [D113_MASKED_SCHEMA], maskedColumnAs({ kind: "partial", keep: 4 }), "does not have the shape of its partial mask");
+mustFail("D113: a masked cell longer than its keep", "cases", ["fixtures/access/masked-sort-blocked/expected.readonly.filter.rows.json"], () => {
+  const file = "fixtures/access/masked-sort-blocked/expected.readonly.filter.rows.json";
+  writeFileSync(at(file), readFileSync(at(file), "utf8").replace("•••• •• 4567", "•••• •• 34567"));
+}, "does not have the shape of its phone mask");
+mustFail("D113: a masked form value under a full mask", "cases", ["fixtures/access/form-readonly/expected.readonly.schema.json"], () => editJson("fixtures/access/form-readonly/expected.readonly.schema.json", (form) => {
+  for (const field of form.fields) if (field.masked) field.mask = { kind: "full" };
+}), "does not have the shape of its full mask");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {
