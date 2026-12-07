@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.23] - 2026-12-07
+
+Live validation as a required access case (D102, XIT-199). No shape changes; a server now always resolves a sent `key` through the scope on a form that can edit a record (the MAY skip of D70 item 4 and D94 item 5 is withdrawn).
+
+### Added
+
+- **D102:** `check:cases` checks every `POST {form.endpoint}/validate` step (D70): with `key`, the record through the actor's scope first (`404` for an outside, unknown or malformed key), then the form's `save` ability (`403`); `{errors: {}}` for a field the actor's save would not write (absent, masked, readonly, unknown), whatever was sent; for a writable field, `422` with the catalog's message under exactly that field when the DSL rules refuse the value, `{errors: {}}` otherwise. Required access case `access/validate-scope` (gated).
+
+### Behaviour to adopt
+
+- **D102:** backends resolve a sent `key` through the scope on `/validate`, `/resolve` and field options of a form that can edit a record, even without record-aware rules (only `/validate` is checked by a case; `/resolve` and options `key` stay SEC-1), and pass `access/validate-scope`.
+
 ## [0.6.0-alpha.22] - 2026-12-07
 
 Options scoping as a required access case (D101, XIT-199). Additive to the case DSL.
