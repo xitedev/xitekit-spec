@@ -72,6 +72,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | D72 page handler echoes the query unchanged; app parameters never start with `{id}[` | Review-only (accepted); a case could pin the echo. |
 | D17 widget table ids distinct from page tables across pages | Review-only (accepted): it spans pages. |
 | D78 time buckets evenly spaced; an embedded chart block with no data left out | Checker for the second (detail payload); the first stays review-only. |
+| D108 fitted value axis (no zero crossing, bounds as axis ends) and distinct tick labels | Renderer tests in xitekit-vue; review-only here (accepted). |
 | Search on PostgreSQL and MySQL collations (vectors run on SQLite only) | Package conformance in xitekit-rs and xitekit-php. |
 | Two-factor one-time setup values and codes never logged or kept (`docs/security.md` §9) | Review-only (accepted). |
 | `docs/security.md` §8 renderer duties (no persistence of handles, escaping, fail closed) | Renderer tests in xitekit-vue; review-only here (accepted). |

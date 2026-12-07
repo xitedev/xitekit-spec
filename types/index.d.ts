@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.28. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.29. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1583,7 +1583,7 @@ export type Key1 = SafeInteger | string;
  */
 export type GridSize3 = number;
 /**
- * D78: a chart widget (also a detail block, D77). `title` is required (the accessible name). Exactly one of `data` (embedded) and `url` (lazy, loaded like a lazy stat, D56, answered with `#/$defs/chartWidgetResponse`); `refreshMs` only with `url`. `stacked` only on `line`, `area`, `bar` and `bar_horizontal`; `xType` only on category charts; `xUnit` only with `xType` `date` or `datetime` (`hour` only with `datetime`); `xLabel` and `yLabel` only on line, area, bars and scatter. Values are computed in the actor's scope; a chart whose figures derive from values the actor would only see masked or not at all is absent. Labels, series labels and tooltips are plain text rendered escaped; colors are tokens.
+ * D78: a chart widget (also a detail block, D77). `title` is required (the accessible name). Exactly one of `data` (embedded) and `url` (lazy, loaded like a lazy stat, D56, answered with `#/$defs/chartWidgetResponse`); `refreshMs` only with `url`. `stacked` only on `line`, `area`, `bar` and `bar_horizontal`; `xType` only on category charts; `xUnit` only with `xType` `date` or `datetime` (`hour` only with `datetime`); `xLabel` and `yLabel` only on line, area, bars and scatter; `yScale`, `yMin` and `yMax` only on unstacked line and scatter charts, `yMin` not with `yScale: "zero"` (D108). Values are computed in the actor's scope; a chart whose figures derive from values the actor would only see masked or not at all is absent. Labels, series labels and tooltips are plain text rendered escaped; colors are tokens.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "chart".
@@ -1632,6 +1632,18 @@ export type DashboardChart = {
    * Axis title of the value (or scatter y) axis, plain text.
    */
   yLabel?: PlainText;
+  /**
+   * D108: where the value axis of an unstacked `line` or `scatter` chart starts. `auto` (the default) fits the axis to the data and to `yMin`/`yMax`, never extending it to zero for its own sake (it includes zero when the data or a bound crosses it), so 41 to 45 is not drawn as a flat line on a zero-based axis; `zero` always includes zero and covers every value, with an optional positive `yMax`. Bars, areas and stacked lines always include zero, so they never carry these keys; radar, part-of-whole charts and gauges have no such axis. The keys sit on the widget, never in a lazy answer.
+   */
+  yScale?: "auto" | "zero";
+  /**
+   * A figure: a safe integer or a canonical decimal string (D68).
+   */
+  yMin?: SafeInteger | Decimal;
+  /**
+   * A figure: a safe integer or a canonical decimal string (D68).
+   */
+  yMax?: SafeInteger | Decimal;
 };
 /**
  * D78: the ten base chart types. Category charts (`line`, `area`, `bar`, `bar_horizontal`, `radar`) plot `series[].values` against `labels`; part-of-whole charts (`pie`, `donut`, `funnel`) plot one series against `labels`; `scatter` plots `series[].points`; `gauge` shows one `value` between `min` and `max`.
@@ -11776,7 +11788,7 @@ export interface LazyTableWidget {
   url: WidgetUrl;
 }
 /**
- * D78: how the renderer formats values on axes, tooltips and the table view with the locale's `Intl.NumberFormat`: `number` (the default, also for `{}`), `percent` (the value is already a percentage, `12.5` shows as 12.5 %), or `money` with an ISO 4217 `currency` (values are amounts in currency units as canonical chart figures, `"1250.5"`, not money amounts at the currency scale; the renderer shows the currency's own fraction digits and ignores `decimals`). `decimals` fixes the fraction digits for `number` and `percent` (0 to 6); without it the renderer's default applies. Axes MAY use compact notation; tooltips and the table view never do. On `scatter` the format applies to `y`; `x` is a plain number.
+ * D78: how the renderer formats values on axes, tooltips and the table view with the locale's `Intl.NumberFormat`: `number` (the default, also for `{}`), `percent` (the value is already a percentage, `12.5` shows as 12.5 %), or `money` with an ISO 4217 `currency` (values are amounts in currency units as canonical chart figures, `"1250.5"`, not money amounts at the currency scale; the renderer shows the currency's own fraction digits and ignores `decimals`). `decimals` fixes the fraction digits for `number` and `percent` (0 to 6); without it, tooltips and the table view use the renderer's default. Axis ticks (D108) never repeat a label: with `decimals` (or the currency's digits for `money`) the tick step is a multiple of that precision; without it, ticks show the fewest fraction digits (at most 6) that keep adjacent labels distinct, so 41.5, 42, 42.5 are not all shown as 42; when that is not enough, the renderer draws fewer ticks, but always at least two distinct labels, adding fraction digits on the axis only when `decimals` cannot give two. Axes MAY use compact notation while every formatted tick stays distinct; tooltips and the table view never do. On `scatter` the format applies to `y`; `x` is a plain number.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "chartFormat".

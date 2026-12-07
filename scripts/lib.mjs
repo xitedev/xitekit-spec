@@ -255,7 +255,7 @@ export function dashboardProblems(page) {
       problems.push(...tableProblems(widget.table).map((p) => `widget ${widget.id}: ${p}`));
     }
     if (widget?.type === "stat") problems.push(...statMoneyProblems(`widget ${widget.id}`, widget));
-    if (widget?.type === "chart") problems.push(...chartProblems(`widget ${widget.id}`, widget.data, widget.chart, widget.xType));
+    if (widget?.type === "chart") problems.push(...chartProblems(`widget ${widget.id}`, widget.data, widget.chart, widget.xType), ...chartAxisProblems(`widget ${widget.id}`, widget));
   }
   return problems;
 }
@@ -780,6 +780,14 @@ export function chartProblems(where, data, kind, xType) {
     }
     if (!ascending) problems.push(`${where}: ${xType} labels are not strictly ascending (D78)`);
   }
+  return problems;
+}
+
+/** D108: `yMin` below `yMax` on a chart's value axis; a zero-based axis takes only a positive `yMax`. */
+export function chartAxisProblems(where, chart) {
+  const problems = [];
+  if (chart?.yMin !== undefined && chart?.yMax !== undefined && compareFigures(chart.yMin, chart.yMax) >= 0) problems.push(`${where}: yMin is not below yMax (D108)`);
+  if (chart?.yScale === "zero" && chart?.yMax !== undefined && compareFigures(chart.yMax, 0) <= 0) problems.push(`${where}: yMax with yScale zero is not above zero (D108)`);
   return problems;
 }
 
