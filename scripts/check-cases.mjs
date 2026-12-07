@@ -1119,6 +1119,78 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   }
 }
 
+/**
+ * D74, D82, D132: a run id answers its progress poll and its private channel only for the actor
+ * and login session that started the run; an unknown run and a run of an earlier login session
+ * are the same 404 (poll) or 403 (channel).
+ */
+function lintRuns(where, input, request, actorName, actor, protocol, manifest) {
+  const required = manifest?.id === "access/action-per-row-policy";
+  if (required && !input.realtime) fail(where, "the required case access/action-per-row-policy declares realtime (D132)");
+  const endpoint = input.table?.endpoint;
+  if (!endpoint) return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const issued = new Map();
+  const seen = new Set();
+  let session = 0;
+  let started = false;
+  const progress = new Map();
+  let current;
+  const runOf = (raw) => {
+    const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(raw);
+    current = whole?.[1];
+    if (!whole || !issued.has(whole[1])) return "unknown";
+    return issued.get(whole[1]) === session ? "own" : "session";
+  };
+  const cache = (answer) => Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
+  for (const step of request.steps) {
+    if (step.restart) session += 1;
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    const path = pathOf(step.url);
+    const expect = (ok, what, tag) => {
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D74, D82, D132)`);
+      seen.add(tag);
+    };
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+    if (answer.schema === "command.schema.json#/$defs/runStarted" && answer.status === 200) {
+      started = true;
+      for (const [name, from] of Object.entries(answer.capture ?? {})) {
+        if (from !== "/runId") continue;
+        issued.set(name, session);
+        progress.set(name, answer.body?.progress);
+      }
+      if (input.realtime && !Object.values(answer.capture ?? {}).includes("/runId")) fail(where, `step ${step.id}: a case with realtime captures the runId of every run it starts (D132)`);
+      continue;
+    }
+    const runsPrefix = `${endpoint}/actions/runs/`;
+    if (step.method === "GET" && path.startsWith(runsPrefix)) {
+      const kind = runOf(decodeURIComponent(path.slice(runsPrefix.length)).replace(/%7B/gi, "{").replace(/%7D/gi, "}"));
+      const finished = progress.get(current);
+      if (kind === "own") expect(answer.status === 200 && answer.schema === "command.schema.json#/$defs/runProgress" && (!finished?.finished || canonical(answer.body) === canonical(finished)) && cache(answer) === "no-store", "200 with the run's progress and no-store (the run's own actor and login session)", "200-poll");
+      else expect(answer.status === 404 && bare, `a bare 404 (a run ${kind === "unknown" ? "never issued to this actor" : "of an earlier login session"})`, `404-poll-${kind}`);
+      continue;
+    }
+    if (input.realtime && step.method === "POST" && path === input.realtime.auth) {
+      const channel = String(step.body?.channel_name ?? "");
+      if (!channel.startsWith("private-xk.run.")) {
+        expect(answer.status === 403 && bare, "a bare 403 (not a run channel of this actor: another name, prefix or kind)", "403-channel-other");
+        continue;
+      }
+      const kind = runOf(channel.slice("private-xk.run.".length));
+      if (kind === "own") expect(answer.status === 200 && canonical(answer.ignore ?? []) === canonical(["/auth"]) && typeof answer.body?.auth === "string" && cache(answer) === "no-store", "200 {auth} with /auth ignored and no-store (the run's own actor and login session)", "200-channel");
+      else expect(answer.status === 403 && bare, `a bare 403 (a run ${kind === "unknown" ? "never issued to this actor" : "of an earlier login session"})`, `403-channel-${kind}`);
+    }
+  }
+  if (!required) return;
+  const runner = (input.table.commands ?? []).some((c) => c.scope === "bulk" && (actor.abilities ?? []).includes(c.ability));
+  if (runner && !started) fail(where, `${actorName} holds a bulk command's ability, so the case starts a run for them (D132)`);
+  if (!seen.has("403-channel-other")) fail(where, `the run case pins a bare 403 for a channel name that is not a run channel for ${actorName}; missing ["403-channel-other"] (D132)`);
+  const need = started ? ["200-poll", "404-poll-unknown", "404-poll-session", "200-channel", "403-channel-unknown", "403-channel-session"] : ["404-poll-unknown", "403-channel-unknown"];
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the run case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D132)`);
+}
+
 function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
   if (manifest?.id === "access/validate-scope" && (!input.form || !input.resource || !input.scope?.where?.length)) fail(where, "the validate case declares a form, a resource and a scope (D102)");
   const form = input.form;
@@ -3158,6 +3230,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintRuns(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintChild(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);

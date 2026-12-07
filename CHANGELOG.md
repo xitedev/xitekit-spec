@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.26] - 2026-12-07
+
+SEC-2 cases, part 5 (XIT-252). Minor, additive (case schema, required case steps).
+
+- **D132:** case input `realtime {auth}` (the broadcast auth endpoint). `access/action-per-row-policy` now captures the run id and pins the run poll (`runProgress`, else one bare `404` for an unknown or earlier-session run) and the `private-xk.run.{runId}` subscription (`200 {auth}`, else `403`), both only for the actor and login session that started the run.
+
 ## [0.7.0-alpha.25] - 2026-12-07
 
 SEC-2 cases, part 4 (XIT-252). Minor, additive (case schema, required case).

@@ -2285,6 +2285,17 @@ D73 fixed the parent handle's binding and one answer for every unusable handle, 
 
 **Behaviour to adopt.** None beyond D73; servers that implement child forms must pass the case.
 
+### D132. Run polls and run channels in the access cases (XIT-252)
+
+D74 bound a run to the actor and login session that started it and D82 authorized its private channel on the same terms, but no case exercised either. Additive: case DSL `realtime {auth}` and new steps in the required case `access/action-per-row-policy`; no wire change.
+
+1. **Poll.** `GET {endpoint}/actions/runs/{runId}` answers the run's `runProgress` with `no-store` to the actor and login session that started it, and the same bare `404` for an unknown run and for a run of an earlier login session.
+2. **Channel.** The broadcast auth endpoint (D82 item 1) answers `200 {auth}` with `no-store` for `private-xk.run.{runId}` on the same terms, and a bare `403` otherwise (another name, a `presence-` or public form, a suffix), before the socket ever joins; the signature covers `socket_id:channel_name` and nothing else. The case sends `{socket_id, channel_name}` as JSON with the session's CSRF token (the runner adds it to every step); browser clients often send the same fields form-encoded, which the server accepts alike.
+
+**Not yet checked.** Another actor's run (the cases run each actor on its own seed, so a run id cannot cross actors), the notifications channel (`settings.channel`), event payloads and rates, and ending subscriptions on sign-out stay review items. A run id of at least 128 bits, the `auth` value's shape (`<key>:<64 hex>`, never a secret), malformed `socket_id` values and form-encoded bodies are review items too.
+
+**Behaviour to adopt.** None beyond D74 and D82; the test adapter must expose the broadcast auth endpoint.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

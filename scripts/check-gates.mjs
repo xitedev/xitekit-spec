@@ -1253,6 +1253,51 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-252 part 5: run polls and run channels (D74, D82, D132).
+const RN = "fixtures/access/action-per-row-policy/";
+mustFail("D132: a run poll answered in a new login session", "cases", [`${RN}expected.admin.protocol.json`], () => editJson(`${RN}expected.admin.protocol.json`, (protocol) => {
+  const own = protocol.steps.find((s) => s.id === "run-poll");
+  Object.assign(protocol.steps.find((s) => s.id === "run-poll-new-session"), { status: 200, schema: own.schema, body: own.body });
+}), "of an earlier login session");
+mustFail("D132: a run channel authorized in a new login session", "cases", [`${RN}expected.manager.protocol.json`], () => editJson(`${RN}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "run-channel-new-session"), { status: 200, body: { auth: "x" }, ignore: ["/auth"] });
+}), "of an earlier login session");
+mustFail("D132: an unknown run channel authorized", "cases", [`${RN}expected.readonly.protocol.json`], () => editJson(`${RN}expected.readonly.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "run-channel-unknown"), { status: 200, body: { auth: "x" }, ignore: ["/auth"] });
+}), "never issued to this actor");
+mustFail("D132: an unknown run poll answers 403", "cases", [`${RN}expected.admin.protocol.json`], () => editJson(`${RN}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "run-poll-unknown").status = 403;
+}), "bare 404");
+mustFail("D132: the run poll differs from the finished run", "cases", [`${RN}expected.manager.protocol.json`], () => editJson(`${RN}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "run-poll").body.done = 0;
+}), "the run's progress");
+mustFail("D132: the run id is not captured", "cases", [`${RN}expected.admin.protocol.json`], () => editJson(`${RN}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "run").capture;
+}), "captures the runId");
+mustFail("D132: a presence-form channel authorized", "cases", [`${RN}expected.admin.protocol.json`], () => editJson(`${RN}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "run-channel-presence"), { status: 200, body: { auth: "x" }, ignore: ["/auth"] });
+}), "not a run channel");
+mustFail("D132: a run poll without no-store", "cases", [`${RN}expected.manager.protocol.json`], () => editJson(`${RN}expected.manager.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "run-poll").headers;
+}), "and no-store (the run's own");
+mustFail("D132: an own run channel refused", "cases", [`${RN}expected.admin.protocol.json`], () => editJson(`${RN}expected.admin.protocol.json`, (protocol) => {
+  const step = protocol.steps.find((s) => s.id === "run-channel");
+  for (const key of ["body", "ignore", "headers"]) delete step[key];
+  step.status = 403;
+}), "200 {auth}");
+mustFail("D132: the run is no longer started", "cases", [`${RN}request.json`, `${RN}expected.admin.protocol.json`, `${RN}expected.manager.protocol.json`, `${RN}expected.readonly.protocol.json`], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${RN}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "run");
+  });
+}, "starts a run for them");
+mustFail("D132: the case drops realtime", "cases", [`${RN}input.json`], () => editJson(`${RN}input.json`, (input) => {
+  delete input.realtime;
+}), "declares realtime");
+mustFail("D132: the case drops its session steps", "cases", [`${RN}request.json`, `${RN}expected.admin.protocol.json`, `${RN}expected.manager.protocol.json`, `${RN}expected.readonly.protocol.json`], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${RN}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => !s.id.endsWith("-new-session"));
+  });
+}, "404-poll-session");
 // XIT-252 part 4: child-form handles (D73, D131).
 const CH = "fixtures/access/child-handle/";
 mustFail("D131: a forged parent handle loads the child", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
