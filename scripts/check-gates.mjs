@@ -1106,7 +1106,7 @@ mustFail("lib: D25 update-target rule dropped", "schema", ["scripts/lib.mjs"], d
   "expected invalid, but passed: form/invalid/model-target-too-long.json");
 mustFail("validate: D25 update-target rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
 }, "expected invalid, but passed: page/invalid/form-model-target-too-long.json");
 // Expected to pass: without the two length fixtures, every other D25 fixture is also rejected by the
 // endpoint pattern, so dropping the semantic check alone changes no verdict.
@@ -1120,7 +1120,7 @@ mustPass("D25: semantic check dropped and the length fixtures removed (the endpo
 // D73: fillFrom names a field of the same form that may travel as fill.
 mustFail("validate: D73 child ref rule dropped", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(value), ...childRefProblems(value)];", "...inputNameProblems(value)];"));
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(value), ...childRefProblems(value), ...authIdentifierProblems(value)];", "...inputNameProblems(value)];"));
 }, "expected invalid, but passed: form/invalid/child-fill-from-");
 
 mustFail("validate: D73 child ref placement rule dropped", "schema", ["scripts/validate.mjs"], () => {
@@ -1129,7 +1129,7 @@ mustFail("validate: D73 child ref placement rule dropped", "schema", ["scripts/v
 }, "expected invalid, but passed: command/invalid/row-modal-parent.json");
 mustFail("validate: D73 child ref rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(payload), ...childRefProblems(payload)];", "...inputNameProblems(payload)];"));
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload)];", "...inputNameProblems(payload)];"));
 }, "expected invalid, but passed: page/invalid/form-child-fill-from-unknown.json");
 
 mustFail("lib: D95 keyless placement rule dropped", "schema", ["scripts/lib.mjs"], () => {
@@ -1286,6 +1286,36 @@ mustFail("lib: D108 axis check dropped", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("export function chartAxisProblems(where, chart) {", "export function chartAxisProblems(where, chart) {\n  return [];"));
 }, "expected invalid, but passed: dashboard/defs/chart/invalid/y-min-above-y-max.json");
+// D109: phone as the account identifier; one-time codes never echoed.
+const PHONE_LOGIN = "fixtures/auth/valid/login-phone.json";
+const OTP = "fixtures/auth/valid/otp.json";
+mustFail("D109: a phone login form that also asks for the email", "schema", [PHONE_LOGIN], () => editJson(PHONE_LOGIN, (form) => {
+  form.fields.unshift({ autocomplete: "username", inputType: "email", name: "email", type: "text" });
+  form.values.email = "";
+}), "auth.login names the account by both email and phone (D109)");
+mustFail("D109: the phone identifier as a text input", "schema", [PHONE_LOGIN], () => editJson(PHONE_LOGIN, (form) => {
+  form.fields[0] = { autocomplete: "tel", inputType: "text", name: "phone", type: "text" };
+  form.values.phone = "";
+}), "auth.login input phone is not a phone field (D109)");
+mustFail("D109: an echoed one-time code", "schema", [OTP], () => editJson(OTP, (form) => {
+  form.values.code = "000000";
+}), "one-time codes are never echoed (D109)");
+mustFail("D109: an echoed reset code", "schema", ["fixtures/auth/valid/reset-phone-code.json"], () =>
+  editJson("fixtures/auth/valid/reset-phone-code.json", (form) => {
+    form.values.code = "000000";
+  }), "one-time codes are never echoed (D109)");
+mustFail("D109: an auth.otp form without its code input", "schema", [OTP], () => editJson(OTP, (form) => {
+  form.fields[0].name = "pin";
+  form.values = { pin: "" };
+}), "auth.otp has no code input with autocomplete one-time-code (D109)");
+mustFail("D109: auth.otp dropped from the preset list", "schema", ["schema/form.schema.json"], () => {
+  const text = readFileSync(at("schema/form.schema.json"), "utf8");
+  writeFileSync(at("schema/form.schema.json"), text.replace('"auth.otp",\n', ""));
+}, "expected valid, but failed: auth/valid/otp.json");
+mustFail("lib: D109 identifier check dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("export function authIdentifierProblems(form) {", "export function authIdentifierProblems(form) {\n  return [];"));
+}, "expected invalid, but passed: auth/invalid/login-email-and-phone.json");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {

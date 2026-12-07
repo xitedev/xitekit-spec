@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0-alpha.30] - 2026-12-07
+
+Phone as the account identifier (D109, XIT-210 part 1). Additive: a new preset, catalog keys and `check:schema` rules; email-only applications change nothing.
+
+### Added
+
+- **D109:** preset `auth.otp` (the one-time-code page); catalog keys `auth.field.phone`, `auth.otp.title`, `auth.otp.submit`, `auth.otp.sent`, `auth.otp.invalid` (en, uk, ru, ka).
+- **D109:** `auth.login`, `auth.register`, `auth.forgot` and `auth.reset` may carry a `phone` field in place of `email`. The flows are password sign-in by phone, sign-in by code, phone sign-up (never signs in before the code, which sets the password) and reset by code.
+- **D109:** `check:schema` (`authIdentifierProblems`, gated): an `auth.*` form never carries both `email` and `phone`; `phone` is a phone field; `auth.otp` has a `one-time-code` `code` input; one-time code inputs on `auth.*` forms are never echoed.
+
+### Behaviour to adopt
+
+- **D109:** renderers know `auth.otp` and the `phone` label. Backends that offer phone accounts follow the code rules (CSPRNG, at least 6 digits, 10 minutes, single-use, bound to number, purpose and session, 5 tries, hashed, never logged), the silent per-number sending limits, and a pluggable sender with a test fake.
+
 ## [0.6.0-alpha.29] - 2026-12-07
 
 Chart value axis: a fitted baseline for lines and scatter, and tick precision (D108). Existing unstacked line and scatter charts are drawn on a fitted axis once the renderer moves to this version; on the wire only optional keys are added.

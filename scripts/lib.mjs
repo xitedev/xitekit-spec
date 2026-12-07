@@ -358,10 +358,14 @@ export function passwordFieldNames(fields) {
 
 const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor"]);
 
-/** D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input. */
+/**
+ * D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input.
+ * D109: on every other `auth.*` form, `code` and every `one-time-code` input.
+ */
 export function oneTimeFieldNames(form) {
-  if (!TWO_FACTOR_PRESETS.has(form?.preset)) return [];
-  const names = new Set(["code", "recovery_code"]);
+  const twoFactor = TWO_FACTOR_PRESETS.has(form?.preset);
+  if (!twoFactor && !(typeof form?.preset === "string" && form.preset.startsWith("auth."))) return [];
+  const names = new Set(twoFactor ? ["code", "recovery_code"] : ["code"]);
   for (const field of Array.isArray(form.fields) ? form.fields : []) {
     if (field?.autocomplete === "one-time-code" && typeof field.name === "string") names.add(field.name);
   }
@@ -386,8 +390,29 @@ export function passwordValueProblems(form) {
   for (const name of oneTimeFieldNames(form)) {
     const value = form.values[name];
     if (value !== undefined && value !== null && value !== "") {
-      problems.push(`one-time input ${name} carries a value; two-factor codes are never echoed (D76)`);
+      problems.push(TWO_FACTOR_PRESETS.has(form.preset)
+        ? `one-time input ${name} carries a value; two-factor codes are never echoed (D76)`
+        : `one-time input ${name} carries a value; one-time codes are never echoed (D109)`);
     }
+  }
+  return problems;
+}
+
+/**
+ * D109: an `auth.*` form names the account by `email` or by `phone`, never both; an input named
+ * `phone` there is a `type: "phone"` field; `auth.otp` has a `code` input for the one-time code.
+ */
+export function authIdentifierProblems(form) {
+  if (typeof form?.preset !== "string" || !form.preset.startsWith("auth.")) return [];
+  const fields = Array.isArray(form.fields) ? form.fields : [];
+  const named = (name) => fields.filter((field) => field?.name === name);
+  const problems = [];
+  if (named("email").length > 0 && named("phone").length > 0) problems.push(`${form.preset} names the account by both email and phone (D109)`);
+  for (const field of named("phone")) {
+    if (field?.type !== "phone") problems.push(`${form.preset} input phone is not a phone field (D109)`);
+  }
+  if (form.preset === "auth.otp" && !named("code").some((field) => field?.type === "text" && field.autocomplete === "one-time-code")) {
+    problems.push("auth.otp has no code input with autocomplete one-time-code (D109)");
   }
   return problems;
 }

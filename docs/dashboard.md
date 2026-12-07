@@ -319,7 +319,7 @@ Inertia visits are the primary protocol of preset endpoints (D22). A JSON client
 
 | Submitted by | Answer | The message |
 | --- | --- | --- |
-| an Inertia visit | `303 See Other` to the form page, no `Retry-After` on the redirect | in `props.errors` of the next visit, one string under one key: `email` on `auth.*` presets, a field path the server chooses on other forms (on `profile.*` it SHOULD be the field being submitted, `current_password` for `profile.password`, D50) |
+| an Inertia visit | `303 See Other` to the form page, no `Retry-After` on the redirect | in `props.errors` of the next visit, one string under one key: `email` on `auth.*` presets (`phone` on a phone form and `code` on `auth.otp`, D109), a field path the server chooses on other forms (on `profile.*` it SHOULD be the field being submitted, `current_password` for `profile.password`, D50) |
 | a JSON client (`X-Xitekit: 1`) | `429 Too Many Requests`, `Retry-After` in whole seconds (rounded up, at least 1) | the body `{message}` (`common.schema.json#/$defs/errorBody`) |
 
 No password comes back in either answer (D20). `page/valid/auth-login-throttled.json` is the visit after the 303 (it keeps the email in `values`, which is a SHOULD, D50); `common/defs/errorBody/valid/too-many-attempts.json` a 429 body. The access case `access/rate-limited-submit` runs both answers, `Retry-After` included (D47).
@@ -339,12 +339,15 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | `auth.forgot` | `auth.forgot.title` | `auth.forgot.submit` | `post` |
 | `auth.reset` | `auth.reset.title` | `auth.reset.submit` | `post` |
 | `auth.verify` | `auth.verify.title` | `auth.verify.submit` | `post` |
+| `auth.otp` | `auth.otp.title` | `auth.otp.submit` | `post` |
 | `auth.twofactor` | `auth.twofactor.title` | `auth.twofactor.submit` | `post` |
 | `profile.edit` | `auth.profile.title` | `auth.profile.save` | `post` |
 | `profile.password` | `auth.profile.password` | `auth.profile.update_password` | `post` |
 | `profile.twofactor` | `auth.profile.twofactor` | none: one button per `twoFactor.actions` entry (`auth.profile.twofactor.enable`, `.disable`, `.regenerate`), plain-JSON calls (D76) | `post` |
 
 **Answers that name no account (D106).** `auth.login`, `auth.forgot` and `auth.reset` answer a known and an unknown email alike, with catalog messages: a failed login is `auth.failed` under `email`; every reset-link request is a success with `auth.forgot.sent` (the `message` of the JSON answer, a `success` toast in `xk.notify` after the Inertia redirect), whether or not the link was sent; a reset with a wrong token is `auth.reset.invalid` under `email`. A sign-up never signs in (D107): every accepted sign-up answers with `auth.register.sent` (JSON `message`, or a `success` toast after the redirect to the done page, the login page by default), whether the email was new or not, and the account is finished through the emailed link. `access/account-enumeration` pins them.
+
+**Phone accounts (D109).** An application may name accounts by phone: the `auth.login`, `auth.register` and `auth.forgot` forms then carry a `phone` field (`type: "phone"`, `autocomplete: "tel"`) in place of `email`, never both, and every message that D26, D27, D106 and D107 put under `email` goes under `phone`. Sign-in by code (`auth.login` without a password), a phone sign-up and a phone reset request all answer like a code request: `auth.otp.sent`, redirecting to the code page (`auth.otp`, or `auth.reset` with `code` and a new password for a reset). The code page has a `code` input with `autocomplete: "one-time-code"`, never echoed, and a phone sign-up's code page also asks for the new password. A bad code is `auth.otp.invalid` under `code`, the same for every number. The code rules, the sending limits and the transport are in D109.
 
 **Submit method.** Preset forms have no `model`, so there is no `PUT {endpoint}/{key}` (for a form with a model that target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` and must be a `localHref`, D25): every preset posts `{values}` to its endpoint with `POST`. That includes `profile.edit`, which updates the signed-in actor's own profile at `POST /_xk/profile`; the backend implements `POST` there (`auth/valid/profile-edit.json`). `submit.method: "put"` still validates for compatibility, but backends need not accept it on preset endpoints.
 
@@ -355,7 +358,7 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | a password input (`type: "text"`, `inputType: "password"`) with `autocomplete: "new-password"` (`auth.register`, `auth.reset`, `profile.password`) | `ui.password.new` |
 | the password input named `current_password` (the single canonical name; an input named `currentPassword` is not a match). A renderer SHOULD set `autocomplete="current-password"` itself when the field omits `autocomplete`; if the field sends `autocomplete`, it MUST be `current-password` (D51) | `ui.password.current` |
 | the confirmation input of a field with `confirmation: true` | `ui.password.confirm` |
-| any other field, when the key exists: in the shared dictionaries `code`, `email`, `name`, `password`, `recovery_code`, `remember`, `remember_device`; or a row the server sends in `xk.i18n` for that page | `auth.field.<name>` |
+| any other field, when the key exists: in the shared dictionaries `code`, `email`, `name`, `password`, `phone`, `recovery_code`, `remember`, `remember_device`; or a row the server sends in `xk.i18n` for that page | `auth.field.<name>` |
 
 A `title` or `label` on the wire is server-localized text and always wins.
 
