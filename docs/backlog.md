@@ -2,7 +2,7 @@
 
 Self-sufficient briefs for work that has not started yet. Paste one task into Claude Code (or follow it yourself). Do not treat this file as permission to merge, tag, or publish.
 
-Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-vue), [xitekit-rs](https://github.com/xitedev/xitekit-rs). The PHP package is deferred (see the last row of the index).
+Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-vue), [xitekit-rs](https://github.com/xitedev/xitekit-rs). The PHP package is deferred and not part of the 1.0 gate (see the last row of the index).
 
 ## Current state
 
@@ -63,7 +63,7 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | XIT-174 | SEC-1 subset: access cases for the two-factor endpoints (D76: expired challenge, attempt cap, per-actor throttle, replayed code, no bypass through reset or remember-me, `actions` enforced, enrollment guard) | P1 | — | **Done** in `0.6.0-alpha.13` (D91: case DSL `session`, `at`, `restart`, `factor`, `auth`; seven `access/two-factor-*` cases). Package work: xitekit-rs test adapter and a runner that passes them. |
 | SEC-2 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; cases for upload and media access and child-form handles | P1 | case DSL multipart and nested forms | After D74. |
 | SEC-3 | Package follow-ups of `docs/security.md`: headers, history keys, CORS, the one-time secret dialog, signed media URLs (xitekit-rs, xitekit-vue backlogs) | P1 | — | Now, in the package repositories. |
-| — | xitekit-php | — | — | **Deferred.** Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
+| — | xitekit-php | — | — | **Deferred, not part of the 1.0 gate** (owner 2026-12-07, `docs/v1-readiness.md` exit rule): it conforms to 1.x later by running the same cases. Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
 Priority: **P0** is what a downstream Rust app needs to launch the auth flow and the dashboard (for the spec, that work is XIT-077). **P1** is the next contract slice those apps already workaround. **P2** can wait.
 

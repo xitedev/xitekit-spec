@@ -3,7 +3,7 @@
 > **Status: overview, not normative.** This draft predates most decisions. The normative sources are `schema/*.schema.json`, the fixtures, `docs/decisions.md`, `docs/security.md`, `docs/dashboard.md`, `docs/detail.md` and `docs/fixtures.md`; where this file disagrees with them, they win. Section numbers stay stable because schemas, `case.json` `contract` and decisions cite them.
 
 Мета: **одна** мова опису таблиць і форм між будь-яким бекендом (PHP, Rust) і **одним** Vue-рендерером.
-Джерело правди: репозиторій **`xitekit-spec`** (`schema/*.schema.json`, JSON Schema 2020-12, версіонується semver). Конформність перевіряють фікстури `xitekit-spec/fixtures/**`; **`xitekit-rs`, `xitekit-php` і `xitekit-vue` пінять версію spec (`spec.lock`) і проганяють усі фікстури** (`cargo test`, Pest, Vitest). Шляхи `spec/…` нижче читати як шляхи в `xitekit-spec`.
+Джерело правди: репозиторій **`xitekit-spec`** (`schema/*.schema.json`, JSON Schema 2020-12, версіонується semver). Конформність перевіряють фікстури `xitekit-spec/fixtures/**`; **`xitekit-rs`, `xitekit-php` і `xitekit-vue` пінять версію spec (`spec.lock`) і проганяють усі фікстури** (`cargo test`, Pest, Vitest). Шляхи `spec/…` нижче читати як шляхи в `xitekit-spec`. (xitekit-php — у 1.x, поза гейтом 1.0, XIT-241.)
 
 ## 1. Принципи
 
@@ -286,7 +286,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 - PHP (Pest) будує таблицю/форму з DSL, звіряє схему й `rows` по **кожному актору**.
 - Rust (`cargo test`) робить те саме на тих самих файлах; **побайтово однаковий канонічний JSON** (сортовані ключі) — вимога приймання.
 - Vue (Vitest) рендерить фікстури без бекенду + візуальні снапшоти.
-- Підказка: CI має job «conformance-matrix» (php × rust × vue); дрейф між бекендами = червоний CI.
+- Підказка: CI має job «conformance-matrix» (php × rust × vue); дрейф між бекендами = червоний CI. (xitekit-php приєднується в 1.x, поза гейтом 1.0.)
 
 ## 8. Доповнення v1.1 (рішення Олександра 04.12.2026; закривають прогалини з `analysis/*.md`)
 

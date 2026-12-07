@@ -49,7 +49,7 @@ Every pull request that changes the contract (schema, fixtures, canonical JSON r
 
 ## Compatibility expectations
 
-Implementations (`xitekit-rs`, `xitekit-php`, `xitekit-vue`) consume this repository as data: JSON Schema 2020-12 and fixtures. Which validator library each language uses is not part of this contract.
+Implementations (`xitekit-rs`, `xitekit-vue`, and later `xitekit-php`) consume this repository as data: JSON Schema 2020-12 and fixtures. Which validator library each language uses is not part of this contract.
 
 - A patch must not require implementation code changes (except a pre-release "Behaviour to adopt" change, above).
 - A minor must remain valid for consumers of the previous version of the same major line (or, before 1.0.0, the previous minor unless the changelog marks a break).

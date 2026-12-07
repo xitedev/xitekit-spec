@@ -2007,7 +2007,7 @@ D109 left its rules review-only until the case DSL could express them. This adds
    - The adapter's code generator never issues an all-zero code; the wrong code of every code pair is all zeros (6 to 8 digits).
 4. **Still review-only:** timing, the GET of a code page without a pending request, the per-prefix and global budgets, number changes, the SMS text, a wrong code after a sign-up for an existing number, repeated sign-ups to one new number, and the session binding of a pending request (the pairs run in one session, so the unknown twin's code page could be served by the actor's still pending request). The email-only parts of the sign-in replay (`lintAuth`'s reset token and throttled challenge) do not run in phone cases.
 
-**Behaviour to adopt.** Backend libraries (xitekit-rs, xitekit-php) ship phone accounts (D109) and pass `access/phone-enumeration` with a test adapter that declares the phone presets, the limits and the sender fake, like the two-factor cases. An application that does not offer phone accounts does not enable them; nothing changes for it.
+**Behaviour to adopt.** Backend libraries (xitekit-rs; xitekit-php when it conforms in 1.x) ship phone accounts (D109) and pass `access/phone-enumeration` with a test adapter that declares the phone presets, the limits and the sender fake, like the two-factor cases. An application that does not offer phone accounts does not enable them; nothing changes for it.
 
 **Why.** The sender fake makes "codes only to active accounts" and "no code to an existing number from a sign-up" observable without reading real codes. Pairs keep the D106 method, so one runner covers both identifiers.
 

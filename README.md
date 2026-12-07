@@ -9,7 +9,7 @@ This repository holds **formats, JSON Schema, and fixtures only**. Which validat
 Related repositories:
 
 - https://github.com/xitedev/xitekit-rs
-- https://github.com/xitedev/xitekit-php
+- https://github.com/xitedev/xitekit-php (deferred: conforms to 1.x after the 1.0 release of spec, rs and vue)
 - https://github.com/xitedev/xitekit-vue
 
 ## Layout

@@ -2,9 +2,9 @@
 
 What stands between the current `SPEC_VERSION` (see `SPEC_VERSION`; written at `0.6.0-alpha.15`) and `1.0.0`, with a proposed resolution for each item and who decides it. This is a working checklist (XIT-194), not part of the contract; `docs/decisions.md` stays the record of what is decided, and an item leaves this file when a decision or a merged change closes it.
 
-**Exit rule (owner).** The spec leaves alpha only after the whole xitekit plan is done (the task indexes in `docs/backlog.md` of this repository, xitekit-rs and xitekit-vue) **and** xitekit-php implements it. The `docs/backlog.md` index still says xitekit-php is deferred ("do not start package work"); un-deferring it is an owner call (§6). After `1.0.0` every change that rejects previously valid JSON is a major bump (`docs/versioning.md`), so every such change should land before it.
+**Exit rule (owner, 2026-12-07).** The spec leaves alpha when the whole xitekit plan is done for **xitekit-spec, xitekit-rs and xitekit-vue**: the task indexes of their `docs/backlog.md`, the open items of this document (§1 to §6), a green run of every required access case against xitekit-rs (the reference backend), and green renderer tests in xitekit-vue. **xitekit-php is not part of the 1.0 gate**: it is deferred and conforms to 1.x later by running the same cases. Its gaps are fixed in 1.x as additive changes; a gap that needs a rejected-JSON change waits for 2.0. After `1.0.0` every change that rejects previously valid JSON is a major bump (`docs/versioning.md`), so every such change should land before it.
 
-Legend for **Who**: *spec* = decided in this repository as an additive decision (decision, fixtures, gates, cross-review); *owner* = a product or contract-break call for the owner; *owner (confirm)* = the spec proposes, the owner confirms because `docs/backlog.md` (SPEC-2) names it a product choice; *packages* = work in xitekit-rs, xitekit-vue or xitekit-php.
+Legend for **Who**: *spec* = decided in this repository as an additive decision (decision, fixtures, gates, cross-review); *owner* = a product or contract-break call for the owner; *owner (confirm)* = the spec proposes, the owner confirms because `docs/backlog.md` (SPEC-2) names it a product choice; *packages* = work in xitekit-rs or xitekit-vue (xitekit-php follows in 1.x).
 
 ## 1. Versioning rules that must be settled first
 
@@ -71,7 +71,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | D17 widget table ids distinct from page tables across pages | Review-only (accepted): it spans pages. |
 | D78 time buckets evenly spaced; an embedded chart block with no data left out | Checker for the second (detail payload); the first stays review-only. |
 | D108 fitted value axis (no zero crossing, bounds as axis ends) and distinct tick labels | Renderer tests in xitekit-vue; review-only here (accepted). |
-| Search on PostgreSQL and MySQL collations (vectors run on SQLite only) | Package conformance in xitekit-rs and xitekit-php. |
+| Search on PostgreSQL and MySQL collations (vectors run on SQLite only) | Package conformance in xitekit-rs (xitekit-php in 1.x). |
 | Two-factor one-time setup values and codes never logged or kept (`docs/security.md` §9) | Review-only (accepted). |
 | `docs/security.md` §8 renderer duties (no persistence of handles, escaping, fail closed) | Renderer tests in xitekit-vue; review-only here (accepted). |
 | D51 renderer MUST NOT render a form whose input names repeat (`docs/fixtures.md`) | Renderer test in xitekit-vue; review-only here (accepted). |
@@ -81,8 +81,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 
 | Item | Why it matters for 1.0 | Proposed resolution | Who |
 | --- | --- | --- | --- |
-| A case runner against real backends | The required access cases are checked for consistency here; a backend proves conformance only by running them. | xitekit-rs test adapter (D91: credentials, limits) and a runner that passes every required case; the same for xitekit-php. | packages |
-| xitekit-php | Owner exit rule; the backlog row still says deferred. | Un-defer, implement against the frozen contract; its gaps feed the breaking batch while it is open. | **owner** / packages |
+| A case runner against real backends | The required access cases are checked for consistency here; a backend proves conformance only by running them. | xitekit-rs test adapter (D91: credentials, limits) and a runner that passes every required case; xitekit-php runs the same cases in 1.x. | packages |
 | CI | Checks run locally while GitHub Actions are off (owner decision of 2026-12-05, recorded in the project rules, not in this repository); `.github/workflows/ci.yml` still triggers on push and PR, and `docs/versioning.md` and `docs/fixtures.md` now say how to run their checks locally while it is off. | Turn at least `npm run check` and gitleaks back on for `main` before the 1.0 tag. | **owner** |
 | `docs/02-schema-contract.md` | Marked as a non-normative overview (XIT-197); several sections still contradict later decisions. | Fix the contradicting sections, or keep it as a historical overview and stop citing it from schemas (a description-only change). | spec |
 | README | "pre-alpha" status. | Update at the release. | spec |
@@ -96,7 +95,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 5. Open question 27: owner 2026-12-07, TOTP and recovery codes in 1.0, passkeys in 1.x (phone codes are a first factor only, D109). Still open: external identity providers, including whether an IdP sign-in may skip the two-factor challenge.
 6. ~~Confirm the proposals for Q20 and open questions 1, 4, 5 and 6.~~ Owner 2026-12-07: open question 4 = `full` and `partial` masks, no `email` mask; Q20, 1 and 6 go into 1.0 (`include=`, non-geographic numbers, list and progress widgets); 5 decided by D110 in the spec (the owner may revisit).
 7. Q21: who reviews `uk`, `ru` and `ka`.
-8. Un-defer xitekit-php; CI before the tag.
+8. ~~Un-defer xitekit-php~~: owner 2026-12-07, xitekit-php is not part of the 1.0 gate; it conforms to 1.x later and its gaps are additive (a rejected-JSON gap waits for 2.0). CI before the tag stays in §5.
 9. ~~Open question 32~~: decided by D107 (a sign-up never signs in).
 
 ## 7. Proposed order of work
