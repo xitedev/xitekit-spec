@@ -33,6 +33,7 @@
   "auth.profile.twofactor.regenerate": "ახალი აღდგენის კოდები",
   "auth.profile.twofactor.scan": "დაასკანერეთ QR კოდი ავთენტიფიკატორის აპით ან შეიყვანეთ დაყენების გასაღები, შემდეგ აკრიფეთ აპის მიერ ნაჩვენები კოდი.",
   "auth.profile.update_password": "პაროლის განახლება",
+  "auth.register.sent": "ანგარიშის შექმნის დასასრულებლად შეამოწმეთ ელფოსტა.",
   "auth.register.submit": "რეგისტრაცია",
   "auth.register.title": "ანგარიშის შექმნა",
   "auth.reset.invalid": "პაროლის აღდგენის ეს ბმული არასწორია ან ვადაგასულია.",

@@ -61,7 +61,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | --- | --- |
 | SEC-1 two-factor (D76) | **Done**: D91, seven `two-factor-*` required cases. |
 | Options, resolve and validate oracles (options done by D101, validate by D102, resolve by D103); palette scope (D79; done by D105); notifications and `menuBadges` scope (D75; done by D104) | Case: one DSL extension for plain-JSON steps with expected bodies and `leaks`, then one case per endpoint group (SEC-1). |
-| Account enumeration (`docs/security.md` §2: login, forgot, register, reset) | **Done** for login, forgot and reset: D106, required case `access/account-enumeration`; registration waits open question 32 (owner call); timing stays review-only. |
+| Account enumeration (`docs/security.md` §2: login, forgot, register, reset) | **Done** for login, forgot and reset: D106, required case `access/account-enumeration`; registration done by D107; timing stays review-only. |
 | Detail blocks (D77), charts (D78, including figure scope and refresh), relation counters and related-table links (D90) | Case: needs `subject: "detail"` and chart answers in the DSL (SEC-1). |
 | Run progress and channel authorization (D82), the generate endpoint (D81) | Case: plain-JSON steps with `leaks` (SEC-1). |
 | Widget and page reorder (D92, D93): a widget table's own endpoint, a page table without `sortableRows` (404) | Case (SEC-1). |
@@ -98,7 +98,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 6. Confirm the proposals for Q20 and open questions 1, 4 (in particular the `email` mask), 5 and 6.
 7. Q21: who reviews `uk`, `ru` and `ka`.
 8. Un-defer xitekit-php; CI before the tag.
-9. Open question 32 (D106): enumeration-safe registration, where a sign-up never signs in and finishes through an emailed link.
+9. ~~Open question 32~~: decided by D107 (a sign-up never signs in).
 
 ## 7. Proposed order of work
 
@@ -109,7 +109,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-195 | Additive form and table protocol | Open questions 24 (D94) and 30 (D96): done |
 | XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up: banner, backlog sections, CI notes (done); the `02-schema-contract.md` sections stay open |
 | XIT-198 | Additive widgets and blocks | Open question 28 (done, D99) |
-| XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles: options scope (done, D101); validate (done, D102); resolve (done, D103); notifications and `menuBadges` (done, D104); palette (done, D105); account enumeration (done, D106; registration open question 32) |
+| XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles: options scope (done, D101); validate (done, D102); resolve (done, D103); notifications and `menuBadges` (done, D104); palette (done, D105); account enumeration (done, D106, D107) |
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts, D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
 | after owner confirmation | Owner-confirmed additive items | Q20, open questions 1, 4, 5, 6 |
 | after owner word | Breaking batch, scoped features | §3; open question 27; external identity providers |

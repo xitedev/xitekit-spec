@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0-alpha.28] - 2026-12-07
+
+Enumeration-safe registration (D107, owner decision on open question 32). No wire shapes change; behaviour change for sign-up.
+
+### Added
+
+- **D107:** `case-input.schema.json` `auth.register` (`url`, `endpoint`, `done`); catalog key `auth.register.sent` (en, uk, ru, ka); register pairs in `access/account-enumeration` (accepted and refused sign-ups, the home page redirected after them, the new account unable to sign in before its link), gated.
+
+### Changed
+
+- **D107:** a sign-up never signs in. An existing email answers exactly like a new one (`200 {redirect: done, message: auth.register.sent}` / `303` to the done page with a toast); the account is finished through the emailed link. Open question 32 resolved.
+
+### Behaviour to adopt
+
+- **D107:** backends that offer `auth.register` stop signing in on sign-up and never answer "email already taken".
+
 ## [0.6.0-alpha.27] - 2026-12-07
 
 No account enumeration on login, reset-link and reset as a required access case (D106, XIT-199); palette trim corrected. No shapes change; the catalog gains two messages.

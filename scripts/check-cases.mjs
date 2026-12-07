@@ -1447,7 +1447,7 @@ function factorProblem(step, value, actor, time) {
 }
 
 /**
- * D106, SEC-1: the login, forgot and reset presets answer a known and an unknown account alike.
+ * D106, D107, SEC-1: the login, forgot, register and reset presets answer a known and an unknown account alike.
  * A step with `sameAs` is the unknown-account twin of an earlier step; both expected answers are
  * the same and pinned to the catalog's messages, and the runner compares the two actual answers too.
  */
@@ -1455,9 +1455,19 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
   const required = manifest?.id === "access/account-enumeration";
   const twins = request.steps.filter((step) => step.sameAs !== undefined);
   if (twins.length > 0 && manifest.subject !== "auth") fail(where, "sameAs belongs to subject \"auth\" cases (D106)");
-  if (manifest.subject !== "auth" || (twins.length === 0 && !required)) return;
+  if (manifest.subject !== "auth") return;
   const auth = input.auth ?? {};
-  if (required && (!auth.forgot || !auth.reset)) fail(where, "the enumeration case declares auth forgot and reset (D106)");
+  const named = new Set(twins.map((s) => s.sameAs));
+  const trimSlash = (path) => path.replace(/\/+$/, "");
+  for (const s of request.steps) {
+    if (auth.register && s.method === "POST" && trimSlash(pathOf(s.url)) === trimSlash(auth.register.endpoint) && s.sameAs === undefined && !named.has(s.id)) {
+      fail(where, `step ${s.id}: a sign-up outside an enumeration pair is not modelled; send it as a pair (D107)`);
+    }
+  }
+  if (twins.length === 0 && !required) return;
+  if (required && (!auth.forgot || !auth.reset || !auth.register)) fail(where, "the enumeration case declares auth forgot, register and reset (D106, D107)");
+  const done = auth.register?.done ?? auth.login?.url;
+  const guestPages = [auth.login?.url, auth.reset?.url, auth.forgot?.url, auth.register?.url, done];
   if (required && manifest.session !== "guest") fail(where, "the enumeration case runs in a guest session (D106)");
   if (required && !actor.resetToken) fail(where, `the enumeration case gives ${actorName} a resetToken (a reset pair is refused only by its wrong token)`);
   if (required && !(manifest.leaks ?? []).some((l) => !l.steps && (!l.actors || l.actors.includes(actorName)) && (l.values ?? []).includes(actor.name))) {
@@ -1524,7 +1534,7 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
     if (typeof unknown.email !== "string" || !/^[a-z0-9]+([.-][a-z0-9]+)*@[a-z0-9]+([.-][a-z0-9]+)*\.[a-z]+$/.test(unknown.email) || emails.has(lowerEmail(unknown.email))) {
       fail(where, `step ${step.id}: the unknown twin uses a well-formed email (lower-case letters, digits, dots and hyphens) that no account has (D106)`);
     }
-    if (request.steps.some((s) => s !== step && lowerEmail(s.body?.values?.email ?? "") === lowerEmail(unknown.email))) fail(where, `step ${step.id}: an unknown email is used by one step only`);
+    if (request.steps.some((s) => s !== step && (s.sameAs !== undefined || index.get(s.id) < index.get(step.id)) && lowerEmail(s.body?.values?.email ?? "") === lowerEmail(unknown.email))) fail(where, `step ${step.id}: an unknown email is used by one twin only (a later sign-in may reuse it)`);
     const filled = (v) => typeof v === "string" && v !== "";
     let kind;
     let want;
@@ -1539,6 +1549,19 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
       kind = "forgot";
       want = inertia ? { status: 303, location: auth.forgot.url } : { status: 200, schema: AUTH_RESPONSE, body: { message: EN["auth.forgot.sent"], redirect: auth.forgot.url } };
       visit = ["/props/xk/notify/0"];
+    } else if (path === auth.register?.endpoint) {
+      if (!filled(known.name?.trim?.()) || !filled(known.password) || !filled(known.password_confirmation)) fail(where, `step ${twin.id}: a sign-up pair fills name, password and password_confirmation (other refusals are not modelled)`);
+      if (Object.keys(known).some((k) => !["email", "name", "password", "password_confirmation"].includes(k))) fail(where, `step ${twin.id}: a sign-up pair sends only email, name, password and password_confirmation`);
+      if ([known.password, known.password_confirmation].includes(actor.password) || known.name === actor.name) fail(where, `step ${twin.id}: a sign-up pair uses a password and a name other than the actor's, so a change to the account shows`);
+      if (known.password === known.password_confirmation) {
+        kind = "register";
+        want = inertia ? { status: 303, location: done } : { status: 200, schema: AUTH_RESPONSE, body: { message: EN["auth.register.sent"], redirect: done } };
+        visit = ["/props/xk/notify/0"];
+      } else {
+        kind = "register-invalid";
+        want = inertia ? { status: 303, location: auth.register.url } : { status: 422, schema: VALIDATION_ERROR, body: { errors: { password: [EN["form.validation.confirmed"].replace("{attribute}", EN["ui.password.new"])] } } };
+        visit = ["/props/errors/password"];
+      }
     } else if (path === auth.reset?.endpoint) {
       if (!filled(known.token) || known.token === actor.resetToken || !filled(known.password) || known.password !== known.password_confirmation) {
         fail(where, `step ${twin.id}: a reset pair sends a non-empty wrong token and a matching password and confirmation (other refusals come earlier)`);
@@ -1547,7 +1570,7 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
       want = inertia ? { status: 303, location: auth.reset.url } : { status: 422, schema: VALIDATION_ERROR, body: { errors: { email: [EN["auth.reset.invalid"]] } } };
       visit = ["/props/errors/email"];
     } else {
-      fail(where, `step ${step.id}: sameAs is for submits of login, forgot and reset and their follow-up visits (D106)`);
+      fail(where, `step ${step.id}: sameAs is for submits of login, forgot, register and reset and their follow-up visits (D106, D107)`);
       continue;
     }
     for (const answer of [theirs, mine]) {
@@ -1576,7 +1599,7 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
     if (!kindOf.has(step.id)) fail(where, `step ${step.id}: a twin visit directly follows the twin submit whose redirect it opens (D106)`);
   }
   if (required) {
-    for (const kind of ["login", "forgot", "reset"]) {
+    for (const kind of ["login", "forgot", "register", "register-invalid", "reset"]) {
       for (const via of ["json", "inertia"]) if (!seen.has(`${kind}-${via}`)) fail(where, `the enumeration case has no ${kind}-${via} pair for ${actorName} (D106)`);
     }
     // The refused submits changed nothing: the attempted password fails, the actor's own still signs in.
@@ -1588,8 +1611,46 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
     const early = request.steps.slice(0, lastPair).find(signsIn);
     if (early) fail(where, `step ${early.id}: the pairs run signed out, so no sign-in or valid reset comes before the last pair (D106)`);
     const after = request.steps.slice(lastPair + 1).filter((s) => s.method === "POST" && pathOf(s.url) === auth.login?.endpoint && s.sameAs === undefined);
-    const attempted = new Set(twins.filter((s) => pathOf(s.url) === auth.reset?.endpoint).map((s) => s.body?.values?.password).filter((p) => typeof p === "string" && p !== actor.password));
-    if (!after.some((s) => attempted.has(s.body?.values?.password) && s.body?.values?.email === actor.email)) fail(where, "the enumeration case signs in after the pairs with a password a reset pair tried, which fails (D106)");
+    // A sign-up never signs in (D107): the visit right after the last sign-up pair is the home page, sent away to the login page.
+    const signUps = twins.filter((s) => pathOf(s.url) === auth.register?.endpoint || kindOf.get(s.id)?.startsWith("register"));
+    if (signUps.length > 0) {
+      const first = Math.min(...request.steps.map((s, i) => (s.method === "POST" && pathOf(s.url) === auth.register.endpoint ? i : Infinity)));
+      const last = Math.max(...signUps.map((s) => index.get(s.id)));
+      const home = request.steps[last + 1];
+      const answer = home && answers.get(home.id);
+      if (guestPages.includes(auth.home) || (auth.exempt ?? []).includes(auth.home)) fail(where, `auth.home ${auth.home} is an authenticated page, not a guest page or exempt (D107)`);
+      const signUpIds = new Set(signUps.flatMap((s) => [s.id, s.sameAs]));
+      const between = request.steps.slice(first, last + 1).filter((s) => !signUpIds.has(s.id));
+      if (between.length > 0 || request.steps.slice(first, last + 2).some((s) => s.restart) || home?.at !== undefined) {
+        fail(where, "only sign-up pairs and their visits run between the first sign-up and the home visit, with no restart and no at (D107)");
+      }
+      const ok = home?.method === "GET" && pathOf(home.url) === auth.home && headerOf(home, "X-Inertia") === "true" && answer && (answer.status === 302 || answer.status === 303) && answer.location === auth.login.url;
+      if (!ok) fail(where, `the step right after the last sign-up pair visits ${auth.home} and is sent to ${auth.login.url}: a sign-up never signs in (D107)`);
+    }
+    const failsWith = (s) => {
+      const a = answers.get(s.id);
+      return a && a.status === 422 && a.ignore === undefined && canonical(a.body) === canonical({ errors: { email: [EN["auth.failed"]] } });
+    };
+    for (const [flow, endpoint] of [["reset", auth.reset?.endpoint], ["sign-up", auth.register?.endpoint]]) {
+      const tried = new Set(twins.filter((s) => pathOf(s.url) === endpoint && (flow === "reset" || s.body?.values?.password === s.body?.values?.password_confirmation)).map((s) => s.body?.values?.password).filter((p) => typeof p === "string" && p !== actor.password));
+      for (const password of tried) {
+        if (!after.some((s) => s.body?.values?.password === password && s.body?.values?.email === actor.email && failsWith(s))) {
+          fail(where, `the enumeration case signs in after the pairs as ${actor.email} with the password ${password} that ${flow === "reset" ? "a reset" : "an accepted sign-up"} pair tried, which fails with 422 auth.failed (D106, D107)`);
+        }
+      }
+    }
+    const newAccounts = twins.filter((s) => pathOf(s.url) === auth.register?.endpoint && s.body?.values?.password === s.body?.values?.password_confirmation).map((s) => s.body.values);
+    for (const v of newAccounts) {
+      if (!after.some((s) => v.email === s.body?.values?.email && v.password === s.body?.values?.password && failsWith(s))) {
+        fail(where, `the enumeration case tries to sign in as the new sign-up ${v.email} before its emailed link, which fails with 422 auth.failed (D107)`);
+      }
+    }
+    const row = protocol.effects?.db?.[input.resource?.table]?.find((r) => r[input.resource?.key] === actor.id);
+    if (auth.register && (!row || row.email !== actor.email || row.name !== actor.name || Object.keys(row).some((k) => !own || canonical(row[k]) !== canonical(own[k])))) {
+      fail(where, `effects.db.${input.resource?.table} lists row ${actor.id} with ${actorName}'s name and email, and every listed column as seeded, after the sign-ups (D107)`);
+    }
+    const ownLogin = after.findIndex((s) => s.body?.values?.password === actor.password && s.body?.values?.email === actor.email);
+    if (ownLogin >= 0 && after.slice(ownLogin + 1).some((s) => failsWith(s))) fail(where, "the closing sign-ins that must fail run before the actor's own sign-in, while signed out (D106, D107)");
     if (!after.some((s) => s.body?.values?.password === actor.password && s.body?.values?.email === actor.email)) fail(where, "the enumeration case ends with a sign-in with the actor's own password, which still works (D106)");
   }
 }
@@ -1624,6 +1685,17 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   };
   const ambiguous = (step, what) => fail(where, `step ${step.id}: ${what} is left open by D76; move the step off the boundary (D91)`);
   const exempt = new Set(auth.exempt ?? []);
+  const signedInPages = [auth.home, auth.settings?.url, auth.challenge?.url];
+  for (const [name, url] of [["forgot.url", auth.forgot?.url], ["reset.url", auth.reset?.url], ["register.url", auth.register?.url]]) {
+    if (url !== undefined && (signedInPages.includes(url) || exempt.has(url) || url === auth.login.url)) fail(where, `auth.${name} ${url} is a guest page of its own, never the login page, home, the challenge, the settings or exempt (D106, D107)`);
+  }
+  if (auth.register) {
+    const done = auth.register.done ?? auth.login.url;
+    const declared = [auth.login.url, auth.forgot?.url, auth.reset?.url, auth.register.url];
+    if (!declared.includes(done) || exempt.has(done)) {
+      fail(where, `auth.register.done ${done} is a bare guest page, one of the declared auth pages, never home, the challenge, the settings or exempt (a sign-up never signs in, D107)`);
+    }
+  }
   const endsAt = auth.reset?.endsAt ?? "login";
 
   let password = actor.password;
@@ -1833,7 +1905,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
 
     if (exempt.has(path)) return;
     const page = step.method === "GET" && inertia && !path.startsWith("/_xk/");
-    if (page && ![auth.login.url, auth.reset?.url, auth.forgot?.url].includes(path)) {
+    if (page && ![auth.login.url, auth.reset?.url, auth.forgot?.url, auth.register?.url].includes(path)) {
       if (!signedIn) {
         expect(step, redirectsTo(step, answer, auth.login.url), `a signed-out visit (a pending challenge is not a sign-in) redirects to ${auth.login.url} (D76 item 2)`);
       } else if (confined() && path !== auth.settings?.url) {
