@@ -358,10 +358,15 @@ export function passwordFieldNames(fields) {
 
 const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor"]);
 
-/** D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input. */
+/**
+ * D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input.
+ * D109: on every other `auth.*` and `profile.*` form, every `one-time-code` input, and `code` on `auth.otp`.
+ */
 export function oneTimeFieldNames(form) {
-  if (!TWO_FACTOR_PRESETS.has(form?.preset)) return [];
-  const names = new Set(["code", "recovery_code"]);
+  const preset = typeof form?.preset === "string" ? form.preset : "";
+  const twoFactor = TWO_FACTOR_PRESETS.has(preset);
+  if (!twoFactor && !preset.startsWith("auth.") && !preset.startsWith("profile.")) return [];
+  const names = new Set(twoFactor ? ["code", "recovery_code"] : preset === "auth.otp" ? ["code"] : []);
   for (const field of Array.isArray(form.fields) ? form.fields : []) {
     if (field?.autocomplete === "one-time-code" && typeof field.name === "string") names.add(field.name);
   }
@@ -386,8 +391,46 @@ export function passwordValueProblems(form) {
   for (const name of oneTimeFieldNames(form)) {
     const value = form.values[name];
     if (value !== undefined && value !== null && value !== "") {
-      problems.push(`one-time input ${name} carries a value; two-factor codes are never echoed (D76)`);
+      problems.push(TWO_FACTOR_PRESETS.has(form.preset)
+        ? `one-time input ${name} carries a value; two-factor codes are never echoed (D76)`
+        : `one-time input ${name} carries a value; one-time codes are never echoed (D109)`);
     }
+  }
+  return problems;
+}
+
+/**
+ * D109: phone as the account identifier. `auth.login` and `auth.forgot` (and an `auth.register` without a
+ * password input, the phone sign-up shape) never carry both `email` and `phone`; an input named `phone` on
+ * an `auth.*` form is a phone field; a phone sign-up asks for no password; a number form carries no
+ * one-time-code input; a code page (`auth.otp`, or an `auth.reset` with a one-time-code input) has a
+ * one-time-code `code` input and no identifier.
+ */
+export function authIdentifierProblems(form) {
+  const preset = form?.preset;
+  if (typeof preset !== "string" || !preset.startsWith("auth.")) return [];
+  const fields = Array.isArray(form.fields) ? form.fields : [];
+  const named = (name) => fields.filter((field) => field?.name === name);
+  const oneTime = fields.filter((field) => field?.autocomplete === "one-time-code");
+  const password = fields.some((field) => field?.type === "text" && field.inputType === "password");
+  const hasEmail = named("email").length > 0;
+  const hasPhone = named("phone").length > 0;
+  const problems = [];
+  const identifierForm = preset === "auth.login" || preset === "auth.forgot" || (preset === "auth.register" && !password);
+  if (identifierForm && hasEmail && hasPhone) problems.push(`${preset} names the account by both email and phone (D109)`);
+  for (const field of named("phone")) {
+    if (field?.type !== "phone") problems.push(`${preset} input phone is not a phone field (D109)`);
+  }
+  if (preset === "auth.register" && hasPhone && !hasEmail && password) problems.push("auth.register by phone asks for a password; the code page sets it (D109)");
+  if (["auth.login", "auth.register", "auth.forgot"].includes(preset) && oneTime.length > 0) {
+    problems.push(`${preset} carries a one-time-code input; codes are entered on the code page (D109)`);
+  }
+  const codePage = preset === "auth.otp" || (preset === "auth.reset" && oneTime.length > 0);
+  if (codePage) {
+    if (!named("code").some((field) => field?.type === "text" && field.autocomplete === "one-time-code")) {
+      problems.push(`${preset} has no code input with autocomplete one-time-code (D109)`);
+    }
+    if (hasEmail || hasPhone) problems.push(`${preset} code page carries the account identifier (D109)`);
   }
   return problems;
 }

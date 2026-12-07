@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.0-alpha.30] - 2026-12-07
+
+Phone as the account identifier (D109, XIT-210 part 1). Additive: a new preset, catalog keys and `check:schema` rules; email-only applications change nothing.
+
+### Added
+
+- **D109:** preset `auth.otp` (the one-time-code page); catalog keys `auth.field.phone`, `auth.otp.title`, `auth.otp.submit`, `auth.otp.sent`, `auth.otp.invalid` (en, uk, ru, ka).
+- **D109:** `auth.login`, `auth.register` and `auth.forgot` may carry a `phone` field in place of `email`; a phone `auth.reset` carries `code` in place of the token. The flows are password sign-in by phone, sign-in by code (its own endpoint), phone sign-up (no stored pending account; never signs in before the code, which sets the password; an existing number gets no code) and reset by code (ends at the login page).
+- **D109:** `check:schema` (`authIdentifierProblems`, gated): `auth.login`, `auth.forgot` and a phone sign-up never carry both `email` and `phone` (an email sign-up may keep a contact phone); `phone` is a phone field; a phone sign-up has no password input and number forms no one-time-code input; code pages (`auth.otp`, a code-carrying `auth.reset`) have a `one-time-code` `code` input and no identifier; `one-time-code` inputs on `auth.*` and `profile.*` forms (and `code` on `auth.otp`) are never echoed.
+
+### Behaviour to adopt
+
+- **D109:** renderers know `auth.otp` and the `phone` label. Backends that offer phone accounts follow the code rules (CSPRNG, at least 6 digits, 10 minutes, single-use, bound to number, purpose and session, 3 tries per code and per-number, per-prefix and global failure budgets, HMAC, never logged), indistinguishable pending requests, the silent per-number sending limits, re-authentication for a number change, and a pluggable sender with a test fake.
+
 ## [0.6.0-alpha.29] - 2026-12-07
 
 Chart value axis: a fitted baseline for lines and scatter, and tick precision (D108). Existing unstacked line and scatter charts are drawn on a fitted axis once the renderer moves to this version; on the wire only optional keys are added.
