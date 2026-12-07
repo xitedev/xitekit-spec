@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.17. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.18. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1181,7 +1181,7 @@ export type Command = {
  */
 export type LocalHref6 = string;
 /**
- * Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `""` still shows the dialog (title only; D43). D87: an `action` command that runs without a form (every row and global `action`, and a bulk `action` without `fields`) is confirmed by default: without `confirm` the renderer shows the default dialog (`ui.confirm.title`, `ui.confirm.run` with the command title); only `confirm: false` runs it in one click. `false` on a `link` or `modal` command means the same as no `confirm`. A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43).
+ * Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `""` still shows the dialog (title only; D43). D87: an `action` command that runs without a form (every row and global `action`, and a bulk `action` without `fields`) is confirmed by default: without `confirm` the renderer shows the default dialog (`ui.confirm.title`, `ui.confirm.run` with the command title); only `confirm: false` runs it in one click. `false` on a `link` or `modal` command means the same as no `confirm`. A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43). D96: a `table-data` row may reword it for that row (`rows[].confirms`), never remove or weaken it.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "confirm".
@@ -1218,6 +1218,33 @@ export type Date1 = string;
  * via the `definition` "scalar".
  */
 export type Scalar = (string | boolean) | SafeInteger;
+/**
+ * D96: a row-specific confirmation (`table-data` `rows[].confirms`): a message, or `{title?, message, confirmLabel?, cancelLabel?, danger?}`; every text has a non-space character. It rewords, for one row, a confirmation the command already shows (its own `confirm` or the D87 default); it never adds or removes one. A `title` or label it leaves out comes from the command's `confirm`; `danger` is true when either the entry or the command's `confirm` says so, so a row cannot weaken it. `false` and blank text are not allowed.
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "rowConfirm".
+ */
+export type RowConfirm =
+  | PlainText
+  | {
+      /**
+       * Escaped plain text (`#/$defs/plainText`) with at least one non-space character.
+       */
+      title?: PlainText;
+      /**
+       * Escaped plain text (`#/$defs/plainText`) with at least one non-space character.
+       */
+      message: PlainText;
+      /**
+       * Escaped plain text (`#/$defs/plainText`) with at least one non-space character.
+       */
+      confirmLabel?: PlainText;
+      /**
+       * Escaped plain text (`#/$defs/plainText`) with at least one non-space character.
+       */
+      cancelLabel?: PlainText;
+      danger?: boolean;
+    };
 /**
  * Navigate to a same-origin URL (`#/$defs/localHref`) or emit a named client event. Exactly one of the two.
  *
@@ -4151,6 +4178,12 @@ export interface Row {
    */
   links?: {
     [k: string]: LocalHref | undefined;
+  };
+  /**
+   * D96: per-row wording of row commands' confirmations, by command key (`common.schema.json#/$defs/rowConfirm`). For this row it replaces the text of a confirmation the command already shows (its own `confirm` or the D87 default); `danger` and labels the entry leaves out come from the command's `confirm`. Ignored for a command that shows no confirmation (`confirm: false`, an unconfirmed `link` or `modal`) and for a key that names no row command of this row. Server-built plain text naming the row only with this row's key and values sent unmasked in this row's cells; no placeholders. A malformed entry drops that command for this row; a `confirms` that is not a valid object drops every confirmed row command of this row (D43). Send it only to renderers pinned on 0.6.0-alpha.18 or later.
+   */
+  confirms?: {
+    [k: string]: RowConfirm | undefined;
   };
   selectable?: boolean;
 }
