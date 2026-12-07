@@ -1253,6 +1253,44 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-251 b: lazy stat and chart figures (D56, D78, D110).
+const DWB = "fixtures/access/dashboard-widgets/";
+mustFail("D78: a chart refresh answers figures outside the scope", "cases", [`${DWB}expected.manager.protocol.json`], () => editJson(`${DWB}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "chart-refresh").body.series[0].values = [3, 1, 2];
+}), "on every load");
+mustFail("D78: a chart answered without its ability", "cases", [`${DWB}expected.readonly.protocol.json`], () => editJson(`${DWB}expected.readonly.protocol.json`, (protocol) => {
+  const manager = JSON.parse(readFileSync(at(`${DWB}expected.manager.protocol.json`), "utf8")).steps.find((s) => s.id === "chart");
+  Object.assign(protocol.steps.find((s) => s.id === "chart-refresh"), { status: 200, schema: manager.schema, body: manager.body });
+}), "bare 403");
+mustFail("D110: a stat refresh counts outside the scope", "cases", [`${DWB}expected.manager.protocol.json`], () => editJson(`${DWB}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "stat-refresh").body.value = 3;
+}), "on every load");
+mustFail("D24: a lazy widget answered without X-Xitekit", "cases", [`${DWB}expected.admin.protocol.json`], () => editJson(`${DWB}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "stat-no-header"), { status: 200, schema: "dashboard.schema.json#/$defs/statWidgetResponse", body: { value: 3 } });
+}), "answers 400 first");
+mustFail("D24: the lazy widget's 400 not pinned", "cases", [`${DWB}request.json`, `${DWB}expected.admin.protocol.json`, `${DWB}expected.manager.protocol.json`, `${DWB}expected.readonly.protocol.json`], () => {
+  editJson(`${DWB}request.json`, (request) => {
+    request.steps = request.steps.filter((s) => s.id !== "chart-no-header");
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${DWB}expected.${actor}.protocol.json`, (protocol) => {
+      protocol.steps = protocol.steps.filter((s) => s.id !== "chart-no-header");
+    });
+  }
+}, "pins the 400");
+mustFail("D110: the lazy stat ships its value on the page", "cases", [`${DWB}expected.manager.schema.json`], () => editJson(`${DWB}expected.manager.schema.json`, (page) => {
+  page.widgets.find((w) => w.id === "open-items").value = 1;
+}), "no figures");
+mustFail("D110: a refreshing stat loaded once", "cases", [`${DWB}request.json`, `${DWB}expected.admin.protocol.json`, `${DWB}expected.manager.protocol.json`, `${DWB}expected.readonly.protocol.json`], () => {
+  editJson(`${DWB}request.json`, (request) => {
+    request.steps = request.steps.filter((s) => s.id !== "stat-refresh");
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${DWB}expected.${actor}.protocol.json`, (protocol) => {
+      protocol.steps = protocol.steps.filter((s) => s.id !== "stat-refresh");
+    });
+  }
+}, "loaded at least twice");
 // XIT-251 a: activity block and older pages (D77 item 6, D99).
 const DA = "fixtures/access/detail-activity/";
 mustFail("D77: a masked field's entry on the manager's page", "cases", [`${DA}expected.manager.schema.json`], () => editJson(`${DA}expected.manager.schema.json`, (page) => {

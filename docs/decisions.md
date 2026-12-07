@@ -895,7 +895,7 @@ Answers INT-e and the lazy part of open question 6. A `stat` may carry `url` (a 
 - **Caching:** a server MAY send `Cache-Control: private, max-age=N`, and SHOULD send `no-store` otherwise; clients use the HTTP cache only.
 - **Machine checks:** the money scale of a lazy answer's value and of its money delta (`check:schema`; `scripts/lib.mjs` `statMoneyProblems`, also applied to `dashboard/defs/stat/` fixtures), with gates.
 
-The case DSL cannot declare a lazy stat or a detail page yet, so no access case runs them; the unit fixtures and `docs/dashboard.md` and `docs/detail.md` carry the rules (`CHANGELOG.md`, "Known gaps").
+*Amended by XIT-251:* the case DSL now declares lazy stats (`access/dashboard-widgets`) and detail pages with an activity block (`access/detail-activity`); before that no access case ran them, and the unit fixtures and `docs/dashboard.md` and `docs/detail.md` carry the rules (`CHANGELOG.md`, "Known gaps").
 
 ## Keys within the safe integer range (0.5.0-alpha.0)
 

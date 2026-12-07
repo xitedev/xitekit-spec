@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.16/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.17/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -701,22 +701,62 @@
       "title": "CaseDetail",
       "description": "D77, D99 detail page of `resource` with one activity block (XIT-251 a). The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).",
       "type": "object",
-      "required": ["id", "title", "url", "endpoint", "activity"],
+      "required": [
+        "id",
+        "title",
+        "url",
+        "endpoint",
+        "activity"
+      ],
       "properties": {
-        "id": {"$ref": "common.schema.json#/$defs/identifier"},
-        "title": {"description": "Page title column of the resource.", "$ref": "common.schema.json#/$defs/name"},
-        "url": {"type": "string", "pattern": "^/[^?#]*\\{key\\}[^?#]*$"},
-        "endpoint": {"type": "string", "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"},
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Page title column of the resource.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^/[^?#]*\\{key\\}[^?#]*$"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"
+        },
         "activity": {
           "type": "object",
-          "required": ["id", "title", "table", "foreignKey", "pageSize", "url"],
+          "required": [
+            "id",
+            "title",
+            "table",
+            "foreignKey",
+            "pageSize",
+            "url"
+          ],
           "properties": {
-            "id": {"$ref": "common.schema.json#/$defs/identifier"},
-            "title": {"type": "string", "minLength": 1},
-            "table": {"$ref": "common.schema.json#/$defs/name"},
-            "foreignKey": {"$ref": "common.schema.json#/$defs/name"},
-            "pageSize": {"type": "integer", "minimum": 1, "maximum": 100},
-            "url": {"type": "string", "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"}
+            "id": {
+              "$ref": "common.schema.json#/$defs/identifier"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "table": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "foreignKey": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"
+            }
           },
           "additionalProperties": false
         }
@@ -856,12 +896,15 @@
         },
         {
           "$ref": "#/$defs/tableWidget"
+        },
+        {
+          "$ref": "#/$defs/chartWidget"
         }
       ]
     },
     "statWidget": {
       "title": "CaseStatWidget",
-      "description": "Stat computed by the server from `value` over the resource rows inside the actor scope.",
+      "description": "Stat computed by the server from `value` over the resource rows inside the actor scope. With `url` it is lazy (D56): the page sends no value and a JSON `GET {url}` answers `{value}`, `403` without `see`, `400` without `X-Xitekit`, re-checked on every request including refreshes (`refreshMs`, D110).",
       "type": "object",
       "required": [
         "type",
@@ -889,9 +932,22 @@
         },
         "value": {
           "$ref": "#/$defs/aggregate"
+        },
+        "url": {
+          "$ref": "dashboard.schema.json#/$defs/widgetUrl"
+        },
+        "refreshMs": {
+          "type": "integer",
+          "minimum": 15000,
+          "maximum": 3600000
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "refreshMs": [
+          "url"
+        ]
+      }
     },
     "aggregate": {
       "title": "CaseAggregate",
@@ -1382,6 +1438,93 @@
             },
             "additionalProperties": false
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "chartWidget": {
+      "title": "CaseChartWidget",
+      "description": "D78 lazy chart (XIT-251 b): one series counting the scoped resource rows per value of `groupBy.column`, labels in `groupBy.values` order. The page sends the widget without data; a JSON `GET {url}` answers `{labels, series: [{key, label, values}]}` inside the actor scope, `403` without `see`, `400` without `X-Xitekit`, on every request including refreshes (`refreshMs`).",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "title",
+        "chart",
+        "url",
+        "groupBy",
+        "series"
+      ],
+      "properties": {
+        "type": {
+          "const": "chart"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "chart": {
+          "enum": [
+            "bar",
+            "line"
+          ]
+        },
+        "see": {
+          "$ref": "#/$defs/ability"
+        },
+        "span": {
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "url": {
+          "$ref": "dashboard.schema.json#/$defs/widgetUrl"
+        },
+        "refreshMs": {
+          "type": "integer",
+          "minimum": 15000,
+          "maximum": 3600000
+        },
+        "groupBy": {
+          "type": "object",
+          "required": [
+            "column",
+            "values"
+          ],
+          "properties": {
+            "column": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "series": {
+          "type": "object",
+          "required": [
+            "key",
+            "label"
+          ],
+          "properties": {
+            "key": {
+              "$ref": "common.schema.json#/$defs/identifier"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

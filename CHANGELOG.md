@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.17] - 2026-12-07
+
+SEC-1 remainder cases, part 6 (XIT-251). Minor, additive (case schemas only).
+
+- **XIT-251 b:** case input lazy stat `url` / `refreshMs` and `chart` widget (one count series grouped by a column). `access/dashboard-widgets` pins that lazy stats and charts carry no figures on the page, and every JSON load (a repeated load standing for a refresh) answers figures inside the actor's scope, a bare `403` without the widget's ability and `400` without `X-Xitekit` (D56, D78, D110).
+
 ## [0.7.0-alpha.16] - 2026-12-07
 
 SEC-1 remainder cases, part 5 (XIT-251). Minor, additive (case schemas only).

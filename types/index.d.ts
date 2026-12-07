@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.16. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.17. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -802,7 +802,7 @@ export type Endpoint3 = string;
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "dashboardWidget".
  */
-export type CaseDashboardWidget = CaseStatWidget | CaseTableWidget;
+export type CaseDashboardWidget = CaseStatWidget | CaseTableWidget | CaseChartWidget;
 /**
  * Ability required to receive the widget at all; without it the widget is absent.
  */
@@ -4302,7 +4302,7 @@ export interface DashboardGrid {
   cols: number;
 }
 /**
- * Stat computed by the server from `value` over the resource rows inside the actor scope.
+ * Stat computed by the server from `value` over the resource rows inside the actor scope. With `url` it is lazy (D56): the page sends no value and a JSON `GET {url}` answers `{value}`, `403` without `see`, `400` without `X-Xitekit`, re-checked on every request including refreshes (`refreshMs`, D110).
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "statWidget".
@@ -4314,6 +4314,8 @@ export interface CaseStatWidget {
   see?: Ability5;
   span?: GridSize;
   value: CaseAggregate;
+  url?: WidgetUrl;
+  refreshMs?: number;
 }
 /**
  * Lazy table widget serving the case `table`, under its own `tableId` and `endpoint`: a widget table never reuses the id of a full-page table (D17), so selection state is never shared. `GET {url}` answers 200 with `dashboard.schema.json#/$defs/tableWidgetResponse`, 403 for an actor without `see`, 404 for an unknown widget, 400 without the `X-Xitekit: 1` header.
@@ -4352,6 +4354,207 @@ export interface TableWidgetFeatures {
    * D92: row reordering in a lazy widget whose table has `sortableRows`: the drag handle and move up/down, each sent as `POST {table.endpoint}/reorder` with `{op: "order", keys}` naming only rows on screen, as a plain JSON call (D34, D52). Active only while the rows are in the default order (`meta.sort` equals `sort.default`, `meta.filters` and `meta.search.fields` are `{}`, `meta.search.term` is empty, and `sort.default` is not descending); otherwise disabled with `ui.table.reorder_default_order`. After every answer except 401/419 the widget re-requests its `url` (not before `Retry-After`). A server sends it only when the default order is the order column. Off by default. Lazy widgets only.
    */
   reorder?: boolean;
+}
+/**
+ * D78 lazy chart (XIT-251 b): one series counting the scoped resource rows per value of `groupBy.column`, labels in `groupBy.values` order. The page sends the widget without data; a JSON `GET {url}` answers `{labels, series: [{key, label, values}]}` inside the actor scope, `403` without `see`, `400` without `X-Xitekit`, on every request including refreshes (`refreshMs`).
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "chartWidget".
+ */
+export interface CaseChartWidget {
+  type: "chart";
+  id: Identifier;
+  title: string;
+  chart: "bar" | "line";
+  see?: Ability;
+  span?: GridSize;
+  url: WidgetUrl;
+  refreshMs?: number;
+  groupBy: {
+    column: Name;
+    /**
+     * @minItems 1
+     * @maxItems 20
+     */
+    values:
+      | [string]
+      | [string, string]
+      | [string, string, string]
+      | [string, string, string, string]
+      | [string, string, string, string, string]
+      | [string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string, string, string, string, string]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ]
+      | [
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+          string,
+        ];
+  };
+  series: {
+    key: Identifier;
+    label: string;
+  };
 }
 /**
  * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row or global `action` command (D39). A body with `rowKey` runs the row command of that key if the table has one; otherwise it ignores `rowKey` and runs the global command if the table has one; otherwise 404. A body without `rowKey` runs the global command if the table has one; otherwise, if the table has a row command of that key, 422 with the key `rowKey`; otherwise 404. An optional `return` is the table page URL the 303 lands on (D40). When the request runs a row command, the row is re-loaded through scope and the policy is checked for it. The answers are D40's (`#/$defs/buttonResponse`).

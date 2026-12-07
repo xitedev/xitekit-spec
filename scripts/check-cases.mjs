@@ -501,7 +501,7 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(readText(join(dir, "seed.sql")));
-    for (const widget of dashboard.widgets.filter((w) => w.type === "stat" && received.has(w.id))) {
+    for (const widget of dashboard.widgets.filter((w) => w.type === "stat" && received.has(w.id) && !w.url)) {
       const value = received.get(widget.id).value;
       const rows = scopedRows(db, input, actor, widget.value.where);
       if (widget.value.fn === "count") {
@@ -513,6 +513,7 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
         }
       }
     }
+    lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, (conditions) => scopedRows(db, input, actor, conditions));
   } catch (error) {
     fail(where, `cannot evaluate stats: ${error.message}`);
   } finally {
@@ -540,6 +541,62 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
       if (body.table.endpoint !== widget.endpoint) fail(where, `step ${step.id}: table.endpoint must be ${widget.endpoint}`);
       lintTable(`${where} step ${step.id}`, body.table, [[step.id, body.data]]);
     }
+  }
+}
+
+/**
+ * D56, D78, D110 (XIT-251 b): lazy stats and charts. The page carries the widget without figures;
+ * every JSON GET of its URL (a repeated load stands for a refresh) answers figures inside the
+ * actor's scope, 403 to an actor without `see` and 400 without X-Xitekit. A re-check after the
+ * actor loses access between loads is not modelled (no state change between steps).
+ */
+function lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, rowsIn) {
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const received = new Map(schema.widgets.map((w) => [w.id, w]));
+  const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
+  for (const widget of dashboard.widgets.filter((w) => (w.type === "stat" && w.url) || w.type === "chart")) {
+    if (widget.value && widget.value.fn !== "count") fail(where, `widget ${widget.id}: the lazy oracle models count stats only`);
+    for (const name of [widget.groupBy?.column, ...(widget.value?.where ?? []).map((c) => c.column)].filter(Boolean)) {
+      const column = columns.get(name);
+      if (column?.see || column?.sensitive) fail(where, `widget ${widget.id}: figures over ${name}, a column hidden or masked for some actors, are not modelled; D78 item 8 makes such a widget absent`);
+    }
+    const visible = !widget.see || (actor.abilities ?? []).includes(widget.see);
+    const sent = received.get(widget.id);
+    if (sent) {
+      const want = widget.type === "stat"
+        ? { id: widget.id, label: widget.label, type: "stat", url: widget.url, ...(widget.span ? { span: widget.span } : {}), ...(widget.refreshMs ? { refreshMs: widget.refreshMs } : {}) }
+        : { chart: widget.chart, id: widget.id, title: widget.title, type: "chart", url: widget.url, ...(widget.span ? { span: widget.span } : {}), ...(widget.refreshMs ? { refreshMs: widget.refreshMs } : {}) };
+      if (canonical(sent) !== canonical(want)) fail(where, `widget ${widget.id}: the page sends ${JSON.stringify(want)}, no figures (D56, D78)`);
+    }
+    const figures = () => {
+      if (widget.type === "stat") return { value: rowsIn(widget.value.where).length };
+      const values = widget.groupBy.values.map((v) => rowsIn([{ column: widget.groupBy.column, in: [v] }]).length);
+      return { labels: widget.groupBy.values, series: [{ key: widget.series.key, label: widget.series.label, values }] };
+    };
+    const schemaRef = widget.type === "stat" ? "dashboard.schema.json#/$defs/statWidgetResponse" : "dashboard.schema.json#/$defs/chartWidgetResponse";
+    let loads = 0;
+    let bare = false;
+    for (const step of request.steps) {
+      if (step.method !== "GET" || pathOf(step.url) !== widget.url) continue;
+      const answer = answers.get(step.id);
+      if (!answer) continue;
+      if (step.url.includes("?")) fail(where, `step ${step.id}: a lazy widget load carries no query (D56)`);
+      if (!sendsXitekit(step)) {
+        bare = true;
+        if (answer.status !== 400) fail(where, `step ${step.id}: widget ${widget.id} without X-Xitekit answers 400 first, is ${answer.status} (D24)`);
+        continue;
+      }
+      loads += 1;
+      if (!visible) {
+        if (answer.status !== 403 || answer.body !== undefined) fail(where, `step ${step.id}: widget ${widget.id} answers a bare 403 to ${actorName}, who lacks ${widget.see}, on every request (D78 item 8)`);
+        continue;
+      }
+      const want = figures();
+      if (answer.status !== 200 || answer.schema !== schemaRef || answer.ignore !== undefined || canonical(answer.body) !== canonical(want)) fail(where, `step ${step.id}: widget ${widget.id} answers 200 ${JSON.stringify(want)} inside ${actorName}'s scope on every load (D78 item 8, D110 item 3)`);
+    }
+    if (widget.refreshMs && loads < 2) fail(where, `widget ${widget.id}: a refreshing widget is loaded at least twice (first load and a refresh) by ${actorName} (D78 item 7, D110)`);
+    if (loads === 0) fail(where, `widget ${widget.id}: a JSON GET of its URL pins the figures or the 403 for ${actorName}`);
+    if (!bare) fail(where, `widget ${widget.id}: a GET without X-Xitekit pins the 400 (D24)`);
   }
 }
 

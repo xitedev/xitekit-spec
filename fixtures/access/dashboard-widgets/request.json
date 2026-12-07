@@ -45,6 +45,58 @@
         "Accept": "application/json",
         "X-Xitekit": "1"
       },
+      "id": "stat",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "stat-refresh",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "stat-no-header",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart-refresh",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "chart-no-header",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
       "id": "invite-form",
       "method": "GET",
       "url": "/_xk/form/admin.invitations.form/10"

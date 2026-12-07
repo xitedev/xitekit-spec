@@ -221,6 +221,76 @@
     },
     {
       "body": {
+        "value": 1
+      },
+      "id": "stat",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": 1
+      },
+      "id": "stat-refresh",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "stat-no-header",
+      "status": 400
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              1,
+              1,
+              1
+            ]
+          }
+        ]
+      },
+      "id": "chart",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              1,
+              1,
+              1
+            ]
+          }
+        ]
+      },
+      "id": "chart-refresh",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "chart-no-header",
+      "status": 400
+    },
+    {
+      "body": {
         "$v": 1,
         "can": {
           "save": true
