@@ -100,6 +100,7 @@ const EXPECTED = /^expected\.([A-Za-z_][A-Za-z0-9_]*)(?:\.[a-z][a-z0-9-]*)?\.(pr
  *   `request.json`, `expected.<actor>.{protocol,schema,rows}.json`) and must be valid.
  * - Unit fixtures live in `fixtures/<schema>/` (root) or `fixtures/<schema>/defs/<def>/`,
  *   as `valid*.json` / `invalid*.json` or inside `valid/` / `invalid/` directories.
+ * - Consumer fixtures (D115) live in `fixtures/<schema>/consumer/` as `{unknown, payload}`.
  */
 export function classifyFixture(path, value) {
   const name = basename(path);
@@ -137,6 +138,10 @@ export function classifyFixture(path, value) {
     }
     ref = `${schemaId}#/$defs/${rest[1]}`;
     rest = rest.slice(2);
+  }
+  if (rest.length === 2 && rest[0] === "consumer") {
+    // D115: a payload of a later minor with the unknown keys it adds; consumers ignore them.
+    return { schemaId, ref, consumer: true, conformance: false };
   }
   const leaf = rest[rest.length - 1];
   let expectValid;

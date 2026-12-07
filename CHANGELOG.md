@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0-alpha.4] - 2026-12-07
+
+Compatibility rule for 1.x (D115, XIT-242). Additive.
+
+### Added
+
+- **D115:** consumer fixtures `fixtures/<schema>/consumer/*.json` (`{unknown, payload}`, seven of them): a later minor's payload that strict validation refuses and that is valid with the unknown keys ignored; `check:schema` runs them. `docs/versioning.md` states the rule.
+
+### Behaviour to adopt
+
+- **D115:** renderers ignore unknown keys at any depth, except on commands and row `confirms`, which stay drop-on-unknown-key (D43, D96); an unknown column, widget, chart, block or stat value type shows an "unsupported" placeholder, a form with an unknown field type or an unknown `inputType`, field `mode` or `submit.method` fails closed, an unknown menu `method` drops the item, unknown presentational enum values count as absent; new key `ui.state.unsupported`; producers stay strict and send behaviour-changing additions only to renderers pinned on a version that knows them. No version header in 1.0.
+
 ## [0.7.0-alpha.3] - 2026-12-07
 
 Document head metadata (D125, XIT-227). Additive.

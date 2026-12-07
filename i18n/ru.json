@@ -181,6 +181,7 @@
   "ui.state.saved": "Сохранено",
   "ui.state.saving": "Сохранение…",
   "ui.state.unsaved_changes": "Есть несохранённые изменения. Всё равно выйти?",
+  "ui.state.unsupported": "Не поддерживается в этой версии",
   "ui.table.actions": "Действия",
   "ui.table.bulk_actions": "Групповые действия",
   "ui.table.clear_selection": "Снять выделение",

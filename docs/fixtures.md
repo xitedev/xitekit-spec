@@ -158,6 +158,10 @@ Rules the search cases pin (see `schema/search.schema.json`):
 
 `fixtures/widget-query/namespace/case.json` holds D72 vectors: `read` maps the decoded page query (ordered `[key, value]` pairs), a widget `id` and its `features` to the query of the widget's lazy request; `write` maps the page query, the widget and its state (bare pairs) to the new page query. `serialize` (D74) maps pairs to the query string the WHATWG urlencoded serializer writes, so keys and values holding `&`, `=`, `#`, `%` or `+` never inject a parameter. `check:vectors` recomputes both with a reference oracle, and renderers run the same vectors against their own encoder.
 
+### Consumer fixtures (D115)
+
+`fixtures/<schema>/consumer/*.json` are `{unknown: [JSON pointers], payload}`. The payload is what a producer of a later minor sends: strict validation refuses it, and `check:schema` checks that it is valid once the members at `unknown` are deleted. A renderer test feeds the payload as is and expects the same rendering as without those keys.
+
 ### Document title cases (`kind: "documentTitle"`)
 
 `fixtures/head/title/case.json` holds D125 vectors: op `title` takes `head` (a page's `shared.xk.head`, present) and the fallbacks `breadcrumb` (the last breadcrumb title), `payloadTitle`, `dictionaryTitle` (preset title or `ui.dashboard.title`), `brandTitle` and `defaultTitle` (the `data-xk-default` title), and yields the computed document title: the `<title>` text a server renders and the string a renderer assigns, not what the `document.title` getter returns after the browser collapses whitespace. Servers and renderers run the same vectors (`documentTitle` in `scripts/lib.mjs` is the oracle).

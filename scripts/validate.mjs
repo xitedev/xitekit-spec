@@ -147,6 +147,16 @@ function validatorFor(ref) {
   return validatorCache.get(ref);
 }
 
+const DECLARED_NAMES = new Set();
+(function collect(node) {
+  if (Array.isArray(node)) { node.forEach(collect); return; }
+  if (!node || typeof node !== "object") return;
+  for (const [key, value] of Object.entries(node)) {
+    if ((key === "properties" || key === "patternProperties") && value && typeof value === "object") Object.keys(value).forEach((name) => DECLARED_NAMES.add(name));
+    collect(value);
+  }
+})(listFiles(join(root, "schema"), (name) => name.endsWith(".schema.json")).map((path) => loadJson(path).value));
+
 const files = listFiles(fixturesDir);
 if (files.length === 0) {
   fail("no fixture files found");
@@ -180,6 +190,11 @@ for (const file of files) {
     continue;
   }
 
+  if (target.consumer) {
+    checkConsumerFixture(relPath, target, validate, loaded.value);
+    continue;
+  }
+
   const schemaOk = validate(loaded.value);
   const problems = schemaOk ? semanticProblems(target.ref, loaded.value) : [];
   const ok = schemaOk && problems.length === 0;
@@ -197,6 +212,60 @@ for (const file of files) {
   if (target.schemaId === "case-protocol" && target.expectValid) {
     checkProtocolBodies(file, loaded.value);
   }
+}
+
+/**
+ * D115: exactly `{ unknown: [JSON pointers], payload }`. The payload is what a producer of a later minor
+ * sends: strict validation refuses it, every pointer names an object member whose name no schema declares,
+ * each pointer alone is needed, and the payload is valid once the members at `unknown` are ignored.
+ */
+function checkConsumerFixture(relPath, target, validate, fixture) {
+  const pointers = fixture?.unknown;
+  const shapeOk = fixture && typeof fixture === "object" && !Array.isArray(fixture)
+    && Object.keys(fixture).sort().join(",") === "payload,unknown"
+    && fixture.payload && typeof fixture.payload === "object"
+    && Array.isArray(pointers) && pointers.length > 0 && pointers.every((pointer) => typeof pointer === "string" && pointer.startsWith("/"));
+  if (!shapeOk) {
+    fail(`${relPath}: a consumer fixture is exactly { unknown: [JSON pointers], payload }`);
+    return;
+  }
+  const passes = (value) => validate(value) && semanticProblems(target.ref, value).length === 0;
+  const strip = (keep) => {
+    const copy = structuredClone(fixture.payload);
+    for (const pointer of pointers) {
+      if (pointer === keep) continue;
+      const parts = pointer.split("/").slice(1).map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"));
+      if (parts.some((part) => part === "buttons" || part === "actions" || part === "confirms")) return { error: `unknown pointer ${pointer} passes through a command; commands stay fail closed (D43, D115), so this is not a consumer fixture` };
+      const key = parts.pop();
+      let owner = copy;
+      for (const part of parts) owner = owner?.[part];
+      if (!owner || typeof owner !== "object" || Array.isArray(owner) || !Object.hasOwn(owner, key)) return { error: `unknown pointer ${pointer} names no object member` };
+      if (DECLARED_NAMES.has(key)) return { error: `unknown pointer ${pointer} names ${key}, which a schema declares; a consumer fixture adds only undeclared keys` };
+      delete owner[key];
+    }
+    return { value: copy };
+  };
+  if (passes(fixture.payload)) {
+    fail(`${relPath}: the payload passes strict validation; a consumer fixture carries a key producers may not send yet`);
+    return;
+  }
+  const all = strip(null);
+  if (all.error) {
+    fail(`${relPath}: ${all.error}`);
+    return;
+  }
+  if (!passes(all.value)) {
+    fail(`${relPath}: the payload with its unknown keys ignored is not valid (D115)`, validate(all.value) ? semanticProblems(target.ref, all.value) : validate.errors);
+    return;
+  }
+  for (const pointer of pointers) {
+    const others = strip(pointer);
+    if (!others.error && passes(others.value)) {
+      fail(`${relPath}: unknown pointer ${pointer} is not needed; the payload passes without it (D115)`);
+      return;
+    }
+  }
+  console.log(`fixture ok: ${relPath} (${target.ref}, consumer)`);
 }
 
 function checkProtocolBodies(file, protocol) {
@@ -238,6 +307,13 @@ function checkProtocolBodies(file, protocol) {
 // Fixtures the renderer and backends pin by name; a rename or deletion must fail here rather
 // than silently shrink what consumers test against.
 const REQUIRED_FIXTURES = [
+  "table/consumer/added-keys.json",
+  "table-data/consumer/added-keys.json",
+  "form/consumer/added-field-key.json",
+  "dashboard/consumer/added-widget-key.json",
+  "detail/consumer/added-keys.json",
+  "shared-props/consumer/added-keys.json",
+  "page/consumer/added-keys.json",
   "shared-props/valid/app-tabs-user-menu-datetime.json",
   "command/valid/row-action-no-confirm.json",
   "auth/valid/forgot.json",

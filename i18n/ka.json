@@ -181,6 +181,7 @@
   "ui.state.saved": "შენახულია",
   "ui.state.saving": "ინახება…",
   "ui.state.unsaved_changes": "გაქვთ შეუნახავი ცვლილებები. მაინც გსურთ გასვლა?",
+  "ui.state.unsupported": "ამ ვერსიაში მხარდაჭერილი არ არის",
   "ui.table.actions": "მოქმედებები",
   "ui.table.bulk_actions": "ჯგუფური მოქმედებები",
   "ui.table.clear_selection": "მონიშვნის გაუქმება",

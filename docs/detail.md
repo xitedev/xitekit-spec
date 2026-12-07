@@ -52,7 +52,7 @@ A detail page is a page payload like `form`, `table` and `dashboard`, carried by
 | `grid` | no | `{cols}` for `widgets` or `blocks`, as on a dashboard |
 | `widgets` | no | dashboard widgets (stats and tables) below the sections |
 
-Every object is closed. Texts are server-localized plain text, rendered escaped.
+Every object is closed for producers; a renderer ignores unknown keys outside commands and shows an unknown block type as unsupported (D115). Texts are server-localized plain text, rendered escaped.
 
 ## Sections and values
 

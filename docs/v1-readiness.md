@@ -12,7 +12,7 @@ These decide what "1.x is compatible" means; the rest of the list depends on the
 
 | Item | Problem | Proposed resolution | Who |
 | --- | --- | --- | --- |
-| Closed objects and minor releases | `docs/versioning.md` promises that a minor stays valid for consumers of the previous version, but payloads are closed objects: every additive decision so far (D64, D67, D75–D90) says servers send the new keys only to renderers pinned on that version, and no wire mechanism tells a server which version a renderer is pinned on. | Pick one for 1.x: (a) renderers ignore unknown keys in payloads (validation with `additionalProperties` relaxed for consumers, kept strict for producers' fixtures), or (b) a version header (`X-Xitekit-Version`) the renderer sends and the server honours. (a) is simpler and safer for rolling deploys. | **owner** |
+| Closed objects and minor releases | **Done**: D115 (owner 2026-12-07, option (a)): consumers ignore unknown keys, discriminators fail closed or show a placeholder, producers stay strict, no version header. | | |
 | "Behaviour to adopt" after 1.0 | `docs/versioning.md` defines this category for pre-releases only; new required access cases (SEC-1, SEC-2) and renderer behaviour changes (D87, D93) are in it. | Either every SEC case lands before 1.0, or a 1.x rule: new required cases and behaviour changes are minor releases with a changelog section, never patches. | **owner** |
 | Data versions | `docs/fixtures.md` pins CLDR, ICU, libphonenumber and ISO 4217; `docs/versioning.md` counts a fixture expectation change as breaking and a patch may not change validation. | Amend the compatibility table: a data refresh of display strings is a minor with the existing skip-and-warn for mismatched versions; a change of validity (a currency's minor units, a phone range) stays breaking. | **owner** |
 | Release path | `docs/versioning.md` still describes a released 0.x line; schema `$id`s embed the version on `xitedev.github.io`. | Proposal: no 0.x, beta or rc release (today `docs/versioning.md` says dropping the suffix, `0.1.0`, is its own release); the next release without a suffix is `1.0.0`; publish the schemas at their `$id` URLs and never change a published file. | **owner** |
@@ -75,6 +75,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | Two-factor one-time setup values and codes never logged or kept (`docs/security.md` §9) | Review-only (accepted). |
 | `docs/security.md` §8 renderer duties (no persistence of handles, escaping, fail closed) | Renderer tests in xitekit-vue; review-only here (accepted). |
 | D51 renderer MUST NOT render a form whose input names repeat (`docs/fixtures.md`) | Renderer test in xitekit-vue; review-only here (accepted). |
+| D115 renderer duties: ignore unknown keys outside commands, drop commands with unknown keys, placeholder for unknown types, fail closed on an unknown field type | Renderer tests in xitekit-vue against the consumer fixtures; review-only here (accepted). |
 | SEC-3: response headers, history keys, CORS, the one-time secret dialog, signed media URLs | Package work; the spec side is a header case once runners compare headers. |
 
 ## 5. Conformance, tooling and documents
@@ -88,7 +89,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 
 ## 6. Owner calls
 
-1. Forward compatibility in 1.x: renderers ignore unknown keys, or a version header (§1).
+1. ~~Forward compatibility in 1.x~~: owner 2026-12-07, renderers ignore unknown keys (D115).
 2. Versioning of new required cases and behaviour changes after 1.0 (§1).
 3. Release path and the data-version rule: straight to `1.0.0`, published and frozen schema URLs (§1).
 4. ~~The breaking batch of §3~~: owner 2026-12-07, yes, as one `0.7.0-alpha.0` release before 1.0.
@@ -111,6 +112,8 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts and live lazy stats (D110), D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
 | XIT-216 | Breaking batch | §3: done (D112, 0.7.0-alpha.0) |
 | XIT-217, XIT-218, XIT-219, XIT-220 | Owner-confirmed additive items (2026-12-07) | Open question 4 (`full`, `partial` masks, XIT-217: done, D113), open question 1 (non-geographic numbers, XIT-218: done, D114), open question 6 (list and progress widgets, XIT-219), Q20 (`include=`, XIT-220); open question 5 done (D110) |
+| XIT-241 | Roadmap P1.1 | Exit rule: 1.0 without xitekit-php (done) |
+| XIT-242 | Roadmap P1.2 | Compatibility in 1.x: consumers ignore unknown keys (done, D115) |
 | XIT-227 | Owner ask (2026-12-07) | Document head metadata: title, description, theme colour, robots, Open Graph on guest pages (done, D125) |
 | after owner word | Scoped features | Open question 27 (passkeys in 1.x, owner 2026-12-07); external identity providers |
 | last | Q15 freeze | After the SEC DSL work |

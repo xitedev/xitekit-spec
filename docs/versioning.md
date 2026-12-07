@@ -11,14 +11,14 @@ This document is the versioning source of truth. For the 0.x line it **replaces*
 | Kind | Examples | Semver (1.0.0 and later) | Semver (released 0.x, no pre-release suffix) |
 | --- | --- | --- | --- |
 | Patch | Fixture or schema wording that does not change validation or byte-for-byte JSON; documentation-only fixes | `x.y.Z` | `0.y.Z` |
-| Minor | New optional keys, new optional schemas, new valid fixtures, backward-compatible `enum` additions | `x.Y.0` | `0.Y.0` |
-| Breaking | Removed or renamed keys, changed types, newly required keys, tightened validation that rejects previously valid JSON, fixture expectation changes that implementations must follow | `X.0.0` | **minor bump** (`0.Y.0`) **and** a breaking mark in `CHANGELOG.md` |
+| Minor | New optional keys, new optional schemas, new valid fixtures, backward-compatible `enum` additions (consumers ignore unknown keys outside commands; an unknown discriminator value, or an unknown field `inputType`, `mode` or `submit.method`, shows a placeholder, is left out or fails closed, an unknown presentational enum value counts as absent, D115 items 1 and 2; behaviour-changing additions reach only renderers pinned on a version that knows them, D115 item 4) | `x.Y.0` | `0.Y.0` |
+| Breaking | Removed or renamed keys, changed types, newly required keys, tightened validation that rejects previously valid JSON, fixture expectation changes that implementations must follow, a rule that narrows what is shown and relies on renderers reading a new key (D115 item 3) | `X.0.0` | **minor bump** (`0.Y.0`) **and** a breaking mark in `CHANGELOG.md` |
 
 A breaking schema change is always a major bump once the spec is at 1.0.0 or later. Before 1.0.0, the same change is a minor bump plus an explicit mark in `CHANGELOG.md` (a `### Breaking` section, or a `**BREAKING**` prefix on the entry). That mark is mandatory: a pre-1.0 minor bump without it is incomplete.
 
 ## Pre-release
 
-While `SPEC_VERSION` carries a pre-release label (currently `0.7.0-alpha.3`):
+While `SPEC_VERSION` carries a pre-release label (currently `0.7.0-alpha.4`):
 
 - Patch stays on the same triple: `0.1.0-alpha.(N+1)`.
 - Backward-compatible additions may stay on that patch sequence, or start a new minor pre-release (`0.2.0-alpha.0`) if a new triple is wanted.
@@ -52,7 +52,8 @@ Every pull request that changes the contract (schema, fixtures, canonical JSON r
 Implementations (`xitekit-rs`, `xitekit-vue`, and later `xitekit-php`) consume this repository as data: JSON Schema 2020-12 and fixtures. Which validator library each language uses is not part of this contract.
 
 - A patch must not require implementation code changes (except a pre-release "Behaviour to adopt" change, above).
-- A minor must remain valid for consumers of the previous version of the same major line (or, before 1.0.0, the previous minor unless the changelog marks a break).
+- A minor must remain valid for consumers of the previous version of the same major line (or, before 1.0.0, the previous minor unless the changelog marks a break). Consumers ignore keys they do not know, except on commands, which they drop (D115). A new discriminator value (a column, widget or block type, a mask kind) is a minor that older renderers show as unsupported, and a new field type makes older renderers refuse the form; both, and new command keys, go only to renderers pinned on a version that knows them (D115 item 4). Producers (servers, fixtures, `check:schema`) stay strict.
+- A change that narrows what is shown and relies on renderers reading a new key is breaking (D115 item 3).
 - A breaking change (major after 1.0.0; marked minor before 1.0.0) may require implementation updates and a new pin.
 
 `docs/02-schema-contract.md` is a draft of the larger table/form protocol. It is not the versioned machine contract; `schema/` and `fixtures/` are.

@@ -181,6 +181,7 @@
   "ui.state.saved": "Збережено",
   "ui.state.saving": "Збереження…",
   "ui.state.unsaved_changes": "Є незбережені зміни. Все одно вийти?",
+  "ui.state.unsupported": "Не підтримується в цій версії",
   "ui.table.actions": "Дії",
   "ui.table.bulk_actions": "Групові дії",
   "ui.table.clear_selection": "Скасувати вибір",

@@ -8,7 +8,7 @@ Every xitekit page is one Inertia component, `Xitekit`, whatever its kind: form,
 
 | Prop | Required | Content |
 | --- | --- | --- |
-| `schema` | yes | the page payload: `form.schema.json`, `table.schema.json`, `dashboard.schema.json` or `detail.schema.json`, told apart by `kind`. An unknown kind is invalid. |
+| `schema` | yes | the page payload: `form.schema.json`, `table.schema.json`, `dashboard.schema.json` or `detail.schema.json`, told apart by `kind`. An unknown kind is invalid; a renderer shows an invalid-payload error page for it (D115). |
 | `xk` | yes | shared props (`shared-props.schema.json`): locale, dictionaries, layout, menu, user, toasts |
 | `data` | table pages only | the first page of rows (`table-data.schema.json`); present exactly when `schema.kind` is `table`. A partial reload asks for `only: ["data"]`. |
 | `errors` | no | the Inertia error bag, `{}` when there are none; keys are the dotted paths of `validation-error.schema.json`, each with ONE message string (D23; several messages are joined server-side with a single space). The 422 body keeps a list per key. A server SHOULD send it in every response, partial reloads included (D33). |
@@ -72,7 +72,7 @@ A dashboard is a page payload like a table or a form: the same `$v`, a `kind`, a
 | `buttons` | no | page commands, global `link` or `modal` only, unique keys, at most 50 (D100, below) |
 | `widgets` | yes | widgets in display order. May be empty: an actor who may see no widget gets an empty dashboard, not an error. |
 
-Every object is closed (`additionalProperties: false`), keys are camelCase, and a widget with an unknown `type` makes the page invalid. Texts (`title`, `label`) are plain text the server has already localized, as everywhere else in the contract (table and column titles, menu titles); they are rendered escaped. Labels and titles are never empty strings.
+Every object is closed (`additionalProperties: false`), keys are camelCase, and a widget with an unknown `type` makes the page invalid for producers; a renderer shows it as an "unsupported" placeholder and ignores unknown keys outside commands (D115). Texts (`title`, `label`) are plain text the server has already localized, as everywhere else in the contract (table and column titles, menu titles); they are rendered escaped. Labels and titles are never empty strings.
 
 Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:schema` checks it (`scripts/lib.mjs`, `dashboardProblems`); backends must guarantee it.
 
@@ -136,7 +136,7 @@ A fractional JSON number, an integer outside the safe range and exponent forms (
 - **No `delta`** with `valueType` (`dashboard/defs/stat/invalid/text-with-delta.json`): a comparison period is defined only for numbers.
 - **One link per card.** A `link` stat carries no card `href` (`dashboard/defs/stat/invalid/link-with-card-href.json`), because a link inside a link is invalid HTML and two targets are ambiguous. Other stats keep `href`.
 - **Masking** is unchanged: a stat whose value the actor would see only masked is absent, whatever its type.
-- An unknown `valueType` is invalid (`dashboard/defs/stat/invalid/unknown-value-type.json`); a renderer that meets one from a newer spec drops the widget.
+- An unknown `valueType` is invalid (`dashboard/defs/stat/invalid/unknown-value-type.json`); a renderer that meets one from a newer spec shows the stat as an "unsupported" placeholder (`ui.state.unsupported`, D115).
 
 Fixtures: `dashboard/valid/stat-values.json`, `dashboard/defs/stat/valid/{text,date,datetime,date-null,badge,link}.json`, `dashboard/defs/stat/invalid/{text-*,date-*,datetime-*,badge-*,link-*,number-null,number-text,unknown-value-type}.json`.
 
@@ -156,7 +156,7 @@ A stat may carry `url` instead of `value`: a heavy aggregate (a sum over a large
 - **403 / 404** with an empty body or `{message}` (S3): the actor may not see the stat (403), or the stat is unknown or outside the actor's scope (404). The card shows `ui.state.forbidden` or `ui.state.not_found` in place of the value. As for every widget, a stat the actor may not see should simply be absent from the page; the 403 covers a URL called directly.
 - **429** with `Retry-After` and `{message}` (D50): the card shows its error state with the message.
 - **401 / 419**: the app's session-expiry handling.
-- **5xx, a network error, or a body that does not validate**: the card shows `ui.state.error` with a retry control. The rest of the page stays usable.
+- **5xx, a network error, or a body that does not validate** (with unknown keys ignored, D115): the card shows `ui.state.error` with a retry control. The rest of the page stays usable.
 
 **Loading.** While the answer is pending the card shows its label and a skeleton in place of the value (`ui.state.loading` as the accessible label). There is no `value` key while loading: the page payload has none.
 
@@ -257,7 +257,7 @@ A chart widget: `{type: "chart", id, title, description?, span?, chart, stacked?
 - the shown data stays until the answer arrives; a renderer that refreshes MUST cap the widget requests in flight across the page (at most 4), refreshes queued behind first loads, and at most one request per chart is in flight;
 - polling pauses while the document is hidden and resumes with one request when it is shown again; timers stop on unmount, Inertia navigation, sign-out and any change of `xk.user`;
 - on `403` or `404` the shown data is discarded and replaced by `ui.state.forbidden` or `ui.state.not_found`, and polling stops; on `401` or `419` the data is discarded, polling stops and the app's session-expiry handling runs;
-- on `429`, `5xx`, any other `4xx`, a network error or an answer that does not validate, the shown data stays, marked stale with the text `ui.chart.stale` (not by color alone; a `429` `{message}` is not shown during a refresh), and the next request backs off (doubling, capped at `min(10 × refreshMs, 1 hour)`), never before `Retry-After`;
+- on `429`, `5xx`, any other `4xx`, a network error or an answer that does not validate (with unknown keys ignored, D115), the shown data stays, marked stale with the text `ui.chart.stale` (not by color alone; a `429` `{message}` is not shown during a refresh), and the next request backs off (doubling, capped at `min(10 × refreshMs, 1 hour)`), never before `Retry-After`;
 - a refresh never starts in `guest` or `auth` layouts;
 - the timer starts after the first successful answer (a failed first load shows the error state and starts no timer), and an HTTP `max-age` on the answer MUST be below `refreshMs` (D110).
 

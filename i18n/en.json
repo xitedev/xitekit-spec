@@ -181,6 +181,7 @@
   "ui.state.saved": "Saved",
   "ui.state.saving": "Saving…",
   "ui.state.unsaved_changes": "You have unsaved changes. Leave anyway?",
+  "ui.state.unsupported": "Not supported in this version",
   "ui.table.actions": "Actions",
   "ui.table.bulk_actions": "Bulk actions",
   "ui.table.clear_selection": "Clear selection",

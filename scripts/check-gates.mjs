@@ -1590,6 +1590,33 @@ mustFail("D114: a resolve patch with a stray non-geographic value accepted", "sc
 mustFail("D114: a non-geographic phone-case actor", "cases", ["fixtures/access/phone-enumeration/actor.json"], () => editJson("fixtures/access/phone-enumeration/actor.json", (actors) => {
   actors.member.phone = { number: "+80012345678", country: null };
 }), "never non-geographic");
+// D115: consumers ignore unknown keys.
+mustFail("D115: a consumer fixture that misses an unknown key", "schema", ["fixtures/table/consumer/added-keys.json"], () => editJson("fixtures/table/consumer/added-keys.json", (fixture) => {
+  fixture.unknown = fixture.unknown.slice(1);
+}), "with its unknown keys ignored is not valid (D115)");
+mustFail("D115: a consumer fixture without an unknown key", "schema", ["fixtures/form/consumer/added-field-key.json"], () => editJson("fixtures/form/consumer/added-field-key.json", (fixture) => {
+  delete fixture.payload.fields[0].laterHint;
+  fixture.unknown = ["/fields/0/name"];
+}), "passes strict validation");
+mustFail("D115: a consumer fixture that lists a declared key", "schema", ["fixtures/table/consumer/added-keys.json"], () => editJson("fixtures/table/consumer/added-keys.json", (fixture) => {
+  fixture.unknown.push("/title");
+}), "which a schema declares");
+mustFail("D115: a consumer fixture with an extra member", "schema", ["fixtures/table/consumer/added-keys.json"], () => editJson("fixtures/table/consumer/added-keys.json", (fixture) => {
+  fixture.note = "extra";
+}), "a consumer fixture is exactly");
+mustFail("D115: a consumer pointer that names nothing", "schema", ["fixtures/table/consumer/added-keys.json"], () => editJson("fixtures/table/consumer/added-keys.json", (fixture) => {
+  fixture.unknown.push("/laterMissing");
+}), "names no object member");
+mustFail("D115: a consumer pointer that is not needed", "schema", ["fixtures/shared-props/consumer/added-keys.json"], () => editJson("fixtures/shared-props/consumer/added-keys.json", (fixture) => {
+  fixture.payload.i18n["ui.later_key"] = "Later";
+  fixture.unknown.push("/i18n/ui.later_key");
+}), "is not needed");
+mustFail("D115: a consumer pointer through a command", "schema", ["fixtures/table/consumer/added-keys.json"], () => editJson("fixtures/table/consumer/added-keys.json", (fixture) => {
+  const scope = Object.keys(fixture.payload.buttons ?? {})[0];
+  fixture.payload.buttons[scope][0].laterHint = "Later";
+  fixture.unknown.push(`/buttons/${scope}/0/laterHint`);
+}), "commands stay fail closed");
+mustFail("D115: consumer fixtures removed", "schema", ["fixtures/detail/consumer/added-keys.json"], () => rmSync(at("fixtures/detail/consumer/added-keys.json")), "required fixture is missing: fixtures/detail/consumer/added-keys.json");
 // D125: document head metadata.
 mustFail("D125: robots index on an app page accepted", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");

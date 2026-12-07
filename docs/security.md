@@ -117,7 +117,7 @@ Inertia restores a page from `history.state` without a request, so `no-store` do
 - Send `X-Xitekit: 1` on plain-JSON calls, CSRF on non-`GET` calls, handles only to their own endpoints, and `X-Xitekit-Parent` only to the child form's endpoints.
 - Never persist props, handles, tokens or secrets outside the page object and component memory; never log them or send them to telemetry.
 - Treat `can`, `visible` and `readonly` as display hints; never send a masked value back as if it were a value.
-- Fail closed on payloads that break the contract (D51): render an error, not a partial form.
+- Fail closed on payloads that break the contract (D51): render an error, not a partial form. Unknown keys are ignored except on commands and row `confirms` (D115); unknown discriminator values never render as something else (D115 item 2).
 
 ## 9. Conformance
 
