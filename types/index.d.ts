@@ -11539,7 +11539,7 @@ export interface HeadSettings {
    */
   title?: string;
   /**
-   * The application name as the actor's locale shows it (`PriceCore`). Whitespace-only counts as absent. Absent: `layout.brand.title`, if any.
+   * The application name as the actor's locale shows it (`Acme`). Whitespace-only counts as absent. Absent: `layout.brand.title`, if any.
    */
   appName?: string;
   /**
@@ -12601,7 +12601,7 @@ export interface HeadSettings1 {
    */
   title?: string;
   /**
-   * The application name as the actor's locale shows it (`PriceCore`). Whitespace-only counts as absent. Absent: `layout.brand.title`, if any.
+   * The application name as the actor's locale shows it (`Acme`). Whitespace-only counts as absent. Absent: `layout.brand.title`, if any.
    */
   appName?: string;
   /**
