@@ -344,6 +344,8 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | `profile.password` | `auth.profile.password` | `auth.profile.update_password` | `post` |
 | `profile.twofactor` | `auth.profile.twofactor` | none: one button per `twoFactor.actions` entry (`auth.profile.twofactor.enable`, `.disable`, `.regenerate`), plain-JSON calls (D76) | `post` |
 
+**Answers that name no account (D106).** `auth.login`, `auth.forgot` and `auth.reset` answer a known and an unknown email alike, with catalog messages: a failed login is `auth.failed` under `email`; every reset-link request is a success with `auth.forgot.sent` (the `message` of the JSON answer, a `success` toast in `xk.notify` after the Inertia redirect), whether or not the link was sent; a reset with a wrong token is `auth.reset.invalid` under `email`. `access/account-enumeration` pins them. Registration follows open question 32.
+
 **Submit method.** Preset forms have no `model`, so there is no `PUT {endpoint}/{key}` (for a form with a model that target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` and must be a `localHref`, D25): every preset posts `{values}` to its endpoint with `POST`. That includes `profile.edit`, which updates the signed-in actor's own profile at `POST /_xk/profile`; the backend implements `POST` there (`auth/valid/profile-edit.json`). `submit.method: "put"` still validates for compatibility, but backends need not accept it on preset endpoints.
 
 **Field labels.** A field without `label` (or with a blank one, D51) on a preset form is labelled from the dictionaries, first match wins. This table is the complete list of dictionary rows that label a field (D29, D51); implementations copy it from here:

@@ -483,6 +483,7 @@ mustFail("palette-scope: hidden module title not a declared leak", "cases", [`${
   () => editJson(`${PS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Internal codes"); }), "palette module internal-codes: Internal codes, which manager may not see, is a declared leak");
 psGate("padded term not trimmed", "manager", "padded", (st) => { st.body.modules = []; }, PS_ANSWER);
 psGate("tab and newline not trimmed", "admin", "tab", (st) => { st.body.modules = []; }, PS_ANSWER);
+psGate("ASCII-only trim", "manager", "unicode-padded", (st) => { st.body.modules = []; }, PS_ANSWER);
 psGate("term short only after trimming searched", "manager", "trim-short", (st) => { st.body.modules = [{ id: "items", items: [PS_ITEM(1, "Alpha Widget", "draft")], title: "Items" }]; }, PS_ANSWER);
 psGate("prefix-only match", "manager", "infix", (st) => { st.body.modules = []; }, PS_ANSWER);
 psGate("underscore as a LIKE wildcard", "admin", "underscore", (st) => { st.body.modules = [{ id: "items", items: [PS_ITEM(1, "Alpha Widget", "draft")], title: "Items" }]; }, PS_ANSWER);
@@ -502,6 +503,7 @@ for (const [ids, outcome] of [
   [["short", "blank", "trim-short"], "no short step for admin"],
   [["padded"], "no trimmed-hit step for manager"],
   [["tab"], "no trimmed-control-hit step for manager"],
+  [["unicode-padded"], "no trimmed-unicode-hit step for manager"],
   [["trim-short"], "no trimmed-short step for admin"],
   [["infix", "partial"], "no infix-hit step for manager"],
   [["wildcard"], "no wildcard-percent step for admin"],
@@ -515,7 +517,7 @@ for (const [ids, outcome] of [
   [["long"], "no long step for manager"],
   [["control"], "no control step for manager"],
   [["no-term"], "no no-term step for manager"],
-  [["alpha", "gamma", "phone", "internal", "padded", "tab", "infix", "partial"], "no hit step for admin"],
+  [["alpha", "gamma", "phone", "internal", "padded", "tab", "unicode-padded", "infix", "partial"], "no hit step for admin"],
 ]) mustFail(`palette-scope: ${outcome}`, "cases", PS_ALL, psDrop(...ids), outcome);
 mustFail("palette-scope: subject table", "cases", [`${PS}/case.json`], () => editJson(`${PS}/case.json`, (c) => { c.subject = "table"; }), "input.json palette belongs to subject \"palette\"");
 mustFail("palette-scope: the bypass moved to an actor who may not search", "cases", [`${PS}/actor.json`], () => editJson(`${PS}/actor.json`, (a) => { a.admin.abilities = a.admin.abilities.filter((x) => x !== "items.view_any"); a.readonly.abilities.push("items.view_any"); }), "no bypass-hit step for any actor");
@@ -531,6 +533,79 @@ mustFail("palette-scope: duplicate module ids", "cases", [`${PS}/input.json`], (
 mustFail("palette-scope: non-ASCII term", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "alpha").url = "/_xk/palette?q=%C3%A4lpha"; }), "a palette case term is ASCII");
 mustFail("palette-scope directory deleted", "cases", [PS], () => {
   rmSync(at(PS), { recursive: true });
+}, "required access case is missing");
+
+// D106: login, forgot and reset answer a known and an unknown account alike.
+const AE = "fixtures/access/account-enumeration";
+const AE_EXP = `${AE}/expected.member.protocol.json`;
+const AE_REQ = `${AE}/request.json`;
+const aeGate = (name, id, change, expect) =>
+  mustFail(`account-enumeration: ${name}`, "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { const st = p.steps.find((x) => x.id === id); if (typeof change === "function") change(st); else Object.assign(st, change); }), expect);
+const aeStep = (name, id, change, expect) =>
+  mustFail(`account-enumeration: ${name}`, "cases", [AE_REQ], () => editJson(AE_REQ, (r) => change(r.steps.find((x) => x.id === id), r)), expect);
+const aeBoth = (name, ids, change, expect) =>
+  mustFail(`account-enumeration: ${name}`, "cases", [AE_REQ], () => editJson(AE_REQ, (r) => { for (const id of ids) change(r.steps.find((x) => x.id === id)); }), expect);
+const aeDrop = (...ids) => () => {
+  editJson(AE_REQ, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); });
+  editJson(AE_EXP, (p) => { p.steps = p.steps.filter((x) => !ids.includes(x.id)); });
+};
+const AE_BOTH = [AE_REQ, AE_EXP];
+const AE_UNLIKE = "answers unlike";
+aeGate("login names the unknown account", "login-unknown", { body: { errors: { email: ["No account uses this email."] } } }, AE_UNLIKE);
+aeGate("login known with another message", "login-known", { body: { errors: { password: ["The password is incorrect."] } } }, "a login submit answers");
+aeGate("reset-link refused for an unknown email", "forgot-unknown", { status: 422, schema: "validation-error.schema.json", body: { errors: { email: ["We can't find a user with that email address."] } } }, AE_UNLIKE);
+aeGate("reset-link message not the catalog's", "forgot-known", (st) => { st.body.message = "Reset link sent."; }, "a forgot submit answers");
+mustFail("account-enumeration: both reset-link twins with another message", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { for (const id of ["forgot-known", "forgot-unknown"]) p.steps.find((x) => x.id === id).body.message = "Reset link sent."; }), "a forgot submit answers");
+aeGate("reset names the unknown email", "reset-unknown", { body: { errors: { email: ["We can't find a user with that email address."] } } }, AE_UNLIKE);
+aeGate("Inertia reset lands elsewhere", "reset-unknown-inertia", { location: "/forgot-password" }, AE_UNLIKE);
+aeGate("ignore on a pair", "login-unknown", { ignore: ["/errors/email/0"] }, "no ignore");
+aeGate("twin visit without the error pointer", "login-unknown-inertia-visit", (st) => { delete st.has; }, AE_UNLIKE);
+mustFail("account-enumeration: both twin visits with an extra pointer", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { for (const id of ["login-known-inertia-visit", "login-unknown-inertia-visit"]) p.steps.find((x) => x.id === id).has.push("/props/errors/password"); }), "with has exactly");
+mustFail("account-enumeration: forgot twin visits without the toast", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { for (const id of ["forgot-known-inertia-visit", "forgot-unknown-inertia-visit"]) p.steps.find((x) => x.id === id).has = ["/props/errors/email"]; }), "with has exactly [\"/props/xk/notify/0\"]");
+aeGate("the attempted password signs in afterwards", "login-attempted-password", { body: { redirect: "/dashboard" }, schema: "auth.schema.json#/$defs/response", status: 200 }, "a wrong password answers");
+aeStep("twin uses the known email", "forgot-unknown", (st) => { st.body.values.email = "member@example.com"; }, "uses a well-formed email");
+mustFail("account-enumeration: unknown email differs from a seed row only in case", "cases", [`${AE}/seed.sql`], () => writeFileSync(at(`${AE}/seed.sql`), `${readFileSync(at(`${AE}/seed.sql`), "utf8")}INSERT INTO users (id, name, email, password_hash, updated_at) VALUES (4, 'Other', 'Nobody5@Example.net', 'x', '2026-12-01T09:00:00Z');\n`), "step forgot-unknown-inertia: the unknown twin uses a well-formed email");
+aeStep("twin changes the password", "login-unknown", (st) => { st.body.values.password = "Other-Pass-1111"; }, "differs from login-known only in values.email");
+aeStep("twin sent as JSON", "login-unknown-inertia", (st) => { delete st.headers; }, "repeats the method, URL and headers");
+aeStep("twin carries at", "login-unknown", (st) => { st.at = 5; }, "carries no at, restart or factor");
+aeStep("twin visit after a restart", "login-unknown-inertia-visit", (st) => { st.restart = true; }, "carries no at, restart or factor");
+aeBoth("login pair with the right password", ["login-known", "login-unknown"], (st) => { st.body.values.password = "Synthetic-Pass-4821"; }, "a login pair sends a non-empty wrong password");
+aeBoth("login pair with an empty password", ["login-known", "login-unknown"], (st) => { st.body.values.password = ""; }, "a login pair sends a non-empty wrong password");
+aeBoth("reset pair with the right token", ["reset-known", "reset-unknown"], (st) => { st.body.values.token = "rt-7c1d9e4a2b8f6035"; }, "a reset pair sends a non-empty wrong token");
+aeBoth("reset pair with a mismatched confirmation", ["reset-known", "reset-unknown"], (st) => { st.body.values.password_confirmation = "Fresh-Pass-6391"; }, "a reset pair sends a non-empty wrong token");
+aeStep("unknown email reused", "forgot-unknown-inertia", (st, r) => { st.body.values.email = r.steps.find((x) => x.id === "forgot-unknown").body.values.email; }, "an unknown email is used by one step only");
+aeStep("sameAs on a later step", "login-unknown", (st) => { st.sameAs = "forgot-known"; }, "sameAs names an earlier step");
+aeStep("sameAs on a twin", "forgot-unknown", (st) => { st.sameAs = "login-unknown"; }, "names a step that is itself a twin");
+aeStep("visit twin not after its submit", "login-unknown-inertia-visit", (st) => { st.sameAs = "reset-known-inertia-visit"; }, "a twin visit directly follows the twin submit");
+mustFail("account-enumeration: sameAs on another endpoint", "cases", AE_BOTH, () => {
+  editJson(AE_REQ, (r) => { r.steps.push({ body: { values: { email: "member@example.com" } }, id: "reg-known", method: "POST", url: "/_xk/auth/register" }, { body: { values: { email: "nobody99@example.net" } }, id: "reg-unknown", method: "POST", sameAs: "reg-known", url: "/_xk/auth/register" }); });
+  editJson(AE_EXP, (p) => { p.steps.push({ id: "reg-known", status: 200 }, { id: "reg-unknown", status: 200 }); });
+}, "sameAs is for submits of login, forgot and reset");
+mustFail("account-enumeration: sameAs outside an auth case", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps[1].sameAs = r.steps[0].id; }), "sameAs belongs to subject \"auth\" cases");
+mustFail("account-enumeration: account name not a leak", "cases", [`${AE}/case.json`], () => editJson(`${AE}/case.json`, (c) => { c.leaks = []; }), "declares the account name Member User a leak");
+mustFail("account-enumeration: no forgot page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.forgot; }), "declares auth forgot and reset");
+mustFail("account-enumeration: no reset page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.reset; }), "declares auth forgot and reset");
+mustFail("account-enumeration: no reset token", "cases", [`${AE}/actor.json`], () => editJson(`${AE}/actor.json`, (a) => { delete a.member.resetToken; }), "gives member a resetToken");
+mustFail("account-enumeration: seed without the actor", "cases", [`${AE}/seed.sql`], () => writeFileSync(at(`${AE}/seed.sql`), readFileSync(at(`${AE}/seed.sql`), "utf8").replace("'member@example.com'", "'someone@example.com'")), "the seed has no users row 3 with member's email");
+for (const [ids, outcome] of [
+  [["login-unknown"], "no login-json pair"],
+  [["login-unknown-inertia", "login-unknown-inertia-visit"], "no login-inertia pair"],
+  [["forgot-unknown"], "no forgot-json pair"],
+  [["forgot-unknown-inertia", "forgot-unknown-inertia-visit"], "no forgot-inertia pair"],
+  [["reset-unknown"], "no reset-json pair"],
+  [["reset-unknown-inertia", "reset-unknown-inertia-visit"], "no reset-inertia pair"],
+  [["login-unknown-inertia-visit"], "followed by twin visits"],
+  [["login-attempted-password"], "a password a reset pair tried"],
+  [["login-own-password"], "the actor's own password"],
+]) mustFail(`account-enumeration: ${outcome}`, "cases", AE_BOTH, aeDrop(...ids), outcome);
+mustFail("account-enumeration: not a guest session", "cases", [`${AE}/case.json`], () => editJson(`${AE}/case.json`, (c) => { delete c.session; }), "runs in a guest session");
+mustFail("account-enumeration: a sign-in before the pairs", "cases", AE_BOTH, () => {
+  editJson(AE_REQ, (r) => { r.steps.splice(2, 0, { body: { values: { email: "member@example.com", password: "Synthetic-Pass-4821", remember: false } }, id: "early-login", method: "POST", url: "/_xk/auth/login" }); });
+  editJson(AE_EXP, (p) => { p.steps.push({ body: { redirect: "/dashboard" }, id: "early-login", schema: "auth.schema.json#/$defs/response", status: 200 }); });
+}, "the pairs run signed out");
+aeBoth("a pair sent as PUT", ["login-known", "login-unknown"], (st) => { st.method = "PUT"; }, "a twin submit is a POST");
+mustFail("account-enumeration directory deleted", "cases", [AE], () => {
+  rmSync(at(AE), { recursive: true });
 }, "required access case is missing");
 
 // should 8: dashboard access case. A widget the actor may not see is absent, stats count

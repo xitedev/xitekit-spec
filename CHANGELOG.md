@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.6.0-alpha.27] - 2026-12-07
+
+No account enumeration on login, reset-link and reset as a required access case (D106, XIT-199); palette trim corrected. No shapes change; the catalog gains two messages.
+
+### Added
+
+- **D106:** `case-input.schema.json` `auth.forgot`; request step `sameAs` (the unknown-account twin of an earlier submit or visit; the runner also compares the two actual answers); catalog keys `auth.forgot.sent` and `auth.reset.invalid` (en, uk, ru, ka). `check:cases` pins every pair to one answer per preset: login `422 auth.failed` / `303` to the login page, forgot `200 {redirect, message: auth.forgot.sent}` / `303` with a toast, reset `422 auth.reset.invalid` / `303`; afterwards the attempted password fails and the own one signs in. Required access case `access/account-enumeration` (gated).
+- Open question 32: enumeration-safe registration (needs an owner call).
+
+### Changed
+
+- **D106 item 6:** the palette term is trimmed of Unicode White_Space (D79), not ASCII white space as D105 said; `access/palette-scope` gains `unicode-padded`.
+
+### Behaviour to adopt
+
+- **D106:** backends pass `access/account-enumeration`: identical answers for a known and an unknown email on login, forgot and reset, with the catalog messages; a palette trim of Unicode White_Space.
+
 ## [0.6.0-alpha.26] - 2026-12-07
 
 Palette search as a required access case (D105, XIT-199). Additive to the case DSL; nothing on the wire changes.
