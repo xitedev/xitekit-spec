@@ -623,6 +623,11 @@ mustFail("lib: D95 keyless allowed on any command modal ref", "schema", ["script
   writeFileSync(at("scripts/lib.mjs"), text.replace('globalModal && key === "modal"', 'key === "modal"'));
 }, "expected invalid, but passed: command/invalid/row-modal-keyless.json");
 
+mustFail("lib: D100 dashboard button key uniqueness dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("if (buttonKeys.has(button.key)) problems.push", "if (false) problems.push"));
+}, "expected invalid, but passed: dashboard/invalid/buttons-duplicate-key.json");
+
 mustFail("lib: D73 fill source ban dropped (masked)", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("field.masked === true || ", ""));

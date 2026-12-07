@@ -226,7 +226,7 @@ function moneyScaleProblems(where, amount, currency) {
  * within the page, and so are the `table.id` values of embedded table widgets (selection
  * state is keyed by table id and actor). Every `span` is measured in `grid.cols` (12 when
  * `grid` is absent) and may not exceed it. Embedded tables also follow the SearchSpec rules. A money
- * stat amount, and its delta when it has no `unit`, has exactly the ISO 4217 minor unit as scale.
+ * stat amount, and its delta when it has no `unit`, has exactly the ISO 4217 minor unit as scale. D100: `buttons` keys are unique.
  * Returns a list of problems; empty means consistent.
  */
 export const DEFAULT_GRID_COLS = 12;
@@ -236,6 +236,12 @@ export function dashboardProblems(page) {
   const widgetIds = new Set();
   const tableIds = new Set();
   const cols = page.grid?.cols ?? DEFAULT_GRID_COLS;
+  const buttonKeys = new Set();
+  for (const button of Array.isArray(page.buttons) ? page.buttons : []) {
+    if (button?.key === undefined) continue;
+    if (buttonKeys.has(button.key)) problems.push(`button key ${button.key} is not unique (D100)`);
+    buttonKeys.add(button.key);
+  }
   for (const widget of page.widgets) {
     if (widgetIds.has(widget?.id)) problems.push(`widget id ${widget.id} is not unique`);
     widgetIds.add(widget?.id);
