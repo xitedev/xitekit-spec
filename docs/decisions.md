@@ -1948,6 +1948,24 @@ Owner request (2026-12-07): optional registration and sign-in by phone instead o
 - A per-number failure budget closes the "a few guesses at every number" attack that per-code and per-client limits leave open.
 - Silent per-number limits carry D106 over to phones. Session-bound codes that only a real send can void, and pending sign-ups that hold no account, stop another session from voiding a code or squatting a number.
 
+### D110. Live refresh of lazy stats (open question 5)
+
+Open question 5 asked for a refresh of dashboard widgets; D78 item 7 answered it for charts. Decided in the spec thread as an additive extension (the coordinator's rule: minor calls that change neither the contract's existing meaning nor product scope). Amends D56 ("each lazy stat loads once per page visit").
+
+1. **Key.** `dashboard.schema.json#/$defs/stat` gains `refreshMs` (15000 to 3600000), only on a lazy stat (`url`). It applies to stats on dashboards and stat blocks of detail pages (D77).
+2. **Behaviour.** Exactly D78 item 7 with "stat" for "chart":
+   - The shown value stays until the answer arrives, with one request per stat in flight. The page-wide cap of 4 widget requests in flight applies, with refreshes queued behind first loads.
+   - Polling pauses while hidden, stops on unmount, navigation, sign-out and actor change, and never runs in `guest` or `auth` layouts.
+   - On `403` or `404` the value is discarded and the forbidden or not-found state shown. On `401` or `419` the value is discarded and session expiry handled.
+   - Other failures and invalid answers keep the value, marked stale with the new key `ui.dashboard.stale` (not by color alone), and back off as D78 does, never before `Retry-After`.
+   - A refresh is not announced to assistive technology.
+3. **Server.** The lazy endpoint re-checks ability and scope on every request, and never extends an idle-session window on these `GET`s (D78 items 7 and 8). It SHOULD cache per actor for at least `refreshMs`.
+4. **Not covered.** Table widgets keep no timer in 1.0, since a refresh would fight paging, selection and reorder. Push (D82 realtime events) stays the way to update a table.
+
+**Behaviour to adopt.** Renderers pinned on 0.6.0-alpha.31 or later refresh lazy stats that carry `refreshMs`. Servers send the key only to them. Backend builders offer it next to the chart's. Fixtures: `dashboard/defs/stat/valid/lazy-live.json` and `dashboard/defs/stat/invalid/refresh-{without-url,too-fast,too-slow}.json`.
+
+**Why.** Live figures such as queue depth or today's orders are as common as live charts, and reusing D78's bounded refresh adds no new transport or failure rules.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -1963,7 +1981,7 @@ New in 0.2.0-alpha.0:
 
 New in 0.3.0-alpha.0:
 
-5. **Widget refresh** (charts answered by D78 item 7; stats and tables still deferred). No polling or push for dashboard widgets yet; a page reload refreshes everything. A `refreshMs` per widget or a shared poll would need a rule against hammering lazy URLs. Lazy stats (D56) already load once per page visit and on an explicit retry only; a refresh rule would extend that.
+5. ~~Widget refresh.~~ Resolved by D78 item 7 (charts) and D110 (lazy stats); table widgets keep no timer in 1.0.
 6. **More widget types** (deferred). Lists and progress are not defined; charts are defined by D78. Lazy stats are defined by D56, and stats with text, date, instant, badge and link values by D55.
 7. ~~Interaction in table widgets.~~ Resolved by `features` (D14): opt-in per widget, carried as query parameters on the lazy URL. Amended by D72: with `history: true` the state is also kept in the page URL under the widget's namespace.
 8. ~~Delta comparison period.~~ Resolved by D64: optional `delta.label`, server-localized plain text.

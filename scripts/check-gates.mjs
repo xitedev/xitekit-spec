@@ -1354,6 +1354,12 @@ mustFail("lib: D109 identifier check dropped", "schema", ["scripts/lib.mjs"], ()
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("export function authIdentifierProblems(form) {", "export function authIdentifierProblems(form) {\n  return [];"));
 }, "expected invalid, but passed: auth/invalid/login-email-and-phone.json");
+// D110: refreshMs only on a lazy stat.
+mustFail("D110: refreshMs on an embedded stat", "schema", ["fixtures/dashboard/defs/stat/valid/lazy-live.json"], () =>
+  editJson("fixtures/dashboard/defs/stat/valid/lazy-live.json", (stat) => {
+    delete stat.url;
+    stat.value = 12;
+  }), "expected valid, but failed: dashboard/defs/stat/valid/lazy-live.json");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {

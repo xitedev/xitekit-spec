@@ -1,6 +1,6 @@
 {
   "name": "xitekit-spec",
-  "version": "0.6.0-alpha.30",
+  "version": "0.6.0-alpha.31",
   "private": true,
   "description": "Language-neutral JSON Schema contract and fixtures for xitekit.",
   "license": "MIT",
