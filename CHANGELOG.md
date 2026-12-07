@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.18] - 2026-12-07
+
+Row-specific confirmation text (D96, XIT-195). Additive.
+
+### Added
+
+- **D96** (answers open question 30): `table-data` `rows[].confirms` (command key → `common.schema.json#/$defs/rowConfirm`, a message or object without blank text, no `false`, at most 50): rewords, for that row, a confirmation the command already shows (`danger` and labels inherited, never weakened); ignored where the command shows none; server-built plain text naming only the row key and values sent unmasked in the row; malformed shapes drop the command(s) for that row. Fixtures `table-data/valid/row-confirms{,-string}.json`, `table-data/invalid/row-confirm-*.json`, `table-data/invalid/row-confirms-{array,too-many}.json`.
+
+### Behaviour to adopt
+
+- **D96:** renderers reword a confirmation with a row's `confirms` entry, inherit `danger` and labels, and fail closed on malformed entries; servers send `confirms` only to renderers pinned on 0.6.0-alpha.18 or later.
+
 ## [0.6.0-alpha.17] - 2026-12-07
 
 Create forms opened from a detail page (D95, XIT-196). Additive.
