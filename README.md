@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: pre-alpha (`SPEC_VERSION` is `0.7.0-alpha.6`). The specification is not stable.
+Status: alpha, pre-1.0 (`SPEC_VERSION` is `0.7.0-alpha.6`). The specification may still change; `docs/v1-readiness.md` lists what 1.0 still needs. See `CONTRIBUTING.md` and `SECURITY.md`.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
@@ -29,6 +29,11 @@ Related repositories:
 - `docs/versioning.md` — semver rules for the contract
 - `docs/canonical-json.md` — byte-stable JSON rules for fixtures
 - `docs/backlog.md` — planned work, as self-sufficient briefs for the next tasks
+- `docs/v1-readiness.md` — what the 1.0 release still needs
+- `docs/ci.md` — the local `check:all` run and the manual CI workflow
+- `docs/proposals/` — drafts that are not part of the contract
+- `scripts/` — the checks below; `tests/` — inputs those checks must accept or reject
+- `SECURITY.md`, `CONTRIBUTING.md` — vulnerability reports and contribution rules
 - `SPEC_VERSION` — current contract version
 - `CHANGELOG.md`
 
@@ -55,6 +60,7 @@ npm run check
 | `check:gates` | negative tests for the gates: breaks a temporary copy of the repo (masked cells, formatted leaks, missing access cases, wrong search ids, CLDR drift, snake_case keys, non-canonical JSON, dashboard fixtures, unsafe links and widget URLs, stat encodings, detail page rules, lazy stat money scale, auth layout and links, the Xitekit page, the dashboard access case, off-site action URLs, path-like keys, auth and notification links, partial reloads, money scale, password echo, page-form errors, rate-limited submits and the `X-Xitekit` header, filter defaults and blank values, action-call answers and widget actions, Inertia visits over a bad filter, expected response headers and declared rate limits) and expects each gate to fail; a few gates also check that an allowed variant passes |
 | `check:licenses` | dependency licences in `package-lock.json` are on the allowlist |
 | `check:scrub` | no private names in the tree (`scripts/check-scrub.sh`) |
+| `check:links` | relative Markdown links and backticked repository paths in the top-level Markdown files and all Markdown under `docs/` exist (`scripts/check-links.mjs`) |
 | `check:all` | everything above with `XK_STRICT_DATA=1`, plus the `LICENSE` checksum and gitleaks when installed: the local mirror of CI (`docs/ci.md`; CI runs only when started by hand) |
 
 `npm run gen:types` regenerates `types/`; `npm run fix:canonical` rewrites fixtures into canonical form.

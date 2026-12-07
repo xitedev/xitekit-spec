@@ -18,6 +18,7 @@
     "check:gates": "node --disable-warning=ExperimentalWarning scripts/check-gates.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:scrub": "sh scripts/check-scrub.sh",
+    "check:links": "node scripts/check-links.mjs",
     "check:all": "sh scripts/check-all.sh",
     "gen:types": "node scripts/gen-types.mjs",
     "fix:canonical": "node scripts/check-canonical.mjs --write"

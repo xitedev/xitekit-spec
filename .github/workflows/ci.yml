@@ -34,6 +34,8 @@ jobs:
         run: npm run check
       - name: Dependency licenses
         run: npm run check:licenses
+      - name: Repository links
+        run: npm run check:links
       - name: Changelog follows contract
         run: |
           set -euo pipefail

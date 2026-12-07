@@ -6,7 +6,7 @@ Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-v
 
 ## Current state
 
-As of 2026-12-07: `0.7.0-alpha.0` (D112, the breaking batch); xitekit-rs and xitekit-vue repin to it. Done since `0.6.0-alpha.29`: phone accounts (D109, D111, XIT-210), lazy stat refresh (D110). Next: XIT-217 to XIT-220 (`docs/v1-readiness.md` §7). Read `SPEC_VERSION`, `CHANGELOG.md` and `git log -1 --oneline` on `main` for anything newer. `docs/v1-readiness.md` lists what blocks 1.0. Re-read `origin/main` and `docs/decisions.md` before starting.
+Read `SPEC_VERSION`, `CHANGELOG.md` and `docs/v1-readiness.md` for the current version and what 1.0 still needs. The task index below marks which briefs are done.
 
 ## How to run a task
 

@@ -4,7 +4,7 @@
 
 ## Jobs
 
-`validate` (every `check:*` with `XK_STRICT_DATA=1` on Node.js 22.23.5, licences, changelog guard), `license-check` (sha256 of `LICENSE`), `scrub` (`scripts/check-scrub.sh`), `gitleaks` (8.28.0, archive sha256 pinned in the workflow). The changelog guard compares the run's ref with `main`, so it means something only when the run is started on a branch; on `main` it passes trivially.
+`validate` (every `check:*` with `XK_STRICT_DATA=1` on Node.js 22.23.5, licences, links, changelog guard), `license-check` (sha256 of `LICENSE`), `scrub` (`scripts/check-scrub.sh`), `gitleaks` (8.28.0, archive sha256 pinned in the workflow). The changelog guard compares the run's ref with `main`, so it means something only when the run is started on a branch; on `main` it passes trivially.
 
 ## Runner
 

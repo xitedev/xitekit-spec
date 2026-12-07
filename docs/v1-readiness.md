@@ -85,7 +85,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | A case runner against real backends | The required access cases are checked for consistency here; a backend proves conformance only by running them. | xitekit-rs test adapter (D91: credentials, limits) and a runner that passes every required case; xitekit-php runs the same cases in 1.x. | packages |
 | CI | Workflow prepared for the xitedev self-hosted runners, manual runs only (`workflow_dispatch`, `docs/ci.md`, XIT-246); `npm run check:all` mirrors it locally. | Owner starts runs when wanted; a green manual run on `main` before the 1.0 tag. | **owner** |
 | `docs/02-schema-contract.md` | Marked as a non-normative overview (XIT-197); several sections still contradict later decisions. | Fix the contradicting sections, or keep it as a historical overview and stop citing it from schemas (a description-only change). | spec |
-| README | "pre-alpha" status. | Update at the release. | spec |
+| README | Status "alpha, pre-1.0" (XIT-247). | Set the 1.x stability line at the release. | spec |
 
 ## 6. Owner calls
 
@@ -118,6 +118,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-244 | Roadmap P1.2 | Data updates: CLDR, ICU, libphonenumber, ISO 4217 (done, D117) |
 | XIT-245 | Roadmap P1.2 | Release path (done, D118) |
 | XIT-246 | Roadmap P1.3 | CI on self-hosted runners, manual runs only (done) |
+| XIT-247 | Roadmap P1.4 | `SECURITY.md`, `CONTRIBUTING.md`, README status, link check (done) |
 | XIT-227 | Owner ask (2026-12-07) | Document head metadata: title, description, theme colour, robots, Open Graph on guest pages (done, D125) |
 | after owner word | Scoped features | Open question 27 (passkeys in 1.x, owner 2026-12-07); external identity providers |
 | last | Q15 freeze | After the SEC DSL work |

@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 XK_STRICT_DATA=1 npm run check
 npm run check:licenses
+node scripts/check-links.mjs
 sh scripts/check-scrub.sh
 echo "81f528047727be46bf2654ffeb8f4cd732dd9df05375b5e145d8bedb7279bcca  LICENSE" | sha256sum -c
 if git rev-parse --verify -q origin/main >/dev/null; then
