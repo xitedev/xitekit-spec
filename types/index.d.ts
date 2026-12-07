@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.18. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.19. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -16,7 +16,7 @@ export type Form = FormBody & {
   twoFactor?: TwoFactorState;
 };
 /**
- * Contract generation marker `$v`. Breaking wire changes move to `$v: 2` with a new fixture branch.
+ * Contract generation marker `$v` (D98). It is `1` in every 0.x version and in every 1.x release, including those with breaking changes before 1.0.0 (which `SPEC_VERSION` and the CHANGELOG's breaking mark track). It changes only together with a major `SPEC_VERSION` from 2.0.0 on, and only if that major changes the shape of the payloads that carry `$v`; then the new value gets its own fixture branch. A payload with another value does not validate against this version.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "schemaVersion".

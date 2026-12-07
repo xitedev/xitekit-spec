@@ -1618,6 +1618,18 @@ Answers open question 26 (D74 item 3). `saveResponse.secret.value` is 1 to 4096 
 
 **Why.** API keys, tokens and signing secrets, the cases the products have, fit one printable value; a format field now would add renderer work and a review surface for no current user.
 
+### D98. What `$v` means
+
+`common.schema.json#/$defs/schemaVersion` said that breaking wire changes move to `$v: 2`, but D57, D68 and other breaking pre-releases kept `$v: 1`, so the description and practice disagreed (1.0 readiness checklist, `docs/v1-readiness.md`). Description only; no JSON changes validity.
+
+1. **`$v` stays `1`** in every 0.x version and in every 1.x release. Breaking changes before 1.0.0 are tracked by `SPEC_VERSION` (a marked minor, `docs/versioning.md`) and the pin of each implementation, not by `$v`.
+2. **`$v: 2`** is reserved for a major `SPEC_VERSION` from 2.0.0 on, and is used only if that major changes the shape of a payload whose schema carries `$v` (page payloads, answers that are or embed one, such as a lazy widget table or a modal form load, and the conformance case files `case.json` and `input.json`); it then gets its own fixture branch. A major that changes only answers without `$v` keeps `$v: 1`.
+3. **No new duty.** `$v` is a `const` in the schemas, so a payload with another value does not validate against this version (`form/invalid/version-2.json`); a renderer that validates payloads refuses it. This decision adds no renderer or server behaviour.
+
+**Security note.** No change to any security rule. `$v` guards only the payloads that carry it; answers without it (table data, resolve, validate, options and save answers) rely on the version pins of both sides, as today.
+
+**Why.** `$v` is a coarse guard against mixing generations in one page; version pins already carry the fine-grained compatibility, and bumping `$v` on every pre-release break would only churn fixtures.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
