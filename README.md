@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: pre-alpha (`SPEC_VERSION` is `0.7.0-alpha.0`). The specification is not stable.
+Status: pre-alpha (`SPEC_VERSION` is `0.7.0-alpha.1`). The specification is not stable.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
@@ -17,7 +17,7 @@ Related repositories:
 - `schema/` — JSON Schema 2020-12 (`*.schema.json`): envelope, the Xitekit page (`page`), shared props, table, dashboard, detail, columns, filters, commands, table data, selection, reveal, field, form, auth, validation errors, options, search, money, phone, menu, layout, notifications, diff, i18n, and the conformance case formats
 - `fixtures/<schema>/{valid,invalid}/` — unit fixtures per schema (and `defs/<def>/` per definition)
 - `fixtures/access/<case>/` — access scenarios per actor (admin, manager, readonly)
-- `fixtures/search/`, `fixtures/money/`, `fixtures/phone/`, `fixtures/widget-query/` — search, money, phone and widget query cases
+- `fixtures/search/`, `fixtures/money/`, `fixtures/phone/`, `fixtures/mask/`, `fixtures/widget-query/` — search, money, phone, mask and widget query cases
 - `i18n/<locale>.json` — shared dictionaries (en, uk, ru, ka)
 - `types/index.d.ts` — TypeScript types generated from `schema/`
 - `docs/fixtures.md` — fixture layout and conventions for expected output
@@ -49,7 +49,7 @@ npm run check
 | `check:canonical` | fixtures and `i18n/` are canonical JSON |
 | `check:version` | `SPEC_VERSION`, `package.json`, `CHANGELOG.md` and schema `$id` agree |
 | `check:cases` | scenario cases are complete, consistent and free of leaks; seeds run on SQLite; filter defaults applied when the parameter is missing and cleared by a blank one, and a blank filter never named in a 422 (D36, D37); action calls answered per client and widget actions as JSON calls (D40); an Inertia visit of a table page never answered 422 (D48); dashboard cases: widgets per actor, in-scope stats, lazy widget statuses; page forms: Inertia submits 303 to the form page with errors in the next visit, never 302, 422 or 429, JSON clients 422, a 429 carries exactly `{message}` (D20, D22, D26); declared rate limits reached with 429 + `Retry-After` or 303 without it, a command's throttle key is its command key, expected response headers (D47); a step under `/_xk/` with headers but no `X-Xitekit: 1` expects 400 (D24); a reorder 400 for a broken body carries `{message}`, its text ignored (D52); no submitted password echoed, `Location` included; a reorderable case table default-sorts by its order column (D93) |
-| `check:vectors` | reference oracle for search, money and phone cases; skips CLDR/libphonenumber-dependent strings with a warning when the recorded data versions differ (`XK_STRICT_DATA=1` fails instead, as in CI; CI is disabled for now, so set it locally before every merge that touches vectors or data-dependent fixtures, and before a release) |
+| `check:vectors` | reference oracle for search, money, phone, mask and widget query cases; skips CLDR/libphonenumber-dependent strings with a warning when the recorded data versions differ (`XK_STRICT_DATA=1` fails instead, as in CI; CI is disabled for now, so set it locally before every merge that touches vectors or data-dependent fixtures, and before a release) |
 | `check:i18n` | every locale has the keys and placeholders of `en.json` |
 | `check:types` | `types/` is up to date and compiles |
 | `check:gates` | negative tests for the gates: breaks a temporary copy of the repo (masked cells, formatted leaks, missing access cases, wrong search ids, CLDR drift, snake_case keys, non-canonical JSON, dashboard fixtures, unsafe links and widget URLs, stat encodings, detail page rules, lazy stat money scale, auth layout and links, the Xitekit page, the dashboard access case, off-site action URLs, path-like keys, auth and notification links, partial reloads, money scale, password echo, page-form errors, rate-limited submits and the `X-Xitekit` header, filter defaults and blank values, action-call answers and widget actions, Inertia visits over a bad filter, expected response headers and declared rate limits) and expects each gate to fail; a few gates also check that an allowed variant passes |

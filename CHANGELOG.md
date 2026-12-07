@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.0-alpha.1] - 2026-12-07
+
+Mask kinds `full` and `partial` (D113, XIT-217, open question 4). Additive on the schema.
+
+### Added
+
+- **D113:** `common.schema.json#/$defs/mask` `kind` `full` (always `••••••••`, no `keep`) and `partial` (`keep` 1 to 4: the value trimmed of White_Space; with at least `2 × keep + 4` code points and its last `keep` code points all in `[0-9A-Za-z]`, `•••• ` plus those code points, else the full mask). Case kind `mask` with vectors `fixtures/mask/apply/case.json` (`check:vectors`); `check:cases` checks masked values against their mask's shape. `Mask` in the generated types is now a union by `kind`.
+
+### Behaviour to adopt
+
+- **D113:** backend libraries offer `full` and `partial` and pass the vectors; send them only to renderers pinned on 0.7.0-alpha.1 or later.
+- **D113 item 4 narrows N8:** the `phone` mask is `•••• ••`, followed by a space and the last `keep` digits only when `keep` ≥ 1 and the number is E.164 with at least `keep + 7` digits.
+
 ## [0.7.0-alpha.0] - 2026-12-07
 
 The breaking batch before 1.0 (D112, XIT-216). **BREAKING**: every item below rejects JSON that validated before. Every implementation repins to 0.7.0-alpha.0.
