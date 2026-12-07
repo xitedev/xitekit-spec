@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.16] - 2026-12-07
+
+SEC-1 remainder cases, part 5 (XIT-251). Minor, additive (case schemas only).
+
+- **XIT-251 a:** case subject `detail` and case input `detail` (page with one activity block). New required case `access/detail-activity`: activity entries about a field the actor does not get or gets masked are absent on the page and on older pages (D77 item 6); the page cursor continues only on its own record, a forged or another record's cursor ends the list, a record outside the scope is `404`, and `400` without `X-Xitekit` comes first (D99). `expected.<actor>.schema.json` may now hold a `kind: "detail"` payload.
+
 ## [0.7.0-alpha.15] - 2026-12-07
 
 SEC-1 remainder cases, part 4 (XIT-251). Minor, additive (case schemas only).

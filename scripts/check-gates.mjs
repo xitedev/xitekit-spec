@@ -1253,6 +1253,35 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-251 a: activity block and older pages (D77 item 6, D99).
+const DA = "fixtures/access/detail-activity/";
+mustFail("D77: a masked field's entry on the manager's page", "cases", [`${DA}expected.manager.schema.json`], () => editJson(`${DA}expected.manager.schema.json`, (page) => {
+  page.blocks[0].items[0] = { at: "2026-11-06T09:00:00Z", text: "Phone changed from +380501234500 to +380501234567" };
+}), "newest 3 entries");
+mustFail("D99: an older page leaks a hidden field's entry", "cases", [`${DA}expected.manager.protocol.json`], () => editJson(`${DA}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "more").body.items.unshift({ at: "2026-11-02T09:00:00Z", text: "Internal code changed from AC-000 to AC-001" });
+}), "entries filtered like embedded ones");
+mustFail("D99: another record's cursor continues", "cases", [`${DA}expected.admin.protocol.json`], () => editJson(`${DA}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "other-record").body.items = [{ at: "2026-10-01T09:00:00Z", text: "Created" }];
+}), "another record or not issued");
+mustFail("D99: a record outside the scope answered", "cases", [`${DA}expected.readonly.protocol.json`], () => editJson(`${DA}expected.readonly.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "out-of-scope"), { status: 200, schema: "detail.schema.json#/$defs/activityPage", body: { items: [], cursor: null } });
+}), "answers a bare 404");
+mustFail("D99: the cursor not ignored", "cases", [`${DA}expected.admin.protocol.json`], () => editJson(`${DA}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "page").ignore = [];
+}), "opaque cursor is ignored");
+mustFail("D99: a cursor survives a new login session", "cases", [`${DA}expected.manager.protocol.json`], () => editJson(`${DA}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "other-session").body.items = [{ at: "2026-11-01T09:00:00Z", text: "Created" }];
+}), "another record or not issued");
+mustFail("D99: an activity page without no-store", "cases", [`${DA}expected.manager.protocol.json`], () => editJson(`${DA}expected.manager.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "more").headers;
+}), "no-store");
+mustFail("D99: 400 not pinned outside the scope", "cases", [`${DA}request.json`], () => editJson(`${DA}request.json`, (request) => {
+  request.steps.find((s) => s.id === "no-header").url = "/_xk/detail/admin.items.show/1/activity/history?cursor={{history}}";
+}), "400-outside");
+mustFail("D99: detail-activity directory deleted", "cases", ["fixtures/access/detail-activity"], () => {
+  rmSync(at("fixtures/access/detail-activity"), { recursive: true });
+}, "required access case is missing");
 // XIT-251 c: relation counters and their links (D90).
 const RC = "fixtures/access/relation-counts/";
 mustFail("D90: a counter counts related rows outside the scope", "cases", [`${RC}expected.manager.rows.json`], () => editJson(`${RC}expected.manager.rows.json`, (data) => {

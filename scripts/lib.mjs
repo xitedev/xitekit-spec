@@ -121,7 +121,7 @@ export function classifyFixture(path, value) {
     }
     const kind = value && typeof value === "object" ? value.kind : undefined;
     // Auth and profile pages are `kind: "form"` with a `preset`; there is no auth kind on the wire.
-    const schemaId = kind === "table" || kind === "form" || kind === "dashboard" ? kind : null;
+    const schemaId = kind === "table" || kind === "form" || kind === "dashboard" || kind === "detail" ? kind : null;
     if (!schemaId) {
       return { error: `cannot pick a schema for ${name}: unknown kind ${JSON.stringify(kind)}` };
     }

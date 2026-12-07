@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.15. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.16. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -902,6 +902,10 @@ export type Form1 = FormBody & {
   twoFactor?: TwoFactorState;
 };
 /**
+ * Column, field, filter or attribute name.
+ */
+export type Name6 = string;
+/**
  * Sign-in flow with the TOTP two-factor challenge (D76) as a backend declares it, for `subject: "auth"` cases. `check:cases` replays the steps against this declaration, the actor's credentials (`actor.json` `password`, `twoFactor`) and the step times (`clock` plus `at`) and checks that every expected answer is the one D76 requires: the challenge opens only after a correct password and signs in only after a valid code; a code is valid for the steps `t-1`, `t` and `t+1` and only after the last accepted step, a recovery code once; a challenge dies after `lifetimeSeconds`, after `maxAttempts` failed codes, and when the credentials change (a password reset); the per-actor throttle refuses every second-factor check after `throttle.maxFailures` failures within `throttle.windowSeconds`, across challenges; a password reset and a remember-me cookie never sign the actor in; the `settings` actions are plain-JSON only, re-authenticated, refused with `403` when not offered now, and a session that must enroll is confined to them (D76 item 7). Storage and policy stay the backend's: a runner provisions the declared credentials through the backend's test adapter.
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -957,7 +961,7 @@ export type LocalHref8 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name6 = string;
+export type Name7 = string;
 /**
  * This interface was referenced by `CaseProtocol`'s JSON-Schema
  * via the `definition` "step".
@@ -1077,7 +1081,7 @@ export type ConformanceCase =
  */
 export type ScenarioCase = CaseHead & {
   kind?: "scenario";
-  subject: "table" | "form" | "dashboard" | "auth" | "notifications" | "palette";
+  subject: "table" | "form" | "dashboard" | "auth" | "notifications" | "palette" | "detail";
   /**
    * @minItems 1
    */
@@ -1124,7 +1128,7 @@ export type SearchCase = CaseHead & {
   seed: RelativeFile;
   input: RelativeFile;
   actors?: RelativeFile;
-  actor?: Name7;
+  actor?: Name8;
   spec: SearchSpec;
   url: string;
   /**
@@ -1140,7 +1144,7 @@ export type RelativeFile = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name7 = string;
+export type Name8 = string;
 export type MoneyCase = CaseHead & {
   kind?: "money";
   /**
@@ -3781,6 +3785,7 @@ export interface CaseInput {
   table?: CaseTable;
   form?: CaseForm;
   dashboard?: CaseDashboard;
+  detail?: CaseDetail;
   auth?: CaseAuth;
   notifications?: CaseNotifications;
   palette?: CasePalette;
@@ -4424,6 +4429,26 @@ export interface BulkRunProgress {
   finished: boolean;
 }
 /**
+ * D77, D99 detail page of `resource` with one activity block (XIT-251 a). The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "detail".
+ */
+export interface CaseDetail {
+  id: Identifier;
+  title: Name6;
+  url: string;
+  endpoint: string;
+  activity: {
+    id: Identifier;
+    title: string;
+    table: Name;
+    foreignKey: Name;
+    pageSize: number;
+    url: string;
+  };
+}
+/**
  * The `auth.login` page and its endpoint. A successful login answers the redirect to `challenge.url` while the actor has two-factor (D76 item 2).
  */
 export interface CaseAuthPage {
@@ -4514,7 +4539,7 @@ export interface CaseAuthCodes {
 export interface CaseNotifications {
   table: Name;
   key: Name;
-  owner: Name6;
+  owner: Name7;
   title: Name;
   message?: Name;
   url: Name;

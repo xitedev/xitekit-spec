@@ -12,6 +12,7 @@ const REQUIRED_ACCESS_CASES = [
   "action-per-row-policy",
   "column-hidden",
   "dashboard-widgets",
+  "detail-activity",
   "fill-ignores-masked",
   "filter-invalid-422",
   "form-readonly",
@@ -225,6 +226,132 @@ function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles) {
   } finally {
     db.close();
   }
+}
+
+/**
+ * D77 item 6, D99 (XIT-251 a): the activity block of a detail page and its older pages carry only
+ * the entries the actor may see, the cursor is bound to the record, and the record is re-checked.
+ */
+function lintDetail(where, dir, input, request, actorName, actor, protocol, files) {
+  const detail = input.detail;
+  if (!detail) return fail(where, "a detail case declares input.json detail");
+  const act = detail.activity;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
+  const visibleField = (field) => {
+    if (field === null || field === undefined) return true;
+    const column = columns.get(field);
+    return Boolean(column) && has(column.see) && !(column.sensitive && !has(column.sensitive.unmask));
+  };
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const raw = (key) => db.prepare(`SELECT * FROM "${act.table}" WHERE "${act.foreignKey}" = ? ORDER BY "at" DESC, "id" DESC`).all(key);
+  const entries = (key) => raw(key).filter((e) => visibleField(e.field)).map((e) => ({ at: e.at, text: e.text }));
+  const pattern = (template) => new RegExp(`^${template.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("\\{key\\}", "([1-9][0-9]*)").replace("{key}", "([1-9][0-9]*)")}$`);
+  const pageRe = pattern(detail.url);
+  const activityRe = pattern(act.url);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const captured = new Map();
+  const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
+  const seen = new Set();
+  let session = 0;
+  const noStore = (step, answer) => {
+    const cache = Object.entries(answer.headers ?? {}).find(([name]) => name.toLowerCase() === "cache-control")?.[1];
+    if (cache !== "no-store") fail(where, `step ${step.id}: an activity page expects Cache-Control: no-store (D99 security note)`);
+  };
+  for (const step of request.steps) {
+    if (step.restart) session += 1;
+    const answer = answers.get(step.id);
+    if (!answer || step.method !== "GET") continue;
+    const path = pathOf(step.url);
+    const pageMatch = path.match(pageRe);
+    if (pageMatch) {
+      const key = Number(pageMatch[1]);
+      const record = recordOf(db, input, actor, key);
+      if (!record.inScope) {
+        if (answer.status !== 404) fail(where, `step ${step.id}: a detail page outside ${actorName}'s scope answers 404, is ${answer.status}`);
+        continue;
+      }
+      const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+      if (answer.status !== 200 || !body) {
+        fail(where, `step ${step.id}: the detail page of record ${key} answers 200 with the page to ${actorName}`);
+        continue;
+      }
+      const all = entries(key);
+      const block = (body.blocks ?? []).find((b) => b.id === act.id);
+      if (all.length === 0) {
+        if (block) fail(where, `step ${step.id}: an activity block with no entries ${actorName} may see is left out (D77 item 6)`);
+        continue;
+      }
+      const index = (body.blocks ?? []).indexOf(block);
+      const more = all.length > act.pageSize;
+      const want = { id: act.id, items: all.slice(0, act.pageSize), title: act.title, type: "activity", ...(more ? { cursor: block?.cursor, url: act.url.replace("{key}", String(key)) } : {}) };
+      if (!block || canonical({ ...block, span: undefined }) !== canonical({ ...want, span: undefined })) fail(where, `step ${step.id}: the activity block for ${actorName} is ${JSON.stringify(want)}, newest ${act.pageSize} entries without fields ${actorName} does not get unmasked (D77 item 6, D99 item 1)`);
+      if (body.title !== record.row[detail.title] || canonical(body.model) !== canonical({ key }) || body.endpoint !== detail.endpoint.replace("{key}", String(key)) || body.id !== detail.id) fail(where, `step ${step.id}: the detail page names record ${key} with the declared id, title column and endpoint`);
+      if (!bypass) {
+        // D77 item 6 must bite inside the embedded entries and inside the next page.
+        const rows = raw(key);
+        let shown = 0;
+        const hiddenIn = [0, 0];
+        for (const e of rows) {
+          const part = shown < act.pageSize ? 0 : shown < 2 * act.pageSize ? 1 : 2;
+          if (visibleField(e.field)) shown += 1;
+          else if (part < 2) hiddenIn[part] += 1;
+        }
+        if (hiddenIn[0] === 0 || (all.length > act.pageSize && hiddenIn[1] === 0)) fail(where, `step ${step.id}: an entry ${actorName} may not see falls among the embedded entries and among the next page's, so both are seen filtering (D77 item 6)`);
+      }
+      if (more) {
+        const pointer = `/blocks/${index}/cursor`;
+        if (!(answer.ignore ?? []).includes(pointer)) fail(where, `step ${step.id}: the opaque cursor is ignored (${pointer}) (D99)`);
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: act.pageSize, session });
+      }
+      continue;
+    }
+    const activityMatch = path.match(activityRe);
+    if (!activityMatch) continue;
+    const key = Number(activityMatch[1]);
+    const query = new URLSearchParams(step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "");
+    const record = recordOf(db, input, actor, key);
+    if (!sendsXitekit(step)) {
+      if (answer.status !== 400) fail(where, `step ${step.id}: an activity page without X-Xitekit answers 400 first, is ${answer.status} (D99 item 4)`);
+      seen.add(record.row && !record.inScope ? "400-outside" : "400");
+      continue;
+    }
+    if (!record.inScope) {
+      if (answer.status !== 404 || answer.body !== undefined || answer.bodyFile !== undefined) fail(where, `step ${step.id}: an activity page of a record outside ${actorName}'s scope answers a bare 404, is ${answer.status} (D99 item 4)`);
+      if (record.row) seen.add("404-scope");
+      continue;
+    }
+    const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(query.get("cursor") ?? "");
+    const issued = placeholder ? captured.get(placeholder[1]) : undefined;
+    let want = { items: [], cursor: null };
+    let allowIgnore = [];
+    if (issued && issued.key === key && issued.session === session) {
+      const all = entries(key);
+      const next = issued.offset + act.pageSize;
+      want = { items: all.slice(issued.offset, next), cursor: next < all.length ? answer.body?.cursor : null };
+      if (next < all.length) {
+        allowIgnore = ["/cursor"];
+        if (!(answer.ignore ?? []).includes("/cursor")) fail(where, `step ${step.id}: the next opaque cursor is ignored (/cursor) (D99)`);
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === "/cursor") captured.set(name, { key, offset: next, session });
+      } else if (want.items.length > 0) {
+        seen.add("end");
+      }
+      seen.add("continue");
+    } else if (issued && issued.key !== key) {
+      // Only another record with visible entries beyond the cursor's position tests the binding.
+      if (entries(key).length > issued.offset) seen.add("other-record");
+    } else {
+      seen.add(issued ? "other-session" : "not-issued");
+    }
+    if ((answer.ignore ?? []).some((p) => !allowIgnore.includes(p))) fail(where, `step ${step.id}: an activity page ignores only the next opaque cursor (D99)`);
+    if (answer.status === 200) noStore(step, answer);
+    if (answer.status !== 200 || answer.schema !== "detail.schema.json#/$defs/activityPage" || canonical(answer.body) !== canonical(want)) fail(where, `step ${step.id}: the activity page answers 200 activityPage ${JSON.stringify(want)} to ${actorName} (D99 items 3, 4: entries filtered like embedded ones; a cursor of another record or not issued ends the list)`);
+  }
+  db.close();
+  const need = ["continue", "end", "other-record", "not-issued", "other-session", ...(bypass ? ["400"] : ["404-scope", "400-outside"])];
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the detail case pins every activity page outcome for ${actorName}; missing ${JSON.stringify(missing)} (D99; "other-record" needs another record with visible entries beyond the cursor's position, "400-outside" a call without X-Xitekit on a record outside the scope)`);
 }
 
 function lintForm(where, form) {
@@ -2581,6 +2708,9 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     lintAuth(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     lintEnumeration(`${where}/expected.${actor}.protocol.json`, dir, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
+    if (manifest.subject === "detail") {
+      lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files);
+    }
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }
