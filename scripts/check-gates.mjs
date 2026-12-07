@@ -1253,6 +1253,44 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-251 g: value generators (D81).
+const GS = "fixtures/access/generate-scope/";
+mustFail("D81: a generator uses a forged input the actor may not write", "cases", [`${GS}expected.manager.protocol.json`], () => editJson(`${GS}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "gen-code").body.value = "forged-name";
+}), "from the stored name");
+mustFail("D81: a generator answers for a hidden field", "cases", [`${GS}expected.manager.protocol.json`], () => editJson(`${GS}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "gen-note"), { status: 200, schema: "form.schema.json#/$defs/generateResponse", body: { value: "alpha-widget" }, headers: { "Cache-Control": "no-store" } });
+}), "the save would not write");
+mustFail("D81: a generate answer without no-store", "cases", [`${GS}expected.admin.protocol.json`], () => editJson(`${GS}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "gen-code").headers;
+}), "no-store");
+mustFail("D81: 403 before the scope", "cases", [`${GS}expected.readonly.protocol.json`], () => editJson(`${GS}expected.readonly.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "gen-out-of-scope").status = 403;
+}), "before the ability");
+mustFail("D81: a generator ignores the actor's sent input", "cases", [`${GS}expected.admin.protocol.json`], () => editJson(`${GS}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "gen-code").body.value = "alpha-widget";
+}), "from the sent name");
+mustFail("D81: a generator answers for a readonly field", "cases", [`${GS}expected.manager.protocol.json`], () => editJson(`${GS}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "gen-status"), { status: 200, schema: "form.schema.json#/$defs/generateResponse", body: { value: "alpha-widget" }, headers: { "Cache-Control": "no-store" } });
+}), "a readonly field");
+mustFail("D81: a generator answers for a masked field", "cases", [`${GS}expected.manager.protocol.json`], () => editJson(`${GS}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "gen-phone"), { status: 200, schema: "form.schema.json#/$defs/generateResponse", body: { value: "alpha-widget" }, headers: { "Cache-Control": "no-store" } });
+}), "a masked field");
+mustFail("D81: generate answered without X-Xitekit", "cases", [`${GS}expected.manager.protocol.json`], () => editJson(`${GS}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "no-header").status = 404;
+}), "400 first");
+mustFail("D81: generate without the save ability answered", "cases", [`${GS}expected.readonly.protocol.json`], () => editJson(`${GS}expected.readonly.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "gen-code").status = 404;
+}), "bare 403");
+mustFail("D81: a field without a generator answered", "cases", [`${GS}expected.admin.protocol.json`], () => editJson(`${GS}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "gen-name"), { status: 200, schema: "form.schema.json#/$defs/generateResponse", body: { value: "forged-name" }, headers: { "Cache-Control": "no-store" } });
+}), "no generator");
+mustFail("D81: the case loses its generators", "cases", [`${GS}input.json`], () => editJson(`${GS}input.json`, (input) => {
+  for (const field of input.form.fields) delete field.generator;
+}), "declares a form with generator fields");
+mustFail("D81: generate-scope directory deleted", "cases", ["fixtures/access/generate-scope"], () => {
+  rmSync(at("fixtures/access/generate-scope"), { recursive: true });
+}, "required access case is missing");
 // XIT-251 b: lazy stat and chart figures (D56, D78, D110).
 const DWB = "fixtures/access/dashboard-widgets/";
 mustFail("D78: a chart refresh answers figures outside the scope", "cases", [`${DWB}expected.manager.protocol.json`], () => editJson(`${DWB}expected.manager.protocol.json`, (protocol) => {

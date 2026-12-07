@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.18] - 2026-12-07
+
+SEC-1 remainder cases, part 7 (XIT-251). Minor, additive (case schemas only).
+
+- **XIT-251 g:** case input form field `generator {kind: "slug", from}`. New required case `access/generate-scope`: `POST {endpoint}/generate/{field}` answers `400` first, `404` for a record outside the scope before the `403` of an actor who may not save, `404` for an unknown key, for a field the save would not write (hidden, readonly, masked), an unknown field or one without a generator, and otherwise `{value}` with `no-store`, built from the sent input only when the actor may write it and from the stored record otherwise (D81). D82 channel authorization waits for cross-actor capture (XIT-252).
+
 ## [0.7.0-alpha.17] - 2026-12-07
 
 SEC-1 remainder cases, part 6 (XIT-251). Minor, additive (case schemas only).

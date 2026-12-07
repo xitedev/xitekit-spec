@@ -15,6 +15,7 @@ const REQUIRED_ACCESS_CASES = [
   "detail-activity",
   "fill-ignores-masked",
   "filter-invalid-422",
+  "generate-scope",
   "form-readonly",
   "hidden-not-saved",
   "locked-selection",
@@ -714,6 +715,89 @@ function validationMessage(field, value) {
  * with the catalog's message.
  */
 const validateSeen = new Map();
+
+/**
+ * D81 (XIT-251 g): `POST {endpoint}/generate/{name}` is authorized like the save and generates only
+ * for a field the save would write; inputs the actor may not write come from the stored record.
+ */
+function lintGenerate(where, dir, input, request, actorName, actor, protocol, manifest) {
+  const form = input.form;
+  const generated = (form?.fields ?? []).filter((f) => f.generator);
+  if (manifest?.id === "access/generate-scope" && (generated.length === 0 || !input.resource || !input.scope?.where)) fail(where, "the required case access/generate-scope declares a form with generator fields, a resource and a scope (D81)");
+  if (generated.length === 0) return;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const fieldOf = (name) => (form.fields ?? []).find((f) => f.name === name);
+  const why = (field) => !has(field.see) ? "hidden" : field.sensitive && !has(field.sensitive.unmask) ? "masked" : !has(field.update) ? "readonly" : undefined;
+  for (const field of generated) {
+    const from = fieldOf(field.generator.from);
+    if (!from || from === field) fail(where, `field ${field.name}: generator.from names another field of the form (D81)`);
+    if (field.visibleWhen || from?.visibleWhen) fail(where, `field ${field.name}: the generate oracle does not model visibleWhen`);
+    if (from && !why(field) && why(from) && why(from) !== "readonly") fail(where, `field ${field.name}: the stored ${from.name} is ${why(from)} for ${actorName}; a generator over a hidden or masked input is not modelled (D81 item 4: only values the actor may see)`);
+  }
+  const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const prefix = `${form.endpoint}/generate/`;
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const seen = new Set();
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    if (step.method !== "POST" || !path.startsWith(prefix)) continue;
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    if (!step.body || !("key" in step.body)) {
+      fail(where, `step ${step.id}: a generate step sends the record key; case forms are edit forms (D81 item 2, D70 item 4)`);
+      continue;
+    }
+    const name = decodeURIComponent(path.slice(prefix.length));
+    const field = fieldOf(name);
+    const expect = (ok, what, tag) => {
+      if (!ok) fail(where, `step ${step.id}: generate of ${JSON.stringify(name)} answers ${what} to ${actorName}, is ${answer.status} (D81)`);
+      seen.add(tag);
+    };
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+    const record = recordOf(db, input, actor, step.body.key);
+    if (!sendsXitekit(step)) {
+      expect(answer.status === 400, "400 first (D24)", record.row && !record.inScope ? "400-outside" : "400");
+      continue;
+    }
+    if (!record.inScope) {
+      expect(answer.status === 404 && bare, "a bare 404 (record outside the scope or unknown, before the ability)", record.row ? "404-scope" : "404-unknown");
+      continue;
+    }
+    if (!has(form.save)) {
+      expect(answer.status === 403 && bare, `a bare 403 (no ${form.save})`, "403");
+      continue;
+    }
+    if (!field?.generator || why(field)) {
+      expect(answer.status === 404 && bare, `a bare 404 (${!field ? "unknown field" : !field.generator ? "no generator" : `a ${why(field)} field the save would not write`}, D81 item 4)`, !field ? "404-unknown-field" : !field.generator ? "404-no-generator" : `404-${why(field)}`);
+      continue;
+    }
+    const from = fieldOf(field.generator.from);
+    const sent = !why(from);
+    const source = sent ? step.body.values?.[from.name] : record.row[from.name];
+    if (typeof source !== "string" || slug(source) === "") {
+      fail(where, `step ${step.id}: the generate oracle needs a non-blank ${sent ? "sent" : "stored"} ${from.name} string (a missing input is a 422, review-only)`);
+      continue;
+    }
+    const want = { value: slug(source) };
+    const cache = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
+    expect(answer.status === 200 && answer.schema === "form.schema.json#/$defs/generateResponse" && answer.ignore === undefined && canonical(answer.body) === canonical(want) && cache === "no-store", `200 ${JSON.stringify(want)} with Cache-Control: no-store (from the ${sent ? "sent" : "stored"} ${from.name}, D81 items 3, 4)`, sent ? "200-sent" : "200-stored");
+  }
+  db.close();
+  const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
+  const need = ["404-unknown", ...(bypass ? ["400"] : ["404-scope", "400-outside"])];
+  if (!has(form.save)) need.push("403");
+  else {
+    need.push("404-unknown-field", "404-no-generator");
+    for (const field of generated) {
+      if (why(field)) need.push(`404-${why(field)}`);
+      else need.push(why(fieldOf(field.generator.from)) ? "200-stored" : "200-sent");
+    }
+  }
+  const missing = [...new Set(need)].filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the generate case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D81)`);
+}
 
 function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
   if (manifest?.id === "access/validate-scope" && (!input.form || !input.resource || !input.scope?.where?.length)) fail(where, "the validate case declares a form, a resource and a scope (D102)");
@@ -2751,6 +2835,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintVars(`${where}/expected.${actor}.protocol.json`, request, actor, protocol, files, manifest);
     lintOptions(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintValidate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
