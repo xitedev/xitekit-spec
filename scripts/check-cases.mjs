@@ -16,6 +16,7 @@ const REQUIRED_ACCESS_CASES = [
   "hidden-not-saved",
   "locked-selection",
   "masked-sort-blocked",
+  "options-scope",
   "page-form-errors",
   "reorder-invalid",
   "reorder-policy",
@@ -337,6 +338,106 @@ function lintPageForm(where, form, request, actorName, protocol) {
       fail(where, `step ${next.id}: the visit after a failed submit must carry the errors in props.errors for ${actorName} (D20)`);
     }
   });
+}
+
+const canonical = (value) => JSON.stringify(value, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+
+/**
+ * D101, SEC-1: options of an `async_select` field with a `source` come from the case resource
+ * inside the actor's scope, ordered by key, `{value, label}`, `hasMore: false`; a field the actor
+ * may not see, or a name that is no such field, answers 404, never options.
+ */
+function lintOptions(where, dir, input, request, actorName, actor, protocol, manifest) {
+  const form = input.form;
+  if (!form) return;
+  const fields = form.fields ?? [];
+  const secretNames = new Set(fields.filter((f) => f.sensitive || f.inputType === "password").map((f) => f.name));
+  for (const f of fields) {
+    if (!f.source) continue;
+    if (f.type !== "async_select") fail(where, `field ${f.name}: source is only for async_select fields (D101)`);
+    if (secretNames.has(f.source.label)) fail(where, `field ${f.name}: source.label ${f.source.label} is a sensitive or password column (D101)`);
+    if (f.source.label !== input.resource?.label && !f.see) {
+      fail(where, `field ${f.name}: source.label ${f.source.label} is not resource.label, so the field declares the see ability that guards that column (D101)`);
+    }
+  }
+  const prefix = `${form.endpoint}/options/`;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const declared = new Set((manifest?.leaks ?? []).filter((l) => !l.actors || l.actors.includes(actorName)).flatMap((l) => l.values ?? []));
+  let checked = 0;
+  for (const step of request.steps) {
+    if (step.method !== "GET" || !pathOf(step.url).startsWith(prefix)) continue;
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    // 400 without X-Xitekit is lintXitekitHeader's.
+    if (answer.status === 400 && step.headers && !Object.entries(step.headers).some(([n, v]) => n.toLowerCase() === "x-xitekit" && v === "1")) continue;
+    if (answer.ignore !== undefined) fail(where, `step ${step.id}: an options step compares the whole answer, no ignore (D101)`);
+    if (step.url.includes("?")) fail(where, `step ${step.id}: an options step in an access case carries no query (the oracle lists every option)`);
+    let name;
+    try {
+      name = decodeURIComponent(pathOf(step.url).slice(prefix.length));
+    } catch {
+      fail(where, `step ${step.id}: the options URL has a malformed escape`);
+      continue;
+    }
+    // D94 order: the form ability comes before the field lookup.
+    if (form.save && !actor.abilities?.includes(form.save)) {
+      if (answer.status !== 403) fail(where, `step ${step.id}: options of ${name} must answer 403 for ${actorName} (no ${form.save}, D94), not ${answer.status}`);
+      continue;
+    }
+    const field = fields.find((f) => f.name === name && f.type === "async_select" && f.source);
+    const visible = field && (!field.see || actor.abilities?.includes(field.see));
+    const db = new DatabaseSync(":memory:");
+    try {
+      db.exec(readText(join(dir, "seed.sql")));
+      const key = input.resource.key;
+      const inScope = scopedRows(db, input, actor).sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0));
+      const inKeys = new Set(inScope.map((r) => r[key]));
+      const all = db.prepare(`SELECT * FROM "${input.resource.table}"`).all();
+      if (!visible) {
+        if (answer.status !== 404) fail(where, `step ${step.id}: options of ${name} must answer 404 for ${actorName} (no such field for the actor, D101), not ${answer.status}`);
+        if (field) {
+          for (const row of all) {
+            const label = row[field.source.label];
+            if (label !== null && !declared.has(String(label))) fail(where, `step ${step.id}: ${String(label)} (column ${field.source.label}, hidden from ${actorName}) is not a declared leak (D101)`);
+          }
+        }
+        continue;
+      }
+      if (answer.status !== 200 || answer.schema !== "options.schema.json" || answer.bodyFile !== undefined) {
+        fail(where, `step ${step.id}: options of ${name} must answer 200 with options.schema.json and an inline body for ${actorName}`);
+        continue;
+      }
+      if (inScope.length > 20) fail(where, `step ${step.id}: an options case keeps 20 rows or fewer in scope`);
+      for (const row of inScope) {
+        if (row[field.source.label] === null) fail(where, `step ${step.id}: row ${row[key]} has a NULL ${field.source.label}; an options case seeds a label for every row`);
+      }
+      for (const row of all) {
+        const label = row[field.source.label];
+        if (!inKeys.has(row[key]) && label !== null && !declared.has(String(label))) {
+          fail(where, `step ${step.id}: ${String(label)} (row ${row[key]}, outside the scope of ${actorName}) is not a declared leak (D101)`);
+        }
+      }
+      const expected = { hasMore: false, items: inScope.map((row) => ({ label: String(row[field.source.label]), value: row[key] })) };
+      // The whole body is compared: no extra item keys (description, icon), no cursor but null.
+      const body = answer.body ?? {};
+      const { cursor, ...rest } = body;
+      const got = cursor === null ? rest : body;
+      if (canonical(got) !== canonical(expected)) {
+        fail(where, `step ${step.id}: options of ${name} for ${actorName} must be exactly the ${inScope.length} rows inside the scope, ordered by key: ${JSON.stringify(expected.items.map((i) => i.value))} (D101)`);
+      }
+      checked += 1;
+    } finally {
+      db.close();
+    }
+  }
+  if (manifest?.id === "access/options-scope") {
+    if (checked === 0) fail(where, `${actorName} has no oracle-checked options step (D101)`);
+    const names = request.steps.filter((s) => s.method === "GET" && pathOf(s.url).startsWith(prefix)).map((s) => pathOf(s.url).slice(prefix.length));
+    for (const f of fields.filter((f) => f.source)) {
+      if (!names.includes(f.name)) fail(where, `the options case requests every source field: ${f.name} is missing (D101)`);
+    }
+    if (!names.some((n) => !fields.some((f) => f.name === n && f.source))) fail(where, "the options case requests a name that is no source field (D101)");
+  }
 }
 
 /**
@@ -1067,6 +1168,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       lintPageForm(`${where}/expected.${actor}.protocol.json`, (load(join(dir, "input.json")) ?? {}).form, request, actor, protocol);
     }
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
+    lintOptions(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);

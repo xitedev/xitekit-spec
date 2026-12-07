@@ -151,6 +151,58 @@ mustFail("S2 reorder-invalid directory deleted", "cases", ["fixtures/access/reor
   rmSync(at("fixtures/access/reorder-invalid"), { recursive: true });
 }, "required access case is missing");
 
+// D101: options come from the actor's scope; hidden and unknown fields answer 404.
+const OS = "fixtures/access/options-scope";
+mustFail("options-scope: manager gets an item of another team", "cases", [`${OS}/expected.manager.protocol.json`], () =>
+  editJson(`${OS}/expected.manager.protocol.json`, (protocol) => {
+    protocol.steps[0].body.items.push({ label: "Zeta Set", value: 6 });
+  }), "options of related_id for manager must be exactly the 3 rows inside the scope");
+mustFail("options-scope: manager gets options of a field it may not see", "cases", [`${OS}/expected.manager.protocol.json`], () =>
+  editJson(`${OS}/expected.manager.protocol.json`, (protocol) => {
+    protocol.steps[1] = { id: "internal", schema: "options.schema.json", status: 200, body: { hasMore: false, items: [] } };
+  }), "options of internal_ref_id must answer 404 for manager");
+mustFail("options-scope directory deleted", "cases", [OS], () => {
+  rmSync(at(OS), { recursive: true });
+}, "required access case is missing");
+const osEdit = (actor, fn) => () => editJson(`${OS}/expected.${actor}.protocol.json`, fn);
+mustFail("options-scope: admin misses a row", "cases", [`${OS}/expected.admin.protocol.json`],
+  osEdit("admin", (p) => { p.steps[0].body.items.pop(); }), "options of related_id for admin must be exactly the 6 rows");
+mustFail("options-scope: wrong order", "cases", [`${OS}/expected.manager.protocol.json`],
+  osEdit("manager", (p) => { p.steps[0].body.items.reverse(); }), "options of related_id for manager must be exactly the 3 rows");
+mustFail("options-scope: hasMore true", "cases", [`${OS}/expected.manager.protocol.json`],
+  osEdit("manager", (p) => { p.steps[0].body.hasMore = true; }), "options of related_id for manager must be exactly the 3 rows");
+mustFail("options-scope: extra item key", "cases", [`${OS}/expected.manager.protocol.json`],
+  osEdit("manager", (p) => { p.steps[0].body.items[0].description = "team 20"; }), "options of related_id for manager must be exactly the 3 rows");
+mustFail("options-scope: unknown field answers options", "cases", [`${OS}/expected.admin.protocol.json`],
+  osEdit("admin", (p) => { p.steps[2] = { id: "unknown", schema: "options.schema.json", status: 200, body: { hasMore: false, items: [] } }; }), "options of team_id must answer 404 for admin");
+mustFail("options-scope: unexplained 429", "cases", [`${OS}/expected.manager.protocol.json`],
+  osEdit("manager", (p) => { p.steps[1] = { id: "internal", status: 429 }; }), "options of internal_ref_id must answer 404 for manager");
+mustFail("options-scope: step with a query", "cases", [`${OS}/request.json`],
+  () => editJson(`${OS}/request.json`, (r) => { r.steps[0].url += "?search=a"; }), "an options step in an access case carries no query");
+mustFail("options-scope: source label on a sensitive column", "cases", [`${OS}/input.json`],
+  () => editJson(`${OS}/input.json`, (i) => { i.form.fields.push({ name: "phone", type: "phone", sensitive: { mask: { keep: 4, kind: "phone" }, reveal: "items.phone.reveal", unmask: "items.phone.unmask" } }); i.form.fields[1].source.label = "phone"; }), "source.label phone is a sensitive or password column");
+
+mustFail("options-scope: ignore on an options step", "cases", [`${OS}/expected.manager.protocol.json`],
+  osEdit("manager", (p) => { p.steps[0].ignore = ["/items"]; }), "an options step compares the whole answer, no ignore");
+mustFail("options-scope: actor without the form ability gets options", "cases", [`${OS}/actor.json`],
+  () => editJson(`${OS}/actor.json`, (a) => { a.manager.abilities = a.manager.abilities.filter((x) => x !== "items.update"); }), "must answer 403 for manager (no items.update, D94)");
+mustFail("options-scope: non-null cursor", "cases", [`${OS}/expected.manager.protocol.json`],
+  osEdit("manager", (p) => { p.steps[0].body.cursor = "next"; }), "options of related_id for manager must be exactly the 3 rows");
+mustFail("options-scope: wrong schema", "cases", [`${OS}/expected.manager.protocol.json`],
+  osEdit("manager", (p) => { p.steps[0].schema = "error.schema.json"; }), "must answer 200 with options.schema.json");
+mustFail("options-scope: source on a text field", "cases", [`${OS}/input.json`],
+  () => editJson(`${OS}/input.json`, (i) => { i.form.fields[0].source = { label: "name" }; }), "source is only for async_select fields");
+mustFail("options-scope: other label column without see", "cases", [`${OS}/input.json`],
+  () => editJson(`${OS}/input.json`, (i) => { delete i.form.fields[2].see; }), "is not resource.label, so the field declares the see ability");
+mustFail("options-scope: out-of-scope label not declared as leak", "cases", [`${OS}/case.json`],
+  () => editJson(`${OS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Zeta Set"); }), "Zeta Set (row 6, outside the scope of manager) is not a declared leak");
+mustFail("options-scope: hidden column value not declared as leak", "cases", [`${OS}/case.json`],
+  () => editJson(`${OS}/case.json`, (c) => { c.leaks[1].values.pop(); }), "AC-006 (column internal_code, hidden from manager) is not a declared leak");
+mustFail("options-scope: NULL label in scope", "cases", [`${OS}/input.json`],
+  () => editJson(`${OS}/input.json`, (i) => { i.form.fields[2].source.label = "discount_note"; }), "has a NULL discount_note");
+mustFail("options-scope: hidden field not requested", "cases", [`${OS}/request.json`],
+  () => editJson(`${OS}/request.json`, (r) => { r.steps.splice(1, 1); }), "internal_ref_id is missing");
+
 // should 8: dashboard access case. A widget the actor may not see is absent, stats count
 // inside the scope, widget tables have their own id (D17), the lazy URL re-checks access.
 const DW = "fixtures/access/dashboard-widgets";

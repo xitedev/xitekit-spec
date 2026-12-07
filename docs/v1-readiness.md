@@ -108,7 +108,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-195 | Additive form and table protocol | Open questions 24 (D94) and 30 (D96): done |
 | XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up: banner, backlog sections, CI notes (done); the `02-schema-contract.md` sections stay open |
 | XIT-198 | Additive widgets and blocks | Open question 28 (done, D99) |
-| XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles (options, resolve, validate, palette, notifications, `menuBadges`) and account enumeration |
+| XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles: options scope (done, D101); resolve, validate, palette, notifications, `menuBadges`; account enumeration |
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts, D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
 | after owner confirmation | Owner-confirmed additive items | Q20, open questions 1, 4, 5, 6 |
 | after owner word | Breaking batch, scoped features | §3; open question 27; external identity providers |
