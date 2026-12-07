@@ -451,6 +451,88 @@ mustFail("notifications-scope directory deleted", "cases", [NS], () => {
   rmSync(at(NS), { recursive: true });
 }, "required access case is missing");
 
+// D105: palette search finds only rows in scope, in visible modules, by unmasked values.
+const PS = "fixtures/access/palette-scope";
+const PS_ALL = [`${PS}/request.json`, `${PS}/expected.admin.protocol.json`, `${PS}/expected.manager.protocol.json`, `${PS}/expected.readonly.protocol.json`];
+const psStep = (p, id) => p.steps.find((x) => x.id === id);
+const psGate = (name, actor, id, change, expect) =>
+  mustFail(`palette-scope: ${name}`, "cases", [`${PS}/expected.${actor}.protocol.json`], () => editJson(`${PS}/expected.${actor}.protocol.json`, (p) => { const st = psStep(p, id); if (typeof change === "function") change(st); else Object.assign(st, change); }), expect);
+const psDrop = (...ids) => () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) {
+    editJson(`${PS}/${file}`, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); });
+  }
+};
+const PS_ITEM = (k, title, status) => ({ action: { url: `/items/${k}` }, id: String(k), subtitle: status, title });
+const PS_ANSWER = "must answer 200";
+psGate("manager finds another team's row", "manager", "gamma", (st) => { st.body.modules = [{ id: "items", items: [PS_ITEM(3, "Gamma Tool", "draft")], title: "Items" }]; }, PS_ANSWER);
+psGate("manager finds a row by its masked phone", "manager", "phone", (st) => { st.body.modules = [{ id: "items", items: [PS_ITEM(1, "Alpha Widget", "draft")], title: "Items" }]; }, PS_ANSWER);
+psGate("manager gets the internal module", "manager", "internal", (st) => { st.body.modules = [{ id: "internal-codes", items: [{ action: { url: "/items/1/internal" }, id: "1", title: "Alpha Widget" }], title: "Internal codes" }]; }, PS_ANSWER);
+psGate("admin misses a row outside its team", "admin", "gamma", (st) => { st.body.modules = []; }, PS_ANSWER);
+psGate("empty module sent", "manager", "nothing", (st) => { st.body.modules = [{ id: "items", items: [], title: "Items" }]; }, PS_ANSWER);
+psGate("short term searched", "admin", "short", (st) => { st.body.modules = [{ id: "items", items: [PS_ITEM(1, "Alpha Widget", "draft")], title: "Items" }]; }, PS_ANSWER);
+psGate("forged cursor answers results", "admin", "forged-cursor", (st) => { st.body.modules = [{ id: "items", items: [PS_ITEM(1, "Alpha Widget", "draft")], title: "Items" }]; }, PS_ANSWER);
+psGate("forged cursor refused with 422", "admin", "forged-cursor", { status: 422, schema: "validation-error.schema.json", body: { errors: { cursor: ["Invalid cursor."] } }, headers: undefined }, PS_ANSWER);
+psGate("readonly searches", "readonly", "alpha", { status: 200, schema: "shared-props.schema.json#/$defs/paletteResponse", body: { modules: [] }, headers: { "Cache-Control": "no-store" } }, "must answer 403 without a body (no palette.use)");
+psGate("no no-store", "manager", "alpha", (st) => { delete st.headers; }, "expects Cache-Control: no-store");
+psGate("ignore on a palette step", "manager", "alpha", { ignore: ["/modules"] }, "a palette step compares the whole answer, no ignore");
+mustFail("palette-scope: out-of-scope title not a declared leak", "cases", [`${PS}/case.json`],
+  () => editJson(`${PS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Gamma Tool"); }), "Gamma Tool matches the term but is not reachable for manager");
+mustFail("palette-scope: hidden module not a declared leak", "cases", [`${PS}/case.json`],
+  () => editJson(`${PS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "internal-codes"); }), "palette module internal-codes: internal-codes, which manager may not see, is a declared leak");
+mustFail("palette-scope: hidden module title not a declared leak", "cases", [`${PS}/case.json`],
+  () => editJson(`${PS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Internal codes"); }), "palette module internal-codes: Internal codes, which manager may not see, is a declared leak");
+psGate("padded term not trimmed", "manager", "padded", (st) => { st.body.modules = []; }, PS_ANSWER);
+psGate("tab and newline not trimmed", "admin", "tab", (st) => { st.body.modules = []; }, PS_ANSWER);
+psGate("term short only after trimming searched", "manager", "trim-short", (st) => { st.body.modules = [{ id: "items", items: [PS_ITEM(1, "Alpha Widget", "draft")], title: "Items" }]; }, PS_ANSWER);
+psGate("prefix-only match", "manager", "infix", (st) => { st.body.modules = []; }, PS_ANSWER);
+psGate("underscore as a LIKE wildcard", "admin", "underscore", (st) => { st.body.modules = [{ id: "items", items: [PS_ITEM(1, "Alpha Widget", "draft")], title: "Items" }]; }, PS_ANSWER);
+psGate("all-or-nothing scope filter", "manager", "partial", (st) => { st.body.modules = []; }, PS_ANSWER);
+psGate("Cache-Control twice in two spellings", "manager", "alpha", (st) => { st.headers = { "cache-control": "no-store", "Cache-Control": "public" }; }, "expects Cache-Control: no-store");
+mustFail("palette-scope: percent-encoded parameter name", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "nothing").url = "/_xk/palette?q=zzz&%71=alpha"; }), "does not percent-encode parameter names");
+mustFail("palette-scope: hidden column as subtitle", "cases", [`${PS}/input.json`], () => editJson(`${PS}/input.json`, (i) => { i.palette.modules[0].subtitleColumn = "internal_code"; }), "internal_code is searched in a module some actor of this one may not see");
+mustFail("palette-scope: a step outside the palette", "cases", PS_ALL, () => {
+  editJson(`${PS}/request.json`, (r) => { r.steps.push({ id: "visit", method: "GET", url: "/items" }); });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${PS}/expected.${a}.protocol.json`, (p) => { p.steps.push({ id: "visit", status: 200 }); });
+}, "a palette case has only GET /_xk/palette steps");
+for (const [ids, outcome] of [
+  [["gamma", "partial"], "no outside-scope-match step for any actor"],
+  [["phone"], "no masked-match step for any actor"],
+  [["internal"], "no hidden-module-match step for any actor"],
+  [["nothing", "wildcard", "underscore", "gamma", "phone", "internal"], "no miss step for admin"],
+  [["short", "blank", "trim-short"], "no short step for admin"],
+  [["padded"], "no trimmed-hit step for manager"],
+  [["tab"], "no trimmed-control-hit step for manager"],
+  [["trim-short"], "no trimmed-short step for admin"],
+  [["infix", "partial"], "no infix-hit step for manager"],
+  [["wildcard"], "no wildcard-percent step for admin"],
+  [["underscore"], "no wildcard-underscore step for manager"],
+  [["partial"], "no partial-hit step for any actor"],
+  [["forged-cursor"], "no paging-forged step for manager"],
+  [["module-only"], "no paging-module-only step for admin"],
+  [["cursor-only"], "no paging-cursor-only step for manager"],
+  [["unknown-module"], "no paging-unknown step for admin"],
+  [["hidden-module-cursor"], "no paging-hidden-module step for any actor"],
+  [["long"], "no long step for manager"],
+  [["control"], "no control step for manager"],
+  [["no-term"], "no no-term step for manager"],
+  [["alpha", "gamma", "phone", "internal", "padded", "tab", "infix", "partial"], "no hit step for admin"],
+]) mustFail(`palette-scope: ${outcome}`, "cases", PS_ALL, psDrop(...ids), outcome);
+mustFail("palette-scope: subject table", "cases", [`${PS}/case.json`], () => editJson(`${PS}/case.json`, (c) => { c.subject = "table"; }), "input.json palette belongs to subject \"palette\"");
+mustFail("palette-scope: the bypass moved to an actor who may not search", "cases", [`${PS}/actor.json`], () => editJson(`${PS}/actor.json`, (a) => { a.admin.abilities = a.admin.abilities.filter((x) => x !== "items.view_any"); a.readonly.abilities.push("items.view_any"); }), "no bypass-hit step for any actor");
+mustFail("palette-scope: nobody may unmask", "cases", [`${PS}/actor.json`], () => editJson(`${PS}/actor.json`, (a) => { a.admin.abilities = a.admin.abilities.filter((x) => x !== "items.phone.unmask"); }), "no unmasked-hit step for any actor");
+mustFail("palette-scope: every searching actor sees every module", "cases", [`${PS}/actor.json`], () => editJson(`${PS}/actor.json`, (a) => { a.manager.abilities.push("items.internal.view"); }), "no gated-module-hit step for any actor");
+mustFail("palette-scope: every actor may search", "cases", [`${PS}/actor.json`], () => editJson(`${PS}/actor.json`, (a) => { a.readonly.abilities.push("palette.use"); }), "no 403 step for any actor");
+mustFail("palette-scope: raw plus in a term", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "alpha").url = "/_xk/palette?q=alpha+widget"; }), "no raw +");
+mustFail("palette-scope: repeated term", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "alpha").url = "/_xk/palette?q=zzz&q=alpha"; }), "repeats no parameter");
+mustFail("palette-scope: X-Inertia on a palette step", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps[0].headers["X-Inertia"] = "true"; }), "no X-Inertia");
+mustFail("palette-scope: masked column as subtitle", "cases", [`${PS}/input.json`], () => editJson(`${PS}/input.json`, (i) => { i.palette.modules[0].subtitleColumn = "phone"; }), "phone is masked for some actors, so it is never a title or subtitle");
+mustFail("palette-scope: unknown search column", "cases", [`${PS}/input.json`], () => editJson(`${PS}/input.json`, (i) => { i.palette.modules[0].search[0].column = "nmae"; }), "nmae is no column of items");
+mustFail("palette-scope: duplicate module ids", "cases", [`${PS}/input.json`], () => editJson(`${PS}/input.json`, (i) => { i.palette.modules[1].id = "items"; }), "palette module ids are unique");
+mustFail("palette-scope: non-ASCII term", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "alpha").url = "/_xk/palette?q=%C3%A4lpha"; }), "a palette case term is ASCII");
+mustFail("palette-scope directory deleted", "cases", [PS], () => {
+  rmSync(at(PS), { recursive: true });
+}, "required access case is missing");
+
 // should 8: dashboard access case. A widget the actor may not see is absent, stats count
 // inside the scope, widget tables have their own id (D17), the lazy URL re-checks access.
 const DW = "fixtures/access/dashboard-widgets";

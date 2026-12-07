@@ -19,6 +19,7 @@ const REQUIRED_ACCESS_CASES = [
   "notifications-scope",
   "options-scope",
   "page-form-errors",
+  "palette-scope",
   "reorder-invalid",
   "reorder-policy",
   "resolve-scope",
@@ -825,6 +826,178 @@ function lintBadgeCoverage(where, dir, input, manifest, actors) {
     db.close();
   }
 }
+
+/**
+ * D105, SEC-1: `GET /_xk/palette` (D79) from `input.palette`. Every answer is recomputed from
+ * `seed.sql`: `403` without the palette ability; `{modules: []}` for a missing, short, long or
+ * control-character term and for any `module`/`cursor` request; otherwise only modules the actor
+ * may see, with rows inside its scope whose searchable columns (masked ones only for actors who
+ * may unmask them) hold the term.
+ */
+function lintPalette(where, dir, input, request, actorName, actor, protocol, manifest, actors) {
+  const required = manifest?.id === "access/palette-scope";
+  const pal = input.palette;
+  if (required && (manifest.subject !== "palette" || !pal || !input.scope?.where?.length)) fail(where, "the palette case has subject palette and declares palette and a scope (D105)");
+  if (manifest?.subject === "palette" && !pal) fail(where, "a palette case declares input.json palette (D105)");
+  if (pal && manifest?.subject !== "palette") fail(where, "input.json palette belongs to subject \"palette\" (D105)");
+  if (!pal) return;
+  const holds = (ability) => typeof ability === "string" && (actor.abilities ?? []).includes(ability);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+  const minLength = pal.minLength ?? 2;
+  const key = input.resource.key;
+  const seen = new Set();
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    const columns = new Set(db.prepare(`SELECT name FROM pragma_table_info('${input.resource.table}')`).all().map((r) => r.name));
+    const ids = pal.modules.map((m) => m.id);
+    if (new Set(ids).size !== ids.length) fail(where, "palette module ids are unique (D79)");
+    const masked = new Set(pal.modules.flatMap((m) => m.search.filter((c) => c.unmask).map((c) => c.column)));
+    for (const module of pal.modules) {
+      for (const column of [...module.search.map((c) => c.column), module.titleColumn, module.subtitleColumn].filter(Boolean)) {
+        if (!columns.has(column)) fail(where, `palette module ${module.id}: ${column} is no column of ${input.resource.table}`);
+      }
+      for (const column of [module.titleColumn, module.subtitleColumn].filter(Boolean)) {
+        if (masked.has(column)) fail(where, `palette module ${module.id}: ${column} is masked for some actors, so it is never a title or subtitle (D79 item 5)`);
+      }
+      for (const column of [module.titleColumn, module.subtitleColumn].filter(Boolean)) {
+        const gated = (other) => Object.values(actors ?? {}).some((who) => [pal.ability, module.see].every((a) => (who.abilities ?? []).includes(a)) && !(who.abilities ?? []).includes(other.see));
+        if (pal.modules.some((other) => other.search.some((c) => c.column === column) && gated(other))) {
+          fail(where, `palette module ${module.id}: ${column} is searched in a module some actor of this one may not see, so it is never its title or subtitle (D105)`);
+        }
+      }
+      for (const c of module.search) {
+        if (!c.unmask && masked.has(c.column)) fail(where, `palette module ${module.id}: ${c.column} is searched with unmask in another module, so it needs unmask here too`);
+      }
+    }
+    const all = db.prepare(`SELECT * FROM "${input.resource.table}"`).all().sort((a, b) => (a[key] < b[key] ? -1 : 1));
+    const inScope = new Set(scopedRows(db, input, actor).map((r) => r[key]));
+    const lower = (v) => String(v).replace(/[A-Z]/g, (c) => c.toLowerCase());
+    const matching = (row, module, term, may) => module.search.filter(({ column, unmask }) => (!unmask || may(unmask)) && row[column] !== null && row[column] !== undefined && lower(row[column]).includes(lower(term)));
+    for (const module of pal.modules) {
+      if (holds(module.see)) continue;
+      for (const value of [module.id, module.title]) {
+        if (!(manifest?.leaks ?? []).some((l) => (!l.actors || l.actors.includes(actorName)) && !l.steps && (l.values ?? []).includes(value))) {
+          fail(where, `palette module ${module.id}: ${value}, which ${actorName} may not see, is a declared leak for ${actorName} on every step (D105)`);
+        }
+      }
+    }
+    for (const step of request.steps) {
+      const path = pathOf(step.url);
+      if (path !== "/_xk/palette") {
+        fail(where, `step ${step.id}: a palette case has only GET /_xk/palette steps, not ${step.method} ${path} (D105)`);
+        continue;
+      }
+      const answer = answers.get(step.id);
+      if (!answer) continue;
+      if (step.method !== "GET" || step.body !== undefined) fail(where, `step ${step.id}: a palette step is a GET without a body`);
+      if (headerOf(step, "X-Inertia") !== undefined) fail(where, `step ${step.id}: a palette step is plain JSON, no X-Inertia (D79 item 2)`);
+      if (answer.status === 400 && step.headers && headerOf(step, "X-Xitekit") !== "1") continue;
+      if (answer.ignore !== undefined) fail(where, `step ${step.id}: a palette step compares the whole answer, no ignore (D105)`);
+      const query = step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "";
+      if (step.url.includes("#") || query.includes("+")) fail(where, `step ${step.id}: a palette step carries no fragment and no raw + (values are encodeURIComponent-encoded, D79 item 2)`);
+      const names = query === "" ? [] : query.split("&").map((pair) => pair.split("=")[0]);
+      if (names.some((name) => name.includes("%"))) fail(where, `step ${step.id}: a palette step does not percent-encode parameter names`);
+      if (new Set(names).size !== names.length) fail(where, `step ${step.id}: a palette step repeats no parameter`);
+      const params = new URLSearchParams(query);
+      const expect = (ok, what) => {
+        if (!ok) fail(where, `step ${step.id}: GET ${step.url} must answer ${what} for ${actorName}, not ${answer.status}${answer.body !== undefined || answer.schema !== undefined || answer.bodyFile !== undefined ? " with this body" : ""} (D105)`);
+      };
+      if (!holds(pal.ability)) {
+        expect(answer.status === 403 && bare(answer), `403 without a body (no ${pal.ability})`);
+        seen.add("403");
+        continue;
+      }
+      const raw = params.get("q");
+      if (raw !== null && /[^\x00-\x7f]/.test(raw)) fail(where, `step ${step.id}: a palette case term is ASCII (case folding and white space beyond ASCII are not modelled)`);
+      const q = (raw ?? "").replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, "");
+      let want = { modules: [] };
+      let kind;
+      const trimmed = raw !== null && raw !== q;
+      if (/[%_]/.test(q)) seen.add(q.includes("%") ? "wildcard-percent" : "wildcard-underscore");
+      if (params.has("module") || params.has("cursor")) {
+        const module = pal.modules.find((m) => m.id === params.get("module"));
+        kind = !params.has("cursor") ? "paging-module-only" : !params.has("module") ? "paging-cursor-only" : !module ? "paging-unknown" : holds(module.see) ? "paging-forged" : "paging-hidden-module";
+      } else if (raw === null) {
+        kind = "no-term";
+      } else if (/[\x00-\x1f\x7f]/.test(q)) {
+        kind = "control";
+      } else if ([...q].length < minLength) {
+        kind = "short";
+        if (trimmed && q !== "" && [...raw].length >= minLength) seen.add("trimmed-short");
+      } else if ([...q].length > 200) {
+        kind = "long";
+      } else {
+        const shown = new Set();
+        const unscoped = new Set(scopedRows(db, { ...input, scope: { where: input.scope?.where ?? [] } }, actor).map((r) => r[key]));
+        let outside = false;
+        for (const module of pal.modules.filter((m) => holds(m.see))) {
+          const rows = all.filter((row) => inScope.has(row[key]) && matching(row, module, q, holds).length > 0);
+          if (rows.length > 50) fail(where, `step ${step.id}: a palette case keeps 50 or fewer results per module`);
+          if (rows.length === 0) continue;
+          want.modules.push({
+            id: module.id,
+            items: rows.map((row) => {
+              if (row[module.titleColumn] === null) fail(where, `step ${step.id}: row ${row[key]} has a NULL ${module.titleColumn}`);
+              shown.add(String(row[module.titleColumn]));
+              const item = { action: { url: module.url.replaceAll("{key}", encodeURIComponent(String(row[key]))) }, id: String(row[key]), title: String(row[module.titleColumn]) };
+              if (module.subtitleColumn && row[module.subtitleColumn] !== null) item.subtitle = String(row[module.subtitleColumn]);
+              return item;
+            }),
+            title: module.title,
+          });
+          if (rows.some((row) => !unscoped.has(row[key]))) seen.add("bypass-hit");
+          if (rows.some((row) => matching(row, module, q, holds).every((c) => !lower(row[c.column]).startsWith(lower(q))))) seen.add("infix-hit");
+          if (rows.some((row) => matching(row, module, q, holds).every((c) => c.unmask))) seen.add("unmasked-hit");
+          if (Object.values(actors ?? {}).some((who) => !(who.abilities ?? []).includes(module.see) && (who.abilities ?? []).includes(pal.ability))) seen.add("gated-module-hit");
+        }
+        kind = want.modules.length > 0 ? "hit" : "miss";
+        if (kind === "hit" && trimmed) seen.add(/[\x00-\x1f\x7f]/.test(raw) ? "trimmed-control-hit" : "trimmed-hit");
+        // Rows that match the term but are not reachable for this actor must never reach it.
+        const everyone = () => true;
+        for (const module of pal.modules) {
+          for (const row of all) {
+            if (matching(row, module, q, everyone).length === 0) continue;
+            if (holds(module.see) && inScope.has(row[key]) && matching(row, module, q, holds).length > 0) continue;
+            outside = true;
+            if (!holds(module.see)) seen.add("hidden-module-match");
+            else if (matching(row, module, q, holds).length === 0) seen.add("masked-match");
+            else seen.add("outside-scope-match");
+            const title = String(row[module.titleColumn]);
+            if (shown.has(title)) continue;
+            const declared = (manifest?.leaks ?? []).some((l) => (!l.actors || l.actors.includes(actorName)) && (!l.steps || l.steps.includes(step.id)) && (l.values ?? []).includes(title));
+            if (!declared) fail(where, `step ${step.id}: ${title} matches the term but is not reachable for ${actorName}, so it is a declared leak (D105)`);
+          }
+        }
+        if (kind === "hit" && outside) seen.add("partial-hit");
+      }
+      expect(answer.status === 200 && answer.schema === "shared-props.schema.json#/$defs/paletteResponse" && answer.bodyFile === undefined && canonical(answer.body) === canonical(want), `200 ${JSON.stringify(want)}`);
+      const caches = Object.entries(answer.headers ?? {}).filter(([name]) => name.toLowerCase() === "cache-control");
+      const cache = caches.length === 1 ? caches[0][1] : undefined;
+      if (cache !== "no-store") fail(where, `step ${step.id}: the palette answer expects Cache-Control: no-store (D79 item 3, D105)`);
+      seen.add(kind);
+    }
+  } finally {
+    db.close();
+  }
+  if (required) {
+    const need = holds(pal.ability)
+      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "infix-hit", "wildcard-percent", "wildcard-underscore"]
+      : ["403"];
+    for (const k of need) if (!seen.has(k)) fail(where, `the palette case has no ${k} step for ${actorName} (D105)`);
+    const caseSeen = paletteSeen.get(dir) ?? new Set();
+    paletteSeen.set(dir, caseSeen);
+    for (const k of seen) caseSeen.add(k);
+    if (actorName === manifest.actors.at(-1)) {
+      for (const k of ["outside-scope-match", "masked-match", "hidden-module-match", "403", "bypass-hit", "unmasked-hit", "gated-module-hit", "paging-hidden-module", "partial-hit"]) {
+        if (!caseSeen.has(k)) fail(where, `the palette case has no ${k} step for any actor (D105)`);
+      }
+    }
+  }
+}
+
+const paletteSeen = new Map();
 
 /**
  * D101, SEC-1: options of an `async_select` field with a `source` come from the case resource
@@ -1656,6 +1829,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintValidate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
+    lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
