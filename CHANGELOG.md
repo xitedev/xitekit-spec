@@ -7,12 +7,12 @@ Phone as the account identifier (D109, XIT-210 part 1). Additive: a new preset, 
 ### Added
 
 - **D109:** preset `auth.otp` (the one-time-code page); catalog keys `auth.field.phone`, `auth.otp.title`, `auth.otp.submit`, `auth.otp.sent`, `auth.otp.invalid` (en, uk, ru, ka).
-- **D109:** `auth.login`, `auth.register`, `auth.forgot` and `auth.reset` may carry a `phone` field in place of `email`. The flows are password sign-in by phone, sign-in by code, phone sign-up (never signs in before the code, which sets the password) and reset by code.
-- **D109:** `check:schema` (`authIdentifierProblems`, gated): an `auth.*` form never carries both `email` and `phone`; `phone` is a phone field; `auth.otp` has a `one-time-code` `code` input; one-time code inputs on `auth.*` forms are never echoed.
+- **D109:** `auth.login`, `auth.register` and `auth.forgot` may carry a `phone` field in place of `email`; a phone `auth.reset` carries `code` in place of the token. The flows are password sign-in by phone, sign-in by code (its own endpoint), phone sign-up (never signs in before the code, which sets the password; an existing number gets no code) and reset by code (ends at the login page).
+- **D109:** `check:schema` (`authIdentifierProblems`, gated): an `auth.*` form never carries both `email` and `phone`; `phone` is a phone field; code pages (`auth.otp`, a code-carrying `auth.reset`) have a `one-time-code` `code` input and no identifier; one-time code inputs on `auth.*` forms are never echoed.
 
 ### Behaviour to adopt
 
-- **D109:** renderers know `auth.otp` and the `phone` label. Backends that offer phone accounts follow the code rules (CSPRNG, at least 6 digits, 10 minutes, single-use, bound to number, purpose and session, 5 tries, hashed, never logged), the silent per-number sending limits, and a pluggable sender with a test fake.
+- **D109:** renderers know `auth.otp` and the `phone` label. Backends that offer phone accounts follow the code rules (CSPRNG, at least 6 digits, 10 minutes, single-use, bound to number, purpose and session, 5 tries per code and a per-number failure budget, HMAC, never logged), indistinguishable pending requests, the silent per-number sending limits, re-authentication for a number change, and a pluggable sender with a test fake.
 
 ## [0.6.0-alpha.29] - 2026-12-07
 

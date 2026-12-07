@@ -400,7 +400,8 @@ export function passwordValueProblems(form) {
 
 /**
  * D109: an `auth.*` form names the account by `email` or by `phone`, never both; an input named
- * `phone` there is a `type: "phone"` field; `auth.otp` has a `code` input for the one-time code.
+ * `phone` there is a `type: "phone"` field; a code page (`auth.otp`, an `auth.reset` with `code`) has a
+ * one-time-code `code` input and no identifier.
  */
 export function authIdentifierProblems(form) {
   if (typeof form?.preset !== "string" || !form.preset.startsWith("auth.")) return [];
@@ -411,8 +412,12 @@ export function authIdentifierProblems(form) {
   for (const field of named("phone")) {
     if (field?.type !== "phone") problems.push(`${form.preset} input phone is not a phone field (D109)`);
   }
-  if (form.preset === "auth.otp" && !named("code").some((field) => field?.type === "text" && field.autocomplete === "one-time-code")) {
-    problems.push("auth.otp has no code input with autocomplete one-time-code (D109)");
+  const codePage = form.preset === "auth.otp" || (form.preset === "auth.reset" && named("code").length > 0);
+  if (codePage) {
+    if (!named("code").some((field) => field?.type === "text" && field.autocomplete === "one-time-code")) {
+      problems.push(`${form.preset} has no code input with autocomplete one-time-code (D109)`);
+    }
+    if (named("email").length > 0 || named("phone").length > 0) problems.push(`${form.preset} code page carries the account identifier (D109)`);
   }
   return problems;
 }

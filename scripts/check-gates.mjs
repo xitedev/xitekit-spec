@@ -1312,6 +1312,19 @@ mustFail("D109: auth.otp dropped from the preset list", "schema", ["schema/form.
   const text = readFileSync(at("schema/form.schema.json"), "utf8");
   writeFileSync(at("schema/form.schema.json"), text.replace('"auth.otp",\n', ""));
 }, "expected valid, but failed: auth/valid/otp.json");
+mustFail("D109: a reset code page that also asks for the number", "schema", ["fixtures/auth/valid/reset-phone-code.json"], () =>
+  editJson("fixtures/auth/valid/reset-phone-code.json", (form) => {
+    form.fields.unshift({ autocomplete: "tel", name: "phone", type: "phone" });
+    form.values.phone = null;
+  }), "auth.reset code page carries the account identifier (D109)");
+mustFail("D109: an echoed code on a page", "schema", ["fixtures/page/valid/auth-otp-errors.json"], () =>
+  editJson("fixtures/page/valid/auth-otp-errors.json", (page) => {
+    page.props.schema.values.code = "000000";
+  }), "one-time codes are never echoed (D109)");
+mustFail("validate: D109 identifier rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...childRefProblems(payload), ...authIdentifierProblems(payload)];", "...childRefProblems(payload)];"));
+}, "expected invalid, but passed: page/invalid/auth-login-email-and-phone.json");
 mustFail("lib: D109 identifier check dropped", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("export function authIdentifierProblems(form) {", "export function authIdentifierProblems(form) {\n  return [];"));

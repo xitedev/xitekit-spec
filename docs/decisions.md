@@ -1292,7 +1292,7 @@ Owner requirement (XIT-164): two-factor authentication with an authenticator app
 7. **Enforcement (app policy, core guard).** When the policy requires two-factor and the actor has none, the signed-in session is confined: every authenticated route of the application (pages, `/_xk/` calls, the app's own JSON routes, broadcast channel authorization, the notifications poll, media and file endpoints) is refused except the `profile.twofactor` page and its endpoints, sign-out and the locale switch; pages redirect to the `profile.twofactor` page, other calls answer `403` with `errorBody`, until the confirm succeeds. A backend library ships this guard; the app decides when it applies.
 8. **Secrets.** The TOTP secret and `otpauthUri` travel only in the `setup` answer, recovery codes only in the `recoveryCodes` answer, both once; nothing about them is in page props, shared props, `xk.user`, URLs, flashes, `xk.notify`, logs, telemetry or error bodies, and `twoFactorState` carries no secret (`check:schema`: closed object; no one-time input, `code`, `recovery_code` or any `one-time-code` field, carries a value in `values` of a two-factor preset form). Request bodies of the challenge endpoint and of `{endpoint}/*` of the `profile.twofactor` form are never logged (§4 of `docs/security.md`). Every answer of those endpoints and the challenge page carries `Cache-Control: no-store`.
 9. **Review-only.** Not machine-checked: `autocomplete` of the challenge fields, no account data in the challenge page's `title`, the challenge lifetime, attempts, throttle, replay and no-bypass rules; they are SEC-1 cases in `docs/backlog.md`. *Amended by D91:* the lifetime, attempts, throttle, replay, no-bypass, `actions` and enrollment-guard rules are now the required access cases `access/two-factor-*`.
-10. **Out of scope.** WebAuthn and passkeys, passwordless enrollment, codes by SMS, email or messenger, and push approval are not defined (open question 27); an app that adds one does it with its own fields on these presets and its own endpoints until a decision covers it.
+10. **Out of scope.** WebAuthn and passkeys, passwordless enrollment, codes by SMS, email or messenger, and push approval are not defined (open question 27; *amended by D109*: a phone one-time code is a first factor only, never a second); an app that adds one does it with its own fields on these presets and its own endpoints until a decision covers it.
 
 **Behaviour to adopt.** Backend libraries ship the primitives of items 1, 4, 5 and 6, the challenge and setup state, the throttles and the guard of item 7, and send `profile.twofactor` and `twoFactor` only to renderers pinned on 0.6.0-alpha.7 or later (the preset enum and the form are closed). Renderers implement the challenge toggle, the settings flow with a local QR code, the one-time codes dialog and the reload. Applications store the secret encrypted and the codes hashed, decide the policy, audit and notify. Fixtures: `auth/valid/{twofactor-recovery-remember,profile-twofactor-disabled,profile-twofactor-enabled,profile-twofactor-required}.json`, `auth/valid/profile-twofactor-code-reauth.json`, `auth/invalid/{twofactor-code-value,twofactor-recovery-code-value,profile-twofactor-*,twofactor-state-on-other-preset}.json`, `auth/defs/twoFactorResponse/{valid,invalid}/`.
 
@@ -1859,51 +1859,86 @@ A downstream app's exchange-rate line (41 to 45) drew as a flat band on a zero-b
 
 ### D109. Phone as the account identifier: sign-up, sign-in by one-time code, reset (XIT-210, part 1)
 
-Owner request (2026-12-07): optional registration and sign-in by phone instead of email. Additive: one new preset `auth.otp`, five catalog keys (`auth.field.phone`, `auth.otp.title`, `auth.otp.submit`, `auth.otp.sent`, `auth.otp.invalid`) and three `check:schema` rules; the existing presets carry a `phone` field in place of `email`. Part 2 of XIT-210 adds the case DSL and the required access case for these flows. Until then the rules below are review-only.
+Owner request (2026-12-07): optional registration and sign-in by phone instead of email. Additive: one new preset `auth.otp`, five catalog keys (`auth.field.phone`, `auth.otp.title`, `auth.otp.submit`, `auth.otp.sent`, `auth.otp.invalid`) and `check:schema` rules. The existing presets carry a `phone` field in place of `email`. Part 2 of XIT-210 adds the case DSL and the required access case; until then the rules below are review-only.
 
 1. **Identifier.** An application names accounts by `email` (as before) or by `phone`. It may offer either one or both, but each `auth.*` form names the account one way.
-   - A phone form carries a field named `phone` of `type: "phone"` (value `{number, country}`, `phone.schema.json`) in place of the `email` input. It SHOULD send `autocomplete: "tel"` and SHOULD list in `countries` only the regions the application serves.
-   - Never both `email` and `phone` on one `auth.*` form, and an input named `phone` there is always a phone field (`check:schema`, `authIdentifierProblems`).
-   - The server normalizes the number to E.164 before any lookup: one E.164 number is one account. A number outside the served regions, or one the server cannot use, gets the same answers as an unknown number, and no message is sent to it.
-   - Every message D26, D27, D106 and D107 put under `email` goes under `phone` on a phone form. On `auth.otp` the message goes under `code`.
-2. **Flows.**
-   - **Password sign-in:** `auth.login` with `phone` and `password`. It works as D106: a failure is `auth.failed` under `phone`, for a known and an unknown number alike.
-   - **Sign-in by code:** `auth.login` with `phone` and no password. Every accepted submit answers the same, whether or not the number has an account: `200` `{redirect: <code page>, message: "auth.otp.sent"}` to a JSON client, or `303` to the code page with one `success` toast. A code is sent only to a number with an active account.
-   - **Sign-up:** `auth.register` with `phone` (and the application's fields such as `name`, but no password). D107 applies with the number in place of the email: the sign-up never signs in and answers exactly like a code request (`auth.otp.sent`, redirect to the code page).
-     - A new number gets a pending account and a code. The right code on the code page activates the account and MAY sign it in, the application's choice (D107 item 1). When the application uses passwords, the code page also asks for the new password (`otp-sign-up-password.json`), so a password typed by whoever pre-registered the number never becomes active.
-     - A number with an account changes nothing. It gets a sign-in code only when sign-in by code is offered; otherwise nothing is sent.
-     - D107's pending-account rules apply unchanged.
-   - **Reset:** `auth.forgot` with `phone` answers like a code request (`auth.otp.sent`), redirecting to the reset page. `auth.reset` carries `code` and the new password in place of the emailed token. Only an active account gets a code. A wrong code is `auth.otp.invalid` under `code`, the same for every number.
-   - **`auth.otp`:** the code page of the code sign-in and of a phone sign-up. It has a `code` text input with `autocomplete: "one-time-code"` (`check:schema`), plus the new-password inputs when it finishes a sign-up. Title `auth.otp.title`, submit `auth.otp.submit`.
-     - A wrong, expired, used or exhausted code, and a submit with no pending request, all answer `422` `auth.otp.invalid` under `code`, or `303` back to the code page with that error.
-     - A new code means going back and submitting the number again. There is no separate resend endpoint.
+   - A phone form carries a field named `phone` of `type: "phone"` (value `{number, country}`, `phone.schema.json`) in place of the `email` input. It SHOULD send `autocomplete: "tel"`.
+   - `check:schema` (`authIdentifierProblems`):
+     - an `auth.*` form never carries both `email` and `phone`;
+     - an input named `phone` there is always a phone field;
+     - a code page (`auth.otp`, or an `auth.reset` with a `code` input) carries neither, and its `code` is a text input with `autocomplete: "one-time-code"`.
+   - The server normalizes the number to E.164 offline (no carrier lookup) before any lookup: one E.164 number is one account. It MUST refuse to send to regions it does not serve, checked against the same list it sends in `countries`. A number it will not send to gets the answers of an unknown number.
+   - Message keys:
+     - Every message D26, D27, D76, D106 and D107 put under `email` goes under `phone` on a phone form.
+     - On a code page it goes under `code`.
+2. **Flows.** Every request that sends a code is "a code request" below.
+   - **Password sign-in:** `auth.login` with `phone` and `password`, as D106: a failure is `auth.failed` under `phone` for a known and an unknown number alike. A password sign-in never sends a code, whatever it receives.
+   - **Sign-in by code:** an `auth.login` form with `phone` and no password, posting to an endpoint of its own (not the password endpoint). Every accepted submit answers the same, whether or not the number has an account: `200` `{redirect: <code page>, message: "auth.otp.sent"}` to a JSON client, or `303` to the code page with one `success` toast. A code is sent only to a number with an active account.
+   - **Sign-up:** `auth.register` with `phone` and the application's fields such as `name`, but no password. D107 applies with the number in place of the email: the sign-up never signs in and answers exactly like a code request.
+     - A new number gets a pending account and a sign-up code. The right code on the code page activates the account and MAY sign it in, the application's choice (D107 item 1). When the application uses passwords, that code page also asks for the new password (`otp-sign-up-password.json`), so a password chosen by whoever pre-registered the number never becomes active.
+     - A number with an account (active or pending under another session) gets no code. The server MAY send a notice without a code, under the item 4 limits. Every code submitted on that session's code page answers `auth.otp.invalid`, and nothing about the account changes.
+   - **Reset:** `auth.forgot` with `phone` answers like a code request and redirects to the reset page, an `auth.reset` with `code` and the new password in place of the emailed token. Only an active account gets a code.
+     - A successful reset never signs in. It ends at the login page (D76 "No bypass") and revokes the account's other sessions, its remember-me and remember-device tokens and its outstanding codes.
+   - **`auth.otp`:** the code page of the code sign-in and of a phone sign-up. Title `auth.otp.title`, submit `auth.otp.submit`.
+     - Its shape follows the purpose the session requested, never the account's state.
+     - A new code means going back and submitting the number again; there is no resend endpoint.
+   - **Bad codes:** a wrong, expired, used or void code, a locked number (item 3), and a submit with no pending request all answer `422` `auth.otp.invalid` under `code`, or `303` back to the code page with that error.
+   - **Visiting a code page** (`GET`) without a pending request in the session redirects (`303`) to the form that asks for the number.
+   - **Password inputs on a code page** (sign-up or reset) are validated first. A format or confirmation error answers as D20 without checking the code, using a try or voiding it.
 3. **Codes (MUST).**
-   - Generated by a CSPRNG, at least 6 digits, single-use, valid for at most 10 minutes.
-   - Bound to the number, the purpose (sign-in, sign-up or reset) and the guest session that asked for it. A new request for the same number and purpose voids the previous code.
-   - The pending number stays in that session on the server: never in a URL, a prop or the page. The code page MAY show it masked.
-   - At most 5 wrong submits per code, after which the code is void.
-   - Stored hashed and compared in constant time. Never logged, and never in a body, prop, flash, toast or error; code inputs are never echoed (`check:schema`, like D76's one-time inputs).
-   - Sign-in by code regenerates the session id (§2). An actor with two-factor still passes the D76 challenge, because the code is the first factor only.
-4. **Sending limits.** These guard against SMS pumping (toll fraud through sign-up and reset forms).
-   - Per number: at most one code per 60 seconds and a daily cap. A refused send answers exactly like a sent one, because a per-number refusal would name the number.
-   - Per client and globally: caps answered as D26 (the throttle message under `phone`, or `429` with `Retry-After`), keyed by client, never by number.
-5. **Transport.** Delivering the code is the application's job (SMS, or a messenger), through a pluggable sender in each backend library. The sender gets the E.164 number, the code, the purpose and the locale, and has a fake for tests that records what would be sent. xitekit picks no provider, and the message text is the application's (it SHOULD carry no link).
-6. **Profile.** A changed phone number takes effect only after a code sent to the new number is entered. Until then the old number stays the account's identifier. The flow is the application's; the code rules of item 3 apply.
+   - **Making a code.** Generated by a CSPRNG with at least 6 digits (a reset code SHOULD have 8), single-use, valid for at most 10 minutes. Stored as an HMAC under a server key and compared in constant time. Never logged, and never in a body, prop, flash, toast or error. Code inputs are never echoed (`check:schema`, like D76's one-time inputs).
+   - **Binding.** A code is bound to the number, the purpose (sign-in, sign-up or reset) and the guest session that asked for it.
+     - The pending request (number, purpose, and for a sign-up the submitted fields) lives in that session on the server. It is never in a URL, a prop or the page; the code page does not show the number.
+     - Activation uses only the values bound to the code being used.
+     - Requests from other sessions never void, replace or change it.
+     - A new request in the same session for the same number and purpose voids the earlier code only when a new code is actually sent; a refused send changes nothing.
+   - **Indistinguishable requests.** Every accepted request stores a pending request of the same shape, expiry and try counter, whether or not a code was sent: unknown, pending, unserved and silently limited numbers included. The answers and the code page behave the same in every case. SHOULD (as D106): equal timing, by queueing the send in both branches and checking a dummy code.
+   - **Tries.**
+     - At most 5 wrong submits per code, after which it is void.
+     - A per-number budget of failed code submits counts across codes, sessions and purposes, unknown numbers included. RECOMMENDED: 10 per 15 minutes, longer after repeats.
+     - While the budget is spent, every code for that number answers `auth.otp.invalid`.
+     - Tries are counted, and a code consumed, atomically (D76 item 4).
+   - **Session id.** Every success that signs in, an activation that signs in included, regenerates the session id (§2).
+   - **Two-factor.** An actor with two-factor still passes the D76 challenge. The phone code is a first factor only.
+4. **Sending limits.** These guard against SMS pumping (toll fraud through these forms).
+   - **Per number, across all purposes.** At most one code per 60 seconds and a daily cap (RECOMMENDED 5). A refused send answers exactly like a sent one, because a per-number refusal would name the number.
+   - **Per session and per client.** A cap on distinct numbers (RECOMMENDED 3 per guest session). Per-client caps are answered as D26: the throttle message under `phone`, or `429` with `Retry-After`. They are keyed by session or client, never by number.
+   - **Wider budgets.** Per country or number prefix, and globally, with an alert to the operator. They SHOULD be tried prefix by prefix before a global stop, so that one attacker cannot switch off code sign-in for everyone.
+5. **Transport.** Delivering the code is the application's job (SMS, or a messenger), through a pluggable sender in each backend library.
+   - The sender gets the E.164 number, the code, the purpose and the locale.
+   - The test fake records what would be sent, and MUST NOT be selectable in production.
+   - Sender errors never change the answer.
+   - xitekit picks no provider. The message text is the application's: it SHOULD name the purpose and say not to share the code, MAY use the origin-bound format (`@host #code`), and carries no other link.
+6. **Changing the number** (profile).
+   - The change requires re-authentication: `current_password`, or a code sent to the current number.
+   - The request answers the same for a free and a taken number. A code goes to the new number only when it is free, and the item 4 limits apply.
+   - The change takes effect only when that code is entered. A number taken meanwhile fails as `auth.otp.invalid`.
+   - The old number is notified.
+   - Confirming the change voids pending codes for both numbers and ends the account's other sessions.
+   - The page and endpoint are the application's.
 
 **Security note.**
-- Enumeration safety is the same as D106 and D107, by construction: one answer for every number, codes only to active accounts, silent per-number limits.
-- Review-only until part 2: timing, the pending-number session binding, the SMS content, and SIM-swap risk (an application that needs more than possession of the number adds D76 two-factor).
+- Enumeration safety follows D106 and D107: one answer and one pending shape for every number, codes only to active accounts, silent per-number limits.
+- Accepted risks, written down:
+  - A recycled number passes to its new owner, who can then sign in by code or reset.
+  - Offering code sign-in or reset by code makes a password account no stronger than its SMS.
+  - Applications that need more add D76 two-factor.
+- Review-only until part 2: timing, the session binding and the SMS content.
 
 **Behaviour to adopt.**
 - Renderers know `auth.otp` (title and submit keys) and label `phone` with `auth.field.phone`.
-- Backends that offer phone accounts implement the flows of item 2 with the code rules, a pluggable sender and the limits.
+- Backends that offer phone accounts implement item 2 with the rules of items 3 to 6 and a pluggable sender.
 - Email-only applications change nothing.
-- Fixtures: `auth/valid/{login-phone,login-phone-code,register-phone,forgot-phone,otp,otp-sign-up-password,reset-phone-code}.json` and `auth/invalid/{login-email-and-phone,login-phone-as-text,otp-code-value,otp-without-code,otp-code-without-autocomplete,reset-code-value}.json`.
+- Fixtures:
+  - `auth/valid/{login-phone,login-phone-code,register-phone,forgot-phone,otp,otp-sign-up-password,reset-phone-code}.json`;
+  - `auth/invalid/{login-email-and-phone,register-email-and-phone,login-phone-as-text,otp-code-value,otp-without-code,otp-code-without-autocomplete,otp-with-phone,reset-code-value,reset-code-with-phone,reset-code-without-autocomplete}.json`;
+  - `page/invalid/auth-login-email-and-phone.json` and `page/invalid/auth-otp-code-value.json`.
 
 **Why.**
-- Reusing the presets with a different identifier field keeps one set of pages, labels and answers. One code page serves every flow that proves the number.
-- Owning the number is the proof, as the emailed link is for D107. A sign-up therefore still never signs in before the code, and the password is set only by whoever holds the code.
-- Answering every number alike and keeping the per-number limits silent carries D106 over to phones. The 60-second and daily caps bound the cost of abuse.
+- Reusing the presets with a different identifier field keeps one set of pages, labels and answers.
+- Owning the number is the proof, as the emailed link is for D107. So a sign-up still never signs in before the code, the password is set only by whoever holds the code, and an existing number never gets a code from a sign-up.
+- A per-number failure budget closes the "a few guesses at every number" attack that per-code and per-client limits leave open.
+- Silent per-number limits carry D106 over to phones. Session-bound codes that only a real send can void stop one guest from locking another out.
 
 ## Still open
 

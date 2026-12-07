@@ -13,7 +13,7 @@
       "type": "phone"
     }
   ],
-  "id": "auth.login",
+  "id": "auth.login.code",
   "kind": "form",
   "mode": "page",
   "preset": "auth.login",
@@ -21,9 +21,6 @@
     "method": "post"
   },
   "values": {
-    "phone": {
-      "country": "UA",
-      "number": "+380501234567"
-    }
+    "phone": null
   }
 }
