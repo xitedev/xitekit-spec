@@ -1245,6 +1245,33 @@ mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(
   for (const block of page.blocks) delete block.span;
   page.blocks.find((block) => block.id === "history").span = 8;
 }), "block history: span 8 exceeds grid.cols 6 (D77)");
+// D121-D123: nested forms.
+const NESTED = "fixtures/form/valid/group-repeater.json";
+mustFail("D121: a file inside a group", "schema", [NESTED], () => editJson(NESTED, (form) => {
+  form.fields[1].fields.push({ type: "file", name: "scan" });
+}), "file is not allowed inside a group or repeater");
+mustFail("D121: depth 4", "schema", [NESTED], () => editJson(NESTED, (form) => {
+  form.fields[1] = { type: "group", name: "a", fields: [{ type: "group", name: "b", fields: [{ type: "group", name: "c", fields: [{ type: "group", name: "d", fields: [{ type: "text", name: "e" }] }] }] }] };
+}), "nest at most 3 levels deep");
+const WIZARD = "fixtures/form/valid/wizard.json";
+mustFail("D123: a field in no step", "schema", [WIZARD], () => editJson(WIZARD, (form) => {
+  form.steps[1].fields = ["customer"];
+}), "not exactly one");
+mustFail("D121: a hidden input inside a repeater", "schema", [NESTED], () => editJson(NESTED, (form) => {
+  form.fields[2].fields.push({ type: "text", inputType: "hidden", name: "id" });
+}), "no password, hidden or confirmation input");
+mustFail("D122: a readonly child in an editable repeater", "schema", [NESTED], () => editJson(NESTED, (form) => {
+  form.fields[2].fields[0].readonly = true;
+}), "an editable repeater has no readonly");
+mustFail("D121: a value key outside the template", "schema", [NESTED], () => editJson(NESTED, (form) => {
+  form.values.lines[0].cost = "1.00";
+}), "names no field of the template");
+mustFail("D122: min over max", "schema", [NESTED], () => editJson(NESTED, (form) => {
+  form.fields[2].min = 30;
+}), "exceeds max");
+mustFail("D123: a duplicate step id", "schema", [WIZARD], () => editJson(WIZARD, (form) => {
+  form.steps[1].id = form.steps[0].id;
+}), "step ids are not unique");
 // D120: included entries cover exactly the rows.
 const INCLUDED = "fixtures/table-data/valid/included.json";
 mustFail("D120: included misses a row", "schema", [INCLUDED], () => editJson(INCLUDED, (data) => {

@@ -546,7 +546,7 @@ export function modelTargetProblems(form) {
  */
 export function inputNameProblems(form) {
   if (!form || typeof form !== "object" || !Array.isArray(form.fields)) return [];
-  const problems = [];
+  const problems = [...nestedFieldProblems(form.fields), ...nestedValueProblems(form.fields, form.values, ""), ...stepProblems(form)];
   const seen = new Set();
   for (const field of form.fields) {
     const names = typeof field?.name === "string" ? [field.name] : [];
@@ -556,6 +556,80 @@ export function inputNameProblems(form) {
       seen.add(name);
     }
   }
+  return problems;
+}
+
+/**
+ * D121, D122: fields inside a `group` or `repeater` are plain inputs: unique among siblings, at
+ * most 3 levels deep, no upload, options, password, one-time-code or confirmation inputs (their
+ * endpoints and rules key on top-level names), and `min` <= `max` on a repeater.
+ */
+const NESTED_TYPES = new Set(["text", "textarea", "boolean", "select", "radio", "checkbox", "datetime", "time", "money", "phone", "tags", "text_list", "key_value", "rich_text", "markdown", "group", "repeater"]);
+const NESTED_KEYS = ["masked", "mask", "revealable", "sensitive", "dependsOn", "disableUntilDependenciesSet", "generator"];
+function nestedFieldProblems(fields, path = "", depth = 0, inRepeater = false, editable = false) {
+  const problems = [];
+  const seen = new Set();
+  for (const field of fields) {
+    if (!field || typeof field !== "object") continue;
+    const at = path ? `${path}.${field.name}` : field.name;
+    if (path) {
+      if (seen.has(field.name)) problems.push(`nested field ${at} is not unique among its siblings (D121)`);
+      seen.add(field.name);
+      if (!NESTED_TYPES.has(field.type)) problems.push(`nested field ${at}: ${field.type} is not allowed inside a group or repeater (D121)`);
+      if (field.type === "text" && (field.inputType === "password" || field.inputType === "hidden" || field.confirmation === true)) problems.push(`nested field ${at}: no password, hidden or confirmation input inside a group or repeater (D121)`);
+      if (field.autocomplete === "one-time-code") problems.push(`nested field ${at}: no one-time-code input inside a group or repeater (D121)`);
+      for (const key of NESTED_KEYS) if (field[key] !== undefined && field[key] !== false && field[key] !== null && !(Array.isArray(field[key]) && field[key].length === 0)) problems.push(`nested field ${at}: ${key} is not allowed inside a group or repeater (D121)`);
+      if (editable && (field.visible === false || field.readonly === true || field.disabled === true)) problems.push(`nested field ${at}: an editable repeater has no readonly, disabled or invisible child (D122)`);
+    }
+    if (field.type === "repeater" && typeof field.min === "number" && field.min > (field.max ?? 100)) problems.push(`repeater ${at}: min ${field.min} exceeds max ${field.max ?? 100} (D122)`);
+    if (field.type === "repeater" && inRepeater) problems.push(`repeater ${at}: no repeater inside a repeater (D122)`);
+    if ((field.type === "group" || field.type === "repeater") && Array.isArray(field.fields)) {
+      if (depth + 1 > 3) problems.push(`field ${at}: groups and repeaters nest at most 3 levels deep (D121)`);
+      const locked = field.readonly === true || field.disabled === true;
+      const childEditable = field.type === "repeater" ? !locked : editable && !locked;
+      problems.push(...nestedFieldProblems(field.fields, at, depth + 1, inRepeater || field.type === "repeater", childEditable));
+    }
+  }
+  return problems;
+}
+
+/** D121, D122: values of groups are objects and of repeaters lists of at most `max` rows, keyed by template names only. */
+function nestedValueProblems(fields, values, path) {
+  const problems = [];
+  for (const field of fields) {
+    if (!field || (field.type !== "group" && field.type !== "repeater") || !Array.isArray(field.fields)) continue;
+    if (!values || typeof values !== "object" || !Object.hasOwn(values, field.name) || values[field.name] === null) continue;
+    const value = values[field.name];
+    const at = path ? `${path}.${field.name}` : field.name;
+    const names = new Set(field.fields.map((f) => f?.name));
+    const checkObject = (object, where) => {
+      if (!object || typeof object !== "object" || Array.isArray(object)) return [`value ${where} is an object (D121)`];
+      return [...Object.keys(object).filter((key) => !names.has(key)).map((key) => `value ${where}.${key} names no field of the template (D121)`), ...nestedValueProblems(field.fields, object, where)];
+    };
+    if (field.type === "group") problems.push(...checkObject(value, at));
+    else if (!Array.isArray(value)) problems.push(`value ${at} is a list (D122)`);
+    else {
+      if (value.length > (field.max ?? 100)) problems.push(`value ${at} has ${value.length} rows, more than max ${field.max ?? 100} (D122)`);
+      value.forEach((row, index) => problems.push(...checkObject(row, `${at}.${index}`)));
+    }
+  }
+  return problems;
+}
+
+/** D123: wizard steps name every top-level field exactly once, ids unique, never on presets. */
+function stepProblems(form) {
+  if (!Array.isArray(form.steps)) return [];
+  const problems = [];
+  if (typeof form.preset === "string") problems.push(`preset ${form.preset} has no steps (D123)`);
+  const names = form.fields.map((f) => f?.name);
+  const listed = form.steps.flatMap((step) => (Array.isArray(step?.fields) ? step.fields : []));
+  const ids = form.steps.map((step) => step?.id);
+  if (new Set(ids).size !== ids.length) problems.push("step ids are not unique (D123)");
+  for (const name of names) {
+    const count = listed.filter((n) => n === name).length;
+    if (count !== 1) problems.push(`field ${name} is in ${count} steps, not exactly one (D123)`);
+  }
+  for (const name of new Set(listed)) if (!names.includes(name)) problems.push(`step field ${name} is no top-level field (D123)`);
   return problems;
 }
 

@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.8. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.9. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -108,7 +108,9 @@ export type Field =
   | MediaGalleryField
   | TagsField
   | TextListField
-  | ComponentField;
+  | ComponentField
+  | GroupField
+  | RepeaterField;
 /**
  * Text input. `inputType: password` is never trimmed; `confirmation` expects `<name>_confirmation`; `currentPassword` marks a current-password check (§8.6).
  */
@@ -157,7 +159,9 @@ export type FieldBase = {
     | "media_gallery"
     | "tags"
     | "text_list"
-    | "component";
+    | "component"
+    | "group"
+    | "repeater";
   name: Name;
   label?: PlainText;
   help?: InlineText;
@@ -518,6 +522,58 @@ export type ComponentField = FieldBase & {
  * via the `definition` "componentName".
  */
 export type ComponentName = string;
+/**
+ * D121: a named group of fields whose value is an object keyed by the child names (`{"street": …, "city": …}`); errors at `group.child`. Children are fields (groups and repeaters included) up to a nesting depth of 3 counted from the form; `check:schema` enforces the nested-field rules of D121 item 3. `readonly` and `disabled` apply to every child.
+ */
+export type GroupField = FieldBase & {
+  type?: "group";
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  fields: [Field, ...Field[]];
+  placeholder?: never;
+  rules?: never;
+  dependsOn?: never;
+  disableUntilDependenciesSet?: never;
+  sensitive?: never;
+  masked?: never;
+  mask?: never;
+  revealable?: never;
+  translatable?: never;
+  prepend?: never;
+  append?: never;
+  autocomplete?: never;
+  attrs?: never;
+};
+/**
+ * D122: a list of rows built from the template `fields`; the value is an array of objects keyed by the child names, `[]` when empty; errors at `name.<index>.<child>` (`name` alone for list-level problems). The list is the whole set: a save replaces it. `min` and `max` bound the rows (`max` at most 100, the default). `sortable` lets the user reorder rows. `addLabel` names the add button (default `ui.form.add_item`; rows are removed with `ui.form.remove_item`).
+ */
+export type RepeaterField = FieldBase & {
+  type?: "repeater";
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  fields: [Field, ...Field[]];
+  min?: number;
+  max?: number;
+  sortable?: boolean;
+  addLabel?: PlainText;
+  placeholder?: never;
+  rules?: never;
+  dependsOn?: never;
+  disableUntilDependenciesSet?: never;
+  sensitive?: never;
+  masked?: never;
+  mask?: never;
+  revealable?: never;
+  translatable?: never;
+  prepend?: never;
+  append?: never;
+  autocomplete?: never;
+  attrs?: never;
+};
 /**
  * UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).
  *
@@ -1277,9 +1333,13 @@ export type Command = {
   modal?: FormRef;
   confirm?: Confirm;
   /**
-   * Parameters asked before a bulk action runs.
+   * Parameters asked before a bulk action runs. No `group` or `repeater` (D121, D122).
    */
-  fields?: Field[];
+  fields?: (Field & {
+    type?: {
+      [k: string]: unknown | undefined;
+    };
+  })[];
   size?: GridSize;
   backgroundOnly?: boolean;
   /**
@@ -2965,6 +3025,33 @@ export interface FormBody {
   can?: Can;
   locked?: LockedState;
   i18n?: string;
+  /**
+   * D123: wizard steps, in order. Each step lists top-level field names; together they name every top-level field exactly once. The renderer keeps all values in memory (no server state), checks a step before moving on (client rules, D84, and the live `validate` call of D70 per field when it uses live validation) and saves all values with one submit; after a 422 it opens the first step with an error. Not on `auth.*` and `profile.*` presets.
+   *
+   * @minItems 2
+   * @maxItems 10
+   */
+  steps?:
+    | [FormStep, FormStep]
+    | [FormStep, FormStep, FormStep]
+    | [FormStep, FormStep, FormStep, FormStep]
+    | [FormStep, FormStep, FormStep, FormStep, FormStep]
+    | [FormStep, FormStep, FormStep, FormStep, FormStep, FormStep]
+    | [FormStep, FormStep, FormStep, FormStep, FormStep, FormStep, FormStep]
+    | [FormStep, FormStep, FormStep, FormStep, FormStep, FormStep, FormStep, FormStep]
+    | [FormStep, FormStep, FormStep, FormStep, FormStep, FormStep, FormStep, FormStep, FormStep]
+    | [
+        FormStep,
+        FormStep,
+        FormStep,
+        FormStep,
+        FormStep,
+        FormStep,
+        FormStep,
+        FormStep,
+        FormStep,
+        FormStep,
+      ];
 }
 /**
  * The model being edited. The update target is exactly `endpoint + "/" + encodeURIComponent(String(model.key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref` (`check:schema` checks it).
@@ -3226,6 +3313,19 @@ export interface FormSubmit {
 export interface LockedState {
   token: string;
   expiresAt?: Instant1;
+}
+/**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "step".
+ */
+export interface FormStep {
+  id: Identifier;
+  title: PlainText;
+  description?: PlainText;
+  /**
+   * @minItems 1
+   */
+  fields: [Name, ...Name[]];
 }
 /**
  * Secondary links of an `auth.*` preset page: `forgot` ("Forgot password?", label `auth.login.forgot_link`) and `register` ("Create an account", label `auth.login.register_link`). A link that is absent MUST NOT be rendered: that is how a backend switches off registration or password reset. The client never builds these URLs itself. Each is a `navHref` (D21): a same-origin `localHref` or an absolute `https://` URL (an external identity provider); navigation only, never a submit target. Only on `auth.*` presets.

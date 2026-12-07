@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0-alpha.9] - 2026-12-07
+
+Nested forms (D121–D123, XIT-254). Minor, additive.
+
+- **D121:** field `group` (object value, dotted error paths, depth at most 3, nested fields are plain inputs).
+- **D122:** field `repeater` (rows from a template, `min`/`max` up to 100, `sortable`, whole-set save, readonly when the actor cannot edit every child); not in bulk command fields.
+- **D123:** form `steps` (wizard, client-side state, one submit); keys `ui.form.step_back`, `ui.form.step_next`, `ui.form.step_progress`.
+
 ## [0.7.0-alpha.8] - 2026-12-07
 
 Relation loading and `include=` (D120, XIT-220). Minor, additive.

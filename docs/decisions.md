@@ -2156,6 +2156,35 @@ Q20 (owner 2026-12-07: in 1.0; the server avoids N+1 itself, `include=` is only 
 
 **Behaviour to adopt.** Backends implement item 1 (the part every app gets) and MAY offer item 2 per table; renderers ignore `included` (D115). Access case `access/include-scope` follows in P2.
 
+### D121. Field groups and nested-field rules (XIT-254)
+
+Additive: `field.schema.json` gains `group`.
+
+1. **Group.** `{type: "group", name, label?, help?, visible?, readonly?, disabled?, required?, size?, class?, can?, fields}`: the value is an object keyed by the child names; errors use dotted paths (`address.city`, `validation-error.schema.json`). `readonly` and `disabled` apply to every child.
+2. **Depth.** Groups and repeaters nest at most 3 levels below the form (`check:schema`); at most 50 children each.
+3. **Nested fields.** Children are unique among siblings and of an allowlisted type: `text`, `textarea`, `boolean`, `select`, `radio`, `checkbox`, `datetime`, `time`, `money`, `phone`, `tags`, `text_list`, `key_value`, `rich_text`, `markdown`, `group`, `repeater` (no upload, options, generator or component: their endpoints key on one top-level name). No password, hidden, confirmation or one-time-code input, and no `masked`, `mask`, `revealable`, `sensitive`, `dependsOn` or `generator` (`check:schema`); a group or repeater itself carries none of these either. Top-level `dependsOn` never names a nested field. A renderer that receives a group or repeater breaking these rules or the depth limit renders no input and nothing that can submit (D51).
+4. **Access.** The server applies §6a per child: a child the actor may not see is absent from the template and its value from `values`; values sent for absent, readonly or disabled children of a group are ignored (§6a.6), and the stored value is kept. `values` of a group is an object and of a repeater a list of at most `max` rows, keyed by template names only (`check:schema`).
+5. **Live validation.** D70 `validate` names the top-level field (`field` has no dots); the server validates the whole group or repeater value, answers dotted keys below it, and replaces absent or readonly children by stored values before rules run.
+
+### D122. Repeater (XIT-254)
+
+Additive: `field.schema.json` gains `repeater`.
+
+1. **Shape.** `{type: "repeater", …group keys, min?, max?, sortable?, addLabel?}`; `max` at most 100 (the default), `min <= max`, no repeater inside a repeater (`check:schema`). The value is an array of row objects, `[]` when empty; errors at `lines.0.sku`, list-level problems (`min`, `max`, `null`) at `lines`. Buttons use `ui.form.add_item` / `ui.form.remove_item` unless `addLabel` is set.
+2. **Whole set.** A save replaces the list. Rows have no hidden identity: a row that maps to a record carries its key in an ordinary visible child, which is untrusted input that the server resolves through the actor's scope.
+3. **No partial rows.** Because a save replaces the list, an editable repeater has no readonly, disabled or invisible child (`check:schema`), and the server MUST send the repeater `readonly` (or leave it out) for an actor who may not see or edit every child, so a save can never drop values the actor cannot see. The server validates every row in full; the client is not trusted.
+4. **Not in bulk command fields**, which take no `group` or `repeater` either (`command.schema.json`).
+
+### D123. Wizard forms (XIT-254)
+
+Additive: `form.schema.json` gains `steps`.
+
+1. **Shape.** `steps`: 2 to 10 `{id, title, description?, fields}` in order; together they name every top-level field exactly once, ids unique (`check:schema`). Not on `auth.*` and `profile.*` presets.
+2. **No server state.** The renderer keeps all values in memory, checks a step before moving on (client rules, D84, and the D70 `validate` call per field when it uses live validation), and saves everything with one submit; after a `422` it opens the first step with an error. A step with no visible input is skipped. No new endpoint or handle; the server validates the whole form on save as always.
+3. **Texts.** `ui.form.step_back`, `ui.form.step_next`, `ui.form.step_progress` (`{current}`, `{total}`). A dirty wizard follows D73's unsaved-changes guard.
+
+**Behaviour to adopt (D121–D123).** Backends add the two field types, nested value handling, per-row validation and dotted error paths, and `steps`; renderers draw groups, repeaters (add, remove, reorder with announcements) and wizards; an older renderer fails the form closed (D115). Access case `access/form-nested-scope` follows in P2. Owner choices taken from the roadmap: client-side wizard state, depth 3, no repeater in table editing.
+
 ### D125. Document head metadata (XIT-227)
 
 The browser tab showed only the host name: nothing in the contract named a document title or head tags. The owner asked for a page title, a description and the rest (2026-12-07). Additive: a new optional `shared.xk.head`. Numbered D125 because the xitekit 1.0 roadmap (owner, 2026-12-07) reserves D115–D118 for the four rules of `docs/v1-readiness.md` §1 and D119–D124 for later drafts.
