@@ -108,16 +108,15 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 
 ## 7. Proposed order of work
 
-This checklist is XIT-194; the coordinator issued XIT-195 to XIT-199 for the groups below. SPEC-2 says one question per PR, so each numbered group lands as one PR per open question or rule (several PRs under one number).
+This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open questions 24 and 30), XIT-196 (a downstream gap, D95), XIT-197 to XIT-199. SPEC-2 says one question per PR, so a numbered group lands as one PR per open question or rule.
 
 | Number | Group | Items |
 | --- | --- | --- |
-| XIT-195 | Additive form and table protocol | Open questions 24 (record `key`) and 30 (row confirm text) |
-| XIT-196 | Decisions without new wire, and documents | Open question 26 ("not in 1.0"); the `$v` and data-version rules of §1; §5 document clean-up |
-| XIT-197 | Additive widgets and blocks | Open question 28 (activity paging) |
-| XIT-198 | Security cases, first group | SEC-1 plain-JSON oracles (options, resolve, validate, palette, notifications, `menuBadges`) and account enumeration |
-| XIT-199 | Security cases, second group | Widget and page reorder cases, the D93 server default order |
-| later numbers | Security cases, rest | SEC-1 detail blocks, charts, D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
+| XIT-195 | Additive form and table protocol | Open question 24 (done, D94); open question 30 (row confirm text) |
+| XIT-197 | Decisions without new wire, and documents | Open question 26 ("not in 1.0"); the `$v` rule of §1; §5 document clean-up |
+| XIT-198 | Additive widgets and blocks | Open question 28 (activity paging) |
+| XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles (options, resolve, validate, palette, notifications, `menuBadges`) and account enumeration |
+| later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts, D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
 | after owner confirmation | Owner-confirmed additive items | Q20, open questions 1, 4, 5, 6 |
 | after owner word | Breaking batch, scoped features | §3; open question 27; external identity providers |
 | last | Q15 freeze | After the SEC DSL work |

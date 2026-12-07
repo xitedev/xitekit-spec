@@ -495,6 +495,26 @@ export function childRefPlacementProblems(value, path = "$", allowed = false, in
   return problems;
 }
 
+/**
+ * D95: `keyless: true` belongs only to the `modal` ref of a `scope: "global"` command (a detail page's
+ * `buttons`, a table or dashboard toolbar). On a row or bulk command, a column ref, a table's
+ * `createForm` / `editForm` or a form field's `create` / `edit` ref it is invalid.
+ */
+export function keylessPlacementProblems(value, path = "$", allowed = false) {
+  if (Array.isArray(value)) return value.flatMap((item, i) => keylessPlacementProblems(item, `${path}[${i}]`));
+  if (!value || typeof value !== "object") return [];
+  const problems = [];
+  if (typeof value.form === "string" && value.keyless === true && !allowed) {
+    problems.push(`${path}: keyless is only for the modal ref of a global command (D95)`);
+  }
+  const globalModal = value.scope === "global" && value.kind === "modal";
+  for (const [key, child] of Object.entries(value)) {
+    if (FREE_FORM.has(key)) continue;
+    problems.push(...keylessPlacementProblems(child, `${path}.${key}`, globalModal && key === "modal"));
+  }
+  return problems;
+}
+
 const DECIMAL = /^-?(0|[1-9][0-9]*)\.[0-9]*[1-9]$/;
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;

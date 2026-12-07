@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.17] - 2026-12-07
+
+Create forms opened from a detail page (D95, XIT-196). Additive.
+
+### Added
+
+- **D95:** `formRef.keyless` (boolean) on the `modal` ref of a global command: the form loads with no `key`, so an owner-scoped create form (owner in its create-only `endpoint`) opens from the owner's detail page as well as from a toolbar. `check:schema` rejects `keyless: true` on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (gated). Fixtures `common/defs/formRef/{valid/keyless,invalid/keyless-string}.json`, `command/valid/{global-modal-keyless,row-modal-keyless-false}.json`, `command/invalid/{row,bulk}-modal-keyless.json`, `column/invalid/modal-keyless.json`, `detail/valid/modal-create-keyless.json`, `table/invalid/create-form-keyless.json`, `form/invalid/child-{create,edit}-ref-keyless.json`.
+
+### Behaviour to adopt
+
+- **D95:** renderers load `keyless` refs without `key`; servers send `keyless` only to renderers pinned on 0.6.0-alpha.17 or later, serve those forms preferably from create-only endpoints, and authorize every keyless call as a create under the owner in the endpoint.
+
 ## [0.6.0-alpha.16] - 2026-12-07
 
 The record of `/resolve` and options requests (D94, XIT-195). Additive.
