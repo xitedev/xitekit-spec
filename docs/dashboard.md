@@ -93,6 +93,7 @@ Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:
 | `label` | yes | plain text, not empty |
 | `value` | one of | embedded: an integer (JSON number), a decimal string, or money `{amount, currency}`; with `valueType`, the encoding of that type (D55); see below |
 | `url` | one of | lazy: a `GET` path under `/_xk/` that answers the value (D56), see "Lazy stats" |
+| `refreshMs` | no | only with `url`: live refresh every 15000 to 3600000 ms (D110), see "Live refresh" |
 | `valueType` | no | `text`, `date`, `datetime`, `badge` or `link` (D55); absent for a number or money |
 | `delta` | no | change against a comparison period, see below; only without `valueType` (on an embedded stat or in a lazy stat answer) |
 | `icon` | no | icon token (`common.schema.json#/$defs/icon`) |
@@ -159,11 +160,20 @@ A stat may carry `url` instead of `value`: a heavy aggregate (a sum over a large
 
 **Loading.** While the answer is pending the card shows its label and a skeleton in place of the value (`ui.state.loading` as the accessible label). There is no `value` key while loading: the page payload has none.
 
-**No hammering.** A client loads each lazy stat once per page visit (a full load, or an Inertia visit that renders the page again), and again only when the user asks for it with the retry control after a failure, never before a `Retry-After` has passed. It never reloads a lazy stat on a timer, on focus or on visibility change, except a lazy stat with `refreshMs` (D110), which refreshes as a live chart does ("Lazy and live" below). For a live stat: the shown value stays until the answer arrives; polling pauses while hidden and stops on unmount, navigation, sign-out and actor change, and never runs in `guest` or `auth` layouts; `403`/`404` discard the value and show the forbidden or not-found state, `401`/`419` discard it and hand over to session expiry, and polling stops; other failures and answers that do not fit keep the value marked stale with `ui.dashboard.stale` (no retry control, no `429` message) and back off, never before `Retry-After`; if the first load fails, the D56 error state and retry control show and no timer starts. With `refreshMs`, an HTTP `max-age` MUST be below `refreshMs`. Table widgets have no timer. A client MAY cap the number of lazy widget requests in flight (for example 4) and queue the rest; a renderer that refreshes any widget MUST cap them at 4, refreshes queued behind first loads. Each lazy stat is its own request; batching several stats into one call is not defined.
+**No hammering.** Without `refreshMs`, a client loads each lazy stat once per page visit (a full load, or an Inertia visit that renders the page again), and again only when the user asks for it with the retry control after a failure, never before a `Retry-After` has passed. It never reloads such a stat on a timer, on focus or on visibility change. A client MAY cap the number of lazy widget requests in flight and queue the rest; a renderer that refreshes any widget MUST cap them at most 4, refreshes queued behind first loads. Each lazy stat is its own request; batching several stats into one call is not defined. Table widgets have no timer.
 
-**Caching.** A server MAY answer with `Cache-Control: private, max-age=N` when a figure may be a little stale, together with `Vary: Cookie` or an actor-specific URL (D74), and SHOULD send `Cache-Control: no-store` otherwise. A client relies on the browser's HTTP cache only and keeps no cache of its own across page visits. `ETag` and conditional requests are allowed but not required.
+**Live refresh (D110).** A lazy stat with `refreshMs` (15000 to 3600000) refreshes like a live chart:
 
-Fixtures: `dashboard/valid/lazy-stat.json`, `dashboard/defs/stat/valid/{lazy,lazy-datetime}.json`, `dashboard/defs/statWidgetResponse/valid/{money,integer,datetime,date-null,badge,delta-label}.json`, `dashboard/defs/statWidgetResponse/invalid/*.json` (including the money scale of the value and of a money delta, which `check:schema` checks).
+- the timer starts after the first successful answer; if the first load fails, the error state and retry control show and no timer starts;
+- the shown value stays until the answer arrives, and at most one request per stat is in flight;
+- polling pauses while the document is hidden and resumes with one request when it is shown again; timers stop on unmount, Inertia navigation, sign-out and any change of `xk.user`, and never run in `guest` or `auth` layouts;
+- on `403` or `404` the value is discarded and replaced by `ui.state.forbidden` or `ui.state.not_found`, and polling stops; on `401` or `419` the value is discarded, polling stops and session expiry runs;
+- on `429`, `5xx`, any other `4xx`, a network error or an answer that does not fit (including another `valueType`), the value stays, marked stale with `ui.dashboard.stale` (not by color alone; no retry control, and a `429` `{message}` is not shown), and the next request backs off (doubling, capped at `min(10 × refreshMs, 1 hour)`), never before `Retry-After`;
+- a refresh is not announced to assistive technology.
+
+**Caching.** A server MAY answer with `Cache-Control: private, max-age=N` when a figure may be a little stale, together with `Vary: Cookie` or an actor-specific URL (D74), and SHOULD send `Cache-Control: no-store` otherwise. For a stat or chart with `refreshMs`, `N` MUST be below `refreshMs`, so every refresh reaches the server and is re-authorized (D110). A client relies on the browser's HTTP cache only and keeps no cache of its own across page visits. `ETag` and conditional requests are allowed but not required.
+
+Fixtures: `dashboard/valid/lazy-stat.json`, `dashboard/defs/stat/valid/{lazy,lazy-datetime,lazy-live,lazy-live-bounds,lazy-live-max}.json`, `dashboard/defs/stat/invalid/refresh-*.json`, `dashboard/defs/statWidgetResponse/valid/{money,integer,datetime,date-null,badge,delta-label}.json`, `dashboard/defs/statWidgetResponse/invalid/*.json` (including the money scale of the value and of a money delta, which `check:schema` checks).
 
 ### `table`
 
@@ -248,11 +258,12 @@ A chart widget: `{type: "chart", id, title, description?, span?, chart, stacked?
 - polling pauses while the document is hidden and resumes with one request when it is shown again; timers stop on unmount, Inertia navigation, sign-out and any change of `xk.user`;
 - on `403` or `404` the shown data is discarded and replaced by `ui.state.forbidden` or `ui.state.not_found`, and polling stops; on `401` or `419` the data is discarded, polling stops and the app's session-expiry handling runs;
 - on `429`, `5xx`, any other `4xx`, a network error or an answer that does not validate, the shown data stays, marked stale with the text `ui.chart.stale` (not by color alone; a `429` `{message}` is not shown during a refresh), and the next request backs off (doubling, capped at `min(10 × refreshMs, 1 hour)`), never before `Retry-After`;
-- a refresh never starts in `guest` or `auth` layouts.
+- a refresh never starts in `guest` or `auth` layouts;
+- the timer starts after the first successful answer (a failed first load shows the error state and starts no timer), and an HTTP `max-age` on the answer MUST be below `refreshMs` (D110).
 
-The server MUST NOT extend an idle-session window on a `GET` to the `url` of a chart or lazy stat declared with `refreshMs` (D78, D110) (it knows the URL), so an unattended tab does not keep a session alive.
+The server MUST NOT extend an idle-session window on a `GET` to the `url` of a chart or lazy stat declared with `refreshMs` (D78, D110; it knows the URL), so an unattended tab does not keep a session alive.
 
-A server SHOULD cache a refreshed chart or stat per actor for at least `refreshMs` (the figure, after the ability and scope check), so several tabs do not multiply the cost.
+A server SHOULD keep a server-side cache (not HTTP `max-age`) of a refreshed chart or stat figure for at least `refreshMs`, computed after the ability and scope check and keyed by actor and scope (or dropped when the actor's abilities or scope change), so several tabs do not multiply the cost.
 
 **Access.** Figures are computed in the actor's scope, like `meta.total`; a chart whose figures derive from values the actor would only see masked, or not at all, is absent. A lazy chart's endpoint re-checks the widget's ability and scope on every request, refreshes included. A backend data builder takes already scoped and authorized aggregates and never queries data itself.
 

@@ -94,9 +94,9 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 1. Forward compatibility in 1.x: renderers ignore unknown keys, or a version header (§1).
 2. Versioning of new required cases and behaviour changes after 1.0 (§1).
 3. Release path and the data-version rule: straight to `1.0.0`, published and frozen schema URLs (§1).
-4. The breaking batch of §3, as one `0.7.0-alpha.0` release.
-5. Open question 27 (further second factors) and external identity providers, including whether an IdP sign-in may skip the two-factor challenge.
-6. Confirm the proposals for Q20 and open questions 1, 4 (in particular the `email` mask), 5 and 6.
+4. ~~The breaking batch of §3~~: owner 2026-12-07, yes, as one `0.7.0-alpha.0` release before 1.0.
+5. Open question 27: owner 2026-12-07, TOTP and recovery codes in 1.0, passkeys in 1.x (phone codes are a first factor only, D109). Still open: external identity providers, including whether an IdP sign-in may skip the two-factor challenge.
+6. ~~Confirm the proposals for Q20 and open questions 1, 4, 5 and 6.~~ Owner 2026-12-07: open question 4 = `full` and `partial` masks, no `email` mask; Q20, 1 and 6 go into 1.0 (`include=`, non-geographic numbers, list and progress widgets); 5 decided by D110 in the spec (the owner may revisit).
 7. Q21: who reviews `uk`, `ru` and `ka`.
 8. Un-defer xitekit-php; CI before the tag.
 9. ~~Open question 32~~: decided by D107 (a sign-up never signs in).
@@ -111,7 +111,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up: banner, backlog sections, CI notes (done); the `02-schema-contract.md` sections stay open |
 | XIT-198 | Additive widgets and blocks | Open question 28 (done, D99) |
 | XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles: options scope (done, D101); validate (done, D102); resolve (done, D103); notifications and `menuBadges` (done, D104); palette (done, D105); account enumeration (done, D106, D107) |
-| later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts, D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
-| after owner confirmation | Owner-confirmed additive items | Q20, open questions 1, 4, 5, 6 |
+| later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts and live lazy stats (D110), D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
+| after owner confirmation | Owner-confirmed additive items (2026-12-07) | Open question 4 (`full`, `partial` masks), Q20 (`include=`), open question 1 (non-geographic numbers), open question 6 (list and progress widgets); open question 5 done (D110) |
 | after owner word | Breaking batch, scoped features | §3; open question 27; external identity providers |
 | last | Q15 freeze | After the SEC DSL work |

@@ -1366,6 +1366,16 @@ for (const [name, value] of [["just under the minimum", 14999], ["just over the 
       stat.refreshMs = value;
     }), "expected valid, but failed: dashboard/defs/stat/valid/lazy-live.json");
 }
+mustFail("D110: the lazy-only rule for refreshMs dropped from the schema", "schema", ["schema/dashboard.schema.json"], () => {
+  const schema = JSON.parse(readFileSync(at("schema/dashboard.schema.json"), "utf8"));
+  schema.$defs.stat.allOf = schema.$defs.stat.allOf.filter((rule) => !String(rule.description ?? "").includes("(D110)"));
+  writeFileSync(at("schema/dashboard.schema.json"), JSON.stringify(schema, null, 2) + "\n");
+}, "expected invalid, but passed: dashboard/defs/stat/invalid/refresh-without-url.json");
+mustFail("D110: refreshMs bounds dropped from the schema", "schema", ["schema/dashboard.schema.json"], () => {
+  const schema = JSON.parse(readFileSync(at("schema/dashboard.schema.json"), "utf8"));
+  delete schema.$defs.stat.properties.refreshMs.minimum;
+  writeFileSync(at("schema/dashboard.schema.json"), JSON.stringify(schema, null, 2) + "\n");
+}, "expected invalid, but passed: dashboard/defs/stat/invalid/refresh-too-fast.json");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {
