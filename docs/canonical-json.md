@@ -45,7 +45,7 @@ The checker flags any string that looks like an RFC 3339 / ISO-8601 datetime and
 
 ## What the checker does
 
-`scripts/check-canonical.mjs` parses each JSON file under `fixtures/` and `i18n/`, serializes it with lexicographic keys as above plus a trailing newline, and compares the result to the file bytes. A mismatch fails `npm run check:canonical` (and CI, when it is enabled). It also rejects datetime strings that are not valid UTC RFC 3339 instants. Files under `tests/canonical/reject/` must fail that check.
+`scripts/check-canonical.mjs` parses each JSON file under `fixtures/` and `i18n/`, serializes it with lexicographic keys as above plus a trailing newline, and compares the result to the file bytes. A mismatch fails `npm run check:canonical` (and `npm run check:all`). It also rejects datetime strings that are not valid UTC RFC 3339 instants. Files under `tests/canonical/reject/` must fail that check.
 
 ## Writing canonical JSON from PHP and Rust
 

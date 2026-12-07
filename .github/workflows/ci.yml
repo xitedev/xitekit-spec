@@ -1,57 +1,39 @@
 name: CI
 
+# Manual runs only (owner 2026-12-07): never on push or pull_request. A maintainer starts it from
+# the Actions tab on a branch of this repository. Runs on the xitedev self-hosted runners.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: validate
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # Exact version: the money format vectors record ICU 78.3 / CLDR 48.0, which 22.23.5 ships.
           node-version: "22.23.5"
-          cache: npm
       - name: Install
         run: npm ci
-      - name: Ajv schemas and fixtures
-        run: npm run check:schema
-      - name: Canonical JSON
-        run: npm run check:canonical
-      - name: Version records
-        run: npm run check:version
-      - name: Conformance cases
-        run: npm run check:cases
-      - name: Reference oracle (search, money, phone)
+      - name: Contract checks (schema, canonical, version, cases, vectors, i18n, types, gates)
         env:
           XK_STRICT_DATA: "1"
-        run: npm run check:vectors
-      - name: i18n parity
-        run: npm run check:i18n
-      - name: Generated types
-        run: npm run check:types
-      - name: Negative gate tests
-        run: npm run check:gates
+        run: npm run check
       - name: Dependency licenses
-        run: |
-          set -euo pipefail
-          node -e '
-            const lock = require("./package-lock.json");
-            const allowed = new Set(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "Python-2.0", "PSF-2.0", "BlueOak-1.0.0"]);
-            const bad = Object.entries(lock.packages).filter(([path, p]) => path && !allowed.has(p.license));
-            for (const [path, p] of bad) console.error(`${path}: ${p.license ?? "no license field"}`);
-            if (bad.length) process.exit(1);
-            console.log(`licenses ok: ${Object.keys(lock.packages).length - 1} packages`);
-          '
+        run: npm run check:licenses
       - name: Changelog follows contract
         run: |
           set -euo pipefail
@@ -66,65 +48,46 @@ jobs:
 
   license-check:
     name: license-check
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
       - name: Verify MIT LICENSE
         run: |
           set -euo pipefail
           test -f LICENSE
           echo "81f528047727be46bf2654ffeb8f4cd732dd9df05375b5e145d8bedb7279bcca  LICENSE" | sha256sum -c
 
+  scrub:
+    name: scrub
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Forbidden-term scrub
+        run: sh scripts/check-scrub.sh
+
   gitleaks:
     name: gitleaks
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
-      - name: Run gitleaks
+          persist-credentials: false
+      - name: Run gitleaks (8.28.0, pinned sha256)
         run: |
           set -euo pipefail
           VER=8.28.0
+          SHA256=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
           ARCHIVE="gitleaks_${VER}_linux_x64.tar.gz"
-          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/${ARCHIVE}" -o "/tmp/${ARCHIVE}"
-          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_checksums.txt" -o /tmp/gitleaks.sums
-          expect=$(awk -v name="${ARCHIVE}" '$2==name {print $1}' /tmp/gitleaks.sums)
-          got=$(sha256sum "/tmp/${ARCHIVE}" | awk '{print $1}')
-          test -n "${expect}"
-          test "${expect}" = "${got}"
-          tar -xzf "/tmp/${ARCHIVE}" -C /tmp gitleaks
-          /tmp/gitleaks detect --source . --verbose --redact --exit-code 1
-
-  scrub:
-    name: scrub
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install ripgrep
-        run: sudo apt-get update && sudo apt-get install -y ripgrep
-      - name: Forbidden-term scrub
-        run: |
-          set -euo pipefail
-          # Join fragments at runtime so the tokens never appear as literals in-tree.
-          a='price'; b='core'
-          c='a2'; d='0'
-          e='alli'; f='ss'
-          g='unimo'; h='btel'
-          i='cata'; j='loh'
-          k='node'; l='2'
-          pattern="\\b${a}${b}\\b|\\b${c}${d}\\b|\\b${e}${f}\\b|\\b${g}${h}\\b|\\b${i}${j}\\b|\\b${k}${l}\\b"
-          set +e
-          rg -i -n --hidden --glob '!.git/**' --glob '!node_modules/**' "${pattern}" .
-          status=$?
-          set -e
-          if [ "${status}" -eq 0 ]; then
-            echo "scrub: forbidden terms found" >&2
-            exit 1
-          fi
-          if [ "${status}" -eq 1 ]; then
-            echo "scrub: clean"
-            exit 0
-          fi
-          echo "scrub: rg failed with status ${status}" >&2
-          exit "${status}"
+          dir=$(mktemp -d)
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/${ARCHIVE}" -o "${dir}/${ARCHIVE}"
+          echo "${SHA256}  ${dir}/${ARCHIVE}" | sha256sum -c
+          tar -xzf "${dir}/${ARCHIVE}" -C "${dir}" gitleaks
+          "${dir}/gitleaks" detect --source . --verbose --redact --exit-code 1

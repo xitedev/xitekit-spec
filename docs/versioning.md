@@ -57,7 +57,7 @@ Every pull request that changes the contract (schema, fixtures, canonical JSON r
 - When `SPEC_VERSION` changes, move the matching entries under a heading `## [VERSION] - YYYY-MM-DD`.
 - Breaking changes before 1.0.0 still appear under a minor version heading, with the breaking mark described above.
 
-`npm run check:version` (run by CI when it is enabled; while it is disabled, locally before every merge, as part of `npm run check`) checks that `SPEC_VERSION` is semver, matches `package.json` `version`, appears as a `CHANGELOG.md` heading, and is present in each schema `$id`. A contract-path change against `main` without a `CHANGELOG.md` change fails the CI job; while CI is disabled the reviewer checks it with `git diff --name-only origin/main...HEAD` (a path under `schema/`, `fixtures/`, `i18n/` or `types/`, or `SPEC_VERSION`, needs a `CHANGELOG.md` change).
+`npm run check:version` (part of `npm run check` and `npm run check:all`, run locally before every merge; CI runs only when started by hand, `docs/ci.md`) checks that `SPEC_VERSION` is semver, matches `package.json` `version`, appears as a `CHANGELOG.md` heading, and is present in each schema `$id`. A contract-path change against `main` without a `CHANGELOG.md` change fails the CI job; `npm run check:all` runs the same guard locally with `git diff --name-only origin/main...HEAD` (a path under `schema/`, `fixtures/`, `i18n/` or `types/`, or `SPEC_VERSION`, needs a `CHANGELOG.md` change).
 
 ## Compatibility expectations
 
