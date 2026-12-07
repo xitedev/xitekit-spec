@@ -1,6 +1,20 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.0-alpha.20] - 2026-12-07
+
+Loading older entries of an activity block (D99, XIT-198). Additive.
+
+### Added
+
+- **D99** (answers open question 28): `activityBlock` `url` and `cursor` (together), `detail.schema.json#/$defs/activityPage` `{items, cursor}` for `GET {url}?cursor=`; `url` under `/_xk/`; the record is re-authorized on every call, entries filtered as embedded ones, the block's visibility re-checked, the cursor (`[A-Za-z0-9._~-]{1,512}`) MACed or encrypted and bound to actor, login session, record and block, a missing or bad cursor ends the list (`{items: [], cursor: null}`), entries filtered before the page is cut, `no-store`; renderers show "load more" (`ui.detail.activity_more`), discard the block's entries on 401/403/404/419, keep at most 1000. Fixtures `detail/valid/blocks-activity-more.json`, `detail/invalid/activity-url-*.json`, `detail/defs/activityPage/`.
+
+### Behaviour to adopt
+
+- **D99:** servers send `url`/`cursor` only to renderers pinned on 0.6.0-alpha.20 or later and serve `activityPage`; renderers implement "load more".
+
+### Known gaps
+
+- No access case for activity pages yet (scope, filtering, a cursor bound elsewhere): the case DSL has no plain-JSON step with an expected body (SEC-1).
 
 ### Changed
 
