@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: pre-alpha (`SPEC_VERSION` is `0.7.0-alpha.2`). The specification is not stable.
+Status: pre-alpha (`SPEC_VERSION` is `0.7.0-alpha.3`). The specification is not stable.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
@@ -17,7 +17,7 @@ Related repositories:
 - `schema/` — JSON Schema 2020-12 (`*.schema.json`): envelope, the Xitekit page (`page`), shared props, table, dashboard, detail, columns, filters, commands, table data, selection, reveal, field, form, auth, validation errors, options, search, money, phone, menu, layout, notifications, diff, i18n, and the conformance case formats
 - `fixtures/<schema>/{valid,invalid}/` — unit fixtures per schema (and `defs/<def>/` per definition)
 - `fixtures/access/<case>/` — access scenarios per actor (admin, manager, readonly)
-- `fixtures/search/`, `fixtures/money/`, `fixtures/phone/`, `fixtures/mask/`, `fixtures/widget-query/` — search, money, phone, mask and widget query cases
+- `fixtures/search/`, `fixtures/money/`, `fixtures/phone/`, `fixtures/mask/`, `fixtures/widget-query/`, `fixtures/head/` — search, money, phone, mask, widget query and document title cases
 - `i18n/<locale>.json` — shared dictionaries (en, uk, ru, ka)
 - `types/index.d.ts` — TypeScript types generated from `schema/`
 - `docs/fixtures.md` — fixture layout and conventions for expected output

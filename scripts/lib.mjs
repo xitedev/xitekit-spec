@@ -951,12 +951,37 @@ export function chromeProblems(xk) {
     tabIds.add(tab?.id);
   }
   if (tabs.filter((tab) => tab?.active === true).length > 1) problems.push("page tabs: more than one tab is active");
+  const kind = xk?.layout?.kind;
+  if (xk?.head?.robots === "index" && kind !== "guest") problems.push(`head: robots index on a ${kind ?? "layout-less"} page; only guest pages are indexed (D125)`);
   const entryIds = new Set();
   for (const entry of xk?.userMenu ?? []) {
     if (entryIds.has(entry?.id)) problems.push(`user menu: id ${JSON.stringify(entry?.id)} is not unique`);
     entryIds.add(entry?.id);
   }
   return problems;
+}
+
+const HEAD_UNSAFE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu;
+
+function headText(value, limit) {
+  if (typeof value !== "string") return null;
+  const text = value.replace(HEAD_UNSAFE, " ").replace(/\p{White_Space}+/gu, " ").trim();
+  if (text === "") return null;
+  return Array.from(text).slice(0, limit).join("").trimEnd();
+}
+
+/**
+ * D125: the document title a server renders and a renderer sets. `head` is the page's `shared.xk.head`
+ * (present); the fallbacks are the last breadcrumb title, the payload title, the dictionary title
+ * (preset or `ui.dashboard.title`), the brand title and the root template's default title.
+ */
+export function documentTitle({ head = {}, breadcrumb, payloadTitle, dictionaryTitle, brandTitle, defaultTitle = "" }) {
+  const page = [head.title, breadcrumb, payloadTitle, dictionaryTitle].map((value) => headText(value, 200)).find((value) => value !== null) ?? null;
+  const app = [head.appName, brandTitle].map((value) => headText(value, 100)).find((value) => value !== null) ?? null;
+  if (page !== null && app !== null) {
+    return (head.titleTemplate ?? "{title} · {app}").replace(/\{title\}|\{app\}/g, (token) => (token === "{title}" ? page : app));
+  }
+  return page ?? app ?? defaultTitle;
 }
 
 /** RFC 4648 base32 without padding, as authenticator apps take a TOTP secret. */

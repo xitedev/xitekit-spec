@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0-alpha.3] - 2026-12-07
+
+Document head metadata (D125, XIT-227). Additive.
+
+### Added
+
+- **D125:** `shared.xk.head` (`shared-props.schema.json#/$defs/head`): `title`, `appName`, `titleTemplate` (default `{title} · {app}`), `description`, `themeColor` (one colour or `{light, dark}`), `robots` (`noindex` always on `app` and `auth`; `index` only on `guest` pages, `check:schema`). Case kind `documentTitle` with vectors `fixtures/head/title/case.json`.
+
+### Behaviour to adopt
+
+- **D125:** without `head` a renderer manages nothing, and an absent `robots` on a `guest` page leaves robots unmanaged, so adoption never de-indexes an existing public page. Servers render the head into the initial HTML with `data-xk-head` and `<title data-xk-default>`, compute the title chain of the `head/title` vectors, and send `X-Robots-Tag: noindex, nofollow` on `app`, `auth`, `noindex` guest pages and `/_xk/` answers; renderers update the title and managed tags after every full visit (partial reloads change nothing), always `noindex` and no Open Graph on `app` and `auth` pages, Open Graph only on indexed public `guest` pages. Numbered D125: the 1.0 roadmap reserves D115–D124.
+
 ## [0.7.0-alpha.2] - 2026-12-07
 
 Non-geographic phone numbers (D114, XIT-218, open question 1). Minor: no previously valid JSON is rejected; requires adoption by typed consumers (`Phone` is a union) and by renderers before they receive such a value.

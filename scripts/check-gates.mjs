@@ -1590,6 +1590,43 @@ mustFail("D114: a resolve patch with a stray non-geographic value accepted", "sc
 mustFail("D114: a non-geographic phone-case actor", "cases", ["fixtures/access/phone-enumeration/actor.json"], () => editJson("fixtures/access/phone-enumeration/actor.json", (actors) => {
   actors.member.phone = { number: "+80012345678", country: null };
 }), "never non-geographic");
+// D125: document head metadata.
+mustFail("D125: robots index on an app page accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('xk?.head?.robots === "index" && kind !== "guest"', "false"));
+}, "expected invalid, but passed: page/invalid/head-robots-index-on-app.json");
+mustFail("D125: any title template accepted", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
+  delete schema.$defs.head.properties.titleTemplate.pattern;
+}), "expected invalid, but passed: shared-props/invalid/head-template-title-twice.json");
+mustFail("D125: a half theme colour pair accepted", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
+  schema.$defs.head.properties.themeColor.oneOf[1].required = ["light"];
+}), "expected invalid, but passed: shared-props/invalid/head-theme-color-only-light.json");
+mustFail("D125: control characters in head texts accepted", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
+  delete schema.$defs.head.properties.title.pattern;
+}), "expected invalid, but passed: shared-props/invalid/head-title-control-character.json");
+mustFail("D125: any robots value accepted", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
+  delete schema.$defs.head.properties.robots.enum;
+}), "expected invalid, but passed: shared-props/invalid/head-robots-unknown.json");
+mustFail("D125: unknown head keys accepted", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
+  delete schema.$defs.head.additionalProperties;
+}), "expected invalid, but passed: shared-props/invalid/head-unknown-key.json");
+mustFail("D125: any theme colour accepted", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
+  schema.$defs.head.properties.themeColor.oneOf[0] = { type: "string" };
+}), "expected invalid, but passed: shared-props/invalid/head-theme-color-eight-digit-hex.json");
+mustFail("D125: control characters in the application name accepted", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
+  delete schema.$defs.head.properties.appName.pattern;
+}), "expected invalid, but passed: shared-props/invalid/head-app-name-control-character.json");
+mustFail("D125: the title template rescanned", "vectors", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('.replace(/\\{title\\}|\\{app\\}/g, (token) => (token === "{title}" ? page : app))', '.replace("{title}", page).replace("{app}", app)'));
+}, "fixtures/head/title/case.json vectors[");
+mustFail("D125: only C0 characters cleaned from titles", "vectors", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("const HEAD_UNSAFE = /[\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]/gu;", "const HEAD_UNSAFE = /[\\u0000-\\u001F]/gu;"));
+}, "fixtures/head/title/case.json vectors[");
+mustFail("D125: the head refused", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
+  delete schema.properties.head;
+}), "expected valid, but failed: page/valid/dashboard-head.json");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {

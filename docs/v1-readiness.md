@@ -112,5 +112,6 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts and live lazy stats (D110), D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
 | XIT-216 | Breaking batch | §3: done (D112, 0.7.0-alpha.0) |
 | XIT-217, XIT-218, XIT-219, XIT-220 | Owner-confirmed additive items (2026-12-07) | Open question 4 (`full`, `partial` masks, XIT-217: done, D113), open question 1 (non-geographic numbers, XIT-218: done, D114), open question 6 (list and progress widgets, XIT-219), Q20 (`include=`, XIT-220); open question 5 done (D110) |
+| XIT-227 | Owner ask (2026-12-07) | Document head metadata: title, description, theme colour, robots, Open Graph on guest pages (done, D125) |
 | after owner word | Scoped features | Open question 27 (passkeys in 1.x, owner 2026-12-07); external identity providers |
 | last | Q15 freeze | After the SEC DSL work |
