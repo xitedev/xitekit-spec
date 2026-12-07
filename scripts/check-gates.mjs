@@ -265,7 +265,7 @@ mustFail("validate-scope: only the admin", "cases", [`${VS}/case.json`, `${VS}/e
   rmSync(at(`${VS}/expected.manager.protocol.json`));
   rmSync(at(`${VS}/expected.readonly.protocol.json`));
 }, "no 404-out-of-scope step for any actor");
-mustFail("validate-scope: scope removed", "cases", [`${VS}/input.json`], () => editJson(`${VS}/input.json`, (i) => { delete i.scope; }), "the validate case declares a scope");
+mustFail("validate-scope: scope removed", "cases", [`${VS}/input.json`], () => editJson(`${VS}/input.json`, (i) => { delete i.scope; }), "the validate case declares a form, a resource and a scope");
 mustFail("validate-scope: sensitive without unmask is masked for every actor", "cases", [`${VS}/input.json`],
   () => editJson(`${VS}/input.json`, (i) => { delete i.form.fields.find((f) => f.name === "phone").sensitive.unmask; }), "validate of \"phone\" must answer 200 {errors: {}} (the save would not write this field");
 mustFail("validate-scope: throttled form", "cases", [`${VS}/input.json`],
@@ -274,6 +274,90 @@ mustFail("validate-scope: extra body key", "cases", [`${VS}/request.json`],
   () => editJson(`${VS}/request.json`, (r) => { r.steps[0].body.model = { key: 3 }; }), "a validate step sends {field, values[, key]}");
 mustFail("validate-scope directory deleted", "cases", [VS], () => {
   rmSync(at(VS), { recursive: true });
+}, "required access case is missing");
+
+// D103: resolve never re-evaluates from values the actor cannot write.
+const RS = "fixtures/access/resolve-scope";
+const RS_ALL = [`${RS}/request.json`, `${RS}/expected.admin.protocol.json`, `${RS}/expected.manager.protocol.json`, `${RS}/expected.readonly.protocol.json`];
+const rsStep = (p, id) => p.steps.find((s) => s.id === id);
+const rsGate = (name, actor, id, change, expect) =>
+  mustFail(`resolve-scope: ${name}`, "cases", [`${RS}/expected.${actor}.protocol.json`], () => editJson(`${RS}/expected.${actor}.protocol.json`, (p) => { Object.assign(rsStep(p, id), change); }), expect);
+const rsDrop = (...ids) => () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) {
+    editJson(`${RS}/${file}`, (r) => { r.steps = r.steps.filter((s) => !ids.includes(s.id)); });
+  }
+};
+const RS_OK = { status: 200, schema: "form.schema.json#/$defs/resolveResponse", body: { fields: [], values: {} } };
+const DISC = { dependsOn: ["status"], label: "Discount note", name: "discount_note", required: true, type: "textarea" };
+const REV = { dependsOn: ["internal_code"], label: "Review note", name: "review_note", type: "text" };
+const NOTHING = "must answer 200 {fields: [], values: {}} (no rule is re-evaluated";
+const RS_OUTSIDE = "must answer 404 without a body in the step (record outside the scope";
+rsGate("manager's wrong guess hides the review note", "manager", "internal-wrong-guess", { body: { fields: [{ ...REV, visible: false }], values: { review_note: null } } }, NOTHING);
+rsGate("manager's right guess shows the review note", "manager", "internal-right-guess", { body: { fields: [REV], values: { review_note: null } } }, NOTHING);
+rsGate("manager's readonly status shows the discount note", "manager", "status-published", { body: { fields: [DISC], values: { discount_note: null } } }, NOTHING);
+rsGate("manager's readonly status hides the discount note", "manager", "status-draft", { body: { fields: [{ ...DISC, visible: false }], values: { discount_note: null } } }, NOTHING);
+rsGate("manager's masked phone patches a value", "manager", "phone", { body: { fields: [], values: { name: "x" } } }, NOTHING);
+rsGate("unknown field answers fields", "admin", "unknown-field", { body: { fields: [REV], values: {} } }, NOTHING);
+rsGate("smuggled values re-evaluate the review note", "manager", "smuggle", { body: { fields: [{ ...REV, visible: false }], values: { review_note: null } } }, "lists review_note for manager");
+rsGate("smuggled values re-evaluate the discount note", "manager", "smuggle", { body: { fields: [DISC], values: { discount_note: null } } }, "lists discount_note for manager");
+rsGate("manager resolves another team's record", "manager", "other-team", RS_OK, RS_OUTSIDE);
+rsGate("ability before the record", "readonly", "other-team", { status: 403 }, RS_OUTSIDE);
+rsGate("readonly resolves in scope", "readonly", "phone", RS_OK, "must answer 403 without a body in the step (no items.update)");
+rsGate("readonly resolves without key", "readonly", "no-key", RS_OK, "must answer 403 without a body");
+rsGate("malformed key resolved", "admin", "bad-key", RS_OK, RS_OUTSIDE);
+rsGate("unknown key resolved", "admin", "unknown-key", RS_OK, RS_OUTSIDE);
+rsGate("gated dependent missing", "admin", "internal-wrong-guess", { body: { fields: [], values: {} } }, "review_note is hidden for admin after this change");
+rsGate("right guess leaves the review note out", "admin", "internal-right-guess", { body: { fields: [], values: {} } }, "review_note is visible for admin after this change");
+rsGate("gated dependent patched to a value", "admin", "status-published", { body: { fields: [DISC], values: { discount_note: "Spring sale" } } }, "a displayIf dependent is patched only to null");
+rsGate("gated dependent patched to an empty string", "admin", "status-draft", { body: { fields: [{ ...DISC, visible: false }], values: { discount_note: "" } } }, "a displayIf dependent is patched only to null");
+rsGate("hidden dependent sent as visible", "admin", "status-draft", { body: { fields: [DISC], values: { discount_note: null } } }, "discount_note is hidden for admin after this change");
+rsGate("visible dependent sent as hidden", "admin", "status-published", { body: { fields: [{ ...DISC, visible: false }], values: { discount_note: null } } }, "discount_note is visible for admin after this change");
+rsGate("a field that does not depend is listed", "admin", "status-published", { body: { fields: [DISC, { label: "Internal code", name: "internal_code", type: "text" }], values: { discount_note: null } } }, "lists internal_code for admin");
+rsGate("a field that does not depend is patched", "admin", "no-key", { body: { fields: [], values: { internal_code: "AC-001" } } }, "patches internal_code for admin");
+rsGate("ignore on a resolve step", "manager", "phone", { ignore: ["/fields"] }, "a resolve step compares the whole answer, no ignore");
+mustFail("resolve-scope: body without changed", "cases", [`${RS}/request.json`],
+  () => editJson(`${RS}/request.json`, (r) => { delete r.steps[0].body.changed; }), "a resolve step sends {changed, values[, key]}");
+mustFail("resolve-scope: changed value not sent", "cases", [`${RS}/request.json`],
+  () => editJson(`${RS}/request.json`, (r) => { delete r.steps[0].body.values.status; }), "with the changed field among the values");
+for (const [ids, outcome] of [
+  [["other-team"], "no 404-out-of-scope step for manager"],
+  [["unknown-key"], "no 404-unknown step"],
+  [["bad-key"], "no 404-malformed step"],
+  [["no-key"], "no 403-no-key step for readonly"],
+  [["unknown-field"], "no nothing-unknown step"],
+  [["phone"], "no nothing-masked step for manager"],
+  [["status-published"], "no nothing-readonly-match step for manager"],
+  [["status-draft"], "no nothing-readonly-miss step for manager"],
+  [["internal-right-guess"], "no nothing-absent-match step for manager"],
+  [["internal-wrong-guess"], "no nothing-absent-miss step for manager"],
+  [["smuggle"], "no writable-smuggle step for manager"],
+  [["status-published", "other-team", "internal-right-guess"], "no gated-shown step for admin"],
+  [["status-draft", "internal-wrong-guess"], "no gated-hidden step for admin"],
+  [["status-published", "status-draft", "internal-wrong-guess", "internal-right-guess", "phone", "unknown-field", "smuggle"], "no 403-with-key step for readonly"],
+]) mustFail(`resolve-scope: ${outcome}`, "cases", RS_ALL, rsDrop(...ids), outcome);
+mustFail("resolve-scope: only the admin", "cases", [`${RS}/case.json`, `${RS}/expected.manager.protocol.json`, `${RS}/expected.readonly.protocol.json`], () => {
+  editJson(`${RS}/case.json`, (c) => { c.actors = ["admin"]; c.leaks = []; });
+  rmSync(at(`${RS}/expected.manager.protocol.json`));
+  rmSync(at(`${RS}/expected.readonly.protocol.json`));
+}, "no 404-out-of-scope step for any actor");
+mustFail("resolve-scope: resource removed", "cases", [`${RS}/input.json`], () => editJson(`${RS}/input.json`, (i) => { delete i.resource; }), "the resolve case declares a form, a resource and a scope");
+mustFail("resolve-scope: scope removed", "cases", [`${RS}/input.json`], () => editJson(`${RS}/input.json`, (i) => { delete i.scope; }), "the resolve case declares a form, a resource and a scope");
+mustFail("resolve-scope: smuggled names that are no fields", "cases", [`${RS}/request.json`],
+  () => editJson(`${RS}/request.json`, (r) => { r.steps.find((x) => x.id === "smuggle").body.values = { name: "Alpha Prime", nonsense: 1 }; }), "no writable-smuggle step for manager");
+mustFail("resolve-scope: leaks removed", "cases", [`${RS}/case.json`], () => editJson(`${RS}/case.json`, (c) => { delete c.leaks; }), "the case declares the name of the absent field internal_code as a leak for manager");
+mustFail("validate-scope: absent field name not a leak", "cases", [`${VS}/case.json`], () => editJson(`${VS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "internal_code"); }), "the case declares the name of the absent field internal_code as a leak for manager");
+mustFail("resolve-scope: fragment on a resolve step", "cases", [`${RS}/request.json`], () => editJson(`${RS}/request.json`, (r) => { r.steps[0].url += "#x"; }), "a resolve step carries no query or fragment");
+mustFail("resolve-scope: dependent with an unseen input moves", "cases", [`${RS}/input.json`, `${RS}/expected.manager.protocol.json`], () => {
+  editJson(`${RS}/input.json`, (i) => { i.form.fields.find((f) => f.name === "discount_note").dependsOn = ["status", "name", "internal_code"]; });
+  editJson(`${RS}/expected.manager.protocol.json`, (p) => { rsStep(p, "smuggle").body = { fields: [{ ...DISC, dependsOn: ["status", "name"] }], values: { discount_note: null } }; });
+}, "lists discount_note for manager");
+mustFail("hidden-not-saved: resolve without a resource is still judged", "cases", ["fixtures/access/hidden-not-saved/input.json", "fixtures/access/hidden-not-saved/expected.manager.protocol.json"], () => {
+  editJson("fixtures/access/hidden-not-saved/input.json", (i) => { delete i.resource; });
+  editJson("fixtures/access/hidden-not-saved/expected.manager.protocol.json", (p) => { p.steps.find((x) => x.id === "resolve").body = { fields: [], values: {} }; });
+}, "discount_note is visible for manager after this change");
+mustFail("validate-scope: resource removed", "cases", [`${VS}/input.json`], () => editJson(`${VS}/input.json`, (i) => { delete i.resource; }), "the validate case declares a form, a resource and a scope");
+mustFail("resolve-scope directory deleted", "cases", [RS], () => {
+  rmSync(at(RS), { recursive: true });
 }, "required access case is missing");
 
 // should 8: dashboard access case. A widget the actor may not see is absent, stats count

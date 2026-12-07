@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.24] - 2026-12-07
+
+Resolve as a required access case (D103, XIT-199). No shape changes; answers D94 left open are pinned.
+
+### Added
+
+- **D103:** `check:cases` checks every `POST {form.endpoint}/resolve` step (D94): key and ability as D102; `{fields: [], values: {}}` when the changed field is one the actor cannot write (absent, masked, readonly, unknown), whatever was sent; for a writable one, only dependents the actor sees whose other inputs it sees unmasked (patched only when unmasked, `displayIf` dependents only to `null`), and every `displayIf` dependent of it listed with its current visibility. Required access case `access/resolve-scope` (gated).
+
+### Behaviour to adopt
+
+- **D103:** servers answer `{fields: [], values: {}}` to a change of a field the actor cannot write never move a dependent with an input the actor cannot see, and list every `displayIf` dependent of a writable change with its current visibility; backends pass `access/resolve-scope`.
+
 ## [0.6.0-alpha.23] - 2026-12-07
 
 Live validation as a required access case (D102, XIT-199). No shape changes; a server now always resolves a sent `key` through the scope on a form that can edit a record (the MAY skip of D70 item 4 and D94 item 5 is withdrawn).

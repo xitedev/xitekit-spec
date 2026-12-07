@@ -20,6 +20,7 @@ const REQUIRED_ACCESS_CASES = [
   "page-form-errors",
   "reorder-invalid",
   "reorder-policy",
+  "resolve-scope",
   "reveal-audit",
   "rate-limited-submit",
   "scoping",
@@ -391,8 +392,9 @@ function validationMessage(field, value) {
 const validateSeen = new Map();
 
 function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
+  if (manifest?.id === "access/validate-scope" && (!input.form || !input.resource || !input.scope?.where?.length)) fail(where, "the validate case declares a form, a resource and a scope (D102)");
   const form = input.form;
-  if (!form || !input.resource) return;
+  if (!form) return;
   const caseSeen = validateSeen.get(dir) ?? new Set();
   validateSeen.set(dir, caseSeen);
   const url = `${form.endpoint}/validate`;
@@ -431,19 +433,14 @@ function lintValidate(where, dir, input, request, actorName, actor, protocol, ma
     };
     const field = (form.fields ?? []).find((f) => f.name === body.field);
     if ("key" in body) {
-      const key = validKey(body.key);
-      let found = false;
-      let exists = false;
-      if (key !== undefined) {
-        const column = input.resource.key;
-        // Integer key columns match the canonical number; text columns the exact string.
-        const same = (k) => (typeof k === "number" ? k === key : typeof body.key === "string" && k === body.key);
-        exists = rowsDb().prepare(`SELECT "${column}" AS k FROM "${input.resource.table}"`).all().some((r) => same(r.k));
-        found = exists && scopedRows(rowsDb(), input, actor).some((r) => same(r[column]));
+      if (!input.resource) {
+        fail(where, `step ${step.id}: the validate oracle cannot judge a key without a case resource`);
+        continue;
       }
-      if (!found) {
+      const record = recordOf(rowsDb(), input, actor, body.key);
+      if (!record.inScope) {
         expect(answer.status === 404 && bare(answer), "404 without a body in the step (record outside the scope, unknown or malformed key, before the ability, D70 item 2)");
-        seen.add(key === undefined ? "404-malformed" : exists ? "404-out-of-scope" : "404-unknown");
+        seen.add(record.malformed ? "404-malformed" : record.row ? "404-out-of-scope" : "404-unknown");
         continue;
       }
     }
@@ -482,13 +479,182 @@ function lintValidate(where, dir, input, request, actorName, actor, protocol, ma
       if (!bypasses) need.push("skipped-readonly", "skipped-masked", "skipped-absent");
     }
     for (const k of need) if (!seen.has(k)) fail(where, `the validate case has no ${k} step for ${actorName} (D102)`);
+    lintLeakedNames(where, manifest, actorName, form.fields ?? [], has, bypasses);
     // The case is for every class of actor: one inside the scope that may save, one that may not.
     if (actorName === manifest.actors.at(-1)) {
-      if (!input.scope?.where?.length) fail(where, "the validate case declares a scope (D102)");
       for (const k of ["404-out-of-scope", "403-with-key", "403-no-key", "skipped-readonly", "skipped-masked", "skipped-absent", "valid", "invalid"]) {
         if (!caseSeen.has(k)) fail(where, `the validate case has no ${k} step for any actor (D102)`);
       }
     }
+  }
+}
+
+/** A sent form `key` as D70 item 2 reads it: `malformed`, or the row (if any) and whether it is inside the actor's scope. */
+function recordOf(db, input, actor, raw) {
+  const key = validKey(raw);
+  if (key === undefined) return { malformed: true };
+  const column = input.resource.key;
+  // Integer key columns match the canonical number; text columns the exact string.
+  const same = (k) => (typeof k === "number" ? k === key : typeof raw === "string" && k === raw);
+  const row = db.prepare(`SELECT * FROM "${input.resource.table}"`).all().find((r) => same(r[column]));
+  return { row, inScope: Boolean(row) && scopedRows(db, input, actor).some((r) => same(r[column])) };
+}
+
+const RESOLVE_RESPONSE = "form.schema.json#/$defs/resolveResponse";
+const resolveSeen = new Map();
+
+/**
+ * D103, SEC-1: `POST {form.endpoint}/resolve` (D94). Key and ability as live validation (D102).
+ * A changed field the actor cannot write (absent, masked, readonly, unknown) answers exactly
+ * `{fields: [], values: {}}`. For a writable one, `fields` lists only dependents the actor sees
+ * whose other inputs it sees unmasked, `values` patches only those it sees unmasked (blank = null),
+ * and every `displayIf` (`visibleWhen`) dependent of the change is listed with the visibility the
+ * sent value gives it. Stateless: nothing is compared with the stored record.
+ */
+function lintResolve(where, dir, input, request, actorName, actor, protocol, manifest) {
+  const required = manifest?.id === "access/resolve-scope";
+  if (required && (!input.form || !input.resource || !input.scope?.where?.length)) fail(where, "the resolve case declares a form, a resource and a scope (D103)");
+  const form = input.form;
+  if (!form) return;
+  const caseSeen = resolveSeen.get(dir) ?? new Set();
+  resolveSeen.set(dir, caseSeen);
+  const url = `${form.endpoint}/resolve`;
+  const fields = form.fields ?? [];
+  const byName = (name) => fields.find((f) => f.name === name);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const holds = (ability) => typeof ability === "string" && (actor.abilities ?? []).includes(ability);
+  const bypasses = !input.scope || holds(input.scope.bypass);
+  const sees = (f) => Boolean(f) && has(f.see);
+  const seesUnmasked = (f) => sees(f) && !(f.sensitive && !holds(f.sensitive.unmask));
+  const writes = (f) => seesUnmasked(f) && has(f.update);
+  const inputsOf = (f) => [...(f.dependsOn ?? []), ...(f.visibleWhen ? [f.visibleWhen.field] : [])];
+  const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+  const nothing = canonical({ fields: [], values: {} });
+  const seen = new Set();
+  let db;
+  const rowsDb = () => {
+    if (!db) {
+      db = new DatabaseSync(":memory:");
+      db.exec(readText(join(dir, "seed.sql")));
+    }
+    return db;
+  };
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    if (path !== url && path.startsWith(url)) fail(where, `step ${step.id}: ${path} is not the resolve URL ${url} (D25)`);
+    if (step.method !== "POST" || path !== url) continue;
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    if (answer.status === 400 && step.headers && headerOf(step, "X-Xitekit") !== "1") continue;
+    if (form.throttle || form.mode === "page") fail(where, `step ${step.id}: the resolve oracle models unthrottled modal forms that edit a record`);
+    if (answer.ignore !== undefined) fail(where, `step ${step.id}: a resolve step compares the whole answer, no ignore (D103)`);
+    if (/[?#]/.test(step.url)) fail(where, `step ${step.id}: a resolve step carries no query or fragment`);
+    const body = step.body;
+    if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.changed !== "string" || body.changed === "" || Object.keys(body).some((k) => !["changed", "values", "key"].includes(k)) || !body.values || typeof body.values !== "object" || Array.isArray(body.values) || !(body.changed in body.values)) {
+      fail(where, `step ${step.id}: a resolve step sends {changed, values[, key]} with the changed field among the values (form#/$defs/resolveRequest)`);
+      continue;
+    }
+    const expect = (ok, what) => {
+      if (!ok) fail(where, `step ${step.id}: resolve of ${JSON.stringify(body.changed)} must answer ${what} for ${actorName}, not ${answer.status}${answer.body !== undefined || answer.schema !== undefined || answer.bodyFile !== undefined ? " with this body" : ""} (D103)`);
+    };
+    if ("key" in body) {
+      if (!input.resource) {
+        fail(where, `step ${step.id}: the resolve oracle cannot judge a key without a case resource`);
+        continue;
+      }
+      const record = recordOf(rowsDb(), input, actor, body.key);
+      if (!record.inScope) {
+        expect(answer.status === 404 && bare(answer), "404 without a body in the step (record outside the scope, unknown or malformed key, before the ability, D94 item 2)");
+        seen.add(record.malformed ? "404-malformed" : record.row ? "404-out-of-scope" : "404-unknown");
+        continue;
+      }
+    }
+    if (!has(form.save)) {
+      expect(answer.status === 403 && bare(answer), `403 without a body in the step (no ${form.save})`);
+      seen.add("key" in body ? "403-with-key" : "403-no-key");
+      continue;
+    }
+    const changed = byName(body.changed);
+    const sent = body.values[body.changed];
+    const gated = fields.filter((f) => f.visibleWhen?.field === body.changed && sees(f));
+    const unwritable = !changed ? "nothing-unknown" : !sees(changed) ? "nothing-absent" : !seesUnmasked(changed) ? "nothing-masked" : !has(changed.update) ? "nothing-readonly" : undefined;
+    if (unwritable) {
+      expect(answer.status === 200 && answer.schema === RESOLVE_RESPONSE && canonical(answer.body) === nothing, "200 {fields: [], values: {}} (no rule is re-evaluated from a value the actor cannot write, D94 item 3, D103)");
+      seen.add(unwritable);
+      if (gated.length > 0) seen.add(`${unwritable}-${gated.some((f) => f.visibleWhen.in.includes(sent)) ? "match" : "miss"}`);
+      continue;
+    }
+    // A field hidden by its own displayIf feeds no other rule (D94 item 3); the oracle does not model that state.
+    if (changed.visibleWhen) {
+      fail(where, `step ${step.id}: the resolve oracle does not judge a change of a field with its own visibleWhen`);
+      continue;
+    }
+    if (answer.status !== 200 || answer.schema !== RESOLVE_RESPONSE || answer.bodyFile !== undefined || !answer.body) {
+      expect(false, "200 with resolveResponse and an inline body");
+      continue;
+    }
+    const listed = answer.body.fields ?? [];
+    const patched = answer.body.values ?? {};
+    const names = listed.map((f) => f?.name);
+    if (new Set(names).size !== names.length) fail(where, `step ${step.id}: resolve lists a field twice`);
+    // A dependent may move only when every other input of it is a value the actor sees unmasked.
+    const movable = (f) => f && f.name !== body.changed && sees(f) && inputsOf(f).includes(body.changed) && inputsOf(f).every((n) => n === body.changed || seesUnmasked(byName(n)));
+    for (const spec of listed) {
+      const f = byName(spec?.name);
+      if (!movable(f) || (f.visibleWhen?.field !== body.changed && "visible" in spec)) {
+        fail(where, `step ${step.id}: resolve of ${body.changed} lists ${spec?.name} for ${actorName}, which does not depend on it, which the actor does not see, or which has an input the actor does not see unmasked (D94 item 3, D103)`);
+      }
+    }
+    for (const [name, value] of Object.entries(patched)) {
+      const f = byName(name);
+      if (!movable(f) || !seesUnmasked(f)) fail(where, `step ${step.id}: resolve of ${body.changed} patches ${name} for ${actorName}, which does not depend on it or which the actor does not see unmasked (D94 item 3, D103)`);
+      else if (f.visibleWhen?.field === body.changed && value !== null) fail(where, `step ${step.id}: a displayIf dependent is patched only to null (D103)`);
+    }
+    let shown = false;
+    let hidden = false;
+    for (const f of gated.filter(movable)) {
+      const visible = f.visibleWhen.in.includes(sent);
+      const spec = listed.find((x) => x?.name === f.name);
+      if (!spec || !(visible ? spec.visible === undefined || spec.visible === true : spec.visible === false)) {
+        fail(where, `step ${step.id}: ${f.name} is ${visible ? "visible" : "hidden"} for ${actorName} after this change; resolve lists it with visible ${visible ? "true (or absent)" : "false"} (D103)`);
+      }
+      if (visible) shown = true;
+      else hidden = true;
+    }
+    const smuggled = Object.keys(body.values).filter((n) => n !== body.changed).map(byName).filter(Boolean);
+    const smuggles = smuggled.some((f) => !seesUnmasked(f)) && smuggled.some((f) => seesUnmasked(f) && !has(f.update));
+    if (shown) seen.add("gated-shown");
+    if (hidden) seen.add("gated-hidden");
+    seen.add(smuggles ? "writable-smuggle" : "writable");
+  }
+  db?.close();
+  for (const k of seen) caseSeen.add(k);
+  if (required) {
+    const need = ["404-unknown", "404-malformed"];
+    if (!bypasses) need.push("404-out-of-scope");
+    if (!has(form.save)) need.push("403-with-key", "403-no-key");
+    else {
+      need.push("nothing-unknown");
+      if (bypasses) need.push("gated-shown", "gated-hidden");
+      else need.push("writable-smuggle", "nothing-readonly-match", "nothing-readonly-miss", "nothing-masked", "nothing-absent-match", "nothing-absent-miss");
+    }
+    for (const k of need) if (!seen.has(k)) fail(where, `the resolve case has no ${k} step for ${actorName} (D103)`);
+    lintLeakedNames(where, manifest, actorName, fields, has, bypasses);
+    if (actorName === manifest.actors.at(-1)) {
+      for (const k of ["404-out-of-scope", "403-with-key", "403-no-key", "nothing-readonly-match", "nothing-readonly-miss", "nothing-masked", "nothing-absent-match", "nothing-absent-miss", "gated-shown", "gated-hidden", "writable-smuggle"]) {
+        if (!caseSeen.has(k)) fail(where, `the resolve case has no ${k} step for any actor (D103)`);
+      }
+    }
+  }
+}
+
+/** Required form cases (D102, D103): an actor inside the scope declares the names of the fields absent for it as leaks. */
+function lintLeakedNames(where, manifest, actorName, fields, has, bypasses) {
+  if (bypasses) return;
+  const declared = new Set((manifest.leaks ?? []).filter((l) => !l.actors || l.actors.includes(actorName)).flatMap((l) => l.values ?? []));
+  for (const f of fields) {
+    if (!has(f.see) && !declared.has(f.name)) fail(where, `the case declares the name of the absent field ${f.name} as a leak for ${actorName}`);
   }
 }
 
@@ -1320,6 +1486,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintOptions(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintValidate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
