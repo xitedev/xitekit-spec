@@ -1253,6 +1253,22 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-251 h: no-store on two-factor answers (D76 item 8).
+mustFail("D76: the setup answer without no-store", "cases", ["fixtures/access/two-factor-enrollment-guard/expected.member.protocol.json"], () => editJson("fixtures/access/two-factor-enrollment-guard/expected.member.protocol.json", (protocol) => {
+  delete protocol.steps.find((s) => s.id === "enable").headers;
+}), "Cache-Control: no-store");
+mustFail("D76: the challenge page without no-store", "cases", ["fixtures/access/two-factor-challenge/expected.member.protocol.json"], () => editJson("fixtures/access/two-factor-challenge/expected.member.protocol.json", (protocol) => {
+  delete protocol.steps.find((s) => s.id === "challenge-page").headers;
+}), "Cache-Control: no-store");
+mustFail("D76: a redirect from the challenge endpoint without no-store", "cases", ["fixtures/access/two-factor-expiry/expected.member.protocol.json"], () => editJson("fixtures/access/two-factor-expiry/expected.member.protocol.json", (protocol) => {
+  delete protocol.steps.find((s) => s.id === "inertia-late").headers;
+}), "Cache-Control: no-store");
+mustFail("D76: a 403 settings answer without no-store", "cases", ["fixtures/access/two-factor-enrollment-guard/expected.member.protocol.json"], () => editJson("fixtures/access/two-factor-enrollment-guard/expected.member.protocol.json", (protocol) => {
+  delete protocol.steps.find((s) => s.id === "disable-while-off").headers;
+}), "Cache-Control: no-store");
+mustFail("D76: a refused code without no-store", "cases", ["fixtures/access/two-factor-challenge/expected.member.protocol.json"], () => editJson("fixtures/access/two-factor-challenge/expected.member.protocol.json", (protocol) => {
+  delete protocol.steps.find((s) => s.id === "code-replayed").headers;
+}), "Cache-Control: no-store");
 // XIT-251 g: value generators (D81).
 const GS = "fixtures/access/generate-scope/";
 mustFail("D81: a generator uses a forged input the actor may not write", "cases", [`${GS}expected.manager.protocol.json`], () => editJson(`${GS}expected.manager.protocol.json`, (protocol) => {

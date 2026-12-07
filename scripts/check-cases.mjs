@@ -355,6 +355,26 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   if (missing.length > 0) fail(where, `the detail case pins every activity page outcome for ${actorName}; missing ${JSON.stringify(missing)} (D99; "other-record" needs another record with visible entries beyond the cursor's position, "400-outside" a call without X-Xitekit on a record outside the scope)`);
 }
 
+/**
+ * D76 item 8 (XIT-251 h): every answer of the two-factor challenge endpoint, the challenge page and
+ * the settings endpoints carries Cache-Control: no-store (the D24 400 guard and 401/419 session handling aside).
+ */
+function lintTwoFactorNoStore(where, input, request, protocol) {
+  const auth = input.auth;
+  if (!auth?.challenge && !auth?.settings) return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    const hit = (auth.challenge && path === auth.challenge.endpoint) || (auth.challenge && step.method === "GET" && path === auth.challenge.url) || (auth.settings && path.startsWith(`${auth.settings.endpoint}/`));
+    const answer = answers.get(step.id);
+    if (!hit || !answer || [401, 419].includes(answer.status)) continue;
+    const guard = answer.status === 400 && (!sendsXitekit(step) || headerOf(step, "X-Inertia") === "true");
+    if (guard) continue;
+    const cache = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
+    if (cache !== "no-store") fail(where, `step ${step.id}: a two-factor answer (${answer.status}) expects Cache-Control: no-store (D76 item 8)`);
+  }
+}
+
 function lintForm(where, form) {
   const fields = new Map(form.fields.map((f) => [f.name, f]));
   for (const [name, value] of Object.entries(form.values)) {
@@ -2849,6 +2869,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintThrottle(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     lintAuth(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
+    lintTwoFactorNoStore(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, protocol);
     lintEnumeration(`${where}/expected.${actor}.protocol.json`, dir, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     if (manifest.subject === "detail") {
       lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files);

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.20] - 2026-12-07
+
+SEC-1 remainder cases, part 8 (XIT-251). Fixtures and a `check:cases` lint; no schema change.
+
+- **XIT-251 h:** the `two-factor-*` required cases now expect `Cache-Control: no-store` on every answer of the challenge endpoint, the challenge page and the two-factor settings endpoints (D76 item 8; `400` guards and `401`/`419` aside), and `check:cases` requires it. The remember-device cookie attributes, a confirm with the server-generated secret and concurrent recovery-code use stay review-only.
+
 ## [0.7.0-alpha.19] - 2026-12-07
 
 Error page props (XIT-266). Minor, additive.
