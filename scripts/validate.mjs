@@ -11,6 +11,7 @@ import {
   statMoneyProblems,
   modelTargetProblems,
   passwordValueProblems,
+  phoneValueProblems,
   authIdentifierProblems,
   rel,
   resolveRef,
@@ -103,7 +104,7 @@ function payloadProblems(ref, value) {
   if (ref === "dashboard#/$defs/statWidgetResponse") return statMoneyProblems("lazy stat", value);
   // D20: password inputs are never pre-filled, on any form a client can receive.
   // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
-  if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value), ...inputNameProblems(value), ...childRefProblems(value), ...authIdentifierProblems(value), ...secretInputProblems(value)];
+  if (ref === "form" || ref === "auth") return [...phoneValueProblems(value), ...passwordValueProblems(value), ...modelTargetProblems(value), ...inputNameProblems(value), ...childRefProblems(value), ...authIdentifierProblems(value), ...secretInputProblems(value)];
   if (ref === "dashboard#/$defs/chartWidgetResponse") return chartProblems("lazy chart", value);
   if (ref === "dashboard#/$defs/chart") return [...chartProblems(`chart ${value?.id}`, value?.data, value?.chart, value?.xType), ...chartAxisProblems(`chart ${value?.id}`, value)];
   if (ref === "auth#/$defs/twoFactorResponse") return twoFactorResponseProblems(value);
@@ -111,13 +112,13 @@ function payloadProblems(ref, value) {
   if (ref === "shared-props") return chromeProblems(value);
   if (ref === "layout#/$defs/page") return chromeProblems({ page: value });
   if (ref === "menu#/$defs/userMenu") return chromeProblems({ userMenu: value });
-  if (ref === "form#/$defs/resolveResponse") return [...passwordValueProblems(value), ...inputNameProblems(value)];
+  if (ref === "form#/$defs/resolveResponse") return [...phoneValueProblems(value), ...passwordValueProblems(value), ...inputNameProblems(value)];
   // The Xitekit page carries the payload in props.schema; the payload's own rules apply there too.
   if (ref === "page") {
     const chrome = chromeProblems(value?.props?.xk);
     if (chrome.length > 0) return chrome;
     const payload = value?.props?.schema;
-    if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];
+    if (payload?.kind === "form") return [...phoneValueProblems(payload), ...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];
     if (payload?.kind === "dashboard") return dashboardProblems(payload);
     if (payload?.kind === "detail") return detailProblems(payload);
     if (payload?.kind === "table") return tableProblems(payload);

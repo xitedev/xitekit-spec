@@ -71,3 +71,4 @@ export const globalRequest: GlobalCommandRequest = {};
 export const globalRequestWithReturn: GlobalCommandRequest = { return: "/items?page=2" };
 // @ts-expect-error a global action carries no rowKey
 export const globalRequestWithRowKey: GlobalCommandRequest = { rowKey: 1 };
+export const tollFree: Phone = { number: "+80012345678", country: null };

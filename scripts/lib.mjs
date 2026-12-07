@@ -403,22 +403,39 @@ export function passwordValueProblems(form) {
 }
 
 /**
+ * D114: a form or resolve patch never carries a `country: null` phone value for a field without `nonGeographic`.
+ */
+export function phoneValueProblems(form) {
+  const fields = Array.isArray(form?.fields) ? form.fields : [];
+  const values = form?.values && typeof form.values === "object" ? form.values : {};
+  return fields
+    .filter((field) => field?.type === "phone" && field.nonGeographic !== true)
+    .filter((field) => [values[field.name]].flat().some((value) => value && typeof value === "object" && value.country === null))
+    .map((field) => `phone input ${field.name} carries a non-geographic value without nonGeographic (D114)`);
+}
+
+/**
  * D109: phone as the account identifier. `auth.login` and `auth.forgot` (and an `auth.register` without a
  * password input, the phone sign-up shape) never carry both `email` and `phone`; an input named `phone` on
  * an `auth.*` form is a phone field; a phone sign-up asks for no password; a number form carries no
  * one-time-code input; a code page (`auth.otp`, or an `auth.reset` with a one-time-code input) has a
- * one-time-code `code` input and no identifier.
+ * one-time-code `code` input and no identifier. D114: no phone input of an `auth.*` or `profile.*` form
+ * sets `nonGeographic`.
  */
 export function authIdentifierProblems(form) {
   const preset = form?.preset;
-  if (typeof preset !== "string" || !preset.startsWith("auth.")) return [];
+  if (typeof preset !== "string") return [];
   const fields = Array.isArray(form.fields) ? form.fields : [];
+  // D114: a phone account needs a number with a region.
+  const regionless = (preset.startsWith("auth.") || preset.startsWith("profile.")) ? fields.filter((field) => field?.type === "phone" && field.nonGeographic === true) : [];
+  const regionProblems = regionless.map((field) => `${preset} phone input ${field.name} accepts non-geographic numbers; auth.* and profile.* forms never do (D114)`);
+  if (!preset.startsWith("auth.")) return regionProblems;
   const named = (name) => fields.filter((field) => field?.name === name);
   const oneTime = fields.filter((field) => field?.autocomplete === "one-time-code");
   const password = fields.some((field) => field?.type === "text" && field.inputType === "password");
   const hasEmail = named("email").length > 0;
   const hasPhone = named("phone").length > 0;
-  const problems = [];
+  const problems = [...regionProblems];
   const identifierForm = preset === "auth.login" || preset === "auth.forgot" || (preset === "auth.register" && !password);
   if (identifierForm && hasEmail && hasPhone) problems.push(`${preset} names the account by both email and phone (D109)`);
   for (const field of named("phone")) {

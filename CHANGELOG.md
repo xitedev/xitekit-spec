@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0-alpha.2] - 2026-12-07
+
+Non-geographic phone numbers (D114, XIT-218, open question 1). Minor: no previously valid JSON is rejected; requires adoption by typed consumers (`Phone` is a union) and by renderers before they receive such a value.
+
+### Added
+
+- **D114:** `phone.schema.json` accepts a non-geographic number (+800, +808, +870, +878, +881, +882, +883, +888, +979) as `{number, country: null}` (`Phone` is now a union in the generated types); `field.schema.json#/$defs/phone` `nonGeographic` (default false) opts a field in; `check:schema` refuses it on `auth.*` and `profile.*` forms. Phone parse vectors gain `input.nonGeographic`.
+
+### Behaviour to adopt
+
+- **D114:** renderers handle `country: null` (international format, no flag); a server sets the option or sends such values only once every renderer it serves is on 0.7.0-alpha.2 or later; backend libraries accept them only on opted-in fields and never as account identifiers or code destinations.
+
 ## [0.7.0-alpha.1] - 2026-12-07
 
 Mask kinds `full` and `partial` (D113, XIT-217, open question 4). Additive on the schema.

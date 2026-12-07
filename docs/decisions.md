@@ -67,7 +67,7 @@ Invalid fixtures: `notifications/invalid/snake-created-at.json`, `notifications/
 
 `{number, country}`: `number` is E.164; `country` is the region the number itself belongs to, derived from the number with libphonenumber metadata. `+1 202 555 0143` typed into a form whose default region is UA is `US`. The default region for national input is a field option, `field.schema.json#/$defs/phone` `country`; it is not copied into the value. §8.13 is corrected accordingly. Breaking against alpha.1 (semantics, plus the validation below).
 
-Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, +888, +979) have no region. They are rejected: `phone.schema.json` refuses them, and parsing returns `non_geographic` (`fixtures/phone/parse`, `fixtures/phone/invalid/non-geographic-*.json`). Whether a later version should accept them is new open question 1.
+Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, +888, +979) have no region. They are rejected: `phone.schema.json` refuses them, and parsing returns `non_geographic` (`fixtures/phone/parse`, `fixtures/phone/invalid/non-geographic-with-region-*.json`). Whether a later version should accept them is new open question 1. *Amended by D114:* accepted on fields with `nonGeographic: true`, as `{number, country: null}`.
 
 ### Q13. `meta.ignored`
 
@@ -2052,6 +2052,26 @@ N8 kept only the `phone` mask until other kinds came with vectors. The owner cho
 
 **Why.** `full` is the safe default for secrets; `partial` covers the identifiers people recognise by their tail. The floors, the ASCII-only tail and the constant prefixes keep a mask from revealing short values, lengths or unreadable fragments. `email` would disclose the domain and the first letter, which the owner did not accept.
 
+## Non-geographic phone numbers (0.7.0-alpha.2)
+
+### D114. Non-geographic numbers with `country: null` (XIT-218, open question 1)
+
+Q11 rejected numbers whose calling code has no region (+800, +808, +870, +878, +881, +882, +883, +888, +979). The owner wants them in 1.0 (2026-12-07). Minor under `docs/versioning.md`, so it stays on the 0.7.0 alpha line: no JSON that validated before is rejected and no fixture verdict changes; `Phone` widens like an enum gaining a value on an output. It requires adoption: typed consumers narrow the new union, and a renderer or backend must adopt this decision before it receives such a value (see the deployment precondition below).
+
+1. **Wire value.** A non-geographic number is `{number, country: null}`: `number` is E.164 with one of those calling codes and a national number of 7 to 12 digits, and `country` is null, never libphonenumber's `001` or a guessed region. `phone.schema.json` is a `oneOf` of a geographic value (a region, a geographic calling code) and a non-geographic one (null, a non-geographic calling code); a geographic number with null and a non-geographic number with a region are both invalid.
+2. **Opt-in per field.** `field.schema.json#/$defs/phone` `nonGeographic: true` accepts them. Without it (the default) a field refuses them as before (`non_geographic`), so no existing form starts taking toll-free or premium-rate numbers. A non-geographic number that libphonenumber does not consider valid for its calling code is `invalid_number`. `country` and `countries` concern regions only; `nonGeographic` is independent of them. A form or resolve patch never carries a `country: null` value for a field without the option (`check:schema`), and a server refuses such a submitted value on that field like typed input (`non_geographic`). If the option is dropped while stored values remain, the server sends such a value as null and the field refuses it until the user enters a geographic number. Table cells, diffs and reveals (`table-data`, `diff`, `reveal`) carry whatever an opted-in field stored; item 4 applies to them.
+3. **No phone accounts.** An `auth.*` or `profile.*` form never sets `nonGeographic` on a phone input (`check:schema`), so typed non-geographic input there is an ordinary 422 `non_geographic` under the phone input (D109 item 1: input-only, names no account). Behind that validation, as defence in depth, these rules hold whichever form, stored value or API brings the number:
+   - the account store never accepts a `country: null` number as a phone identifier (D109);
+   - the code sender (D109, D111) never sends to one of the nine calling codes; a number that passed validation elsewhere and reaches it is answered exactly as for an unknown number, so the refusal reveals nothing;
+   - a value of an opted-in field is never an SMS or call destination unless the app has its own sender policy for those codes; premium-rate codes (+979) invite SMS pumping.
+   The case DSL (D111) does not yet exercise these rules: forged non-geographic submits to the phone flows are a SEC follow-up, reviewed by hand until then.
+4. **Display.** A renderer shows a non-geographic number in international format (`+800 1234 5678`) with no flag or region name. libphonenumber still gives a national string (`1234 5678`, the vectors carry it), but a renderer never shows it without the calling code, since no region implies one. Masks (D113) treat it like any E.164 number (`•••• •• 5678`).
+5. **Vectors.** `fixtures/phone/parse/case.json` gains `input.nonGeographic` and twenty-two vectors: one or two valid numbers for each of the nine calling codes; `invalid_number` for +870 (one too short, one possible but not valid) and +882 (two), and for national input `800 1234 5678` with region UA (the option never makes national input non-geographic); a geographic number with the option on; an explicit `false`; international prefixes `00 800 …` with UA (refused without the option, accepted with it) and `011 800 …` with US; and `not_a_number` with the option on. The vectors that refuse with the option off predate D114. `check:vectors` runs them. Schema fixtures: `phone/valid/non-geographic-<code>.json` for all nine codes, `phone/invalid/non-geographic-with-region-<code>.json` for all nine, `phone/invalid/{geographic-null-country,non-geographic-too-short,non-geographic-too-long,non-geographic-without-country}.json`, `field/valid/phone-non-geographic.json`, `form/valid/phone-non-geographic-value.json`, `form/invalid/phone-non-geographic-value-without-option.json`, `form/defs/resolveResponse/{valid/phone-non-geographic-value,invalid/phone-non-geographic-value-without-option}.json`, `auth/invalid/{login,profile-edit}-phone-non-geographic.json`, and a mask vector. `check:cases` refuses a phone-case actor without a region.
+
+**Behaviour to adopt.** Renderers handle `country: null` (no flag, international format) and pass `nonGeographic` to their parser. Deployment precondition: a server sets `nonGeographic: true` or sends a `country: null` value only once every renderer it serves is on 0.7.0-alpha.2 or later. Backend libraries accept such numbers only on fields that opt in, refuse them in account stores and code senders (item 3), and pass the vectors. TypeScript consumers narrow `Phone` by `country` before using it as a region.
+
+**Why.** `null` says "no region" without inventing one; `001` is a libphonenumber detail that would leak into flags and region pickers. The per-field opt-in keeps the default strict, and phone accounts stay on numbers that belong to a country.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
@@ -2060,7 +2080,7 @@ From the alpha.1 list: **Q15** (the DSL of `input.json` is a draft; 0.3.0-alpha.
 
 New in 0.2.0-alpha.0:
 
-1. **Non-geographic phone numbers.** Rejected for now. Should a later version accept them, and with which `country`: libphonenumber's `001`, or `null`?
+1. ~~Non-geographic phone numbers~~. Resolved by D114: accepted per field with `nonGeographic: true`, `country: null`.
 2. ~~Optimistic lock precision.~~ Resolved by D67 (optional opaque `model.version`). Was: `updatedAt` has second precision, so two saves in the same second do not conflict. An opaque `version` or ETag would not have that gap.
 3. ~~Reorder request shape.~~ Resolved by D34: `table.schema.json#/$defs/reorderRequest` as it is (`{op: "up"|"down", key}`, `{op: "order", keys}`, reassigning the existing order values), checked as S9 says.
 4. ~~Mask kinds beyond phone~~ (email, partial, full). Resolved by D113: `full` and `partial` with vectors; no `email` mask.
