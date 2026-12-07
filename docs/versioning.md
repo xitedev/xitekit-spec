@@ -18,7 +18,7 @@ A breaking schema change is always a major bump once the spec is at 1.0.0 or lat
 
 ## Pre-release
 
-While `SPEC_VERSION` carries a pre-release label (currently `0.6.0-alpha.23`):
+While `SPEC_VERSION` carries a pre-release label (currently `0.6.0-alpha.24`):
 
 - Patch stays on the same triple: `0.1.0-alpha.(N+1)`.
 - Backward-compatible additions may stay on that patch sequence, or start a new minor pre-release (`0.2.0-alpha.0`) if a new triple is wanted.
