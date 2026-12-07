@@ -24,6 +24,7 @@ const REQUIRED_ACCESS_CASES = [
   "rate-limited-submit",
   "scoping",
   "table-query-rules",
+  "validate-scope",
   "two-factor-attempt-cap",
   "two-factor-challenge",
   "two-factor-enrollment-guard",
@@ -341,6 +342,155 @@ function lintPageForm(where, form, request, actorName, protocol) {
 }
 
 const canonical = (value) => JSON.stringify(value, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+
+const VALIDATE_RESPONSE = "form.schema.json#/$defs/validateResponse";
+const EN = JSON.parse(readText(join(root, "i18n/en.json")));
+
+/** The key as `PUT {endpoint}/{key}` would read it, or undefined when it is no valid key (D70 item 2). */
+function validKey(key) {
+  if (Number.isSafeInteger(key)) return key;
+  if (typeof key !== "string" || key.length === 0 || key.length > 191 || key === "." || key === ".." || /[/\\]/.test(key)) return undefined;
+  // Only the canonical decimal form reads as an integer key; "01", "1.0", " 1" stay strings that match no integer key.
+  return /^(0|[1-9][0-9]*)$/.test(key) && Number.isSafeInteger(Number(key)) ? Number(key) : key;
+}
+
+const blank = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
+
+/**
+ * The catalog message (D102) for a writable field's value: null when the DSL rules accept it,
+ * a string when they refuse it, undefined when the oracle cannot judge it.
+ */
+function validationMessage(field, value) {
+  if (field.inputType || field.confirmation || field.dependsOn || field.source || field.visibleWhen) return undefined;
+  if (typeof field.label !== "string") return undefined;
+  const say = (key) => EN[key].replace("{attribute}", () => field.label);
+  if (typeof value === "string" && value !== "" && value.trim() === "") return undefined;
+  if (blank(value)) return field.required ? say("form.validation.required") : null;
+  if (typeof value === "object") {
+    if (field.type !== "phone") return undefined;
+  } else if (field.options) {
+    return field.options.some((o) => o.value === value) ? null : say("form.validation.invalid");
+  }
+  if (field.type === "text") return typeof value === "string" ? null : undefined;
+  if (field.type === "phone") {
+    const shaped = value && typeof value === "object" && !Array.isArray(value) && canonical(Object.keys(value).sort()) === canonical(["country", "number"]) && /^[A-Z]{2}$/.test(value.country);
+    if (!shaped) return undefined;
+    if (/^\+[1-9]?[0-9]{0,3}$/.test(String(value.number))) return say("form.validation.invalid");
+    return undefined;
+  }
+  return undefined;
+}
+
+/**
+ * D102, SEC-1: `POST {form.endpoint}/validate` (D70). With `key`, the record through the scope
+ * first (404 for an outside, unknown or malformed key), then the form's `save` ability (403);
+ * without `key`, the ability. A field the actor's save would not write (absent, masked, readonly,
+ * unknown) answers `{errors: {}}` whatever was sent; a writable field answers by the DSL rules
+ * with the catalog's message.
+ */
+const validateSeen = new Map();
+
+function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
+  const form = input.form;
+  if (!form || !input.resource) return;
+  const caseSeen = validateSeen.get(dir) ?? new Set();
+  validateSeen.set(dir, caseSeen);
+  const url = `${form.endpoint}/validate`;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const holds = (ability) => typeof ability === "string" && (actor.abilities ?? []).includes(ability);
+  const bypasses = !input.scope || holds(input.scope.bypass);
+  const seen = new Set();
+  let db;
+  const rowsDb = () => {
+    if (!db) {
+      db = new DatabaseSync(":memory:");
+      db.exec(readText(join(dir, "seed.sql")));
+    }
+    return db;
+  };
+  const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    if (path !== url && path.startsWith(url)) fail(where, `step ${step.id}: ${path} is not the validate URL ${url} (D25)`);
+    if (step.method !== "POST" || path !== url) continue;
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    if (answer.status === 400 && step.headers && headerOf(step, "X-Xitekit") !== "1") continue;
+    if (form.throttle) fail(where, `step ${step.id}: the validate oracle does not model a throttled form (429)`);
+    if (form.mode === "page") fail(where, `step ${step.id}: the validate oracle models modal forms that edit a record; a page or preset form ignores key (D70 item 4)`);
+    if (answer.ignore !== undefined) fail(where, `step ${step.id}: a validate step compares the whole answer, no ignore (D102)`);
+    if (step.url.includes("?")) fail(where, `step ${step.id}: a validate step carries no query`);
+    const body = step.body;
+    if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.field !== "string" || body.field === "" || Object.keys(body).some((k) => !["field", "values", "key"].includes(k)) || !body.values || typeof body.values !== "object" || Array.isArray(body.values)) {
+      fail(where, `step ${step.id}: a validate step sends {field, values[, key]} (form#/$defs/validateRequest)`);
+      continue;
+    }
+    const expect = (ok, what) => {
+      if (!ok) fail(where, `step ${step.id}: validate of ${JSON.stringify(body.field)} must answer ${what} for ${actorName}, not ${answer.status}${answer.body !== undefined || answer.schema !== undefined || answer.bodyFile !== undefined ? " with this body" : ""} (D102)`);
+    };
+    const field = (form.fields ?? []).find((f) => f.name === body.field);
+    if ("key" in body) {
+      const key = validKey(body.key);
+      let found = false;
+      let exists = false;
+      if (key !== undefined) {
+        const column = input.resource.key;
+        // Integer key columns match the canonical number; text columns the exact string.
+        const same = (k) => (typeof k === "number" ? k === key : typeof body.key === "string" && k === body.key);
+        exists = rowsDb().prepare(`SELECT "${column}" AS k FROM "${input.resource.table}"`).all().some((r) => same(r.k));
+        found = exists && scopedRows(rowsDb(), input, actor).some((r) => same(r[column]));
+      }
+      if (!found) {
+        expect(answer.status === 404 && bare(answer), "404 without a body in the step (record outside the scope, unknown or malformed key, before the ability, D70 item 2)");
+        seen.add(key === undefined ? "404-malformed" : exists ? "404-out-of-scope" : "404-unknown");
+        continue;
+      }
+    }
+    if (!has(form.save)) {
+      expect(answer.status === 403 && bare(answer), `403 without a body in the step (no ${form.save})`);
+      seen.add("key" in body ? "403-with-key" : "403-no-key");
+      continue;
+    }
+    if (field?.visibleWhen) fail(where, `step ${step.id}: the validate oracle does not model visibleWhen; pick another field`);
+    const skipped = !field ? "skipped-unknown" : !has(field.see) ? "skipped-absent" : field.sensitive && !holds(field.sensitive.unmask) ? "skipped-masked" : !has(field.update) ? "skipped-readonly" : undefined;
+    if (skipped) {
+      expect(answer.status === 200 && answer.schema === VALIDATE_RESPONSE && canonical(answer.body) === canonical({ errors: {} }), "200 {errors: {}} (the save would not write this field, D70 item 3)");
+      seen.add(skipped);
+      continue;
+    }
+    const message = validationMessage(field, body.values[field.name]);
+    if (message === undefined) {
+      fail(where, `step ${step.id}: the validate oracle cannot judge this ${field.type} value; send a blank value, an option, a text, or a phone number that is clearly too short`);
+    } else if (message === null) {
+      expect(answer.status === 200 && answer.schema === VALIDATE_RESPONSE && canonical(answer.body) === canonical({ errors: {} }), "200 {errors: {}} (a valid value)");
+      seen.add("valid");
+    } else {
+      const want = { errors: { [field.name]: [message] } };
+      expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.body) === canonical(want), `422 ${JSON.stringify(want)} (the catalog's message)`);
+      seen.add("invalid");
+    }
+  }
+  db?.close();
+  for (const k of seen) caseSeen.add(k);
+  if (manifest?.id === "access/validate-scope") {
+    const need = ["404-unknown", "404-malformed"];
+    if (!bypasses) need.push("404-out-of-scope");
+    if (!has(form.save)) need.push("403-with-key", "403-no-key");
+    else {
+      need.push("valid", "invalid", "skipped-unknown");
+      if (!bypasses) need.push("skipped-readonly", "skipped-masked", "skipped-absent");
+    }
+    for (const k of need) if (!seen.has(k)) fail(where, `the validate case has no ${k} step for ${actorName} (D102)`);
+    // The case is for every class of actor: one inside the scope that may save, one that may not.
+    if (actorName === manifest.actors.at(-1)) {
+      if (!input.scope?.where?.length) fail(where, "the validate case declares a scope (D102)");
+      for (const k of ["404-out-of-scope", "403-with-key", "403-no-key", "skipped-readonly", "skipped-masked", "skipped-absent", "valid", "invalid"]) {
+        if (!caseSeen.has(k)) fail(where, `the validate case has no ${k} step for any actor (D102)`);
+      }
+    }
+  }
+}
 
 /**
  * D101, SEC-1: options of an `async_select` field with a `source` come from the case resource
@@ -1169,6 +1319,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     }
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintOptions(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintValidate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);

@@ -203,6 +203,79 @@ mustFail("options-scope: NULL label in scope", "cases", [`${OS}/input.json`],
 mustFail("options-scope: hidden field not requested", "cases", [`${OS}/request.json`],
   () => editJson(`${OS}/request.json`, (r) => { r.steps.splice(1, 1); }), "internal_ref_id is missing");
 
+// D102: live validation is scoped and validates only what the save would write.
+const VS = "fixtures/access/validate-scope";
+const vsEdit = (actor, fn) => () => editJson(`${VS}/expected.${actor}.protocol.json`, fn);
+const vsStep = (p, id) => p.steps.find((s) => s.id === id);
+const vsOk = { status: 200, schema: "form.schema.json#/$defs/validateResponse", body: { errors: {} } };
+const vsErr = (field, text) => ({ status: 422, schema: "validation-error.schema.json", body: { errors: { [field]: [text] } } });
+const vsDrop = (...ids) => () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) {
+    editJson(`${VS}/${file}`, (r) => { r.steps = r.steps.filter((s) => !ids.includes(s.id)); });
+  }
+};
+const VS_ALL = [`${VS}/request.json`, `${VS}/expected.admin.protocol.json`, `${VS}/expected.manager.protocol.json`, `${VS}/expected.readonly.protocol.json`];
+const vsGate = (name, actor, id, change, expect) =>
+  mustFail(`validate-scope: ${name}`, "cases", [`${VS}/expected.${actor}.protocol.json`], vsEdit(actor, (p) => { Object.assign(vsStep(p, id), change); }), expect);
+const OUTSIDE = "must answer 404 without a body in the step (record outside the scope";
+const SKIPPED = "must answer 200 {errors: {}} (the save would not write this field";
+vsGate("manager gets an error for a readonly field", "manager", "status-invalid", vsErr("status", "Status is invalid."), SKIPPED);
+vsGate("manager gets an error for a masked field", "manager", "phone", vsErr("phone", "Phone is invalid."), SKIPPED);
+vsGate("manager gets an error for an absent field", "manager", "internal-hidden", vsErr("internal_code", "Internal code is invalid."), SKIPPED);
+vsGate("manager gets an error for an unknown field", "manager", "unknown-field", vsErr("team_id", "Team is invalid."), SKIPPED);
+vsGate("manager validates a record of another team", "manager", "other-team", vsOk, OUTSIDE);
+vsGate("readonly gets 404 for a record in scope", "readonly", "name-valid", { status: 404 }, "must answer 403 without a body in the step (no items.update)");
+vsGate("ability before the record", "readonly", "other-team", { status: 403 }, OUTSIDE);
+vsGate("readonly validates without key", "readonly", "no-key", vsOk, "must answer 403 without a body");
+vsGate("no-key answered 404", "manager", "no-key", { status: 404, schema: undefined, body: undefined }, "must answer 200 {errors: {}} (a valid value)");
+vsGate("string key answered 404", "manager", "string-key", { status: 404, schema: undefined, body: undefined }, SKIPPED);
+vsGate("object key validated", "admin", "object-key", vsOk, OUTSIDE);
+vsGate("malformed key named in a 422", "admin", "bad-key", vsErr("key", "Invalid key."), OUTSIDE);
+vsGate("404 with a body", "admin", "unknown-key", { schema: "common.schema.json#/$defs/errorBody", body: { message: "Item 999 not found." } }, "with this body");
+vsGate("403 with a schema", "readonly", "name-valid", { schema: "common.schema.json#/$defs/errorBody" }, "with this body");
+vsGate("error on a valid value", "admin", "name-valid", vsErr("name", "Taken."), "must answer 200 {errors: {}} (a valid value)");
+vsGate("invalid value accepted", "admin", "status-invalid", vsOk, "(the catalog's message)");
+vsGate("message other than the catalog's", "admin", "name-empty", vsErr("name", "The name field is required."), "(the catalog's message)");
+vsGate("empty message list", "admin", "name-empty", { body: { errors: { name: [] } } }, "(the catalog's message)");
+vsGate("error under another field", "admin", "name-empty", { body: { errors: { name: ["Name is required."], internal_code: ["AC-001 is taken."] } } }, "(the catalog's message)");
+vsGate("top-level message", "admin", "name-empty", { body: { message: "Invalid.", errors: { name: ["Name is required."] } } }, "(the catalog's message)");
+vsGate("ignore on a validate step", "manager", "name-empty", { ignore: ["/errors"] }, "a validate step compares the whole answer, no ignore");
+mustFail("validate-scope: non-canonical string key read as the integer", "cases", [`${VS}/request.json`],
+  () => editJson(`${VS}/request.json`, (r) => { r.steps.find((s) => s.id === "string-key").body.key = "01"; }), "validate of \"status\" must answer 404 without a body");
+mustFail("validate-scope: body without values", "cases", [`${VS}/request.json`],
+  () => editJson(`${VS}/request.json`, (r) => { delete r.steps[0].body.values; }), "a validate step sends {field, values[, key]}");
+mustFail("validate-scope: trailing slash skips the oracle", "cases", [`${VS}/request.json`],
+  () => editJson(`${VS}/request.json`, (r) => { r.steps[0].url += "/"; }), "is not the validate URL");
+mustFail("validate-scope: whitespace-only name", "cases", [`${VS}/request.json`],
+  () => editJson(`${VS}/request.json`, (r) => { r.steps.find((s) => s.id === "name-empty").body.values.name = "   "; }), "the validate oracle cannot judge");
+mustFail("validate-scope: no out-of-scope record", "cases", VS_ALL, vsDrop("other-team"), "no 404-out-of-scope step for manager");
+mustFail("validate-scope: no unknown key", "cases", VS_ALL, vsDrop("unknown-key"), "no 404-unknown step");
+mustFail("validate-scope: no malformed key", "cases", VS_ALL, vsDrop("bad-key", "object-key"), "no 404-malformed step");
+mustFail("validate-scope: no keyed 403", "cases", VS_ALL,
+  vsDrop("status-invalid", "phone", "internal-hidden", "internal-right-guess", "name-empty", "name-valid", "string-key", "unknown-field"), "no 403-with-key step for readonly");
+mustFail("validate-scope: no masked field", "cases", VS_ALL, vsDrop("phone"), "no skipped-masked step for manager");
+mustFail("validate-scope: no absent field", "cases", VS_ALL, vsDrop("internal-hidden", "internal-right-guess"), "no skipped-absent step for manager");
+mustFail("validate-scope: no 403 without key", "cases", VS_ALL, vsDrop("no-key"), "no 403-no-key step for readonly");
+mustFail("validate-scope: no unknown field", "cases", VS_ALL, vsDrop("unknown-field"), "no skipped-unknown step");
+mustFail("validate-scope: no readonly field", "cases", VS_ALL, vsDrop("status-invalid", "string-key"), "no skipped-readonly step for manager");
+mustFail("validate-scope: no valid value", "cases", VS_ALL, vsDrop("name-valid", "no-key"), "no valid step for manager");
+mustFail("validate-scope: no invalid value", "cases", VS_ALL, vsDrop("name-empty"), "no invalid step for manager");
+mustFail("validate-scope: only the admin", "cases", [`${VS}/case.json`, `${VS}/expected.manager.protocol.json`, `${VS}/expected.readonly.protocol.json`], () => {
+  editJson(`${VS}/case.json`, (c) => { c.actors = ["admin"]; c.leaks = []; });
+  rmSync(at(`${VS}/expected.manager.protocol.json`));
+  rmSync(at(`${VS}/expected.readonly.protocol.json`));
+}, "no 404-out-of-scope step for any actor");
+mustFail("validate-scope: scope removed", "cases", [`${VS}/input.json`], () => editJson(`${VS}/input.json`, (i) => { delete i.scope; }), "the validate case declares a scope");
+mustFail("validate-scope: sensitive without unmask is masked for every actor", "cases", [`${VS}/input.json`],
+  () => editJson(`${VS}/input.json`, (i) => { delete i.form.fields.find((f) => f.name === "phone").sensitive.unmask; }), "validate of \"phone\" must answer 200 {errors: {}} (the save would not write this field");
+mustFail("validate-scope: throttled form", "cases", [`${VS}/input.json`],
+  () => editJson(`${VS}/input.json`, (i) => { i.form.throttle = { maxAttempts: 5, decaySeconds: 60 }; }), "does not model a throttled form");
+mustFail("validate-scope: extra body key", "cases", [`${VS}/request.json`],
+  () => editJson(`${VS}/request.json`, (r) => { r.steps[0].body.model = { key: 3 }; }), "a validate step sends {field, values[, key]}");
+mustFail("validate-scope directory deleted", "cases", [VS], () => {
+  rmSync(at(VS), { recursive: true });
+}, "required access case is missing");
+
 // should 8: dashboard access case. A widget the actor may not see is absent, stats count
 // inside the scope, widget tables have their own id (D17), the lazy URL re-checks access.
 const DW = "fixtures/access/dashboard-widgets";
