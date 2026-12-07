@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.7.0-alpha.0] - 2026-12-07
+
+The breaking batch before 1.0 (D112, XIT-216). **BREAKING**: every item below rejects JSON that validated before. Every implementation repins to 0.7.0-alpha.0.
+
+### Breaking
+
+- **D112 item 1:** `check:schema` rejects a password, one-time, masked or `sensitive` field named in another field's `dependsOn`, in a form or a command's `fields` (open question 25). Migration: drop the secret from `dependsOn`; resolve on a non-secret field.
+- **D112 item 2:** `table.createForm` and `table.editForm` are removed (open question 29, D80). Migration: a `global` `modal` command for create, a `row` `modal` command for edit (D59); renderers drop their `createForm`/`editForm` code.
+- **D112 item 3:** on Xitekit pages, every shown field of a preset form has a non-blank `label` or a dictionary row (D29, D51). Migration: send `label`, or an `auth.field.<name>` row in `xk.i18n`.
+- **D112 items 4, 5:** `current_password` sends `autocomplete: "current-password"`; on `auth.twofactor`, `code` sends `one-time-code` and `recovery_code` sends `off`. Migration: send the tokens.
+- **D112 item 6:** an `order` reorder request names each row once by `String(key)`. Migration: renderers deduplicate keys before sending.
+- **D112 item 8:** a lazy table widget with `history: true` has no id among `filter`, `search`, `sort`, `page`, `strict`. Migration: rename the widget.
+- **D112 item 9:** table cell names (columns and stack children) are unique. Migration: rename the duplicate column or child.
+- **D112 item 10:** `tags.suggestions` are unique, non-empty, at most 255 characters. Migration: deduplicate and trim the list on the server.
+
+- **D112 fixtures:** `table/valid/full.json` no longer carries `createForm` / `editForm`; `table/invalid/create-form-keyless.json` is replaced by `table/invalid/{create,edit}-form-removed.json`. Packages that vendor fixtures re-vendor them.
+
+### Decided
+
+- **D112 items 7, 11:** reorder `up`/`down` stays valid in 1.x; both detail layouts (`sections` + `widgets`, and `blocks`) stay valid in 1.x.
+
 ## [0.6.0-alpha.32] - 2026-12-07
 
 Phone accounts as a required access case (D111, XIT-210 part 2). Additive DSL keys; a new required case.

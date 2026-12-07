@@ -1106,7 +1106,7 @@ mustFail("lib: D25 update-target rule dropped", "schema", ["scripts/lib.mjs"], d
   "expected invalid, but passed: form/invalid/model-target-too-long.json");
 mustFail("validate: D25 update-target rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
+  writeFileSync(at("scripts/validate.mjs"), text.replace('if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];', 'if (payload?.kind === "form") return passwordValueProblems(payload);'));
 }, "expected invalid, but passed: page/invalid/form-model-target-too-long.json");
 // Expected to pass: without the two length fixtures, every other D25 fixture is also rejected by the
 // endpoint pattern, so dropping the semantic check alone changes no verdict.
@@ -1120,7 +1120,7 @@ mustPass("D25: semantic check dropped and the length fixtures removed (the endpo
 // D73: fillFrom names a field of the same form that may travel as fill.
 mustFail("validate: D73 child ref rule dropped", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(value), ...childRefProblems(value), ...authIdentifierProblems(value)];", "...inputNameProblems(value)];"));
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(value), ...childRefProblems(value), ...authIdentifierProblems(value), ...secretInputProblems(value)];", "...inputNameProblems(value)];"));
 }, "expected invalid, but passed: form/invalid/child-fill-from-");
 
 mustFail("validate: D73 child ref placement rule dropped", "schema", ["scripts/validate.mjs"], () => {
@@ -1129,7 +1129,7 @@ mustFail("validate: D73 child ref placement rule dropped", "schema", ["scripts/v
 }, "expected invalid, but passed: command/invalid/row-modal-parent.json");
 mustFail("validate: D73 child ref rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload)];", "...inputNameProblems(payload)];"));
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];", "...inputNameProblems(payload)];"));
 }, "expected invalid, but passed: page/invalid/form-child-fill-from-unknown.json");
 
 mustFail("lib: D95 keyless placement rule dropped", "schema", ["scripts/lib.mjs"], () => {
@@ -1323,7 +1323,7 @@ mustFail("D109: an echoed code on a page", "schema", ["fixtures/page/valid/auth-
   }), "one-time codes are never echoed (D109)");
 mustFail("validate: D109 identifier rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace("...childRefProblems(payload), ...authIdentifierProblems(payload)];", "...childRefProblems(payload)];"));
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...childRefProblems(payload), ...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];", "...childRefProblems(payload)];"));
 }, "expected invalid, but passed: page/invalid/auth-login-email-and-phone.json");
 mustFail("D109: a phone sign-up that asks for a password", "schema", ["fixtures/auth/valid/register-phone.json"], () =>
   editJson("fixtures/auth/valid/register-phone.json", (form) => {
@@ -1463,6 +1463,57 @@ mustFail("phone-enumeration: no reset code recorded", "cases", [PE_REQ, PE_EXP],
 }, "lets the sender record a reset code");
 peStep("a lone request with a trailing slash", "limit-cap", (st) => { st.url = "/_xk/auth/login-code/"; st.body.values.phone.country = "US"; }, "a JSON submit of the actor's number only");
 mustFail("account-enumeration: sms effects in an email case", "cases", ["fixtures/access/account-enumeration/expected.member.protocol.json"], () => editJson("fixtures/access/account-enumeration/expected.member.protocol.json", (p) => { p.effects = { ...(p.effects ?? {}), sms: [] }; }), "effects.sms belongs to phone cases");
+// D112: the breaking batch (0.7.0-alpha.0).
+const d112Lib = (name, from, to, expect) => mustFail(`D112: ${name}`, "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  if (!text.includes(from)) throw new Error(`gate anchor missing: ${from}`);
+  writeFileSync(at("scripts/lib.mjs"), text.replace(from, to));
+}, expect);
+d112Lib("secret dependsOn sources allowed", "if (secret.has(source)) problems.push(", "if (false) problems.push(", "expected invalid, but passed: form/invalid/depends-on-");
+d112Lib("current_password without autocomplete allowed", `if (field?.name === "current_password" && field.type === "text" && field.inputType === "password" && field.autocomplete !== "current-password")`, "if (false)", "expected invalid, but passed: form/invalid/current-password-without-autocomplete.json");
+d112Lib("two-factor autocomplete allowed", "if (want && field.autocomplete !== want)", "if (false)", "expected invalid, but passed: auth/invalid/twofactor-");
+d112Lib("unlabelled preset fields allowed", "export function presetLabelProblems(form, i18n) {", "export function presetLabelProblems(form, i18n) {\n  return [];", "expected invalid, but passed: page/invalid/auth-login-unlabelled-field.json");
+d112Lib("page dictionary rows ignored", `typeof i18n?.[key] === "string"`, "false", "expected valid, but failed: page/valid/auth-login-field-labelled-by-page-row.json");
+d112Lib("one reorder row twice allowed", "export function reorderKeyProblems(request) {", "export function reorderKeyProblems(request) {\n  return [];", "expected invalid, but passed: table/defs/reorderRequest/invalid/order-same-row-twice.json");
+d112Lib("stack child names unchecked", `unique(cells, "cell name", "name", "D90, D112");`, "", "expected invalid, but passed: table/invalid/stack-child-name-duplicate.json");
+mustFail("D112: secret dependsOn rule dropped for page forms", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace("...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];", "...authIdentifierProblems(payload)];"));
+}, "expected invalid, but passed: page/invalid/form-depends-on-sensitive.json");
+mustFail("D112: reorder key rule not wired", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('  if (ref === "table#/$defs/reorderRequest") return reorderKeyProblems(value);\n', ""));
+}, "expected invalid, but passed: table/defs/reorderRequest/invalid/order-same-row-twice.json");
+d112Lib("history widget ids unchecked", "HISTORY_RESERVED.has(widget.id)", "false", "expected invalid, but passed: dashboard/invalid/history-id-filter.json");
+mustFail("D112: tag suggestions may repeat", "schema", ["schema/field.schema.json"], () => {
+  const text = readFileSync(at("schema/field.schema.json"), "utf8");
+  writeFileSync(at("schema/field.schema.json"), text.replace('"maxLength": 255\n          },\n          "uniqueItems": true,', '"maxLength": 255\n          },'));
+}, "expected invalid, but passed: field/invalid/tags-suggestions-duplicate.json");
+mustFail("D112: createForm accepted again", "schema", ["schema/table.schema.json"], () => editJson("schema/table.schema.json", (schema) => {
+  schema.properties.createForm = { $ref: "common.schema.json#/$defs/formRef" };
+}), "expected invalid, but passed: table/invalid/create-form-removed.json");
+d112Lib("one-time inputs allowed as dependsOn sources", "...passwordFieldNames(form.fields), ...oneTimeFieldNames(form)]", "...passwordFieldNames(form.fields)]", "expected invalid, but passed: auth/invalid/twofactor-depends-on-code.json");
+d112Lib("command fields unchecked", "if (Array.isArray(command?.fields)) problems.push(", "if (false) problems.push(", "expected invalid, but passed: table/invalid/command-fields-depends-on-password.json");
+d112Lib("hidden inputs need a label", `if (field.type === "text" && field.inputType === "hidden") continue;`, "", "expected valid, but failed: page/valid/auth-login-hidden-and-invisible-unlabelled.json");
+d112Lib("password rows ignored", `if (password && (field.autocomplete === "new-password" || field.name === "current_password")) continue;`, "", "expected valid, but failed: page/valid/");
+d112Lib("a blank label counts", `field.label.trim() !== ""`, "true", "expected invalid, but passed: page/invalid/auth-login-blank-label.json");
+mustFail("D112: editForm accepted again", "schema", ["schema/table.schema.json"], () => editJson("schema/table.schema.json", (schema) => {
+  schema.properties.editForm = { $ref: "common.schema.json#/$defs/formRef" };
+}), "expected invalid, but passed: table/invalid/edit-form-removed.json");
+mustFail("D112: empty tag suggestions allowed", "schema", ["schema/field.schema.json"], () => {
+  const text = readFileSync(at("schema/field.schema.json"), "utf8");
+  writeFileSync(at("schema/field.schema.json"), text.replace('"type": "string",\n            "minLength": 1,\n            "maxLength": 255', '"type": "string",\n            "maxLength": 255'));
+}, "expected invalid, but passed: field/invalid/tags-suggestions-empty.json");
+mustFail("D112: long tag suggestions allowed", "schema", ["schema/field.schema.json"], () => {
+  const text = readFileSync(at("schema/field.schema.json"), "utf8");
+  writeFileSync(at("schema/field.schema.json"), text.replace('"minLength": 1,\n            "maxLength": 255', '"minLength": 1'));
+}, "expected invalid, but passed: field/invalid/tags-suggestions-too-long.json");
+d112Lib("duplicate plain columns allowed", `unique(cells, "cell name", "name", "D90, D112");`, "", "expected invalid, but passed: table/invalid/duplicate-column-name.json");
+d112Lib("current_password checked on any field type", `field.type === "text" && field.inputType === "password" && field.autocomplete !== "current-password"`, `field.autocomplete !== "current-password"`, "expected valid, but failed: form/valid/current-password-not-a-password.json");
+mustFail("D112: bare command fields unchecked", "schema", ["scripts/validate.mjs"], () => {
+  const text = readFileSync(at("scripts/validate.mjs"), "utf8");
+  writeFileSync(at("scripts/validate.mjs"), text.replace('  if (ref === "command") return Array.isArray(value?.fields) ? secretInputProblems({ fields: value.fields }) : [];\n', ""));
+}, "expected invalid, but passed: command/invalid/bulk-fields-depends-on-password.json");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {

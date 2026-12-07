@@ -18,6 +18,9 @@ import {
   searchSpecProblems,
   inputNameProblems,
   childRefProblems,
+  secretInputProblems,
+  reorderKeyProblems,
+  presetLabelProblems,
   childRefPlacementProblems,
   keylessPlacementProblems,
   tableProblems,
@@ -100,7 +103,7 @@ function payloadProblems(ref, value) {
   if (ref === "dashboard#/$defs/statWidgetResponse") return statMoneyProblems("lazy stat", value);
   // D20: password inputs are never pre-filled, on any form a client can receive.
   // D25: the computed update target `endpoint + "/" + encodeURIComponent(String(model.key))` is a localHref.
-  if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value), ...inputNameProblems(value), ...childRefProblems(value), ...authIdentifierProblems(value)];
+  if (ref === "form" || ref === "auth") return [...passwordValueProblems(value), ...modelTargetProblems(value), ...inputNameProblems(value), ...childRefProblems(value), ...authIdentifierProblems(value), ...secretInputProblems(value)];
   if (ref === "dashboard#/$defs/chartWidgetResponse") return chartProblems("lazy chart", value);
   if (ref === "dashboard#/$defs/chart") return [...chartProblems(`chart ${value?.id}`, value?.data, value?.chart, value?.xType), ...chartAxisProblems(`chart ${value?.id}`, value)];
   if (ref === "auth#/$defs/twoFactorResponse") return twoFactorResponseProblems(value);
@@ -114,7 +117,7 @@ function payloadProblems(ref, value) {
     const chrome = chromeProblems(value?.props?.xk);
     if (chrome.length > 0) return chrome;
     const payload = value?.props?.schema;
-    if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload)];
+    if (payload?.kind === "form") return [...passwordValueProblems(payload), ...modelTargetProblems(payload), ...inputNameProblems(payload), ...childRefProblems(payload), ...authIdentifierProblems(payload), ...secretInputProblems(payload), ...presetLabelProblems(payload, value?.props?.xk?.i18n)];
     if (payload?.kind === "dashboard") return dashboardProblems(payload);
     if (payload?.kind === "detail") return detailProblems(payload);
     if (payload?.kind === "table") return tableProblems(payload);
@@ -122,6 +125,8 @@ function payloadProblems(ref, value) {
   }
   if (ref === "dashboard#/$defs/tableWidgetResponse") return tableProblems(value?.table);
   if (ref === "table") return tableProblems(value);
+  if (ref === "table#/$defs/reorderRequest") return reorderKeyProblems(value);
+  if (ref === "command") return Array.isArray(value?.fields) ? secretInputProblems({ fields: value.fields }) : [];
   if (ref === "case-input") return caseInputProblems(value);
   if (ref === "filter") return filterDefaultProblems(value);
   const spec =

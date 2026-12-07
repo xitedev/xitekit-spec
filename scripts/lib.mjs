@@ -230,6 +230,8 @@ function moneyScaleProblems(where, amount, currency) {
  * Returns a list of problems; empty means consistent.
  */
 export const DEFAULT_GRID_COLS = 12;
+// D112 item 8: the page query names a `history` widget namespace may not take (D72).
+const HISTORY_RESERVED = new Set(["filter", "search", "sort", "page", "strict"]);
 export function dashboardProblems(page) {
   if (!page || typeof page !== "object" || !Array.isArray(page.widgets)) return [];
   const problems = [];
@@ -254,6 +256,7 @@ export function dashboardProblems(page) {
       tableIds.add(tableId);
       problems.push(...tableProblems(widget.table).map((p) => `widget ${widget.id}: ${p}`));
     }
+    if (widget?.type === "table" && widget.features?.history === true && HISTORY_RESERVED.has(widget.id)) problems.push(`widget ${widget.id}: a history widget id is none of the page query's own names (D72, D112)`);
     if (widget?.type === "stat") problems.push(...statMoneyProblems(`widget ${widget.id}`, widget));
     if (widget?.type === "chart") problems.push(...chartProblems(`widget ${widget.id}`, widget.data, widget.chart, widget.xType), ...chartAxisProblems(`widget ${widget.id}`, widget));
   }
@@ -517,6 +520,32 @@ export function childRefProblems(form) {
 }
 
 /**
+ * D112, the secret inputs of the breaking batch:
+ * - a password, one-time, masked or `sensitive` field is never a `dependsOn` source, because dependency
+ *   values travel in the options query (D58; open question 25, D74 item 2);
+ * - an input named `current_password` sends `autocomplete: "current-password"` (D51);
+ * - on `auth.twofactor`, `code` sends `autocomplete: "one-time-code"` and `recovery_code` sends `"off"` (D76 item 9).
+ */
+const TWO_FACTOR_AUTOCOMPLETE = new Map([["code", "one-time-code"], ["recovery_code", "off"]]);
+export function secretInputProblems(form) {
+  if (!form || typeof form !== "object" || !Array.isArray(form.fields)) return [];
+  const secret = new Set([...passwordFieldNames(form.fields), ...oneTimeFieldNames(form)]);
+  for (const f of form.fields) if (typeof f?.name === "string" && (f.masked === true || f.sensitive === true)) secret.add(f.name);
+  const problems = [];
+  for (const field of form.fields) {
+    for (const source of Array.isArray(field?.dependsOn) ? field.dependsOn : []) {
+      if (secret.has(source)) problems.push(`field ${field.name} dependsOn ${source}: a password, one-time, masked or sensitive field is never a dependsOn source (D74, D112)`);
+    }
+    if (field?.name === "current_password" && field.type === "text" && field.inputType === "password" && field.autocomplete !== "current-password") problems.push("input current_password sends autocomplete current-password (D51, D112)");
+    if (form.preset === "auth.twofactor") {
+      const want = TWO_FACTOR_AUTOCOMPLETE.get(field?.name);
+      if (want && field.autocomplete !== want) problems.push(`auth.twofactor input ${field.name} sends autocomplete ${want} (D76, D112)`);
+    }
+  }
+  return problems;
+}
+
+/**
  * D73: `fillFrom` and `parent` belong only to the `create` / `edit` refs of an `async_select`
  * entry of a form's `fields`. Anywhere else (row, toolbar, detail and widget commands, table
  * forms, columns, filters) they are invalid. Free-form data (`values`, `selected`, `props`) is
@@ -546,8 +575,8 @@ export function childRefPlacementProblems(value, path = "$", allowed = false, in
 
 /**
  * D95: `keyless: true` belongs only to the `modal` ref of a `scope: "global"` command (a detail page's
- * `buttons`, a table or dashboard toolbar). On a row or bulk command, a column ref, a table's
- * `createForm` / `editForm` or a form field's `create` / `edit` ref it is invalid.
+ * `buttons`, a table or dashboard toolbar). On a row or bulk command, a column ref or a form field's
+ * `create` / `edit` ref it is invalid.
  */
 export function keylessPlacementProblems(value, path = "$", allowed = false) {
   if (Array.isArray(value)) return value.flatMap((item, i) => keylessPlacementProblems(item, `${path}[${i}]`));
@@ -616,7 +645,8 @@ export function filterDefaultProblems(filter) {
 
 /**
  * D39, D41 (machine-checked since D68): filter names are unique within a table; command keys are
- * unique within each of `buttons.global`, `buttons.row` and `actions`. Plus D36 filter defaults and
+ * unique within each of `buttons.global`, `buttons.row` and `actions`. D112: cell names (the columns
+ * and the children of stacks, a stack itself has no cell) are unique. Plus D36 filter defaults and
  * the search spec rules.
  */
 export function tableProblems(table) {
@@ -635,7 +665,51 @@ export function tableProblems(table) {
   unique(table.buttons?.global, "buttons.global key", "key", "D39");
   unique(table.buttons?.row, "buttons.row key", "key", "D39");
   unique(table.actions, "actions key", "key", "D39");
+  const cells = (Array.isArray(table.columns) ? table.columns : []).flatMap((column) => (column?.type === "stack" ? (Array.isArray(column.columns) ? column.columns : []) : [column]));
+  unique(cells, "cell name", "name", "D90, D112");
+  for (const command of Array.isArray(table.actions) ? table.actions : []) {
+    if (Array.isArray(command?.fields)) problems.push(...secretInputProblems({ fields: command.fields }).map((p) => `command ${command.key}: ${p}`));
+  }
   for (const filter of Array.isArray(table.filters) ? table.filters : []) problems.push(...filterDefaultProblems(filter));
+  return problems;
+}
+
+/**
+ * D29, D51 (machine-checked on Xitekit pages since D112): every field of a preset form that is shown has a
+ * label, from a non-blank `label` or from a dictionary row of the table "Field labels" in
+ * `docs/dashboard.md`: `ui.password.new` (a new-password input), `ui.password.current` (the password input
+ * `current_password`), `auth.field.<name>` of the shared dictionaries or of the page's `xk.i18n`.
+ */
+let sharedAuthFields;
+export function presetLabelProblems(form, i18n) {
+  if (typeof form?.preset !== "string" || !Array.isArray(form.fields)) return [];
+  if (!sharedAuthFields) sharedAuthFields = new Set(Object.keys(JSON.parse(readFileSync(join(root, "i18n", "en.json"), "utf8"))).filter((k) => k.startsWith("auth.field.")));
+  const problems = [];
+  for (const field of form.fields) {
+    if (typeof field?.name !== "string" || field.visible === false) continue;
+    const password = field.type === "text" && field.inputType === "password";
+    if (field.type === "text" && field.inputType === "hidden") continue;
+    if (typeof field.label === "string" && field.label.trim() !== "") continue;
+    if (password && (field.autocomplete === "new-password" || field.name === "current_password")) continue;
+    const key = `auth.field.${field.name}`;
+    if (sharedAuthFields.has(key) || (typeof i18n?.[key] === "string" && i18n[key].trim() !== "")) continue;
+    problems.push(`${form.preset} field ${field.name} has no label and no dictionary row labels it (D29, D51, D112)`);
+  }
+  return problems;
+}
+
+/**
+ * D52 (machine-checked since D112): an `order` reorder request names each row once by `String(key)`,
+ * so `[1, "1"]` is invalid although JSON Schema `uniqueItems` accepts it.
+ */
+export function reorderKeyProblems(request) {
+  if (request?.op !== "order" || !Array.isArray(request.keys)) return [];
+  const seen = new Set();
+  const problems = [];
+  for (const key of request.keys) {
+    if (seen.has(String(key))) problems.push(`reorder keys name row ${String(key)} twice (D52, D112)`);
+    seen.add(String(key));
+  }
   return problems;
 }
 

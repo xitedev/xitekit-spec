@@ -29,12 +29,12 @@ From "Still open" in `docs/decisions.md` (resolved ones are not listed). Q15 is 
 | 1 | Non-geographic phone numbers | Stay rejected in 1.0; a later version may accept them with `country: null` (not `001`). | Decide "not in 1.0" | owner (confirm) |
 | 4 | Mask kinds beyond phone | `mask.kind` `full` (a constant mask, no length) and `partial` (constant prefix plus the last `keep` characters, as the phone mask); `email` (first character and domain kept) only if the owner accepts that disclosure. Vectors as for phone. | Additive | owner (confirm) |
 | 6 | More widget types (lists, progress) | Not in 1.0: `component` blocks (D77) and charts (D78) cover the known cases; new types stay additive. | Decide "not in 1.0" | owner (confirm) |
-| 25 | Machine check of secret query sources (D74 item 2) | Reject a password, masked or `sensitive` field in another field's `dependsOn`, and a secret column declared filterable, searchable or sortable. | **Breaking** | owner (batch, §3) |
 | 27 | Other second factors (WebAuthn and passkeys, passwordless enrollment, SMS / email / messenger, push) | Product scope. Proposal: passkeys in 1.x, no SMS; 1.0 ships TOTP and recovery codes. Note that passkeys relax D76 (a `profile.twofactor` form without a password or `code` field is invalid today, `twoFactorResponse` is "exactly one of", the challenge refuses "both or neither"), so they are additive only for renderers pinned on that version. | Scope | **owner** |
-| 29 | Removing `table.createForm` / `table.editForm` (D80) | Remove `createForm` / `editForm` before 1.0, or keep both for all of 1.x. `can.create` / `can.update` stay valid (D80 item 1: they are ordinary `can.<command key>` entries). | **Breaking** | owner (batch, §3) |
 | — | Sign-in through external identity providers (OAuth, "Socialite"-style) | No key carries an external sign-in today: `links` (D21) has only `forgot` and `register`, and D76 only says an IdP sign-in "is application policy and is audited". Proposal: optional `providers` `[{id, label, icon, href}]` on `auth.login`, `href` a `localHref` (the application's own redirect endpoint, which sets `state` and PKCE; never the IdP's authorize URL) rendered as a plain link (D21), `icon` from the built-in set only (no remote image, CSP), sent only to pinned renderers; state, PKCE, account linking and audit stay the application's. The owner decides which providers, account linking, admin vs. client panel, and whether an IdP sign-in may skip the xitekit two-factor challenge. Additive, so it does not block 1.0 on the wire. | Scope | **owner** |
 
 ## 3. The breaking batch (before 1.0)
+
+Done: D112 in 0.7.0-alpha.0 (XIT-216). `up`/`down` kept, both detail layouts kept in 1.x. Deviations: the column half of open question 25 needs nothing new (a column marks a secret only by `masked`, already checked); the cell-name check also rejects two plain columns with one name; the D51 and D76 autocomplete rules also cover a command's `fields`. Open questions 25 and 29 are resolved and left §2.
 
 Each item rejects JSON that validates today. The proposal is one marked breaking release (`0.7.0-alpha.0`) with a migration note per item; the project rules make that an owner call.
 
@@ -68,7 +68,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | D93 default order of `sortableRows` tables on real servers; the renderer's default-order and on-screen-keys rule | Server half: a case with a table `GET` without `sort`; renderer half: review-only (accepted). |
 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; upload and media access; child-form handles | SEC-2: fixtures, multipart steps, `X-Xitekit-Parent` steps. |
 | D91 remainder: `no-store` on two-factor answers, remember-device cookie attributes, concurrent recovery-code use, a successful confirm or disable, the challenge page title | Header pinning (D47) and a "server-generated value" factor in the DSL; concurrency and the title stay review-only (accepted). |
-| D76 item 4 recovery-code entropy; item 9 `autocomplete` of challenge fields | Entropy: review-only (accepted); `autocomplete`: checker on `auth.twofactor` forms (breaking batch, §3). |
+| D76 item 4 recovery-code entropy; item 9 `autocomplete` of challenge fields | Entropy: review-only (accepted); `autocomplete`: checked on `auth.twofactor` forms (done, D112). |
 | D72 page handler echoes the query unchanged; app parameters never start with `{id}[` | Review-only (accepted); a case could pin the echo. |
 | D17 widget table ids distinct from page tables across pages | Review-only (accepted): it spans pages. |
 | D78 time buckets evenly spaced; an embedded chart block with no data left out | Checker for the second (detail payload); the first stays review-only. |
@@ -112,6 +112,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-198 | Additive widgets and blocks | Open question 28 (done, D99) |
 | XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles: options scope (done, D101); validate (done, D102); resolve (done, D103); notifications and `menuBadges` (done, D104); palette (done, D105); account enumeration (done, D106, D107) |
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts and live lazy stats (D110), D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
-| after owner confirmation | Owner-confirmed additive items (2026-12-07) | Open question 4 (`full`, `partial` masks), Q20 (`include=`), open question 1 (non-geographic numbers), open question 6 (list and progress widgets); open question 5 done (D110) |
-| after owner word | Breaking batch, scoped features | §3; open question 27; external identity providers |
+| XIT-216 | Breaking batch | §3: done (D112, 0.7.0-alpha.0) |
+| XIT-217, XIT-218, XIT-219, XIT-220 | Owner-confirmed additive items (2026-12-07) | Open question 4 (`full`, `partial` masks, XIT-217), open question 1 (non-geographic numbers, XIT-218), open question 6 (list and progress widgets, XIT-219), Q20 (`include=`, XIT-220); open question 5 done (D110) |
+| after owner word | Scoped features | Open question 27 (passkeys in 1.x, owner 2026-12-07); external identity providers |
 | last | Q15 freeze | After the SEC DSL work |

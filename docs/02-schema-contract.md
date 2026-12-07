@@ -27,8 +27,6 @@
   "title": "Бренди",
   "endpoint": "/_xk/table/admin.cars.brands", // дії, вибір, options
   "can": { "create": true, "update": true, "delete": false, "restore": false },
-  "createForm": { "form": "admin.cars.brand-modal-form", "mode": "modal" }, // застаріло (D80): modal-команда
-  "editForm":   { "form": "admin.cars.brand-modal-form", "mode": "modal" }, // застаріло (D80): row modal-команда
   "columns": [
     { "type": "id", "name": "id", "title": "ID", "sortable": true, "width": 1, "showRoute": null },
     { "type": "image", "name": "brand_logo", "thumbnail": "thumb" },
