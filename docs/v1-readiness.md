@@ -14,7 +14,6 @@ These decide what "1.x is compatible" means; the rest of the list depends on the
 | --- | --- | --- | --- |
 | Closed objects and minor releases | `docs/versioning.md` promises that a minor stays valid for consumers of the previous version, but payloads are closed objects: every additive decision so far (D64, D67, D75–D90) says servers send the new keys only to renderers pinned on that version, and no wire mechanism tells a server which version a renderer is pinned on. | Pick one for 1.x: (a) renderers ignore unknown keys in payloads (validation with `additionalProperties` relaxed for consumers, kept strict for producers' fixtures), or (b) a version header (`X-Xitekit-Version`) the renderer sends and the server honours. (a) is simpler and safer for rolling deploys. | **owner** |
 | "Behaviour to adopt" after 1.0 | `docs/versioning.md` defines this category for pre-releases only; new required access cases (SEC-1, SEC-2) and renderer behaviour changes (D87, D93) are in it. | Either every SEC case lands before 1.0, or a 1.x rule: new required cases and behaviour changes are minor releases with a changelog section, never patches. | **owner** |
-| `$v` against `SPEC_VERSION` | `common.schema.json#/$defs/schemaVersion` says breaking wire changes move to `$v: 2`; D57 and D68 broke without it. | Keep `$v: 1` through 1.x and reserve `$v: 2` for 2.0; reword the `schemaVersion` description in the breaking batch. | spec |
 | Data versions | `docs/fixtures.md` pins CLDR, ICU, libphonenumber and ISO 4217; `docs/versioning.md` counts a fixture expectation change as breaking and a patch may not change validation. | Amend the compatibility table: a data refresh of display strings is a minor with the existing skip-and-warn for mismatched versions; a change of validity (a currency's minor units, a phone range) stays breaking. | **owner** |
 | Release path | `docs/versioning.md` still describes a released 0.x line; schema `$id`s embed the version on `xitedev.github.io`. | Proposal: no 0.x, beta or rc release (today `docs/versioning.md` says dropping the suffix, `0.1.0`, is its own release); the next release without a suffix is `1.0.0`; publish the schemas at their `$id` URLs and never change a published file. | **owner** |
 
@@ -54,7 +53,6 @@ Each item rejects JSON that validates today. The proposal is one marked breaking
 | D90 | Stack child names unique among the table's cell names, checked where `table` and `table-data` travel together (`tableWidgetResponse`, Xitekit table pages, cases). |
 | `tags.suggestions` | Unique, non-empty, at most 255 (the field description says it is not machine-checked to avoid rejecting older fields). |
 | D77 | Record the decision to keep both detail layouts (`sections` + `widgets`, and `blocks`) in 1.x, or retire `sections`. |
-| `schemaVersion` | The description of `$v` (§1). |
 
 ## 4. Rules that hold only through review
 
@@ -111,7 +109,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | Number | Group | Items |
 | --- | --- | --- |
 | XIT-195 | Additive form and table protocol | Open questions 24 (D94) and 30 (D96): done |
-| XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule of §1; §5 document clean-up |
+| XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up |
 | XIT-198 | Additive widgets and blocks | Open question 28 (activity paging) |
 | XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles (options, resolve, validate, palette, notifications, `menuBadges`) and account enumeration |
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts, D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |

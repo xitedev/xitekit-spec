@@ -1,9 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.0-alpha.19] - 2026-12-07
+
+What `$v` means (D98) and created secrets (D97). No JSON changes validity.
 
 ### Changed
 
+- **D98** (XIT-197, 1.0 readiness): the `schemaVersion` description and `docs/02-schema-contract.md` §1.4: `$v` is `1` through every 0.x version and all of 1.x; `$v: 2` is reserved for a major from 2.0.0 on that changes the shape of payloads carrying `$v`. Fixture `form/invalid/version-2.json`.
 - **D97** (answers open question 26, XIT-197): created secrets stay one printable value per save answer in 1.0; multi-line material (PEM keys) is not covered and stays on the application's own page under `docs/security.md` §5. No schema change, no new behaviour.
 
 ## [0.6.0-alpha.18] - 2026-12-07
