@@ -270,6 +270,36 @@ export function dashboardProblems(page) {
   return problems;
 }
 
+/**
+ * D120: `included` has an entry for every row under each applied name and no other row keys;
+ * a to-many list names each related key once (keys compared as `String(key)`).
+ */
+export function includedProblems(data, includes) {
+  if (!data?.included || typeof data.included !== "object" || !Array.isArray(data.rows)) return [];
+  const problems = [];
+  const rowKeys = data.rows.map((row) => String(row?.key));
+  const refused = new Set((data.meta?.ignored ?? []).filter((entry) => entry?.param === "include").map((entry) => entry.value));
+  const order = (a, b) => (typeof a === typeof b ? (a < b ? -1 : a > b ? 1 : 0) : typeof a === "number" ? -1 : 1);
+  for (const [name, byRow] of Object.entries(data.included)) {
+    if (!byRow || typeof byRow !== "object") continue;
+    if (includes !== undefined && !(includes ?? []).includes(name)) problems.push(`included.${name}: not in the table's includes (D120)`);
+    if (refused.has(name)) problems.push(`included.${name}: also listed in meta.ignored (D120)`);
+    for (const key of rowKeys) if (!Object.hasOwn(byRow, key)) problems.push(`included.${name}: no entry for row ${key} (D120)`);
+    for (const key of Object.keys(byRow)) if (!rowKeys.includes(key)) problems.push(`included.${name}: ${key} is no row of this answer (D120)`);
+    const shapes = new Set(Object.values(byRow).filter((v) => v !== null).map((v) => (Array.isArray(v) ? "many" : "one")));
+    if (shapes.size > 1) problems.push(`included.${name}: mixes to-one and to-many entries (D120)`);
+    if (shapes.has("many") && Object.values(byRow).includes(null)) problems.push(`included.${name}: a to-many entry is a list, never null (D120)`);
+    for (const [key, related] of Object.entries(byRow)) {
+      if (!Array.isArray(related)) continue;
+      const seen = related.map((r) => String(r?.key));
+      if (new Set(seen).size !== seen.length) problems.push(`included.${name}.${key}: a related key occurs twice (D120)`);
+      const keys = related.map((r) => r?.key);
+      if (keys.some((k, i) => i > 0 && order(keys[i - 1], k) > 0)) problems.push(`included.${name}.${key}: related records are not ordered by key (D120)`);
+    }
+  }
+  return problems;
+}
+
 /** D119: money values of list items are at the currency scale (as stats, D19). */
 export function listProblems(where, list) {
   const items = Array.isArray(list?.items) ? list.items : [];

@@ -31,6 +31,7 @@ import {
   chartAxisProblems,
   chartProblems,
   listProblems,
+  includedProblems,
   progressProblems,
   paletteProblems,
   chromeProblems,
@@ -128,8 +129,9 @@ function payloadProblems(ref, value) {
     if (payload?.kind === "table") return tableProblems(payload);
     return [];
   }
-  if (ref === "dashboard#/$defs/tableWidgetResponse") return tableProblems(value?.table);
+  if (ref === "dashboard#/$defs/tableWidgetResponse") return [...tableProblems(value?.table), ...includedProblems(value?.data, value?.table?.includes ?? null)];
   if (ref === "table") return tableProblems(value);
+  if (ref === "table-data") return includedProblems(value);
   if (ref === "table#/$defs/reorderRequest") return reorderKeyProblems(value);
   if (ref === "command") return Array.isArray(value?.fields) ? secretInputProblems({ fields: value.fields }) : [];
   if (ref === "case-input") return caseInputProblems(value);

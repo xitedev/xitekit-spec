@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.8] - 2026-12-07
+
+Relation loading and `include=` (D120, XIT-220). Minor, additive.
+
+- **D120:** servers eager-load what declared columns need without client help; `table.includes` (up to 10 names) lets plain-JSON clients ask for related records with `include=`, answered in `table-data.included` (`relatedRow`, to-many capped at 100, related scope and masks apply); refused names in `meta.ignored`; tables without `includes` leave `include` to the application.
+
 ## [0.7.0-alpha.7] - 2026-12-07
 
 List and progress widgets (D119, XIT-219). Minor, additive.

@@ -892,7 +892,7 @@ mustFail("lib: SearchSpec rule dropped for tables (embedded tables included)", "
 }, "expected invalid, but passed: dashboard/invalid/embedded-table-search-allowlist.json");
 mustFail("validate: SearchSpec rule dropped for lazy table responses", "schema", ["scripts/validate.mjs"], () => {
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
-  writeFileSync(at("scripts/validate.mjs"), text.replace('if (ref === "dashboard#/$defs/tableWidgetResponse") return tableProblems(value?.table);', ""));
+  writeFileSync(at("scripts/validate.mjs"), text.replace("return [...tableProblems(value?.table), ...includedProblems(value?.data, value?.table?.includes ?? null)];", "return includedProblems(value?.data, value?.table?.includes ?? null);"));
 }, "expected invalid, but passed: dashboard/defs/tableWidgetResponse/invalid/search-normalize-undeclared.json");
 mustFail("lib: span rule dropped", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
@@ -1245,6 +1245,14 @@ mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(
   for (const block of page.blocks) delete block.span;
   page.blocks.find((block) => block.id === "history").span = 8;
 }), "block history: span 8 exceeds grid.cols 6 (D77)");
+// D120: included entries cover exactly the rows.
+const INCLUDED = "fixtures/table-data/valid/included.json";
+mustFail("D120: included misses a row", "schema", [INCLUDED], () => editJson(INCLUDED, (data) => {
+  delete data.included.brand["13"];
+}), "no entry for row 13");
+mustFail("D120: a related key twice", "schema", [INCLUDED], () => editJson(INCLUDED, (data) => {
+  data.included.models["12"][1].key = 4;
+}), "a related key occurs twice");
 // D119: list and progress widgets.
 const PROGRESS = "fixtures/dashboard/defs/progress/valid/integers.json";
 mustFail("D119: progress value over max", "schema", [PROGRESS], () => editJson(PROGRESS, (w) => {
