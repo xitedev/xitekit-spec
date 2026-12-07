@@ -1219,6 +1219,27 @@ function lintReorderBadBody(where, request, actorName, protocol) {
   }
 }
 /**
+ * D52 (3), D93 (XIT-251 d): a table declared without `reorder` (no `sortableRows`) has no reorder
+ * endpoint: a JSON `POST {endpoint}/reorder` answers 404 to every actor, before any ability check.
+ * A 400 for a malformed body (D52 (2)) is left to lintReorderBadBody. The required case
+ * `access/scoping` must send such a request.
+ */
+function lintReorderAbsent(where, input, request, actorName, protocol) {
+  const table = input.table;
+  if (!table?.endpoint || table.reorder) return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  let sent = false;
+  for (const step of request.steps) {
+    if (step.method !== "POST" || pathOf(step.url) !== `${table.endpoint}/reorder` || !sendsXitekit(step)) continue;
+    const answer = answers.get(step.id);
+    if (!answer || answer.status === 400) continue;
+    sent = true;
+    if (answer.status !== 404) fail(where, `step ${step.id}: a table without sortableRows has no reorder endpoint, so it answers 404 to ${actorName}, not ${answer.status} (D52 (3), D93)`);
+  }
+  if (!sent && where.includes("access/scoping/")) fail(where, `the required case sends no POST ${table.endpoint}/reorder for ${actorName}: a table without sortableRows must answer it 404 (D52 (3), D93)`);
+}
+
+/**
  * D26: a 429 always carries exactly `{message}` (`common.schema.json#/$defs/errorBody`). A step
  * without a body expects that shape; a step with a body names no other schema and no body file.
  */
@@ -2445,6 +2466,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
+    lintReorderAbsent(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintTableVisits(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintBlankFilters(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);

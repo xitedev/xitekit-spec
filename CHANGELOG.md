@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.13] - 2026-12-07
+
+SEC-1 remainder cases, part 2 (XIT-251). Fixtures and a `check:cases` lint; no schema change.
+
+- **XIT-251 d:** `access/scoping` pins that a table without `sortableRows` answers `404` to `POST {endpoint}/reorder` for every actor (D52 (3), D93).
+
 ## [0.7.0-alpha.12] - 2026-12-07
 
 SEC-1 remainder cases, part 1 (XIT-251). Minor, additive (case schemas only).

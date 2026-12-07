@@ -1245,6 +1245,14 @@ mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(
   for (const block of page.blocks) delete block.span;
   page.blocks.find((block) => block.id === "history").span = 8;
 }), "block history: span 8 exceeds grid.cols 6 (D77)");
+// XIT-251 d: a table without sortableRows has no reorder endpoint (D52 (3), D93).
+const SCOPING_ADMIN_D = "fixtures/access/scoping/expected.admin.protocol.json";
+mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOPING_ADMIN_D], () => editJson(SCOPING_ADMIN_D, (protocol) => {
+  protocol.steps.find((s) => s.id === "reorder").status = 204;
+}), "has no reorder endpoint");
+mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
+  request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
+}), "sends no POST");
 // XIT-251 f: dashboard page commands (D100).
 const DWC = "fixtures/access/dashboard-widgets/";
 mustFail("D100: a command shown without its ability", "cases", [`${DWC}expected.readonly.schema.json`], () => editJson(`${DWC}expected.readonly.schema.json`, (page) => {

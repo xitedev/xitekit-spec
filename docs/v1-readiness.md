@@ -62,7 +62,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | Phone accounts (D109: one answer per number, code rules, silent per-number limits) | **Done**: D111, required case `access/phone-enumeration` (answers, codes sent, per-number limits); timing, number changes, per-prefix budgets and SMS content stay review-only. |
 | Detail blocks (D77), charts (D78, including figure scope and refresh), relation counters and related-table links (D90) | Case: needs `subject: "detail"` and chart answers in the DSL (SEC-1). |
 | Run progress and channel authorization (D82), the generate endpoint (D81) | Case: plain-JSON steps with `leaks` (SEC-1). |
-| Widget and page reorder (D92, D93): a widget table's own endpoint, a page table without `sortableRows` (404) | Case (SEC-1). |
+| Widget and page reorder (D92, D93): a widget table's own endpoint (pending); a page table without `sortableRows` (404) is pinned by the required case `access/scoping` (XIT-251) | Case (SEC-1). |
 | D93 default order of `sortableRows` tables on real servers; the renderer's default-order and on-screen-keys rule | Server half: a case with a table `GET` without `sort`; renderer half: review-only (accepted). |
 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; upload and media access; child-form handles | SEC-2: fixtures, multipart steps, `X-Xitekit-Parent` steps. |
 | D91 remainder: `no-store` on two-factor answers, remember-device cookie attributes, concurrent recovery-code use, a successful confirm or disable, the challenge page title | Header pinning (D47) and a "server-generated value" factor in the DSL; concurrency and the title stay review-only (accepted). |
