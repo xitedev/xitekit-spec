@@ -62,6 +62,7 @@
   "form.validation.min_value": "ველი „{attribute}“ უნდა იყოს მინიმუმ {min}.",
   "form.validation.numeric": "ველი „{attribute}“ უნდა იყოს რიცხვი.",
   "form.validation.required": "ველი „{attribute}“ სავალდებულოა.",
+  "form.validation.upload_invalid": "ატვირთული ფაილი აღარ არის ხელმისაწვდომი. ატვირთეთ ხელახლა.",
   "form.validation.url": "ველი „{attribute}“ უნდა იყოს სწორი ბმული.",
   "table.filter.invalid": "{filter}: არასწორი მნიშვნელობა.",
   "ui.a11y.breadcrumbs": "ნავიგაციის ჯაჭვი",

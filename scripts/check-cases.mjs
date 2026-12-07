@@ -41,6 +41,7 @@ const REQUIRED_ACCESS_CASES = [
   "two-factor-no-bypass",
   "two-factor-settings-actions",
   "two-factor-throttle",
+  "upload-token",
 ];
 // A leaked digit run must be longer than any mask `keep`, so the mask itself never matches.
 const MIN_LEAK_DIGITS = 7;
@@ -817,6 +818,123 @@ function lintGenerate(where, dir, input, request, actorName, actor, protocol, ma
   }
   const missing = [...new Set(need)].filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the generate case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D81)`);
+}
+
+const UPLOAD_KINDS = { png: "image/png", text: "text/plain", "svg-script": "image/svg+xml", html: "text/html" };
+/**
+ * D69, D128: `POST {endpoint}/upload/{name}` answers 400 first, 404 for an unknown or hidden field,
+ * 403 without `save` or for a readonly field, 422 under the name for a detected type outside
+ * `accept`, else 201 `{token, name, mime, size}` with no-store. A save attaches a token only once,
+ * in the login session that uploaded it; every other token gets the same catalogued 422.
+ */
+function lintUpload(where, dir, input, request, actorName, actor, protocol, manifest) {
+  const form = input.form;
+  const files = (form?.fields ?? []).filter((f) => f.type === "file");
+  if (manifest?.id === "access/upload-token" && (files.length === 0 || !input.resource)) fail(where, "the required case access/upload-token declares a form with a file field and a resource (D128)");
+  if (files.length === 0) return;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const fieldOf = (name) => (form.fields ?? []).find((f) => f.name === name);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const uploadPrefix = `${form.endpoint}/upload/`;
+  const savePrefix = `${form.endpoint}/`;
+  const cache = (answer) => Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
+  const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const issued = new Map();
+  const consumed = new Set();
+  const seen = new Set();
+  let session = 0;
+  for (const step of request.steps) {
+    if (step.restart) session += 1;
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    const path = pathOf(step.url);
+    const expect = (ok, what, tag) => {
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D69, D128)`);
+      seen.add(tag);
+    };
+    if (step.method === "POST" && path.startsWith(uploadPrefix)) {
+      const name = decodeURIComponent(path.slice(uploadPrefix.length));
+      const field = fieldOf(name);
+      if (!sendsXitekit(step)) {
+        expect(answer.status === 400, "400 first (D24)", "upload-400");
+        continue;
+      }
+      if (!field || field.type !== "file" || !has(field.see)) {
+        expect(answer.status === 404 && bare(answer), "a bare 404 (unknown or hidden field, D69 item 2)", "upload-404");
+        continue;
+      }
+      if (!has(form.save) || !has(field.update)) {
+        expect(answer.status === 403 && bare(answer), `a bare 403 (${has(form.save) ? "readonly field" : `no ${form.save}`}, D69 item 2)`, "upload-403");
+        continue;
+      }
+      const parts = step.multipart?.parts ?? [];
+      if (parts.length !== 1 || parts[0].name !== "file") {
+        fail(where, `step ${step.id}: the upload oracle models one part named file (D69 item 1)`);
+        continue;
+      }
+      const [part] = parts;
+      const detected = UPLOAD_KINDS[part.kind];
+      const accepted = (field.accept ?? ["*/*"]).some((a) => a === detected || a === "*/*" || (a.endsWith("/*") && detected.startsWith(a.slice(0, -1))));
+      if (!accepted) {
+        const keys = Object.keys(answer.body?.errors ?? {});
+        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && keys.length === 1 && keys[0] === name, `422 under ${name} (detected ${detected} is outside accept, D69 item 3)`, "upload-422-type");
+        continue;
+      }
+      const size = part.size ?? { png: 70, text: 23, "svg-script": 72, html: 41 }[part.kind];
+      const want = { token: answer.body?.token, name: part.filename, mime: detected, size };
+      const captures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === "/token");
+      expect(answer.status === 201 && answer.schema === "upload.schema.json" && canonical(answer.body) === canonical(want) && canonical(answer.ignore ?? []) === canonical(["/token"]) && cache(answer) === "no-store" && captures.length === 1, `201 ${JSON.stringify({ ...want, token: "…" })} with /token ignored and captured, and Cache-Control: no-store (D128)`, "upload-201");
+      for (const [var_] of captures) {
+        issued.set(var_, { session, field: name });
+        consumed.delete(var_);
+      }
+      continue;
+    }
+    const saving = (step.method === "PUT" && path.startsWith(savePrefix) && !path.slice(savePrefix.length).includes("/")) || (step.method === "POST" && path === form.endpoint);
+    if (!saving) continue;
+    const tokens = files.flatMap((f) => {
+      const v = step.body?.values?.[f.name];
+      return v && typeof v === "object" && !Array.isArray(v) && typeof v.token === "string" ? [[f, v.token]] : [];
+    });
+    if (tokens.length !== 1) continue;
+    const [[field, token]] = tokens;
+    if (!sendsXitekit(step)) {
+      expect(answer.status === 400, "400 first (D24)", "save-400");
+      continue;
+    }
+    const key = step.method === "PUT" ? decodeURIComponent(path.slice(savePrefix.length)) : undefined;
+    const record = key === undefined ? { inScope: true } : recordOf(db, input, actor, /^\d+$/.test(key) ? Number(key) : key);
+    if (!record.inScope) continue;
+    if (!has(form.save)) {
+      expect(answer.status === 403 && bare(answer), `a bare 403 (no ${form.save})`, "save-403");
+      continue;
+    }
+    const saved = answer.status === 200 && answer.schema === "form.schema.json#/$defs/saveResponse";
+    if (!has(field.see) || !has(field.update)) {
+      expect(saved, "200 with the file value ignored (readonly field, D69 item 10)", "save-ignored");
+      continue;
+    }
+    const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(token);
+    const var_ = whole?.[1];
+    const cause = !var_ || !issued.has(var_) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(token) ? "forged" : "malformed") : consumed.has(var_) ? "reused" : issued.get(var_).session !== session ? "session" : issued.get(var_).field !== field.name ? "field" : undefined;
+    if (!cause) {
+      consumed.add(var_);
+      expect(saved, "200 (the first save attaches its token, D69 item 5)", "save-attached");
+      continue;
+    }
+    const message = EN["form.validation.upload_invalid"];
+    expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.ignore === undefined && canonical(answer.body) === canonical({ errors: { [field.name]: [message] } }), `422 {errors: {${field.name}: [form.validation.upload_invalid]}} (a ${cause} token, D69 item 8, D128)`, `save-422-${cause}`);
+  }
+  db.close();
+  const need = ["upload-400", "upload-404"];
+  const writer = files.some((f) => has(form.save) && has(f.see) && has(f.update));
+  if (!has(form.save)) need.push("upload-403", "save-403");
+  else if (!writer) need.push(...(files.some((f) => has(f.see)) ? ["upload-403"] : []), "save-ignored");
+  else need.push("upload-201", "upload-422-type", "save-attached", "save-422-reused", "save-422-forged", "save-422-malformed", "save-422-session");
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the upload case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D128)`);
 }
 
 function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
@@ -2856,6 +2974,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintOptions(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintValidate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.21/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.22/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -614,6 +614,16 @@
           "type": "array",
           "items": {
             "$ref": "common.schema.json#/$defs/name"
+          }
+        },
+        "accept": {
+          "description": "D128: the types a `file` field accepts, as `type/subtype` or `type/*` (the field's `accept`, D69 item 3). The upload oracle detects the type of a synthetic part from its `kind` (`png` image/png, `text` text/plain, `svg-script` image/svg+xml, `html` text/html), never from the declared `mime` or file name.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9.+-]+/([a-z0-9.+-]+|\\*)$"
           }
         },
         "source": {

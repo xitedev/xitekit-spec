@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.22] - 2026-12-07
+
+SEC-2 cases, part 2 (XIT-252). Minor, additive (catalog key, case schema, required case).
+
+- **D128:** every upload token a save cannot use gets `422` with the new catalog key `form.validation.upload_invalid` (en, uk, ru, ka), the same body whatever the cause; the upload answer carries `no-store` and a conforming server fills `name`, `mime` and `size`. Case input form field `accept`. New required case `access/upload-token`: upload access order (`400`, `404`, `403`), type detected from content, one attach per token, reused, forged, malformed and other-session tokens refused alike, a readonly file field ignored on save.
+
 ## [0.7.0-alpha.21] - 2026-12-07
 
 SEC-2 cases, part 1 (XIT-252). Fixtures only; no schema change.

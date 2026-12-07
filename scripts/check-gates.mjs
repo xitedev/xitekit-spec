@@ -1253,6 +1253,54 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-252 part 2: upload tokens (D69, D128).
+const UT = "fixtures/access/upload-token/";
+mustFail("D128: a reused upload token attaches again", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "save-reused"), { status: 200, schema: "form.schema.json#/$defs/saveResponse", body: { model: { key: 2, label: "Beta Gadget", updatedAt: "2026-12-04T12:00:00Z" }, status: "updated" } });
+}), "a reused token");
+mustFail("D128: a token from an earlier login session attaches", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "save-new-session"), { status: 200, schema: "form.schema.json#/$defs/saveResponse", body: { model: { key: 2, label: "Beta Gadget", updatedAt: "2026-12-04T12:00:00Z" }, status: "updated" } });
+}), "a session token");
+mustFail("D128: a forged token gets its own message", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "save-forged").body.errors.photo = ["The token is malformed."];
+}), "a forged token");
+mustFail("D128: an upload answer without no-store", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "upload").headers;
+}), "no-store");
+mustFail("D69: the declared mime is trusted over the content", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {
+  const ok = protocol.steps.find((s) => s.id === "upload");
+  Object.assign(protocol.steps.find((s) => s.id === "upload-svg-as-png"), { status: 201, schema: ok.schema, body: ok.body, ignore: ok.ignore, headers: ok.headers });
+}), "outside accept");
+mustFail("D128: an upload answer without size", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "upload").body.size;
+}), "with /token ignored");
+mustFail("D128: a malformed token gets its own answer", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "save-malformed"), { status: 400 });
+}), "a malformed token");
+mustFail("D69: an unknown upload field answered", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "upload-unknown-field").status = 403;
+}), "unknown or hidden field");
+mustFail("D69: a readonly file field answers 404 on upload", "cases", [`${UT}expected.manager.protocol.json`], () => editJson(`${UT}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "upload").status = 404;
+}), "readonly field");
+mustFail("D69: an upload without the save ability answered", "cases", [`${UT}expected.readonly.protocol.json`], () => editJson(`${UT}expected.readonly.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "upload").status = 201;
+}), "bare 403");
+mustFail("D69: upload answered without X-Xitekit", "cases", [`${UT}expected.readonly.protocol.json`], () => editJson(`${UT}expected.readonly.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "upload-no-header").status = 403;
+}), "400 first");
+mustFail("D69: a readonly file field refuses a save", "cases", [`${UT}expected.manager.protocol.json`], () => editJson(`${UT}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "save-forged"), { status: 422, schema: "validation-error.schema.json", body: { errors: { photo: ["The uploaded file is no longer available. Upload it again."] } } });
+}), "value ignored");
+mustFail("D128: the case drops its session outcome", "cases", [`${UT}request.json`, `${UT}expected.admin.protocol.json`, `${UT}expected.manager.protocol.json`, `${UT}expected.readonly.protocol.json`], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${UT}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "save-new-session" && s.id !== "upload-second");
+    if (doc.vars) delete doc.vars.second;
+  });
+}, "missing [\"save-422-session\"]");
+mustFail("D128: upload-token directory deleted", "cases", ["fixtures/access/upload-token"], () => {
+  rmSync(at("fixtures/access/upload-token"), { recursive: true });
+}, "required access case is missing");
 // XIT-252 part 1: leaks in the older access cases (SEC-2).
 mustFail("SEC-2: another team's row in action-per-row-policy", "cases", ["fixtures/access/action-per-row-policy/expected.manager.rows.json"], () => editJson("fixtures/access/action-per-row-policy/expected.manager.rows.json", (data) => {
   data.rows[0].cells.name.v = "Gamma Tool";
