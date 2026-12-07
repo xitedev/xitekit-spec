@@ -35,6 +35,7 @@ const REQUIRED_ACCESS_CASES = [
   "rate-limited-submit",
   "scoping",
   "security-headers",
+  "signed-media",
   "table-query-rules",
   "validate-scope",
   "two-factor-attempt-cap",
@@ -964,11 +965,11 @@ const MEDIA_CSP = "sandbox; default-src 'none'";
 function lintMedia(where, dir, input, request, actorName, actor, protocol, manifest) {
   const media = input.media;
   if (manifest?.id === "access/media-access" && (manifest.subject !== "media" || !media || !input.scope?.where?.length)) fail(where, "the media case has subject media and declares media and a scope (D130)");
-  if (media && manifest?.subject !== "media") fail(where, "input.json media belongs to subject \"media\" (D130)");
+  if (media && !media.signed && manifest?.subject !== "media") fail(where, "input.json media belongs to subject \"media\" (D130)");
   for (const answer of protocol.steps) {
     if (answer.file && (answer.status !== 200 || answer.body !== undefined || answer.bodyFile !== undefined || answer.schema !== undefined)) fail(where, `step ${answer.id}: file is only on a 200 step without body, bodyFile or schema (D130)`);
   }
-  if (!media) return;
+  if (!media || media.signed) return;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const [head, tail] = media.url.split("{id}");
@@ -1024,6 +1025,124 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   if (manifest?.id === "access/media-access" && actorName === manifest.actors.at(-1)) {
     const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D130)`);
+  }
+}
+
+const signedSeen = new Map();
+const SIGNED_ALTERED = ["values", "truncate", "append", "repeat"];
+/**
+ * D134: with `media.signed` the form load lists the record's media in `media.field` `existing`,
+ * each with a signed URL (ignored, captured, `no-store` on the load); the URL serves the file with
+ * the D130 headers and `Referrer-Policy: no-referrer` only to the login session it was issued in,
+ * within `ttlMinutes`, unaltered and unspliced; every other use is the same bare `404` with
+ * `no-store`, and an actor without `see` gets no URL. An altered, spliced or cookieless step counts
+ * only when the URL would otherwise still serve, so each refusal has one cause.
+ */
+function lintSignedMedia(where, dir, input, request, actorName, actor, protocol, files, manifest) {
+  const vars = request.vars ?? {};
+  for (const step of request.steps) {
+    if ((step.tamper || step.queryFrom || step.anonymous) && !/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url)) fail(where, `step ${step.id}: tamper, queryFrom and anonymous are only on a step whose url is one placeholder (D134)`);
+    if (step.queryFrom && !Object.hasOwn(vars, step.queryFrom)) fail(where, `step ${step.id}: queryFrom ${step.queryFrom} is not declared in vars (D134)`);
+  }
+  const media = input.media;
+  if (manifest?.id === "access/signed-media" && (manifest.subject !== "form" || !media?.signed || !input.form || !input.scope?.where?.length)) fail(where, "the signed media case has subject form and declares a form, media with signed and a scope (D134)");
+  if (!media?.signed) {
+    if (request.steps.some((s) => s.tamper || s.queryFrom || s.anonymous)) fail(where, "tamper, queryFrom and anonymous belong to cases with media.signed (D134)");
+    return;
+  }
+  const form = input.form;
+  const field = (form?.fields ?? []).find((f) => f.name === media.field);
+  if (manifest?.subject !== "form" || !field || !["file", "media_gallery"].includes(field.type)) {
+    fail(where, "media.signed belongs to subject form, and media.field names a file or media_gallery field of the form (D134)");
+    return;
+  }
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const sees = has(field.see) && has(media.see);
+  const ttl = media.signed.ttlMinutes * 60;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const times = stepTimes(where, manifest.clock, request);
+  const noStore = (answer) => Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1] === "no-store";
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const rows = db.prepare(`SELECT * FROM "${media.table}" ORDER BY id`).all();
+  const issued = new Map();
+  const seen = new Set();
+  let session = 0;
+  request.steps.forEach((step, index) => {
+    if (step.restart) session += 1;
+    const answer = answers.get(step.id);
+    if (!answer) return;
+    const expect = (ok, what, tag) => {
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D134)`);
+      seen.add(tag);
+    };
+    const path = pathOf(step.url);
+    if (step.method === "GET" && path === form.endpoint && answer.status === 200) {
+      const key = step.url.includes("?") ? new URLSearchParams(step.url.slice(step.url.indexOf("?") + 1)).get("key") : null;
+      const record = key === null ? { inScope: false } : recordOf(db, input, actor, key);
+      const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+      const at = (body?.fields ?? []).findIndex((f) => f.name === field.name);
+      if (!sees) {
+        expect(at === -1, `no ${field.name} field and no media URL (without see)`, "no-url");
+        return;
+      }
+      const mine = rows.filter((r) => record.inScope && String(r[media.foreignKey]) === String(record.row?.[input.resource.key]));
+      const want = mine.map((r) => ({ id: r.id, mime: r.mime, name: r.name }));
+      const existing = at === -1 ? undefined : body.fields[at].existing;
+      const got = (existing ?? []).map(({ url, ...rest }) => rest);
+      const urls = (existing ?? []).map((m, j) => `/fields/${at}/existing/${j}/url`);
+      expect(at !== -1 && canonical(got) === canonical(want) && (existing ?? []).every((m) => typeof m.url === "string") && urls.every((p) => (answer.ignore ?? []).includes(p)) && (want.length === 0 || noStore(answer)), `${field.name} existing ${JSON.stringify(want)} with every url ignored, and Cache-Control: no-store on an answer that carries signed URLs`, "url");
+      for (const [name, from] of Object.entries(answer.capture ?? {})) {
+        const j = urls.indexOf(from);
+        if (j !== -1) issued.set(name, { row: mine[j], session, time: times[index] });
+      }
+      return;
+    }
+    const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(step.url);
+    if (!whole || step.method !== "GET") return;
+    if (sendsXitekit(step)) fail(where, `step ${step.id}: a media step sets headers without X-Xitekit, as an <img> or a download link does (D130)`);
+    const grant = issued.get(whole[1]);
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
+    const refused = (cause) => expect(answer.status === 404 && bare && noStore(answer), `a bare 404 with Cache-Control: no-store (${cause})`, `404-${cause}`);
+    if (!grant) return refused("unissued");
+    const live = grant.session === session && times[index] < grant.time + ttl;
+    const changes = [step.tamper, step.queryFrom, step.anonymous].filter((v) => v !== undefined).length;
+    if (changes > 1) fail(where, `step ${step.id}: one of tamper, queryFrom and anonymous per step, so the refusal has one cause (D134)`);
+    const altered = step.tamper ? step.tamper : step.queryFrom ? "spliced" : step.anonymous ? "guest" : undefined;
+    if (altered) {
+      if (!live) fail(where, `step ${step.id}: a ${altered} step uses a URL that would be refused anyway (another login session or expired); the refusal must have one cause (D134)`);
+      if (step.queryFrom) {
+        const other = issued.get(step.queryFrom);
+        if (!other || other.row.id === grant.row.id || other.session !== session || times[index] >= other.time + ttl) fail(where, `step ${step.id}: queryFrom names a live URL of another media captured by ${actorName} in this login session (D134)`);
+      }
+      return refused(altered);
+    }
+    if (grant.session !== session) {
+      if (times[index] >= grant.time + ttl) fail(where, `step ${step.id}: a URL of another login session that has also expired; the refusal must have one cause (D134)`);
+      return refused("session");
+    }
+    if (times[index] >= grant.time + ttl) {
+      if (times[index] < grant.time + ttl + 60) seen.add("expired-near");
+      return refused("expired");
+    }
+    if (times[index] >= grant.time + ttl - 60) seen.add("late");
+    if (grant.time > times[0]) seen.add("issued-later");
+    const row = grant.row;
+    const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const inline = INLINE_MEDIA.has(row.mime);
+    const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
+    expect(answer.status === 200 && answer.file?.kind === row.kind && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && headers["referrer-policy"] === "no-referrer" && disposition, `200 with the stored ${row.kind} file and the D130 headers plus Referrer-Policy: no-referrer${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}`, inline ? "200-inline" : "200-attachment");
+  });
+  db.close();
+  const need = sees ? ["url", "200-inline", "200-attachment", ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later"] : ["no-url", "404-unissued"];
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after ttlMinutes, count as late, issued-later and expired-near, D134)`);
+  const caseSeen = signedSeen.get(dir) ?? new Set();
+  signedSeen.set(dir, caseSeen);
+  for (const tag of seen) caseSeen.add(tag);
+  if (manifest?.id === "access/signed-media" && actorName === manifest.actors.at(-1)) {
+    const absent = ["200-inline", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "no-url", "404-unissued"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the signed media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D134)`);
   }
 }
 
@@ -2888,8 +3007,8 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (manifest.subject === "auth") fail(where, "an auth case declares auth in input.json");
     if (manifest.session !== undefined) fail(where, `session belongs to subject "auth" cases (D91)`);
     for (const step of request.steps) {
-      if (step.at !== undefined || step.factor !== undefined) {
-        fail(where, `step ${step.id}: at and factor belong to subject "auth" cases (D91)`);
+      if ((step.at !== undefined && !input?.media?.signed) || step.factor !== undefined) {
+        fail(where, `step ${step.id}: at and factor belong to subject "auth" cases (D91), at also to signed media (D134)`);
       }
     }
     return;
@@ -3307,6 +3426,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSecurityHeaders(`${where}/expected.${actor}.protocol.json`, request, actor, protocol, manifest);
     lintSaveLock(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintRuns(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);

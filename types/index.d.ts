@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.28. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.29. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1070,13 +1070,25 @@ export type CaseRequestStep = {
     [k: string]: unknown | undefined;
   };
   /**
-   * Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step).
+   * Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step). Outside `subject: "auth"` only in cases with `media.signed` (D134).
    */
   at?: number;
   /**
    * Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2). D126: outside `subject: "auth"` the runner drops every cookie (persistent ones too), leaves the old server session alive (not logged out), and signs the same actor in again through its test adapter, so the next steps run in a new login session of the same actor (tests binding to the login session: upload tokens, handles, cursors). Captured values survive a restart.
    */
   restart?: true;
+  /**
+   * D134: the runner alters the substituted signed URL (its grant is in the query) before sending it, working on the raw query text (not percent-decoded; a parameter without `=` has an empty value; parameters are joined with `&`). `values`: the step is sent once per query parameter, with the first character of that parameter's value changed (a digit to the next digit, 9 to 0; a letter to the next letter of the same case, z to a; anything else, or an empty value, to `0`); `truncate`: the last character is dropped; `append`: `&x=1` is added; `repeat`: the step is sent three times per query parameter: with a changed copy of it (changed as for `values`) added at the end, with that copy put before the original, and with an exact copy added at the end. Every request of the step must get the expected answer. One of `tamper`, `queryFrom` and `anonymous` per step, only on a step whose `url` is exactly one placeholder, in a case with `media.signed`.
+   */
+  tamper?: "values" | "truncate" | "append" | "repeat";
+  /**
+   * D134: the runner sends the path of the substituted URL with the query of the placeholder named here (another media's signed URL), so a signature that does not cover the path is caught. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`.
+   */
+  queryFrom?: string;
+  /**
+   * D134: the runner sends this step without any cookie (a URL that leaked from a log, history or proxy), and the login session stays as it was for the next steps. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`.
+   */
+  anonymous?: true;
   factor?: CaseFactor;
   /**
    * D106, `subject: "auth"` cases only: this step is the unknown-account twin of the earlier step named here, a `POST` submit of `auth.login`, `auth.forgot`, `auth.register` (D107) or `auth.reset` or the Inertia visit that follows one. A twin submit has the same method, URL and headers and a body that differs only in `values.email`; a twin visit opens the same redirect. Both run in the same guest session, which the runner keeps (cookies, CSRF token); the test adapter lifts the D26 submit limits for the case (not a per-account resend limit, which must answer like a success), and a run whose limits cannot be lifted fails. Besides comparing each answer with its expected step, the runner compares the two actual answers with each other after replacing, in the unknown twin's answer, every string exactly equal to its email (for a visit, the email of the submit before it) by the known email, case-sensitively: for submits the status, `Location` and whole body; for visits the status, `component`, `url`, `props.errors`, `props.schema` and `props.xk.notify` without toast `id`s. On pair visits it also checks that `props.errors` is exactly `{email: <catalog text>}` after a login or reset pair and `props.xk.notify` exactly one `success` toast with the `auth.forgot.sent` text after a forgot pair (`auth.register.sent` after an accepted sign-up pair; `{password: <catalog text>}` errors after a refused one). `Set-Cookie` and other headers are not compared. Any difference is an account-enumeration failure.
@@ -4744,7 +4756,7 @@ export interface BulkRunProgress {
   finished: boolean;
 }
 /**
- * D130 (`subject: "media"`): stored files of the case resource, served by `GET <url>` with `{id}` the media id, outside `/_xk/` (an `<img>` or a download link cannot send `X-Xitekit`). The seed `table` has the columns `id`, `<foreignKey>` (the record key), `name` (an ASCII file name without `"` or `\`), `mime` and `kind` (the synthetic file the test adapter stores, D126). A media is served only when its record is inside the actor's scope and the actor holds `see`; every other id, unknown ones included, is the same bare `404`.
+ * D130 (`subject: "media"`): stored files of the case resource, served by `GET <url>` with `{id}` the media id, outside `/_xk/` (an `<img>` or a download link cannot send `X-Xitekit`). The seed `table` has the columns `id`, `<foreignKey>` (the record key), `name` (an ASCII file name without `"` or `\`), `mime` and `kind` (the synthetic file the test adapter stores, D126). A media is served only when its record is inside the actor's scope and the actor holds `see`; every other id, unknown ones included, is the same bare `404`. D134: with `signed` the case is a form case (`subject: "form"`): the form load lists the record's media in the `existing` of `field` (a `file` or `media_gallery` field) as `{id, name, mime, url}` in id order, with no value for that field (D69 item 7) and `Cache-Control: no-store`, and `url` is a signed URL of at most `ttlMinutes` minutes, bound to the media and the login session, that serves the file like the endpoint above plus `Referrer-Policy: no-referrer`; the test adapter issues it with the server's own signer as a local path outside `/_xk/` whose path names the media and whose query carries the grant.
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "media".
@@ -4754,6 +4766,10 @@ export interface CaseMedia {
   foreignKey: Name;
   url: string;
   see?: string;
+  field?: Name;
+  signed?: {
+    ttlMinutes: number;
+  };
 }
 /**
  * D77, D99 detail page of `resource` with one activity block (XIT-251 a). The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).

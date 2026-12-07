@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.29] - 2026-12-07
+
+SEC-3 cases, part 2 (XIT-253). Minor, additive (case schemas, required case).
+
+- **D134 (owner):** signed media URLs live at most 15 minutes, carry an HMAC over the whole URL and the login session, are re-checked like the media endpoint and served with the D130 headers plus `Referrer-Policy: no-referrer`, appear only in `no-store` answers, are never logged, and every refusal is one bare `404` with `no-store`; an edge host conforms only same-site and session-bound. Case input `media.field` and `media.signed {ttlMinutes}`, request steps `tamper` (`values`, `truncate`, `append`, `repeat`), `queryFrom`, `anonymous` and `at` (signed-media cases), new required case `access/signed-media`.
+
 ## [0.7.0-alpha.28] - 2026-12-07
 
 SEC-3 cases, part 1 (XIT-253). Minor, additive (case schemas, required case).

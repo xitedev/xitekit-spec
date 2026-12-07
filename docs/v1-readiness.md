@@ -76,7 +76,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | `docs/security.md` §8 renderer duties (no persistence of handles, escaping, fail closed) | Renderer tests in xitekit-vue; review-only here (accepted). |
 | D51 renderer MUST NOT render a form whose input names repeat (`docs/fixtures.md`) | Renderer test in xitekit-vue; review-only here (accepted). |
 | D115 renderer duties: ignore unknown keys outside commands, drop commands with unknown keys, placeholder for unknown types, fail closed on an unknown field type | Renderer tests in xitekit-vue against the consumer fixtures; review-only here (accepted). |
-| SEC-3: response headers, history keys, CORS, the one-time secret dialog, signed media URLs | Package work; the spec side is a header case once runners compare headers. |
+| SEC-3: response headers, history keys, CORS, the one-time secret dialog, signed media URLs | Spec cases `access/security-headers` (D133) and `access/signed-media` (D134); the rest is package work. |
 
 ## 5. Conformance, tooling and documents
 

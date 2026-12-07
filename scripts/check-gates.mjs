@@ -1253,6 +1253,48 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-253 part 2: signed media URLs (D134).
+const SM = "fixtures/access/signed-media/";
+const smStep = (file, id, change) => editJson(`${SM}${file}`, (protocol) => change(protocol.steps.find((s) => s.id === id)));
+const smOk = { status: 200, file: { kind: "png" }, headers: { "Access-Control-Allow-Origin": null, "Cache-Control": "no-store", "Content-Security-Policy": "sandbox; default-src 'none'", "Content-Type": "image/png", "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" } };
+mustFail("D134: an altered signed URL serves the file", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-values", (s) => Object.assign(s, smOk)), "(values)");
+mustFail("D134: a signed URL works after a new sign-in", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-new-session", (s) => Object.assign(s, smOk)), "(session)");
+mustFail("D134: a signed URL works past its lifetime", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-expired", (s) => Object.assign(s, smOk)), "(expired)");
+mustFail("D134: a never-issued URL serves the file", "cases", [`${SM}expected.readonly.protocol.json`], () => smStep("expected.readonly.protocol.json", "signed-png", (s) => Object.assign(s, smOk)), "(unissued)");
+mustFail("D134: a signed URL dies before its lifetime", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-late", (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; s.status = 404; }), "200 with the stored png file");
+mustFail("D134: a signed answer without no-referrer", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-png", (s) => { delete s.headers["Referrer-Policy"]; }), "Referrer-Policy: no-referrer");
+mustFail("D134: a signed SVG served inline", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-svg", (s) => { delete s.headers["Content-Disposition"]; }), "attachment");
+mustFail("D134: an actor without see gets a URL", "cases", [`${SM}expected.readonly.schema.json`], () => editJson(`${SM}expected.readonly.schema.json`, (form) => {
+  form.fields.push({ existing: [{ id: 1, mime: "image/png", name: "photo.png", url: "/media/signed" }], label: "Photos", name: "gallery", readonly: true, type: "media_gallery" });
+}), "no gallery field");
+mustFail("D134: a signed URL compared instead of ignored", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "open", (s) => { s.ignore = s.ignore.slice(0, 1); }), "every url ignored");
+mustFail("D134: another record's media listed", "cases", [`${SM}expected.manager.schema.json`], () => editJson(`${SM}expected.manager.schema.json`, (form) => {
+  form.fields[1].existing.push({ id: 2, mime: "image/png", name: "gamma.png", url: "/media/signed" });
+}), "existing");
+mustFail("D134: the expired step a day late", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-expired").at = 86400; }), "expired-near");
+mustFail("D134: tamper on a fixed URL", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-values").url = "/media/1"; }), "are only on a step whose url is one placeholder");
+mustFail("D134: a lifetime over 15 minutes", "schema", [`${SM}input.json`], () => editJson(`${SM}input.json`, (input) => { input.media.signed.ttlMinutes = 60; }), "signed-media/input.json");
+mustFail("D134: at outside auth without signed media", "cases", ["fixtures/access/media-access/request.json"], () => editJson("fixtures/access/media-access/request.json", (request) => { request.steps[1].at = 10; }), "at also to signed media");
+mustFail("D134: a signed URL served without a session", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-guest", (s) => Object.assign(s, smOk)), "(guest)");
+mustFail("D134: a signature that does not cover the path", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-spliced", (s) => Object.assign(s, smOk)), "(spliced)");
+mustFail("D134: a truncated signature accepted", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-truncate", (s) => Object.assign(s, smOk)), "(truncate)");
+mustFail("D134: a repeated parameter accepted", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-repeat", (s) => Object.assign(s, smOk)), "(repeat)");
+mustFail("D134: a refusal without no-store", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-append", (s) => { delete s.headers; }), "Cache-Control: no-store (append)");
+mustFail("D134: a load with signed URLs without no-store", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "open", (s) => { delete s.headers; }), "Cache-Control: no-store on an answer");
+mustFail("D134: a tampered step on an expired URL", "cases", [`${SM}request.json`, `${SM}expected.manager.protocol.json`, `${SM}expected.readonly.protocol.json`], () => {
+  editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-expired").tamper = "values"; });
+}, "would be refused anyway");
+mustFail("D134: a splice with the same media", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-spliced").queryFrom = "png"; }), "live URL of another media");
+mustFail("D134: media.field without signed", "schema", ["fixtures/access/media-access/input.json"], () => editJson("fixtures/access/media-access/input.json", (input) => { input.media.field = "photo"; }), "media-access/input.json");
+mustFail("D134: late and expired steps on a URL issued at the start", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => {
+  delete request.steps.find((s) => s.id === "reopen").at;
+  request.steps.find((s) => s.id === "signed-late").at = 270;
+  request.steps.find((s) => s.id === "signed-expired").at = 301;
+}), "issued-later");
+mustFail("D134: two alterations on one step", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-guest").tamper = "append"; }), "one of tamper, queryFrom and anonymous");
+mustFail("D134: signed-media directory deleted", "cases", ["fixtures/access/signed-media"], () => {
+  rmSync(at("fixtures/access/signed-media"), { recursive: true });
+}, "required access case is missing");
 // XIT-253 part 1: security headers and CORS (D133).
 const SH = "fixtures/access/security-headers/";
 mustFail("D133: a page CSP pinned loosely instead of strict", "cases", [`${SH}expected.admin.protocol.json`], () => editJson(`${SH}expected.admin.protocol.json`, (protocol) => {
