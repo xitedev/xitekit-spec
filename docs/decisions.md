@@ -2109,6 +2109,29 @@ Q11 rejected numbers whose calling code has no region (+800, +808, +870, +878, +
 
 **Why.** A major for every case would freeze security work, and a patch would break the promise that patches need no code changes; tying cases to the version that introduced them lets a backend name exactly what it passes.
 
+### D117. Updates of CLDR, ICU, libphonenumber and ISO 4217 data (XIT-244)
+
+Vectors and fixtures depend on external data whose versions `docs/fixtures.md` pins, while `docs/versioning.md` counted every fixture expectation change as breaking. Owner 2026-12-07 (roadmap P1.2):
+
+1. **Display only** (a format, a name, a separator, `formatted`, `international`, `national`, `uri`): a **minor**. Vectors are regenerated with the new versions recorded in `data`; runners on other versions keep skipping those strings with a warning (`XK_STRICT_DATA=1` turns it into a failure, as today).
+2. **Wider validity** (a new number range, a new currency): a **minor** with a `### Data` section in `CHANGELOG.md` naming the data, both versions and what is newly accepted. Widening only adds vectors; an existing vector whose verdict changes falls under item 3.
+3. **Narrower or changed validity** (a currency's minor units, a removed range, any existing fixture or vector whose verdict or value changes otherwise): a **major**, except a correction by the standard's own maintainers (an erratum of ISO 4217, a fixed libphonenumber range), which the owner decides on case by case and records in a decision.
+4. **Verdicts are never skipped.** Runners compare values and verdicts (amounts, E.164 numbers, regions, errors) byte for byte whatever their data versions; only display strings are skipped on a mismatch (`check:vectors` already does this; a gate pins it for phone).
+5. **Pins.** Data versions stay recorded in each manifest's `data` and in `docs/fixtures.md`; xitekit-vue keeps `libphonenumber-js` at an exact version, and an update of it follows items 1 to 3.
+
+**Behaviour to adopt.** Packages update their data only together with a spec release that records it; a package that ships newer data than its pinned spec says so in its changelog.
+
+**Why.** Display data changes often and harms nobody; validity is the contract, so narrowing it breaks forms and stored values exactly like a schema change.
+
+### D118. Release path (XIT-245)
+
+Owner 2026-12-07 (roadmap P1.2, recommendations accepted):
+
+1. No 0.x, beta or rc release: the next version without a pre-release suffix is `1.0.0`.
+2. Schemas are published at their `$id` (`https://xitedev.github.io/xitekit-spec/<version>/schema/...`), `$id`s keep the exact version, and a published version's files never change (a check to add with the first publication).
+3. Packages (xitekit-rs, xitekit-vue) keep their own semver; each README has a table "package X.Y ↔ spec 1.x".
+4. Publishing, tags and Pages are owner steps; nothing is published before the 1.0 gate (`docs/v1-readiness.md`).
+
 ### D125. Document head metadata (XIT-227)
 
 The browser tab showed only the host name: nothing in the contract named a document title or head tags. The owner asked for a page title, a description and the rest (2026-12-07). Additive: a new optional `shared.xk.head`. Numbered D125 because the xitekit 1.0 roadmap (owner, 2026-12-07) reserves D115–D118 for the four rules of `docs/v1-readiness.md` §1 and D119–D124 for later drafts.

@@ -756,6 +756,28 @@ try {
   restore(["fixtures/money/format/case.json"]);
 }
 
+// D117: a libphonenumber mismatch skips display strings only; a verdict is compared always.
+mustFail("D117: libphonenumber mismatch with XK_STRICT_DATA=1", "vectors", ["fixtures/phone/parse/case.json"], () =>
+  editJson("fixtures/phone/parse/case.json", (manifest) => {
+    manifest.data.libphonenumber = "1.0.0";
+  }), "data version mismatch", { XK_STRICT_DATA: "1" });
+try {
+  editJson("fixtures/phone/parse/case.json", (manifest) => {
+    manifest.data.libphonenumber = "1.0.0";
+  });
+  const { status, output } = runGate("vectors");
+  report(status === 0 && output.includes("warning:") && output.includes("skipped"), "D117: libphonenumber mismatch without XK_STRICT_DATA → check:vectors warns and skips display strings", output.trim().split("\n").slice(-4).join("\n"));
+} finally {
+  restore(["fixtures/phone/parse/case.json"]);
+}
+mustFail("D117: a changed phone verdict is not skipped on a data mismatch", "vectors", ["fixtures/phone/parse/case.json"], () =>
+  editJson("fixtures/phone/parse/case.json", (manifest) => {
+    manifest.data.libphonenumber = "1.0.0";
+    const vector = manifest.vectors.find((one) => one.error === "invalid_number");
+    delete vector.error;
+    vector.expected = { value: { number: "+10000000000", country: "US" }, international: "", national: "", uri: "" };
+  }), "fixtures/phone/parse/case.json vectors[");
+
 // Q8: a snake_case wire key in a schema.
 mustFail("Q8 snake_case key in a schema", "schema", ["schema/notifications.schema.json"], () => {
   const text = readFileSync(at("schema/notifications.schema.json"), "utf8").replaceAll('"createdAt"', '"created_at"');

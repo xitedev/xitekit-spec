@@ -8,22 +8,22 @@ This document is the versioning source of truth. For the 0.x line it **replaces*
 
 ## What counts as a change
 
-| Kind | Examples | Semver (1.0.0 and later) | Semver (released 0.x, no pre-release suffix) |
+| Kind | Examples | Semver (1.0.0 and later) | Semver (before 1.0.0, on the pre-release triple; D118: no 0.x release) |
 | --- | --- | --- | --- |
 | Patch | Fixture or schema wording that does not change validation or byte-for-byte JSON; documentation-only fixes | `x.y.Z` | `0.y.Z` |
-| Minor | New optional keys, new optional schemas, new valid fixtures, backward-compatible `enum` additions (consumers ignore unknown keys outside commands; an unknown discriminator value, or an unknown field `inputType`, `mode` or `submit.method`, shows a placeholder, is left out or fails closed, an unknown presentational enum value counts as absent, D115 items 1 and 2; behaviour-changing additions reach only renderers pinned on a version that knows them, D115 item 4); a required case or behaviour change for a rule already in `docs/security.md` or a decision, with `### Behaviour to adopt` (D116) | `x.Y.0` | `0.Y.0` |
-| Breaking | Removed or renamed keys, changed types, newly required keys, tightened validation that rejects previously valid JSON, fixture expectation changes that implementations must follow, a rule that narrows what is shown and relies on renderers reading a new key (D115 item 3), a required case that adds a new requirement (D116) | `X.0.0` | **minor bump** (`0.Y.0`) **and** a breaking mark in `CHANGELOG.md` |
+| Minor | New optional keys, new optional schemas, new valid fixtures, backward-compatible `enum` additions (consumers ignore unknown keys outside commands; an unknown discriminator value, or an unknown field `inputType`, `mode` or `submit.method`, shows a placeholder, is left out or fails closed, an unknown presentational enum value counts as absent, D115 items 1 and 2; behaviour-changing additions reach only renderers pinned on a version that knows them, D115 item 4); a required case or behaviour change for a rule already in `docs/security.md` or a decision, with `### Behaviour to adopt` (D116); a CLDR, ICU, libphonenumber or ISO 4217 update that changes display strings only, or widens validity with a `### Data` section (D117) | `x.Y.0` | `0.Y.0` |
+| Breaking | Removed or renamed keys, changed types, newly required keys, tightened validation that rejects previously valid JSON, fixture expectation changes that implementations must follow, a rule that narrows what is shown and relies on renderers reading a new key (D115 item 3), a required case that adds a new requirement (D116), a data update that narrows or changes validity (minor units, a removed number range), unless the owner accepts it as a correction of the standard (D117) | `X.0.0` | **minor bump** (`0.Y.0`) **and** a breaking mark in `CHANGELOG.md` |
 
 A breaking schema change is always a major bump once the spec is at 1.0.0 or later. Before 1.0.0, the same change is a minor bump plus an explicit mark in `CHANGELOG.md` (a `### Breaking` section, or a `**BREAKING**` prefix on the entry). That mark is mandatory: a pre-1.0 minor bump without it is incomplete.
 
 ## Pre-release
 
-While `SPEC_VERSION` carries a pre-release label (currently `0.7.0-alpha.5`):
+While `SPEC_VERSION` carries a pre-release label (currently `0.7.0-alpha.6`):
 
 - Patch stays on the same triple: `0.1.0-alpha.(N+1)`.
 - Backward-compatible additions may stay on that patch sequence, or start a new minor pre-release (`0.2.0-alpha.0`) if a new triple is wanted.
 - Breaking bumps the 0.x minor and resets the pre-release, e.g. `0.2.0-alpha.0`, plus the breaking mark in `CHANGELOG.md`.
-- Dropping the suffix (`0.1.0`, `0.2.0`) is its own release. It is not implied by a breaking change.
+- Dropping the suffix is its own release. It is not implied by a breaking change. D118: there is no 0.x, beta or rc release; the first version without a suffix is `1.0.0`.
 
 Pre-release labels do not replace the patch / minor / breaking decision. They only say how that decision is written onto the current triple.
 
@@ -44,11 +44,16 @@ Before the first release without a suffix it may stay on the patch sequence of t
 
 The patch expectation "a patch must not require implementation code changes" below does not apply to a pre-release behaviour change. A behaviour change or required case for an existing rule is not Breaking, because no JSON validity and no existing fixture expectation changes; one that adds a new requirement is (above).
 
+## Publishing (D118)
+
+Schemas are published at their `$id` URLs, which keep the exact version; a published version's files never change. Packages keep their own semver and map it to a spec 1.x minor in their README.
+
 ## Changelog
 
 Every pull request that changes the contract (schema, fixtures, canonical JSON rules, or `SPEC_VERSION`) must update `CHANGELOG.md`. Follow [Keep a Changelog](https://keepachangelog.com/).
 
 - Put new work under `[Unreleased]` while it is in flight.
+- A data update (D117) gets a `### Data` section naming the data, the old and new versions and what changed.
 - When `SPEC_VERSION` changes, move the matching entries under a heading `## [VERSION] - YYYY-MM-DD`.
 - Breaking changes before 1.0.0 still appear under a minor version heading, with the breaking mark described above.
 

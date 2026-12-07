@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0-alpha.6] - 2026-12-07
+
+Data update rule (D117, XIT-244) and release path (D118, XIT-245). Documentation and gates; no schema change.
+
+### Changed
+
+- **D117:** `docs/versioning.md`: a CLDR, ICU, libphonenumber or ISO 4217 update that changes display strings only, or widens validity (with a `### Data` changelog section), is a minor; one that narrows or changes validity is a major unless the owner accepts it as a standard's own correction. Verdicts are never skipped on a data mismatch; gates pin this for phone vectors.
+- **D118:** no 0.x, beta or rc release; the first version without a suffix is `1.0.0`; schemas are published at their `$id` and never changed; packages keep their own semver.
+
 ## [0.7.0-alpha.5] - 2026-12-07
 
 "Behaviour to adopt" after 1.0 (D116, XIT-243). Additive.

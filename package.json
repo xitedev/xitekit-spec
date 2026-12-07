@@ -1,6 +1,6 @@
 {
   "name": "xitekit-spec",
-  "version": "0.7.0-alpha.5",
+  "version": "0.7.0-alpha.6",
   "private": true,
   "description": "Language-neutral JSON Schema contract and fixtures for xitekit.",
   "license": "MIT",
@@ -26,7 +26,7 @@
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
     "json-schema-to-typescript": "^16.0.0",
-    "libphonenumber-js": "^1.13.18",
+    "libphonenumber-js": "1.13.18",
     "typescript": "^5.9.3"
   }
 }
