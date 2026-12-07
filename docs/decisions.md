@@ -2097,6 +2097,18 @@ Q11 rejected numbers whose calling code has no region (+800, +808, +870, +878, +
 
 **Why.** A version header adds state to every request and breaks on caches and rolling deploys; ignoring unknown keys is simple, testable and matches how browsers treat HTML. Commands keep failing closed because a key there can carry a confirmation, and a form fails closed so it never submits without a field the server expects.
 
+### D116. "Behaviour to adopt" after 1.0 (XIT-243)
+
+`docs/versioning.md` defined "Behaviour to adopt" (a required case or behaviour change with no JSON change) for pre-releases only, and new required cases (SEC-1, SEC-2) keep arriving. Owner 2026-12-07 (roadmap P1.2):
+
+1. **Before 1.0.** Every SEC case of the roadmap (SEC-1 remainder, SEC-2, SEC-3) lands before the `1.0.0` tag.
+2. **After 1.0.** A new required case or behaviour change that checks a rule already written in `docs/security.md` or an earlier decision is a minor with a `### Behaviour to adopt` changelog section, never a patch. A required case that adds a requirement nobody stated before is a major, because it fails backends that conformed.
+3. **`since`.** `case.schema.json` gains `since` on the case head: the spec version that first required the case. Every required access case has it from 1.0.0 on (`check:cases`; before 1.0 a missing `since` is a warning). The 30 current required cases carry `since: "1.0.0"`, the 1.0 baseline. A backend claims "conforms to 1.N" when it passes every required case with `since` at most 1.N; `since` is always a 1.x minor (`1.N.0`: never a patch, never 0.x), before 1.0 only `1.0.0`, and once released never later than `SPEC_VERSION`.
+
+**Behaviour to adopt.** Case runners (xitekit-rs) read `since` and report conformance per minor; packages state the spec minor they conform to.
+
+**Why.** A major for every case would freeze security work, and a patch would break the promise that patches need no code changes; tying cases to the version that introduced them lets a backend name exactly what it passes.
+
 ### D125. Document head metadata (XIT-227)
 
 The browser tab showed only the host name: nothing in the contract named a document title or head tags. The owner asked for a page title, a description and the rest (2026-12-07). Additive: a new optional `shared.xk.head`. Numbered D125 because the xitekit 1.0 roadmap (owner, 2026-12-07) reserves D115–D118 for the four rules of `docs/v1-readiness.md` §1 and D119–D124 for later drafts.

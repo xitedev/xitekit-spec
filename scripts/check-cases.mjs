@@ -2255,14 +2255,29 @@ const accessDirs = existsSync(accessDir)
 for (const name of accessDirs) {
   if (!existsSync(join(accessDir, name, "case.json"))) fail(`fixtures/access/${name}`, "directory has no case.json");
 }
+// D116: from 1.0.0 on every required case names the version that first required it.
+const SPEC_VERSION = readText(join(root, "SPEC_VERSION")).trim();
+const semver = (text) => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1, 4).map(Number) ?? null;
+const released = (semver(SPEC_VERSION)?.[0] ?? 0) >= 1;
+const later = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+let withoutSince = 0;
 for (const name of REQUIRED_ACCESS_CASES) {
   const manifest = load(join(accessDir, name, "case.json"));
   if (!manifest) {
     fail(`fixtures/access/${name}`, "required access case is missing (§7, §8.3)");
   } else if (manifest.kind !== "scenario" || manifest.id !== `access/${name}`) {
     fail(`fixtures/access/${name}`, `required access case must be a scenario with id access/${name}`);
+  } else if (manifest.since === undefined) {
+    if (released) fail(`fixtures/access/${name}`, "required access case has no since (D116)");
+    else withoutSince += 1;
+  } else {
+    const since = typeof manifest.since === "string" && /^[1-9]\d*\.\d+\.0$/.test(manifest.since) ? semver(manifest.since) : null;
+    if (!since) fail(`fixtures/access/${name}`, `since ${JSON.stringify(manifest.since)} is not a 1.x minor version (D116)`);
+    else if (!released && manifest.since !== "1.0.0") fail(`fixtures/access/${name}`, `since ${manifest.since} before 1.0: every case required now is the 1.0.0 baseline (D116)`);
+    else if (released && later(since, semver(SPEC_VERSION)) > 0) fail(`fixtures/access/${name}`, `since ${manifest.since} is later than SPEC_VERSION ${SPEC_VERSION} (D116)`);
   }
 }
+if (withoutSince > 0) console.warn(`check-cases: warning: ${withoutSince} required access case(s) have no since; required from 1.0.0 (D116)`);
 
 for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   const manifest = load(file);

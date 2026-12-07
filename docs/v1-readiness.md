@@ -13,7 +13,7 @@ These decide what "1.x is compatible" means; the rest of the list depends on the
 | Item | Problem | Proposed resolution | Who |
 | --- | --- | --- | --- |
 | Closed objects and minor releases | **Done**: D115 (owner 2026-12-07, option (a)): consumers ignore unknown keys, discriminators fail closed or show a placeholder, producers stay strict, no version header. | | |
-| "Behaviour to adopt" after 1.0 | `docs/versioning.md` defines this category for pre-releases only; new required access cases (SEC-1, SEC-2) and renderer behaviour changes (D87, D93) are in it. | Either every SEC case lands before 1.0, or a 1.x rule: new required cases and behaviour changes are minor releases with a changelog section, never patches. | **owner** |
+| "Behaviour to adopt" after 1.0 | **Done**: D116 (owner 2026-12-07): every SEC case lands before 1.0; after it, a case for an existing rule is a minor with "Behaviour to adopt", a new requirement is a major; required cases carry `since`. | | |
 | Data versions | `docs/fixtures.md` pins CLDR, ICU, libphonenumber and ISO 4217; `docs/versioning.md` counts a fixture expectation change as breaking and a patch may not change validation. | Amend the compatibility table: a data refresh of display strings is a minor with the existing skip-and-warn for mismatched versions; a change of validity (a currency's minor units, a phone range) stays breaking. | **owner** |
 | Release path | `docs/versioning.md` still describes a released 0.x line; schema `$id`s embed the version on `xitedev.github.io`. | Proposal: no 0.x, beta or rc release (today `docs/versioning.md` says dropping the suffix, `0.1.0`, is its own release); the next release without a suffix is `1.0.0`; publish the schemas at their `$id` URLs and never change a published file. | **owner** |
 
@@ -90,7 +90,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 ## 6. Owner calls
 
 1. ~~Forward compatibility in 1.x~~: owner 2026-12-07, renderers ignore unknown keys (D115).
-2. Versioning of new required cases and behaviour changes after 1.0 (§1).
+2. ~~Versioning of new required cases and behaviour changes after 1.0~~: owner 2026-12-07, D116.
 3. Release path and the data-version rule: straight to `1.0.0`, published and frozen schema URLs (§1).
 4. ~~The breaking batch of §3~~: owner 2026-12-07, yes, as one `0.7.0-alpha.0` release before 1.0.
 5. Open question 27: owner 2026-12-07, TOTP and recovery codes in 1.0, passkeys in 1.x (phone codes are a first factor only, D109). Still open: external identity providers, including whether an IdP sign-in may skip the two-factor challenge.
@@ -114,6 +114,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-217, XIT-218, XIT-219, XIT-220 | Owner-confirmed additive items (2026-12-07) | Open question 4 (`full`, `partial` masks, XIT-217: done, D113), open question 1 (non-geographic numbers, XIT-218: done, D114), open question 6 (list and progress widgets, XIT-219), Q20 (`include=`, XIT-220); open question 5 done (D110) |
 | XIT-241 | Roadmap P1.1 | Exit rule: 1.0 without xitekit-php (done) |
 | XIT-242 | Roadmap P1.2 | Compatibility in 1.x: consumers ignore unknown keys (done, D115) |
+| XIT-243 | Roadmap P1.2 | "Behaviour to adopt" after 1.0 and `since` on required cases (done, D116) |
 | XIT-227 | Owner ask (2026-12-07) | Document head metadata: title, description, theme colour, robots, Open Graph on guest pages (done, D125) |
 | after owner word | Scoped features | Open question 27 (passkeys in 1.x, owner 2026-12-07); external identity providers |
 | last | Q15 freeze | After the SEC DSL work |

@@ -1617,6 +1617,37 @@ mustFail("D115: a consumer pointer through a command", "schema", ["fixtures/tabl
   fixture.unknown.push(`/buttons/${scope}/0/laterHint`);
 }), "commands stay fail closed");
 mustFail("D115: consumer fixtures removed", "schema", ["fixtures/detail/consumer/added-keys.json"], () => rmSync(at("fixtures/detail/consumer/added-keys.json")), "required fixture is missing: fixtures/detail/consumer/added-keys.json");
+// D116: required cases name the version that first required them.
+mustFail("D116: a required case without since after 1.0", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json"], () => {
+  writeFileSync(at("SPEC_VERSION"), "1.0.0\n");
+  editJson("fixtures/access/scoping/case.json", (manifest) => {
+    delete manifest.since;
+  });
+}, "required access case has no since (D116)");
+mustFail("D116: a since later than the spec version", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json"], () => {
+  writeFileSync(at("SPEC_VERSION"), "1.0.0\n");
+  editJson("fixtures/access/scoping/case.json", (manifest) => {
+    manifest.since = "1.2.0";
+  });
+}, "is later than SPEC_VERSION 1.0.0 (D116)");
+mustFail("D116: a since on a patch", "schema", ["fixtures/access/scoping/case.json"], () => editJson("fixtures/access/scoping/case.json", (manifest) => {
+  manifest.since = "1.0.1";
+}), "expected valid, but failed: access/scoping/case.json");
+mustFail("D116: a later since before 1.0", "cases", ["fixtures/access/scoping/case.json"], () => editJson("fixtures/access/scoping/case.json", (manifest) => {
+  manifest.since = "1.1.0";
+}), "every case required now is the 1.0.0 baseline (D116)");
+mustFail("D116: a malformed since after 1.0", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json"], () => {
+  writeFileSync(at("SPEC_VERSION"), "1.0.0\n");
+  editJson("fixtures/access/scoping/case.json", (manifest) => {
+    manifest.since = "1.0";
+  });
+}, "is not a 1.x minor version (D116)");
+mustPass("D116: a missing since before 1.0 only warns", "cases", ["fixtures/access/scoping/case.json"], () => editJson("fixtures/access/scoping/case.json", (manifest) => {
+  delete manifest.since;
+}));
+mustFail("D116: a malformed since", "schema", ["fixtures/access/scoping/case.json"], () => editJson("fixtures/access/scoping/case.json", (manifest) => {
+  manifest.since = "1.0";
+}), "expected valid, but failed: access/scoping/case.json");
 // D125: document head metadata.
 mustFail("D125: robots index on an app page accepted", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0-alpha.5] - 2026-12-07
+
+"Behaviour to adopt" after 1.0 (D116, XIT-243). Additive.
+
+### Added
+
+- **D116:** optional `since` on the case head (`case.schema.json`); the 30 required access cases carry `since: "1.0.0"`. From 1.0.0 `check:cases` requires it on required cases and refuses one later than `SPEC_VERSION`; before 1.0 a missing `since` is a warning. `docs/versioning.md`: after 1.0 a behaviour change or required case for an existing rule is a minor with `### Behaviour to adopt`, a new requirement is a major.
+
+### Behaviour to adopt
+
+- **D116:** case runners read `since` and report conformance per spec minor.
+
 ## [0.7.0-alpha.4] - 2026-12-07
 
 Compatibility rule for 1.x (D115, XIT-242). Additive.
