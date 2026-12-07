@@ -11,7 +11,7 @@
     "6a.2",
     "8.4"
   ],
-  "description": "Dashboard access (docs/dashboard.md, D14, D17). The revenue stat needs dashboard.revenue.view: the admin receives it, the manager and readonly do not, with no key and no placeholder. The items stat counts only rows inside the actor scope. The lazy table widget needs items.update: admin and manager get 200 with a tableWidgetResponse scoped like any table, readonly gets 403 and no widget on the page. Query parameters on the widget URL are ignored with reason disabled because the widget enables no features. An unknown widget is 404 for everyone, and a widget request without the X-Xitekit header is 400 before any access check.",
+  "description": "Dashboard access (docs/dashboard.md, D14, D17). The revenue stat needs dashboard.revenue.view: the admin receives it, the manager and readonly do not, with no key and no placeholder. The items stat counts only rows inside the actor scope. The lazy table widget needs items.update: admin and manager get 200 with a tableWidgetResponse scoped like any table, readonly gets 403 and no widget on the page. Query parameters on the widget URL are ignored with reason disabled because the widget enables no features. An unknown widget is 404 for everyone, and a widget request without the X-Xitekit header is 400 before any access check. Page commands (D100): the invite modal needs members.invite and is absent for the others, whose load of its form is 403 (400 without X-Xitekit for everyone; an undeclared form id is 404 for everyone); the report link has no ability and reaches everyone.",
   "id": "access/dashboard-widgets",
   "kind": "scenario",
   "leaks": [
@@ -48,9 +48,21 @@
         "recent-items",
         "Alpha Widget"
       ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "the invite command needs members.invite (D100)",
+      "values": [
+        "Invite member",
+        "admin.invitations.form",
+        "invitations"
+      ]
     }
   ],
   "since": "1.0.0",
   "subject": "dashboard",
-  "title": "Dashboard widgets the actor may not see are absent, and the lazy widget URL re-checks access"
+  "title": "Dashboard widgets and page commands the actor may not see are absent, and lazy widget and command form URLs re-check access"
 }

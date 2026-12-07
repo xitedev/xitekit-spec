@@ -1,5 +1,25 @@
 {
   "$v": 1,
+  "buttons": [
+    {
+      "key": "invite",
+      "kind": "modal",
+      "modal": {
+        "endpoint": "/_xk/form/admin.invitations.form",
+        "form": "admin.invitations.form",
+        "keyless": true
+      },
+      "scope": "global",
+      "title": "Invite member"
+    },
+    {
+      "href": "/reports/items",
+      "key": "report",
+      "kind": "link",
+      "scope": "global",
+      "title": "Open report"
+    }
+  ],
   "grid": {
     "cols": 12
   },

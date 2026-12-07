@@ -262,6 +262,45 @@
     {
       "id": "widget-no-header",
       "status": 400
+    },
+    {
+      "body": {
+        "$v": 1,
+        "can": {
+          "save": true
+        },
+        "endpoint": "/_xk/form/admin.invitations.form",
+        "fields": [
+          {
+            "autocomplete": "email",
+            "inputType": "email",
+            "label": "Email",
+            "name": "email",
+            "required": true,
+            "type": "text"
+          }
+        ],
+        "id": "admin.invitations.form",
+        "kind": "form",
+        "mode": "modal",
+        "submit": {
+          "label": "Invite",
+          "method": "post"
+        },
+        "title": "Invite member",
+        "values": {}
+      },
+      "id": "invite-form",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "id": "invite-form-no-header",
+      "status": 400
+    },
+    {
+      "id": "unknown-form",
+      "status": 404
     }
   ]
 }

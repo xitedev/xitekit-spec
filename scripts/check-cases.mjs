@@ -236,6 +236,33 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
   for (const id of received.keys()) {
     if (!declared.has(id)) fail(where, `widget ${id} is not declared in input.json`);
   }
+  // D100 (XIT-251 f): page commands per actor, and the load of a modal command's form.
+  const buttonVisible = (b) => !b.see || (actor.abilities ?? []).includes(b.see);
+  const wantButtons = (dashboard.buttons ?? []).filter(buttonVisible).map((b) => b.button);
+  if (canonical(schema.buttons ?? []) !== canonical(wantButtons)) fail(where, `buttons for ${actorName} must be exactly ${JSON.stringify(wantButtons.map((b) => b.key))} in declared order, are ${JSON.stringify((schema.buttons ?? []).map((b) => b?.key))} (D100)`);
+  const buttonAnswers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const modals = (dashboard.buttons ?? []).filter((b) => b.button.kind === "modal");
+  const endpointOf = (b) => b.button.modal?.endpoint ?? `/_xk/form/${encodeURIComponent(b.button.modal?.form ?? "")}`;
+  for (const declaredButton of modals) {
+    const form = declaredButton.form;
+    if (form && (form.model !== undefined || form.id !== declaredButton.button.modal?.form || form.endpoint !== endpointOf(declaredButton))) fail(where, `button ${declaredButton.button.key}: its form is a create form with the button's form id and endpoint (D100)`);
+    const steps = request.steps.filter((s) => s.method === "GET" && pathOf(s.url) === endpointOf(declaredButton));
+    if (declaredButton.see && !steps.some((s) => sendsXitekit(s) && buttonAnswers.has(s.id))) fail(where, `button ${declaredButton.button.key}: a JSON GET of its form endpoint pins the load for ${actorName} (D100)`);
+    for (const step of steps) {
+      if (step.url.includes("?")) fail(where, `step ${step.id}: the load of a dashboard command's form carries no query (D95)`);
+      const answer = buttonAnswers.get(step.id);
+      const want = !sendsXitekit(step) ? 400 : buttonVisible(declaredButton) ? 200 : 403;
+      if (answer && answer.status !== want) fail(where, `step ${step.id}: the form of button ${declaredButton.button.key} must answer ${want} to ${actorName}, is ${answer.status} (D100)`);
+      if (answer?.status === 200 && canonical(answer.body) !== canonical(form)) fail(where, `step ${step.id}: the form of button ${declaredButton.button.key} is exactly the declared form (D100)`);
+    }
+  }
+  const known = new Set(modals.map(endpointOf));
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    if (step.method !== "GET" || !path.startsWith("/_xk/form/") || known.has(path) || !sendsXitekit(step)) continue;
+    const answer = buttonAnswers.get(step.id);
+    if (answer && answer.status !== 404) fail(where, `step ${step.id}: a form no command declares answers 404 to ${actorName}, is ${answer.status} (D100)`);
+  }
   const order = schema.widgets.map((w) => w.id).filter((id) => declared.has(id));
   const expectedOrder = dashboard.widgets.filter((w) => received.has(w.id)).map((w) => w.id);
   if (JSON.stringify(order) !== JSON.stringify(expectedOrder)) fail(where, `widgets must keep the declared order ${JSON.stringify(expectedOrder)}`);

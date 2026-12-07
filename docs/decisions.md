@@ -1657,7 +1657,7 @@ A downstream app needed page-level commands on a dashboard (open a report, open 
 
 **Security note.** The list is filtered for the actor on the server and carries no grant: a modal form is authorized by its own endpoint on every call, and a link target authorizes itself. No `action` means no new POST endpoint on dashboards. A form reached from a dashboard keeps every rule of D59, D74 and D95.
 
-**Behaviour to adopt.** Servers send `buttons` on dashboards to renderers pinned on 0.6.0-alpha.21 or later; renderers show them in the page header with the detail-page command component. Fixtures: `dashboard/valid/page-buttons{,-50}.json`; `dashboard/invalid/buttons-{action,row-scope,duplicate-key,too-many}.json`. No access case yet (SEC-1): a dashboard without a command for an actor, and its modal form load answering `403` for that actor.
+**Behaviour to adopt.** Servers send `buttons` on dashboards to renderers pinned on 0.6.0-alpha.21 or later; renderers show them in the page header with the detail-page command component. Fixtures: `dashboard/valid/page-buttons{,-50}.json`; `dashboard/invalid/buttons-{action,row-scope,duplicate-key,too-many}.json`. Access case: `access/dashboard-widgets` (XIT-251) pins the commands per actor and the load of the modal form (`403` without the ability, `404` for an undeclared form).
 
 **Why.** Reusing the detail page's `buttons` (name, scope, kinds) keeps one command model for page headers; leaving out `action` avoids inventing a dashboard endpoint for something a modal form or a table already does.
 

@@ -39,6 +39,32 @@
       "id": "widget-no-header",
       "method": "GET",
       "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "invite-form",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "invite-form-no-header",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "unknown-form",
+      "method": "GET",
+      "url": "/_xk/form/admin.unknown.form"
     }
   ]
 }

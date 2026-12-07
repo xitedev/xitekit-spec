@@ -286,6 +286,10 @@ Nothing on the client decides visibility. A widget that is on the wire is one th
 | `GET {url}?page=2&sort=name` | 200, both parameters in `meta.ignored` as `disabled` | same | 403 |
 | `GET` an unknown widget | 404 | 404 | 404 |
 | `GET {url}` without `X-Xitekit` | 400 | 400 | 400 |
+| page `buttons` (D100) | invite modal, report link | report link | report link |
+| `GET /_xk/form/admin.invitations.form` (the invite form load) | 200, exactly the declared form | 403 | 403 |
+| the same without `X-Xitekit` | 400 | 400 | 400 |
+| `GET /_xk/form/admin.unknown.form` | 404 | 404 | 404 |
 
 `check:cases` checks that each actor's widgets are exactly those whose `see` ability the actor holds, recomputes the stats from `seed.sql` inside the actor scope, checks the lazy widget statuses (400/403/200) and lints the widget tables, and scans every body for the revenue figure and other teams' rows (`leaks`).
 

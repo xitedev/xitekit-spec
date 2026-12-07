@@ -1245,6 +1245,33 @@ mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(
   for (const block of page.blocks) delete block.span;
   page.blocks.find((block) => block.id === "history").span = 8;
 }), "block history: span 8 exceeds grid.cols 6 (D77)");
+// XIT-251 f: dashboard page commands (D100).
+const DWC = "fixtures/access/dashboard-widgets/";
+mustFail("D100: a command shown without its ability", "cases", [`${DWC}expected.readonly.schema.json`], () => editJson(`${DWC}expected.readonly.schema.json`, (page) => {
+  page.buttons.unshift(JSON.parse(readFileSync(at(`${DWC}expected.admin.schema.json`), "utf8")).buttons[0]);
+}), "buttons for readonly must be exactly");
+mustFail("D100: a command form loads without its ability", "cases", [`${DWC}expected.manager.protocol.json`], () => editJson(`${DWC}expected.manager.protocol.json`, (protocol) => {
+  const step = protocol.steps.find((s) => s.id === "invite-form");
+  step.status = 200;
+  step.schema = "form.schema.json";
+  step.body = JSON.parse(readFileSync(at(`${DWC}expected.admin.protocol.json`), "utf8")).steps.find((s) => s.id === "invite-form").body;
+}), "must answer 403 to manager");
+mustFail("D100: the command form load is not pinned", "cases", [`${DWC}request.json`, `${DWC}expected.admin.protocol.json`, `${DWC}expected.manager.protocol.json`, `${DWC}expected.readonly.protocol.json`], () => {
+  editJson(`${DWC}request.json`, (request) => {
+    request.steps = request.steps.filter((s) => s.id !== "invite-form");
+  });
+  for (const actor of ["admin", "manager", "readonly"]) {
+    editJson(`${DWC}expected.${actor}.protocol.json`, (protocol) => {
+      protocol.steps = protocol.steps.filter((s) => s.id !== "invite-form");
+    });
+  }
+}, "a JSON GET of its form endpoint pins the load");
+mustFail("D100: commands out of order", "cases", [`${DWC}expected.admin.schema.json`], () => editJson(`${DWC}expected.admin.schema.json`, (page) => {
+  page.buttons.reverse();
+}), "buttons for admin must be exactly");
+mustFail("D100: the command loads another form", "cases", [`${DWC}expected.admin.protocol.json`], () => editJson(`${DWC}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "invite-form").body.title = "Edit member";
+}), "is exactly the declared form");
 // D126: placeholders and captures.
 const SCOPING_REQUEST = "fixtures/access/scoping/request.json";
 mustFail("D126: a placeholder without vars", "cases", [SCOPING_REQUEST], () => editJson(SCOPING_REQUEST, (request) => {

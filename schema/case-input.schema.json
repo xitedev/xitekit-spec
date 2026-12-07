@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.11/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.12/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -674,6 +674,75 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/dashboardWidget"
+          }
+        },
+        "buttons": {
+          "description": "D100 page commands as the backend declares them, in order: each `button` is sent exactly as written to actors who have `see` (to every actor when `see` is absent), and is absent otherwise. A `modal` button carries `form`, the create form its endpoint (`modal.endpoint`, default `/_xk/form/{form}`) serves: a keyless `GET` of that endpoint answers exactly `form` to those actors, `403` to the others, `400` without `X-Xitekit`; any other form id under `/_xk/form/` answers `404` (XIT-251).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "button"
+            ],
+            "properties": {
+              "see": {
+                "type": "string",
+                "minLength": 1
+              },
+              "button": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "$ref": "command.schema.json"
+                  }
+                ],
+                "properties": {
+                  "scope": {
+                    "const": "global"
+                  },
+                  "kind": {
+                    "enum": [
+                      "link",
+                      "modal"
+                    ]
+                  }
+                }
+              },
+              "form": {
+                "description": "The form payload the modal endpoint serves on load; a create form (no `model`) whose `id` and `endpoint` match the button.",
+                "$ref": "form.schema.json"
+              }
+            },
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "type": "object",
+                  "properties": {
+                    "button": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "modal"
+                        }
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "form"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "form"
+                    ]
+                  }
+                }
+              }
+            ]
           }
         }
       },

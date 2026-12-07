@@ -218,6 +218,18 @@
     {
       "id": "widget-no-header",
       "status": 400
+    },
+    {
+      "id": "invite-form",
+      "status": 403
+    },
+    {
+      "id": "invite-form-no-header",
+      "status": 400
+    },
+    {
+      "id": "unknown-form",
+      "status": 404
     }
   ]
 }

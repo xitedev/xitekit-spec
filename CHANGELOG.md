@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.12] - 2026-12-07
+
+SEC-1 remainder cases, part 1 (XIT-251). Minor, additive (case schemas only).
+
+- **XIT-251 f:** `access/dashboard-widgets` also pins dashboard page commands (D100): a command is absent for an actor without its ability, and the load of its modal form answers `403`; case input `dashboard.buttons`.
+
 ## [0.7.0-alpha.11] - 2026-12-07
 
 Case DSL for the security cases (D126, XIT-250). Minor, additive (case schemas only).

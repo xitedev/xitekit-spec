@@ -1,5 +1,14 @@
 {
   "$v": 1,
+  "buttons": [
+    {
+      "href": "/reports/items",
+      "key": "report",
+      "kind": "link",
+      "scope": "global",
+      "title": "Open report"
+    }
+  ],
   "grid": {
     "cols": 12
   },

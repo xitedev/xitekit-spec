@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.11. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.12. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -70,6 +70,9 @@ export type SafeInteger = number;
 export type Instant = string;
 /**
  * Opaque optimistic-lock token chosen by the server (D67): when the loaded model has it, it is the lock instead of `updatedAt`. The client returns it unchanged and never parses it. Content-derived tokens are a keyed MAC under a server-only secret; a per-write counter or random value is recommended.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "lockVersion".
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "lockVersion".
@@ -650,6 +653,9 @@ export type Instant1 = string;
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "preset".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "preset".
  */
 export type FormPreset =
   | "auth.login"
@@ -822,6 +828,76 @@ export type CaseAggregate =
  */
 export type WidgetUrl = Endpoint;
 /**
+ * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; `check:schema` checks it on tables, detail pages and dashboards, D68, D100). D87: an `action` without a form (row, global, bulk with absent or empty `fields`) is confirmed by default; only `confirm: false` runs it in one click.
+ */
+export type Command = {
+  key: string;
+  scope: "global" | "row" | "bulk";
+  kind: "link" | "modal" | "action";
+  title: PlainText;
+  icon?: Icon;
+  description?: InlineText;
+  color?: Color;
+  class?: CssClass;
+  href?: LocalHref3;
+  target?: "_self" | "_blank";
+  modal?: FormRef;
+  confirm?: Confirm;
+  /**
+   * Parameters asked before a bulk action runs. No `group` or `repeater` (D121, D122).
+   */
+  fields?: (Field & {
+    type?: {
+      [k: string]: unknown | undefined;
+    };
+  })[];
+  size?: GridSize;
+  backgroundOnly?: boolean;
+  /**
+   * D82: progress is also pushed on the private channel `private-xk.run.{runId}` as event `xk.run.progress` with a `runProgress` payload. Polling stays the authority; a renderer without a realtime client only polls.
+   */
+  realtime?: boolean;
+};
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref3 = string;
+/**
+ * Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `""` still shows the dialog (title only; D43). D87: an `action` command that runs without a form (every row and global `action`, and a bulk `action` without `fields`) is confirmed by default: without `confirm` the renderer shows the default dialog (`ui.confirm.title`, `ui.confirm.run` with the command title); only `confirm: false` runs it in one click. `false` on a `link` or `modal` command means the same as no `confirm`. A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43). D96: a `table-data` row may reword it for that row (`rows[].confirms`), never remove or weaken it.
+ *
+ * This interface was referenced by `Common`'s JSON-Schema
+ * via the `definition` "confirm".
+ */
+export type Confirm =
+  | PlainText
+  | {
+      title?: PlainText;
+      message: PlainText;
+      confirmLabel?: PlainText;
+      cancelLabel?: PlainText;
+      danger?: boolean;
+    }
+  | false;
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref4 = string;
+/**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref5 = string;
+/**
+ * The form payload the modal endpoint serves on load; a create form (no `model`) whose `id` and `endpoint` match the button.
+ */
+export type Form1 = FormBody & {
+  [k: string]: unknown | undefined;
+} & {
+  kind?: "form";
+  preset?: FormPreset;
+  links?: AuthLinks;
+  twoFactor?: TwoFactorState;
+};
+/**
  * Sign-in flow with the TOTP two-factor challenge (D76) as a backend declares it, for `subject: "auth"` cases. `check:cases` replays the steps against this declaration, the actor's credentials (`actor.json` `password`, `twoFactor`) and the step times (`clock` plus `at`) and checks that every expected answer is the one D76 requires: the challenge opens only after a correct password and signs in only after a valid code; a code is valid for the steps `t-1`, `t` and `t+1` and only after the last accepted step, a recovery code once; a challenge dies after `lifetimeSeconds`, after `maxAttempts` failed codes, and when the credentials change (a password reset); the per-actor throttle refuses every second-factor check after `throttle.maxFailures` failures within `throttle.windowSeconds`, across challenges; a password reset and a remember-me cookie never sign the actor in; the `settings` actions are plain-JSON only, re-authenticated, refused with `403` when not offered now, and a session that must enroll is confined to them (D76 item 7). Storage and policy stay the backend's: a runner provisions the declared credentials through the backend's test adapter.
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -836,7 +912,7 @@ export type CaseAuth = {
   register?: CaseAuthRegister;
   reset?: CaseAuthReset;
   settings?: CaseAuthPage3;
-  home: LocalHref5;
+  home: LocalHref8;
   /**
    * Lifetime of a challenge and of a pending setup; at most 15 minutes (D76 items 2, 3). A step exactly at the boundary is ambiguous and fails `check:cases`.
    */
@@ -861,7 +937,7 @@ export type CaseAuth = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref3 = string;
+export type LocalHref6 = string;
 /**
  * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, generate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`, `generate/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  */
@@ -869,11 +945,11 @@ export type Endpoint4 = string;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref4 = string;
+export type LocalHref7 = string;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref5 = string;
+export type LocalHref8 = string;
 /**
  * Column, field, filter or attribute name.
  */
@@ -887,7 +963,7 @@ export type CaseProtocolStep = {
 } & {
   id: string;
   status: 200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 429;
-  location?: LocalHref6;
+  location?: LocalHref9;
   /**
    * Expected response headers, by name (compared case-insensitively). Only the listed headers are compared: a string value must equal the header's value exactly, `null` means the header must be absent. `Location` is not listed here; it is `location`. `Retry-After` is whole seconds (`"60"`), computed against the case's frozen `clock`; a 429 to a rate-limited plain-JSON call carries it, the 303 to an Inertia visit must not (`"Retry-After": null`, D26, D47).
    */
@@ -925,7 +1001,7 @@ export type CaseProtocolStep = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref6 = string;
+export type LocalHref9 = string;
 /**
  * This interface was referenced by `CaseRequest`'s JSON-Schema
  * via the `definition` "step".
@@ -1426,65 +1502,6 @@ export type ComponentColumn = ColumnBase & {
   component: ComponentName;
   props?: {};
 };
-/**
- * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; `check:schema` checks it on tables, detail pages and dashboards, D68, D100). D87: an `action` without a form (row, global, bulk with absent or empty `fields`) is confirmed by default; only `confirm: false` runs it in one click.
- */
-export type Command = {
-  key: string;
-  scope: "global" | "row" | "bulk";
-  kind: "link" | "modal" | "action";
-  title: PlainText;
-  icon?: Icon;
-  description?: InlineText;
-  color?: Color;
-  class?: CssClass;
-  href?: LocalHref7;
-  target?: "_self" | "_blank";
-  modal?: FormRef;
-  confirm?: Confirm;
-  /**
-   * Parameters asked before a bulk action runs. No `group` or `repeater` (D121, D122).
-   */
-  fields?: (Field & {
-    type?: {
-      [k: string]: unknown | undefined;
-    };
-  })[];
-  size?: GridSize;
-  backgroundOnly?: boolean;
-  /**
-   * D82: progress is also pushed on the private channel `private-xk.run.{runId}` as event `xk.run.progress` with a `runProgress` payload. Polling stays the authority; a renderer without a realtime client only polls.
-   */
-  realtime?: boolean;
-};
-/**
- * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
- */
-export type LocalHref7 = string;
-/**
- * Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `""` still shows the dialog (title only; D43). D87: an `action` command that runs without a form (every row and global `action`, and a bulk `action` without `fields`) is confirmed by default: without `confirm` the renderer shows the default dialog (`ui.confirm.title`, `ui.confirm.run` with the command title); only `confirm: false` runs it in one click. `false` on a `link` or `modal` command means the same as no `confirm`. A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43). D96: a `table-data` row may reword it for that row (`rows[].confirms`), never remove or weaken it.
- *
- * This interface was referenced by `Common`'s JSON-Schema
- * via the `definition` "confirm".
- */
-export type Confirm =
-  | PlainText
-  | {
-      title?: PlainText;
-      message: PlainText;
-      confirmLabel?: PlainText;
-      cancelLabel?: PlainText;
-      danger?: boolean;
-    }
-  | false;
-/**
- * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
- */
-export type LocalHref8 = string;
-/**
- * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
- */
-export type LocalHref9 = string;
 /**
  * Calendar date without time.
  *
@@ -3105,6 +3122,9 @@ export interface XitekitSpec {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "body".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "body".
  */
 export interface FormBody {
   $v: SchemaVersion;
@@ -3168,6 +3188,9 @@ export interface FormBody {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "model".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "model".
  */
 export interface FormModel {
   key: Key;
@@ -3195,6 +3218,9 @@ export interface ModalOptions {
   confirmDirtyClose?: boolean;
 }
 /**
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "page".
+ *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "page".
  */
@@ -3346,6 +3372,9 @@ export interface Media {
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "submit".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "submit".
  */
 export interface FormSubmit {
   label?: PlainText;
@@ -3365,6 +3394,9 @@ export interface LockedState {
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "step".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "step".
  */
 export interface FormStep {
   id: Identifier;
@@ -3380,6 +3412,9 @@ export interface FormStep {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "authLinks".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "authLinks".
  */
 export interface AuthLinks {
   forgot?: NavHref;
@@ -3387,6 +3422,9 @@ export interface AuthLinks {
 }
 /**
  * D76: the actor's two-factor state on a `profile.twofactor` form, and the actions the server offers now (absent, not hidden: an action the policy forbids, such as `disable` for an actor who must use two-factor, is not listed). `disabled` offers only `enable`; `enabled` offers `disable` and `regenerate`, either or both or neither. Each action is a plain-JSON `POST {endpoint}/enable|disable|recovery-codes` with the form's `{values}` (re-authentication); `enable` is followed by `POST {endpoint}/confirm` with `{values: {code}}`. Answers: `auth.schema.json#/$defs/twoFactorResponse`, always `Cache-Control: no-store`. The TOTP secret, a pending setup and recovery codes are never part of this state.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "twoFactorState".
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "twoFactorState".
@@ -3410,6 +3448,9 @@ export interface TwoFactorState {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "presetRules".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "presetRules".
  */
 export interface FormPresetRules {
   mode?: "page";
@@ -3422,6 +3463,9 @@ export interface FormPresetRules {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "saveRequest".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "saveRequest".
  */
 export interface FormSaveRequest {
   values: {};
@@ -3431,6 +3475,9 @@ export interface FormSaveRequest {
 }
 /**
  * JSON answer of a successful save: always with `status` (`created` or `updated`, as the route declares), also for a page form without a preset submitted by a JSON client whose handler only redirects; a bare `{redirect}` is only the answer of the `auth.*` and `profile.*` presets (`auth.schema.json#/$defs/response`, D22, D46). An Inertia visit gets a 303 instead (D20).
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "saveResponse".
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "saveResponse".
@@ -3459,6 +3506,9 @@ export interface CreatedSecret {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "conflictResponse".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "conflictResponse".
  */
 export interface FormConflictResponse {
   conflict: true;
@@ -3468,6 +3518,9 @@ export interface FormConflictResponse {
 }
 /**
  * `POST {endpoint}/resolve` (exactly `endpoint + "/resolve"`, D25) after a field with dependents changed. `key` (D94): the form's `model.key` when the form edits a stored record, absent otherwise; the server loads the record through the actor's scope and resolves with the load's field rules (order, refusals and the rules without `key` in D70 and D94). Send it only to peers on 0.6.0-alpha.16 or later.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "resolveRequest".
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "resolveRequest".
@@ -3482,6 +3535,9 @@ export interface FormResolveRequest {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "resolveResponse".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "resolveResponse".
  */
 export interface FormResolveResponse {
   fields: Field[];
@@ -3489,6 +3545,9 @@ export interface FormResolveResponse {
 }
 /**
  * `POST {endpoint}/validate` (exactly `endpoint + "/validate"`, D25) for live validation of one field. `key` (D70): the form's `model.key` when the form edits a stored record, absent otherwise; the server loads the record through the actor's scope and validates only what that record's save would write (order, refusals and the rules without `key` in D70). Send it only to peers on 0.6.0-alpha.2 or later.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "validateRequest".
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "validateRequest".
@@ -3500,6 +3559,9 @@ export interface FormValidateRequest {
 }
 /**
  * Live validation result; an empty object means the field is valid.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "validateResponse".
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "validateResponse".
@@ -3522,6 +3584,9 @@ export interface ErrorBag {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "generateRequest".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "generateRequest".
  */
 export interface FormGenerateRequest {
   values: {};
@@ -3532,12 +3597,18 @@ export interface FormGenerateRequest {
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "generateResponse".
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "generateResponse".
  */
 export interface FormGenerateResponse {
   value: string;
 }
 /**
  * Query parameters of the modal load `GET {endpoint}?key=&fill[...]` (D59), as the server decodes them. `key`: the record to edit (a row key, a detail page's `model.key`); absent for a form that creates (a global command, or a `keyless` ref, D95). `fill`: prefill values from `formRef.fill` (D58 encoding), filtered by the server's fill allowlist (§6a.6) and never written to masked or read-only fields. The server loads the record through the actor's scope (404 outside it, 403 without the form's ability) and answers 200 with a bare `form.schema.json` (with `model` when `key` was given), 403/404 with an empty body or `errorBody`, 429 with `Retry-After`. An unknown `key` is 404; an unknown fill name is ignored.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "loadRequest".
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "loadRequest".
@@ -3974,6 +4045,17 @@ export interface CaseDashboard {
   url: Endpoint3;
   grid?: DashboardGrid;
   widgets: CaseDashboardWidget[];
+  /**
+   * D100 page commands as the backend declares them, in order: each `button` is sent exactly as written to actors who have `see` (to every actor when `see` is absent), and is absent otherwise. A `modal` button carries `form`, the create form its endpoint (`modal.endpoint`, default `/_xk/form/{form}`) serves: a keyless `GET` of that endpoint answers exactly `form` to those actors, `403` to the others, `400` without `X-Xitekit`; any other form id under `/_xk/form/` answers `404` (XIT-251).
+   */
+  buttons?: {
+    see?: string;
+    button: Command & {
+      scope?: "global";
+      kind?: "link" | "modal";
+    };
+    form?: Form1;
+  }[];
 }
 /**
  * Widget grid on wide screens. `cols` is the number of columns every widget `span` is measured in; without `grid` it is 12. The client may reflow to fewer columns on narrow screens, keeping the proportions.
@@ -4040,24 +4122,99 @@ export interface TableWidgetFeatures {
   reorder?: boolean;
 }
 /**
+ * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row or global `action` command (D39). A body with `rowKey` runs the row command of that key if the table has one; otherwise it ignores `rowKey` and runs the global command if the table has one; otherwise 404. A body without `rowKey` runs the global command if the table has one; otherwise, if the table has a row command of that key, 422 with the key `rowKey`; otherwise 404. An optional `return` is the table page URL the 303 lands on (D40). When the request runs a row command, the row is re-loaded through scope and the policy is checked for it. The answers are D40's (`#/$defs/buttonResponse`).
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "buttonRequest".
+ */
+export interface RowCommandRequest {
+  rowKey: Key;
+  return?: LocalHref4;
+}
+/**
+ * `POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) with no `rowKey`, for the case that resolves to a `scope: "global"`, `kind: "action"` command (D39). An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any key in the body other than `return`. How a body with `rowKey` is routed is defined on `#/$defs/buttonRequest` and in D39. A key that resolves to no command is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "globalButtonRequest".
+ */
+export interface GlobalCommandRequest {
+  return?: LocalHref5;
+}
+/**
+ * Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, including every row or global action of a dashboard widget table: `200` with `{redirect?, notify?}`, or `204` without a body, which a renderer reads as `{}` (D40). Bulk `actions/{key}` calls answer `runStarted` instead. The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows (an embedded widget table by a full Inertia visit of the dashboard page). An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26).
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "buttonResponse".
+ */
+export interface RowCommandResponse {
+  redirect?: LocalHref;
+  notify?: Toast[];
+}
+/**
+ * Flash toast in `shared.xk.notify[]`. `id` comes from the server; `timeout` is milliseconds, `null` keeps it until dismissed.
+ *
+ * This interface was referenced by `NotificationsPage`'s JSON-Schema
+ * via the `definition` "toast".
+ */
+export interface Toast {
+  id: string;
+  type: "success" | "info" | "warning" | "error";
+  message: PlainText;
+  description?: PlainText;
+  timeout?: number | null;
+}
+/**
+ * `POST {endpoint}/actions/{key}` (exactly `endpoint + "/actions/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored. The server MUST refuse the run (422 under the command key) when it cannot resolve a `state` that was sent (D66).
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "runRequest".
+ */
+export interface BulkRunRequest {
+  fields: {};
+  background?: boolean;
+  state?: LockedState;
+}
+/**
+ * Run handle. A foreground run (`background: false`) also returns its final progress.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "runStarted".
+ */
+export interface BulkRunStarted {
+  runId: string;
+  progress?: BulkRunProgress;
+}
+/**
+ * `GET {endpoint}/actions/runs/{runId}` (exactly `endpoint + "/actions/runs/" + encodeURIComponent(String(runId))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `failed` counts rows refused by the per-row policy or failing in the handler. D82: the same object is the payload of event `xk.run.progress` on `private-xk.run.{runId}`.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "runProgress".
+ */
+export interface BulkRunProgress {
+  done: number;
+  total: number;
+  failed: number;
+  finished: boolean;
+}
+/**
  * The `auth.login` page and its endpoint. A successful login answers the redirect to `challenge.url` while the actor has two-factor (D76 item 2).
  */
 export interface CaseAuthPage {
-  url: LocalHref3;
+  url: LocalHref6;
   endpoint: Endpoint4;
 }
 /**
  * The `auth.twofactor` page and its endpoint.
  */
 export interface CaseAuthPage1 {
-  url: LocalHref3;
+  url: LocalHref6;
   endpoint: Endpoint4;
 }
 /**
  * D106: the `auth.forgot` page and its endpoint. Every accepted request, for a known or an unknown email, answers the same: `200` `auth.schema.json#/$defs/response` `{redirect: forgot.url, message: auth.forgot.sent}` to a JSON client; `303` to `forgot.url` to an Inertia visit, whose next visit carries the message as one `success` toast in `xk.notify`.
  */
 export interface CaseAuthPage2 {
-  url: LocalHref3;
+  url: LocalHref6;
   endpoint: Endpoint4;
 }
 /**
@@ -4066,7 +4223,7 @@ export interface CaseAuthPage2 {
 export interface CaseAuthRegister {
   url: LocalHref;
   endpoint: Endpoint;
-  done?: LocalHref4;
+  done?: LocalHref7;
 }
 /**
  * The `auth.reset` page and its endpoint; the actor's `resetToken` is valid there once. `endsAt` is where a successful reset of an actor with two-factor sends the actor: `login` (default) or a fresh `challenge` (D76 item 2 allows both); never signed in.
@@ -4080,7 +4237,7 @@ export interface CaseAuthReset {
  * The `profile.twofactor` page and its form endpoint; its actions are `{endpoint}/enable`, `/confirm`, `/recovery-codes` and `/disable`.
  */
 export interface CaseAuthPage3 {
-  url: LocalHref3;
+  url: LocalHref6;
   endpoint: Endpoint4;
 }
 /**
@@ -4094,14 +4251,14 @@ export interface CaseTwoFactorThrottle {
  * D111: the sign-in-by-code number form (D109 item 2) and its own endpoint. Every accepted submit answers `200` `auth.schema.json#/$defs/response` `{redirect: code.url, message: auth.otp.sent}` to a JSON client, or `303` to `code.url` with one `success` toast.
  */
 export interface CaseAuthPage4 {
-  url: LocalHref3;
+  url: LocalHref6;
   endpoint: Endpoint4;
 }
 /**
  * D111: the `auth.otp` code page and its endpoint (D109).
  */
 export interface CaseAuthPage5 {
-  url: LocalHref3;
+  url: LocalHref6;
   endpoint: Endpoint4;
 }
 /**
@@ -11594,7 +11751,7 @@ export interface CasePalette {
  * via the `definition` "authPage".
  */
 export interface CaseAuthPage6 {
-  url: LocalHref3;
+  url: LocalHref6;
   endpoint: Endpoint4;
 }
 /**
@@ -11941,81 +12098,6 @@ export interface TextFormatOptions {
    * `phone`: render as a `tel:` link; `email`: as `mailto:`.
    */
   asLink?: boolean;
-}
-/**
- * `POST {endpoint}/buttons/{key}` (exactly `endpoint + "/buttons/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row or global `action` command (D39). A body with `rowKey` runs the row command of that key if the table has one; otherwise it ignores `rowKey` and runs the global command if the table has one; otherwise 404. A body without `rowKey` runs the global command if the table has one; otherwise, if the table has a row command of that key, 422 with the key `rowKey`; otherwise 404. An optional `return` is the table page URL the 303 lands on (D40). When the request runs a row command, the row is re-loaded through scope and the policy is checked for it. The answers are D40's (`#/$defs/buttonResponse`).
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "buttonRequest".
- */
-export interface RowCommandRequest {
-  rowKey: Key;
-  return?: LocalHref8;
-}
-/**
- * `POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) with no `rowKey`, for the case that resolves to a `scope: "global"`, `kind: "action"` command (D39). An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any key in the body other than `return`. How a body with `rowKey` is routed is defined on `#/$defs/buttonRequest` and in D39. A key that resolves to no command is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "globalButtonRequest".
- */
-export interface GlobalCommandRequest {
-  return?: LocalHref9;
-}
-/**
- * Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, including every row or global action of a dashboard widget table: `200` with `{redirect?, notify?}`, or `204` without a body, which a renderer reads as `{}` (D40). Bulk `actions/{key}` calls answer `runStarted` instead. The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows (an embedded widget table by a full Inertia visit of the dashboard page). An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26).
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "buttonResponse".
- */
-export interface RowCommandResponse {
-  redirect?: LocalHref;
-  notify?: Toast[];
-}
-/**
- * Flash toast in `shared.xk.notify[]`. `id` comes from the server; `timeout` is milliseconds, `null` keeps it until dismissed.
- *
- * This interface was referenced by `NotificationsPage`'s JSON-Schema
- * via the `definition` "toast".
- */
-export interface Toast {
-  id: string;
-  type: "success" | "info" | "warning" | "error";
-  message: PlainText;
-  description?: PlainText;
-  timeout?: number | null;
-}
-/**
- * `POST {endpoint}/actions/{key}` (exactly `endpoint + "/actions/" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored. The server MUST refuse the run (422 under the command key) when it cannot resolve a `state` that was sent (D66).
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "runRequest".
- */
-export interface BulkRunRequest {
-  fields: {};
-  background?: boolean;
-  state?: LockedState;
-}
-/**
- * Run handle. A foreground run (`background: false`) also returns its final progress.
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "runStarted".
- */
-export interface BulkRunStarted {
-  runId: string;
-  progress?: BulkRunProgress;
-}
-/**
- * `GET {endpoint}/actions/runs/{runId}` (exactly `endpoint + "/actions/runs/" + encodeURIComponent(String(runId))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `failed` counts rows refused by the per-row policy or failing in the handler. D82: the same object is the payload of event `xk.run.progress` on `private-xk.run.{runId}`.
- *
- * This interface was referenced by `undefined`'s JSON-Schema
- * via the `definition` "runProgress".
- */
-export interface BulkRunProgress {
-  done: number;
-  total: number;
-  failed: number;
-  finished: boolean;
 }
 /**
  * Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.
