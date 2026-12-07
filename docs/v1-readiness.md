@@ -32,7 +32,6 @@ From "Still open" in `docs/decisions.md` (resolved ones are not listed). Q15 is 
 | 6 | More widget types (lists, progress) | Not in 1.0: `component` blocks (D77) and charts (D78) cover the known cases; new types stay additive. | Decide "not in 1.0" | owner (confirm) |
 | 25 | Machine check of secret query sources (D74 item 2) | Reject a password, masked or `sensitive` field in another field's `dependsOn`, and a secret column declared filterable, searchable or sortable. | **Breaking** | owner (batch, §3) |
 | 27 | Other second factors (WebAuthn and passkeys, passwordless enrollment, SMS / email / messenger, push) | Product scope. Proposal: passkeys in 1.x, no SMS; 1.0 ships TOTP and recovery codes. Note that passkeys relax D76 (a `profile.twofactor` form without a password or `code` field is invalid today, `twoFactorResponse` is "exactly one of", the challenge refuses "both or neither"), so they are additive only for renderers pinned on that version. | Scope | **owner** |
-| 28 | Paging inside an activity block | Optional lazy `url` with a cursor on `activity` blocks, answered like a lazy table page. | Additive | spec |
 | 29 | Removing `table.createForm` / `table.editForm` (D80) | Remove `createForm` / `editForm` before 1.0, or keep both for all of 1.x. `can.create` / `can.update` stay valid (D80 item 1: they are ordinary `can.<command key>` entries). | **Breaking** | owner (batch, §3) |
 | — | Sign-in through external identity providers (OAuth, "Socialite"-style) | No key carries an external sign-in today: `links` (D21) has only `forgot` and `register`, and D76 only says an IdP sign-in "is application policy and is audited". Proposal: optional `providers` `[{id, label, icon, href}]` on `auth.login`, `href` a `localHref` (the application's own redirect endpoint, which sets `state` and PKCE; never the IdP's authorize URL) rendered as a plain link (D21), `icon` from the built-in set only (no remote image, CSP), sent only to pinned renderers; state, PKCE, account linking and audit stay the application's. The owner decides which providers, account linking, admin vs. client panel, and whether an IdP sign-in may skip the xitekit two-factor challenge. Additive, so it does not block 1.0 on the wire. | Scope | **owner** |
 
@@ -108,7 +107,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | --- | --- | --- |
 | XIT-195 | Additive form and table protocol | Open questions 24 (D94) and 30 (D96): done |
 | XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up: banner, backlog sections, CI notes (done); the `02-schema-contract.md` sections stay open |
-| XIT-198 | Additive widgets and blocks | Open question 28 (activity paging) |
+| XIT-198 | Additive widgets and blocks | Open question 28 (done, D99) |
 | XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles (options, resolve, validate, palette, notifications, `menuBadges`) and account enumeration |
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts, D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |
 | after owner confirmation | Owner-confirmed additive items | Q20, open questions 1, 4, 5, 6 |
