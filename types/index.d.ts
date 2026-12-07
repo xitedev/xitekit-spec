@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.32. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -205,7 +205,7 @@ export type FieldBase = {
   prepend?: PlainText | null;
   append?: PlainText | null;
   /**
-   * Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete="current-password"` itself on the password input named `current_password` when the field has no `autocomplete`. If the field named `current_password` does send `autocomplete`, it MUST be `current-password` (D51). Label rows match the value on the wire, not a value the renderer fills in.
+   * Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it on other inputs. The field named `current_password` MUST send `autocomplete: "current-password"` (D51; `check:schema` since D112), and on `auth.twofactor` `code` sends `one-time-code` and `recovery_code` sends `off` (D112). Label rows match the value on the wire, not a value the renderer fills in.
    */
   autocomplete?: string;
 };
@@ -464,7 +464,7 @@ export type MediaGalleryField = FieldBase & {
 export type TagsField = FieldBase & {
   type?: "tags";
   /**
-   * Labels offered while typing, in display order. A server SHOULD send them unique, not empty and at most 255 characters each (not machine-checked: it would reject fields that validated before).
+   * Labels offered while typing, in display order: unique, not empty, at most 255 characters each (D112).
    */
   suggestions?: string[];
   /**
@@ -3022,7 +3022,7 @@ export interface FormRef {
   };
   parent?: ParentHandle;
   /**
-   * D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: "global"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.
+   * D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: "global"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.
    */
   keyless?: boolean;
 }
@@ -11628,8 +11628,6 @@ export interface Table {
   title?: PlainText;
   endpoint: Endpoint;
   can?: Can;
-  createForm?: FormRef1;
-  editForm?: FormRef2;
   /**
    * @minItems 1
    */
@@ -11665,62 +11663,6 @@ export interface Table {
   sortableRows?: boolean;
   breadcrumbs?: Breadcrumb[];
   i18n?: string;
-}
-/**
- * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates; none either for a detail-page command whose ref has `keyless`, D95) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
- */
-export interface FormRef1 {
-  form: Identifier;
-  endpoint?: Endpoint1;
-  /**
-   * Presentation override of the loaded form: `modal` (dialog) or `slideover` (drawer). `page` is not loaded as a modal: a renderer shows it as `modal`; a command that opens a form page is a `link` (D59).
-   */
-  mode?: "modal" | "slideover" | "page";
-  /**
-   * Prefill map, sent as `fill[<name>]=<v>` on the load request with the encoding of D58 (booleans `1`/`0`, `null` empty). `$q` is replaced by the current search text. The server still applies its fill allowlist (§6a.6): names the form does not have, read-only, hidden and masked fields are ignored.
-   */
-  fill?: {
-    [k: string]: string | boolean | null | SafeInteger | undefined;
-  };
-  /**
-   * D73: prefill from the opening form's current values: child field name → field name of the opening form. The client sends each as `fill[<child name>]` with the D58 encoding of the parent field's current value (an object is not sent); on the same child name `fillFrom` wins over `fill`. Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). The fill goes into the load query, so a source is key-like: `select`, `async_select`, `radio`, `checkbox`, `boolean`, `datetime`, `time` or a number `text`, never masked, `sensitive` or `visible: false` (`check:schema`). The values are untrusted fill: the server applies its fill allowlist (§6a.6).
-   */
-  fillFrom?: {
-    [k: string]: Name | undefined;
-  };
-  parent?: ParentHandle;
-  /**
-   * D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: "global"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.
-   */
-  keyless?: boolean;
-}
-/**
- * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates; none either for a detail-page command whose ref has `keyless`, D95) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
- */
-export interface FormRef2 {
-  form: Identifier;
-  endpoint?: Endpoint1;
-  /**
-   * Presentation override of the loaded form: `modal` (dialog) or `slideover` (drawer). `page` is not loaded as a modal: a renderer shows it as `modal`; a command that opens a form page is a `link` (D59).
-   */
-  mode?: "modal" | "slideover" | "page";
-  /**
-   * Prefill map, sent as `fill[<name>]=<v>` on the load request with the encoding of D58 (booleans `1`/`0`, `null` empty). `$q` is replaced by the current search text. The server still applies its fill allowlist (§6a.6): names the form does not have, read-only, hidden and masked fields are ignored.
-   */
-  fill?: {
-    [k: string]: string | boolean | null | SafeInteger | undefined;
-  };
-  /**
-   * D73: prefill from the opening form's current values: child field name → field name of the opening form. The client sends each as `fill[<child name>]` with the D58 encoding of the parent field's current value (an object is not sent); on the same child name `fillFrom` wins over `fill`. Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). The fill goes into the load query, so a source is key-like: `select`, `async_select`, `radio`, `checkbox`, `boolean`, `datetime`, `time` or a number `text`, never masked, `sensitive` or `visible: false` (`check:schema`). The values are untrusted fill: the server applies its fill allowlist (§6a.6).
-   */
-  fillFrom?: {
-    [k: string]: Name | undefined;
-  };
-  parent?: ParentHandle;
-  /**
-   * D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: "global"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.
-   */
-  keyless?: boolean;
 }
 /**
  * This interface was referenced by `Table`'s JSON-Schema
