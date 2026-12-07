@@ -2258,7 +2258,7 @@ D69 item 8 asked for one answer to every unresolvable token, but the message tex
 
 ### D129. Catalog locales en and uk (XIT-273)
 
-Owner decision (2026-12-07): the shared dictionaries ship in `en` and `uk` only; `i18n/ru.json` and `i18n/ka.json` are removed (renderers dropped them too, XIT-231), and other locales come later. `check:i18n` checks the two. Earlier decisions that say "all four locales" now mean `en` and `uk`; new keys go into both. An application that needs another locale ships its own catalog with every key and placeholder of `en.json`; the conformance texts of the cases stay the `en` catalog (D102). Q21 is narrowed to the `uk` review.
+Owner decision (2026-12-07): the shared dictionaries ship in `en` and `uk` only; the `ru` and `ka` catalogs are removed (renderers dropped them too, XIT-231), and other locales come later. `check:i18n` checks the two. Earlier decisions that say "all four locales" now mean `en` and `uk`; new keys go into both. An application that needs another locale ships its own catalog with every key and placeholder of `en.json`; the conformance texts of the cases stay the `en` catalog (D102). Q21 is narrowed to the `uk` review.
 
 **Behaviour to adopt.** Backends and renderers that bundled `ru` or `ka` from this repository drop them or keep them as application catalogs; a locale without a catalog falls back to `en` as before. No schema or payload change.
 
