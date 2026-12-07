@@ -1325,6 +1325,31 @@ mustFail("validate: D109 identifier rule dropped for page forms", "schema", ["sc
   const text = readFileSync(at("scripts/validate.mjs"), "utf8");
   writeFileSync(at("scripts/validate.mjs"), text.replace("...childRefProblems(payload), ...authIdentifierProblems(payload)];", "...childRefProblems(payload)];"));
 }, "expected invalid, but passed: page/invalid/auth-login-email-and-phone.json");
+mustFail("D109: a phone sign-up that asks for a password", "schema", ["fixtures/auth/valid/register-phone.json"], () =>
+  editJson("fixtures/auth/valid/register-phone.json", (form) => {
+    form.fields.push({ autocomplete: "new-password", inputType: "password", name: "password", trim: false, type: "text" });
+    form.values.password = "";
+  }), "auth.register by phone asks for a password; the code page sets it (D109)");
+mustFail("D109: a code input on the number form", "schema", [PHONE_LOGIN], () => editJson(PHONE_LOGIN, (form) => {
+  form.fields.push({ autocomplete: "one-time-code", inputType: "text", name: "code", type: "text" });
+  form.values.code = "";
+}), "auth.login carries a one-time-code input; codes are entered on the code page (D109)");
+mustFail("D109: an auth.otp page that also asks for the number", "schema", [OTP], () => editJson(OTP, (form) => {
+  form.fields.unshift({ autocomplete: "tel", name: "phone", type: "phone" });
+  form.values.phone = null;
+}), "auth.otp code page carries the account identifier (D109)");
+mustFail("D109: an echoed number-change code on profile.edit", "schema", ["fixtures/auth/valid/profile-edit.json"], () =>
+  editJson("fixtures/auth/valid/profile-edit.json", (form) => {
+    form.fields.push({ autocomplete: "one-time-code", inputType: "text", label: "Code", name: "phone_code", type: "text" });
+    form.values.phone_code = "123456";
+  }), "one-time codes are never echoed (D109)");
+mustPass("D109: an email sign-up keeps a contact phone and an invitation code", "schema", ["fixtures/auth/valid/register.json"], () =>
+  editJson("fixtures/auth/valid/register.json", (form) => {
+    form.fields.push({ autocomplete: "tel", label: "Contact phone", name: "phone", type: "phone" });
+    form.fields.push({ inputType: "hidden", name: "code", type: "text" });
+    form.values.phone = null;
+    form.values.code = "invite-7Q2X";
+  }));
 mustFail("lib: D109 identifier check dropped", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("export function authIdentifierProblems(form) {", "export function authIdentifierProblems(form) {\n  return [];"));

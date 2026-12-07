@@ -1,11 +1,17 @@
 {
   "$v": 1,
-  "endpoint": "/_xk/auth/reset-password",
+  "endpoint": "/_xk/auth/register",
   "fields": [
     {
-      "inputType": "text",
-      "maxLength": 8,
-      "name": "code",
+      "autocomplete": "name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "username",
+      "inputType": "email",
+      "name": "email",
       "required": true,
       "type": "text"
     },
@@ -17,17 +23,24 @@
       "required": true,
       "trim": false,
       "type": "text"
+    },
+    {
+      "inputType": "hidden",
+      "name": "code",
+      "type": "text"
     }
   ],
-  "id": "auth.reset",
+  "id": "auth.register",
   "kind": "form",
   "mode": "page",
-  "preset": "auth.reset",
+  "preset": "auth.register",
   "submit": {
     "method": "post"
   },
   "values": {
-    "code": "",
+    "code": "invite-7Q2X",
+    "email": "",
+    "name": "",
     "password": "",
     "password_confirmation": ""
   }
