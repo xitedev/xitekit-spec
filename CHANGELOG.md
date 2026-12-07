@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.21] - 2026-12-07
+
+SEC-2 cases, part 1 (XIT-252). Fixtures only; no schema change.
+
+- **XIT-252:** `action-per-row-policy`, `hidden-not-saved` and `locked-selection` declare `leaks`: other teams' rows for actors scoped to team 10, values and names of columns or fields the case does not declare, the scope column and team names, and a value submitted for a hidden field (never echoed).
+
 ## [0.7.0-alpha.20] - 2026-12-07
 
 SEC-1 remainder cases, part 8 (XIT-251). Fixtures and a `check:cases` lint; no schema change.

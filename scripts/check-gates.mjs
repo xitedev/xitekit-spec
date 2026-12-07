@@ -1253,6 +1253,19 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-252 part 1: leaks in the older access cases (SEC-2).
+mustFail("SEC-2: another team's row in action-per-row-policy", "cases", ["fixtures/access/action-per-row-policy/expected.manager.rows.json"], () => editJson("fixtures/access/action-per-row-policy/expected.manager.rows.json", (data) => {
+  data.rows[0].cells.name.v = "Gamma Tool";
+}), "leak for manager");
+mustFail("SEC-2: a forged selection names another team's row", "cases", ["fixtures/access/locked-selection/expected.manager.protocol.json"], () => editJson("fixtures/access/locked-selection/expected.manager.protocol.json", (protocol) => {
+  protocol.steps.find((s) => s.id === "run-forged").body.runId = "Zeta Set";
+}), "leak for manager");
+mustFail("SEC-2: an undeclared column sent to the admin", "cases", ["fixtures/access/action-per-row-policy/expected.admin.rows.json"], () => editJson("fixtures/access/action-per-row-policy/expected.admin.rows.json", (data) => {
+  data.rows[0].cells.internal_code = { v: "AC-001" };
+}), "leak for admin");
+mustFail("SEC-2: a dropped hidden value echoed", "cases", ["fixtures/access/hidden-not-saved/expected.manager.schema.json"], () => editJson("fixtures/access/hidden-not-saved/expected.manager.schema.json", (form) => {
+  form.values.discount_note = "Spring sale";
+}), "leak for manager");
 // XIT-251 h: no-store on two-factor answers (D76 item 8).
 mustFail("D76: the setup answer without no-store", "cases", ["fixtures/access/two-factor-enrollment-guard/expected.member.protocol.json"], () => editJson("fixtures/access/two-factor-enrollment-guard/expected.member.protocol.json", (protocol) => {
   delete protocol.steps.find((s) => s.id === "enable").headers;
