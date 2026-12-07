@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.22] - 2026-12-07
+
+Options scoping as a required access case (D101, XIT-199). Additive to the case DSL.
+
+### Added
+
+- **D101:** `case-input.schema.json` form field `source: {label}` (options from the case resource inside the actor's scope, ordered by key); `check:cases` recomputes every options step from `seed.sql` and requires `404` for a field the actor may not see or an unknown one; required access case `access/options-scope` (gated).
+
+### Behaviour to adopt
+
+- **D101:** backends pass `access/options-scope`; case runners compare options bodies.
+
 ## [0.6.0-alpha.21] - 2026-12-07
 
 Page commands on dashboards (D100, XIT-203). Additive.
