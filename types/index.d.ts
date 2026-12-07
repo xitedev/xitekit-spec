@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.14. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.15. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -738,6 +738,10 @@ export type TextFormat =
  */
 export type Ability1 = string;
 /**
+ * Column, field, filter or attribute name.
+ */
+export type Name5 = string;
+/**
  * The filter's `default` (D36), sent in the table schema and applied by the server when a step's URL has no `filter[name]` parameter of any shape; a blank parameter clears it (D37).
  */
 export type FilterValue =
@@ -953,7 +957,7 @@ export type LocalHref8 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name5 = string;
+export type Name6 = string;
 /**
  * This interface was referenced by `CaseProtocol`'s JSON-Schema
  * via the `definition` "step".
@@ -1120,7 +1124,7 @@ export type SearchCase = CaseHead & {
   seed: RelativeFile;
   input: RelativeFile;
   actors?: RelativeFile;
-  actor?: Name6;
+  actor?: Name7;
   spec: SearchSpec;
   url: string;
   /**
@@ -1136,7 +1140,7 @@ export type RelativeFile = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name6 = string;
+export type Name7 = string;
 export type MoneyCase = CaseHead & {
   kind?: "money";
   /**
@@ -3773,7 +3777,7 @@ export interface NonGeographicPhone {
 export interface CaseInput {
   $v: SchemaVersion;
   resource: CaseResource;
-  scope?: CaseScope;
+  scope?: CaseScope1;
   table?: CaseTable;
   form?: CaseForm;
   dashboard?: CaseDashboard;
@@ -3805,7 +3809,27 @@ export interface CaseRelation {
   kind: "belongs_to" | "has_many";
   table: Name;
   foreignKey: Name;
+  scope?: CaseScope;
   ownerKey?: Name;
+}
+/**
+ * D90: the related resource's own row scope; counters and links over the relation count only related rows inside it.
+ */
+export interface CaseScope {
+  bypass?: Ability;
+  /**
+   * @minItems 1
+   */
+  where: [
+    {
+      column: Name;
+      actor: Name3;
+    },
+    ...{
+      column: Name;
+      actor: Name3;
+    }[],
+  ];
 }
 /**
  * Row scope applied to every read and write. Actors holding `bypass` see every row; everyone else sees rows where each `where` column equals the actor attribute.
@@ -3813,7 +3837,7 @@ export interface CaseRelation {
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "scope".
  */
-export interface CaseScope {
+export interface CaseScope1 {
   bypass?: Ability;
   /**
    * @minItems 1
@@ -3888,6 +3912,19 @@ export interface CaseColumn {
    */
   colors?: {
     [k: string]: Color | undefined;
+  };
+  /**
+   * `relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope.
+   */
+  count?: boolean;
+  relation?: Name5;
+  /**
+   * D90 item 4 related-table link of a counter: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. The target is a page table of the related resource with one scalar filter `filter` on the relation's `foreignKey` and no filter with a `default`; list filters and the blank defaulted filters of D90 item 4 stay review-only.
+   */
+  link?: {
+    page: Endpoint;
+    filter: Name;
+    see?: Ability;
   };
   /**
    * `badge`: display text per raw value.
@@ -4477,7 +4514,7 @@ export interface CaseAuthCodes {
 export interface CaseNotifications {
   table: Name;
   key: Name;
-  owner: Name5;
+  owner: Name6;
   title: Name;
   message?: Name;
   url: Name;

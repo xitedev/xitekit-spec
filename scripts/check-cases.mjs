@@ -23,6 +23,7 @@ const REQUIRED_ACCESS_CASES = [
   "page-form-errors",
   "palette-scope",
   "phone-enumeration",
+  "relation-counts",
   "reorder-invalid",
   "reorder-policy",
   "resolve-scope",
@@ -179,6 +180,50 @@ function lintRowConfirms(where, input, rowsFiles) {
         if (canonical(confirms[key]) !== canonical(want)) fail(`${where} + ${file}`, `row ${row.key}: confirms.${key} must be ${JSON.stringify(want)}, built from the row's own unmasked cells (D96)`);
       }
     }
+  }
+}
+
+/**
+ * D90 (XIT-251 c): a relation counter counts only the related rows inside the relation's scope,
+ * and its related-table link is sent on every row the actor may follow it from, zero counts
+ * included, so neither the number nor the link reveals rows outside the scope.
+ */
+function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles) {
+  const counters = (input.table?.columns ?? []).filter((c) => c.type === "relation" && c.count);
+  if (counters.length === 0) return;
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    for (const column of counters) {
+      const relation = input.resource?.relations?.[column.relation];
+      if (relation?.kind !== "has_many") {
+        fail(where, `column ${column.name}: a counter reads a has_many relation of the resource (D90)`);
+        continue;
+      }
+      if (!relation.scope) fail(where, `column ${column.name}: a counter's relation declares the related resource's scope (D90)`);
+      const related = scopedRows(db, { resource: { table: relation.table }, scope: relation.scope }, actor);
+      const unscoped = scopedRows(db, { resource: { table: relation.table } }, actor);
+      const bypass = Boolean(relation.scope?.bypass && (actor.abilities ?? []).includes(relation.scope.bypass));
+      let partial = false;
+      const mayFollow = column.link && (!column.link.see || (actor.abilities ?? []).includes(column.link.see));
+      let zeroLinked = false;
+      for (const [file, data] of rowsFiles) {
+        for (const row of data.rows ?? []) {
+          const cell = row.cells?.[column.name];
+          const want = related.filter((r) => String(r[relation.foreignKey]) === String(row.key)).length;
+          if (cell?.v !== want) fail(`${where} + ${file}`, `row ${row.key}: ${column.name} must count the ${want} related row(s) inside the actor's scope, is ${JSON.stringify(cell?.v)} (D90)`);
+          const href = mayFollow ? `${column.link.page}?filter%5B${column.link.filter}%5D=${encodeURIComponent(String(row.key))}` : undefined;
+          if (cell?.href !== href) fail(`${where} + ${file}`, `row ${row.key}: ${column.name} href must be ${href === undefined ? "absent" : JSON.stringify(href)}, whether related rows exist or not (D90 item 4)`);
+          if (mayFollow && want === 0) zeroLinked = true;
+          const all = unscoped.filter((r) => String(r[relation.foreignKey]) === String(row.key)).length;
+          if (want > 0 && want < all) partial = true;
+        }
+      }
+      if (!bypass && !partial) fail(where, `column ${column.name}: a row where ${actorName} counts some but not all related rows pins the related scope, not a per-parent guess (D90)`);
+      if (mayFollow && !zeroLinked && !bypass) fail(where, `column ${column.name}: a row whose counter is 0 for the actor pins the link that never depends on rows existing (D90 item 4)`);
+    }
+  } finally {
+    db.close();
   }
 }
 
@@ -2505,6 +2550,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     if (schema?.kind === "table") {
       lintTable(`${where}/${schemaFile}`, schema, rowsFiles);
       lintRowConfirms(`${where}/${schemaFile}`, load(join(dir, "input.json")) ?? {}, rowsFiles);
+      lintRelationCounters(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, rowsFiles);
     } else if (rowsFiles.length > 0) {
       fail(where, `${actor} has rows files but no table schema`);
     }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.14/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.15/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -130,6 +130,10 @@
         },
         "foreignKey": {
           "$ref": "common.schema.json#/$defs/name"
+        },
+        "scope": {
+          "description": "D90: the related resource's own row scope; counters and links over the relation count only related rows inside it.",
+          "$ref": "#/$defs/scope"
         },
         "ownerKey": {
           "$ref": "common.schema.json#/$defs/name"
@@ -280,6 +284,34 @@
           "additionalProperties": {
             "$ref": "common.schema.json#/$defs/color"
           }
+        },
+        "count": {
+          "description": "`relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope.",
+          "type": "boolean"
+        },
+        "relation": {
+          "description": "`relation` column: the name of a `resource.relations` entry it reads.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "link": {
+          "description": "D90 item 4 related-table link of a counter: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. The target is a page table of the related resource with one scalar filter `filter` on the relation's `foreignKey` and no filter with a `default`; list filters and the blank defaulted filters of D90 item 4 stay review-only.",
+          "type": "object",
+          "required": [
+            "page",
+            "filter"
+          ],
+          "properties": {
+            "page": {
+              "$ref": "common.schema.json#/$defs/endpoint"
+            },
+            "filter": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "see": {
+              "$ref": "#/$defs/ability"
+            }
+          },
+          "additionalProperties": false
         },
         "labels": {
           "description": "`badge`: display text per raw value.",

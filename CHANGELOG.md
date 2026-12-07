@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.15] - 2026-12-07
+
+SEC-1 remainder cases, part 4 (XIT-251). Minor, additive (case schemas only).
+
+- **XIT-251 c:** case input relation `scope` and column `count`, `relation`, `link`. New required case `access/relation-counts`: a counter counts only related rows inside the actor's scope of the related resource, and its related-table link (`/items?filter%5Bteam%5D=<key>`) is sent on every row, zero counts included (D90).
+
 ## [0.7.0-alpha.14] - 2026-12-07
 
 SEC-1 remainder cases, part 3 (XIT-251). Minor, additive (case schemas only).

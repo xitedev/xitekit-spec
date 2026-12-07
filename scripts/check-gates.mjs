@@ -1253,6 +1253,23 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-251 c: relation counters and their links (D90).
+const RC = "fixtures/access/relation-counts/";
+mustFail("D90: a counter counts related rows outside the scope", "cases", [`${RC}expected.manager.rows.json`], () => editJson(`${RC}expected.manager.rows.json`, (data) => {
+  data.rows[1].cells.items_count.v = 2;
+}), "inside the actor's scope");
+mustFail("D90: a zero counter sends no link", "cases", [`${RC}expected.manager.rows.json`], () => editJson(`${RC}expected.manager.rows.json`, (data) => {
+  delete data.rows[2].cells.items_count.href;
+}), "whether related rows exist");
+mustFail("D90: the relation scope is dropped", "cases", [`${RC}input.json`], () => editJson(`${RC}input.json`, (input) => {
+  delete input.resource.relations.items.scope;
+}), "inside the actor's scope");
+mustFail("D90: a link sent to an actor who may not open the page", "cases", [`${RC}expected.readonly.rows.json`], () => editJson(`${RC}expected.readonly.rows.json`, (data) => {
+  data.rows[0].cells.items_count.href = "/items?filter%5Bteam%5D=10";
+}), "href must be absent");
+mustFail("D90: relation-counts directory deleted", "cases", ["fixtures/access/relation-counts"], () => {
+  rmSync(at("fixtures/access/relation-counts"), { recursive: true });
+}, "required access case is missing");
 // XIT-251 e: owner-scoped create form load (D95) and row confirmation text (D96).
 const DWE = "fixtures/access/dashboard-widgets/";
 mustFail("D95: an owner outside the scope answered 403", "cases", [`${DWE}expected.manager.protocol.json`], () => editJson(`${DWE}expected.manager.protocol.json`, (protocol) => {
