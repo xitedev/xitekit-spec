@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.27. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.28. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -679,6 +679,10 @@ export type Endpoint4 = string;
  */
 export type LocalHref4 = string;
 /**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref5 = string;
+/**
  * Column, field, filter or attribute name.
  */
 export type Name5 = string;
@@ -691,7 +695,7 @@ export type CaseProtocolStep = {
 } & {
   id: string;
   status: 200 | 201 | 204 | 302 | 303 | 400 | 403 | 404 | 409 | 422 | 429;
-  location?: LocalHref5;
+  location?: LocalHref6;
   /**
    * Expected response headers, by name (compared case-insensitively). Only the listed headers are compared: a string value must equal the header's value exactly, `null` means the header must be absent. `Location` is not listed here; it is `location`. `Retry-After` is whole seconds (`"60"`), computed against the case's frozen `clock`; a 429 to a rate-limited plain-JSON call carries it, the 303 to an Inertia visit must not (`"Retry-After": null`, D26, D47).
    */
@@ -723,7 +727,7 @@ export type CaseProtocolStep = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref5 = string;
+export type LocalHref6 = string;
 /**
  * What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key.
  */
@@ -1165,7 +1169,7 @@ export type Command = {
   description?: InlineText;
   color?: Color;
   class?: CssClass;
-  href?: LocalHref6;
+  href?: LocalHref7;
   target?: "_self" | "_blank";
   modal?: FormRef;
   confirm?: Confirm;
@@ -1183,7 +1187,7 @@ export type Command = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref6 = string;
+export type LocalHref7 = string;
 /**
  * Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `""` still shows the dialog (title only; D43). D87: an `action` command that runs without a form (every row and global `action`, and a bulk `action` without `fields`) is confirmed by default: without `confirm` the renderer shows the default dialog (`ui.confirm.title`, `ui.confirm.run` with the command title); only `confirm: false` runs it in one click. `false` on a `link` or `modal` command means the same as no `confirm`. A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43). D96: a `table-data` row may reword it for that row (`rows[].confirms`), never remove or weaken it.
  *
@@ -1203,11 +1207,11 @@ export type Confirm =
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref7 = string;
+export type LocalHref8 = string;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref8 = string;
+export type LocalHref9 = string;
 /**
  * Calendar date without time.
  *
@@ -1300,7 +1304,7 @@ export type StatWidget = {} & {
     url?: WidgetUrl1;
     delta?: StatDelta;
     icon?: Icon;
-    href?: LocalHref9;
+    href?: LocalHref10;
     span?: GridSize1;
   };
 /**
@@ -1390,7 +1394,7 @@ export type Tone = "success" | "danger" | "warning" | "neutral" | "info";
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref9 = string;
+export type LocalHref10 = string;
 /**
  * Width on a 12-column grid.
  */
@@ -2271,7 +2275,7 @@ export type DetailBlock =
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref10 = string;
+export type LocalHref11 = string;
 /**
  * Same-origin absolute path under `/_xk/` for a lazily loaded widget (or a detail activity page, D99), without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget), `#/$defs/statWidgetResponse` (lazy stat, D56) or `#/$defs/chartWidgetResponse` (lazy chart, D78), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
  */
@@ -2293,7 +2297,7 @@ export type Layout = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref11 = string;
+export type LocalHref12 = string;
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "slot".
@@ -2337,7 +2341,7 @@ export type Key2 = SafeInteger | string;
 export type XitekitPage = InertiaPageEnvelope & {
   component: "Xitekit";
   props: XitekitPageProps | XitekitPartialProps;
-  url: LocalHref12;
+  url: LocalHref13;
 };
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -2630,7 +2634,7 @@ export type PaletteCursor = string;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref12 = string;
+export type LocalHref13 = string;
 /**
  * Opaque handle of a temporary upload (D69): a handle as in D66 item 1 (at least 128 bits from a CSPRNG, or a reference with a MAC of at least 128 bits under a server-only key covering its bindings), bound to the actor and login session, the form id and the field name (D66 item 2 terms), single-use and short-lived. The client sends it back unchanged in the field value only and never parses it, puts it in a URL, persists it beyond the Inertia page object, or logs it.
  *
@@ -3663,9 +3667,10 @@ export interface CaseAuth {
   login: CaseAuthPage;
   challenge: CaseAuthPage1;
   forgot?: CaseAuthPage2;
+  register?: CaseAuthRegister;
   reset?: CaseAuthReset;
   settings?: CaseAuthPage3;
-  home: LocalHref4;
+  home: LocalHref5;
   /**
    * Lifetime of a challenge and of a pending setup; at most 15 minutes (D76 items 2, 3). A step exactly at the boundary is ambiguous and fails `check:cases`.
    */
@@ -3700,6 +3705,14 @@ export interface CaseAuthPage1 {
 export interface CaseAuthPage2 {
   url: LocalHref3;
   endpoint: Endpoint4;
+}
+/**
+ * D107: the `auth.register` page and its endpoint. A sign-up never signs in, and an email that already has an account answers exactly like a new one: `200` `auth.schema.json#/$defs/response` `{redirect: done, message: auth.register.sent}` to a JSON client; `303` to `done` to an Inertia visit, whose next visit carries the message as one `success` toast in `xk.notify`. A refused sign-up answers the same errors for both and never says the email is taken. `done` is a guest page (default `login.url`), never `home`.
+ */
+export interface CaseAuthRegister {
+  url: LocalHref;
+  endpoint: Endpoint;
+  done?: LocalHref4;
 }
 /**
  * The `auth.reset` page and its endpoint; the actor's `resetToken` is valid there once. `endsAt` is where a successful reset of an actor with two-factor sends the actor: `login` (default) or a fresh `challenge` (D76 item 2 allows both); never signed in.
@@ -11280,7 +11293,7 @@ export interface CaseRequestStep {
   restart?: true;
   factor?: CaseFactor;
   /**
-   * D106, `subject: "auth"` cases only: this step is the unknown-account twin of the earlier step named here, a `POST` submit of `auth.login`, `auth.forgot` or `auth.reset` or the Inertia visit that follows one. A twin submit has the same method, URL and headers and a body that differs only in `values.email`; a twin visit opens the same redirect. Both run in the same guest session, which the runner keeps (cookies, CSRF token); the test adapter lifts the D26 submit limits for the case (not a per-account resend limit, which must answer like a success), and a run whose limits cannot be lifted fails. Besides comparing each answer with its expected step, the runner compares the two actual answers with each other after replacing, in the unknown twin's answer, every string exactly equal to its email (for a visit, the email of the submit before it) by the known email, case-sensitively: for submits the status, `Location` and whole body; for visits the status, `component`, `url`, `props.errors`, `props.schema` and `props.xk.notify` without toast `id`s. On pair visits it also checks that `props.errors` is exactly `{email: <catalog text>}` after a login or reset pair and `props.xk.notify` exactly one `success` toast with the `auth.forgot.sent` text after a forgot pair. `Set-Cookie` and other headers are not compared. Any difference is an account-enumeration failure.
+   * D106, `subject: "auth"` cases only: this step is the unknown-account twin of the earlier step named here, a `POST` submit of `auth.login`, `auth.forgot`, `auth.register` (D107) or `auth.reset` or the Inertia visit that follows one. A twin submit has the same method, URL and headers and a body that differs only in `values.email`; a twin visit opens the same redirect. Both run in the same guest session, which the runner keeps (cookies, CSRF token); the test adapter lifts the D26 submit limits for the case (not a per-account resend limit, which must answer like a success), and a run whose limits cannot be lifted fails. Besides comparing each answer with its expected step, the runner compares the two actual answers with each other after replacing, in the unknown twin's answer, every string exactly equal to its email (for a visit, the email of the submit before it) by the known email, case-sensitively: for submits the status, `Location` and whole body; for visits the status, `component`, `url`, `props.errors`, `props.schema` and `props.xk.notify` without toast `id`s. On pair visits it also checks that `props.errors` is exactly `{email: <catalog text>}` after a login or reset pair and `props.xk.notify` exactly one `success` toast with the `auth.forgot.sent` text after a forgot pair (`auth.register.sent` after an accepted sign-up pair; `{password: <catalog text>}` errors after a refused one). `Set-Cookie` and other headers are not compared. Any difference is an account-enumeration failure.
    */
   sameAs?: string;
 }
@@ -11378,7 +11391,7 @@ export interface TextFormatOptions {
  */
 export interface RowCommandRequest {
   rowKey: Key;
-  return?: LocalHref7;
+  return?: LocalHref8;
 }
 /**
  * `POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) with no `rowKey`, for the case that resolves to a `scope: "global"`, `kind: "action"` command (D39). An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any key in the body other than `return`. How a body with `rowKey` is routed is defined on `#/$defs/buttonRequest` and in D39. A key that resolves to no command is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).
@@ -11387,7 +11400,7 @@ export interface RowCommandRequest {
  * via the `definition` "globalButtonRequest".
  */
 export interface GlobalCommandRequest {
-  return?: LocalHref8;
+  return?: LocalHref9;
 }
 /**
  * Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, including every row or global action of a dashboard widget table: `200` with `{redirect?, notify?}`, or `204` without a body, which a renderer reads as `{}` (D40). Bulk `actions/{key}` calls answer `runStarted` instead. The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows (an embedded widget table by a full Inertia visit of the dashboard page). An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26).
@@ -12082,7 +12095,7 @@ export interface DetailActivityBlock {
    * @maxItems 100
    */
   items: [DetailActivityEntry, ...DetailActivityEntry[]];
-  href?: LocalHref10;
+  href?: LocalHref11;
   url?: WidgetUrl2;
   /**
    * D99: opaque position after the last embedded entry, bound by the server to the actor, the login session, the record and this block; present only when older entries exist; together with `url`.
@@ -12216,7 +12229,7 @@ export interface I18NDictionary {
 export interface LayoutBrand {
   title: PlainText;
   logo?: Href;
-  href?: LocalHref11;
+  href?: LocalHref12;
   /**
    * D89: the application's version (`0.2.0`, `2026.12.1`, `0.2.0+81a1f5a`), plain text shown small and muted next to the brand in the `app` layout. Servers send it only on `app` pages to a signed-in actor (never in `guest` or `auth` layouts, where it would help fingerprint the deployment); a renderer ignores it elsewhere.
    */

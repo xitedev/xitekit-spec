@@ -33,6 +33,7 @@
   "auth.profile.twofactor.regenerate": "New recovery codes",
   "auth.profile.twofactor.scan": "Scan the QR code with an authenticator app or enter the setup key, then type the code the app shows.",
   "auth.profile.update_password": "Update password",
+  "auth.register.sent": "Check your email to finish creating your account.",
   "auth.register.submit": "Create account",
   "auth.register.title": "Create account",
   "auth.reset.invalid": "This password reset link is invalid or has expired.",

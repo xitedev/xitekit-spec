@@ -573,18 +573,18 @@ aeBoth("login pair with the right password", ["login-known", "login-unknown"], (
 aeBoth("login pair with an empty password", ["login-known", "login-unknown"], (st) => { st.body.values.password = ""; }, "a login pair sends a non-empty wrong password");
 aeBoth("reset pair with the right token", ["reset-known", "reset-unknown"], (st) => { st.body.values.token = "rt-7c1d9e4a2b8f6035"; }, "a reset pair sends a non-empty wrong token");
 aeBoth("reset pair with a mismatched confirmation", ["reset-known", "reset-unknown"], (st) => { st.body.values.password_confirmation = "Fresh-Pass-6391"; }, "a reset pair sends a non-empty wrong token");
-aeStep("unknown email reused", "forgot-unknown-inertia", (st, r) => { st.body.values.email = r.steps.find((x) => x.id === "forgot-unknown").body.values.email; }, "an unknown email is used by one step only");
+aeStep("unknown email reused", "forgot-unknown-inertia", (st, r) => { st.body.values.email = r.steps.find((x) => x.id === "forgot-unknown").body.values.email; }, "an unknown email is used by one twin only");
 aeStep("sameAs on a later step", "login-unknown", (st) => { st.sameAs = "forgot-known"; }, "sameAs names an earlier step");
 aeStep("sameAs on a twin", "forgot-unknown", (st) => { st.sameAs = "login-unknown"; }, "names a step that is itself a twin");
 aeStep("visit twin not after its submit", "login-unknown-inertia-visit", (st) => { st.sameAs = "reset-known-inertia-visit"; }, "a twin visit directly follows the twin submit");
 mustFail("account-enumeration: sameAs on another endpoint", "cases", AE_BOTH, () => {
-  editJson(AE_REQ, (r) => { r.steps.push({ body: { values: { email: "member@example.com" } }, id: "reg-known", method: "POST", url: "/_xk/auth/register" }, { body: { values: { email: "nobody99@example.net" } }, id: "reg-unknown", method: "POST", sameAs: "reg-known", url: "/_xk/auth/register" }); });
+  editJson(AE_REQ, (r) => { r.steps.push({ body: { values: { email: "member@example.com" } }, id: "reg-known", method: "POST", url: "/_xk/auth/verify" }, { body: { values: { email: "nobody99@example.net" } }, id: "reg-unknown", method: "POST", sameAs: "reg-known", url: "/_xk/auth/verify" }); });
   editJson(AE_EXP, (p) => { p.steps.push({ id: "reg-known", status: 200 }, { id: "reg-unknown", status: 200 }); });
-}, "sameAs is for submits of login, forgot and reset");
+}, "sameAs is for submits of login, forgot, register and reset");
 mustFail("account-enumeration: sameAs outside an auth case", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps[1].sameAs = r.steps[0].id; }), "sameAs belongs to subject \"auth\" cases");
 mustFail("account-enumeration: account name not a leak", "cases", [`${AE}/case.json`], () => editJson(`${AE}/case.json`, (c) => { c.leaks = []; }), "declares the account name Member User a leak");
-mustFail("account-enumeration: no forgot page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.forgot; }), "declares auth forgot and reset");
-mustFail("account-enumeration: no reset page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.reset; }), "declares auth forgot and reset");
+mustFail("account-enumeration: no forgot page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.forgot; }), "declares auth forgot, register and reset");
+mustFail("account-enumeration: no reset page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.reset; }), "declares auth forgot, register and reset");
 mustFail("account-enumeration: no reset token", "cases", [`${AE}/actor.json`], () => editJson(`${AE}/actor.json`, (a) => { delete a.member.resetToken; }), "gives member a resetToken");
 mustFail("account-enumeration: seed without the actor", "cases", [`${AE}/seed.sql`], () => writeFileSync(at(`${AE}/seed.sql`), readFileSync(at(`${AE}/seed.sql`), "utf8").replace("'member@example.com'", "'someone@example.com'")), "the seed has no users row 3 with member's email");
 for (const [ids, outcome] of [
@@ -595,7 +595,7 @@ for (const [ids, outcome] of [
   [["reset-unknown"], "no reset-json pair"],
   [["reset-unknown-inertia", "reset-unknown-inertia-visit"], "no reset-inertia pair"],
   [["login-unknown-inertia-visit"], "followed by twin visits"],
-  [["login-attempted-password"], "a password a reset pair tried"],
+  [["login-attempted-password"], "with the password Fresh-Pass-6390 that a reset pair tried"],
   [["login-own-password"], "the actor's own password"],
 ]) mustFail(`account-enumeration: ${outcome}`, "cases", AE_BOTH, aeDrop(...ids), outcome);
 mustFail("account-enumeration: not a guest session", "cases", [`${AE}/case.json`], () => editJson(`${AE}/case.json`, (c) => { delete c.session; }), "runs in a guest session");
@@ -604,6 +604,68 @@ mustFail("account-enumeration: a sign-in before the pairs", "cases", AE_BOTH, ()
   editJson(AE_EXP, (p) => { p.steps.push({ body: { redirect: "/dashboard" }, id: "early-login", schema: "auth.schema.json#/$defs/response", status: 200 }); });
 }, "the pairs run signed out");
 aeBoth("a pair sent as PUT", ["login-known", "login-unknown"], (st) => { st.method = "PUT"; }, "a twin submit is a POST");
+aeGate("sign-up says the email is taken", "register-known", { status: 422, schema: "validation-error.schema.json", body: { errors: { email: ["The email has already been taken."] } } }, AE_UNLIKE);
+mustFail("account-enumeration: both sign-up twins sign in", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { for (const id of ["register-known", "register-unknown"]) p.steps.find((x) => x.id === id).body.redirect = "/dashboard"; }), "a register submit answers");
+mustFail("account-enumeration: both Inertia sign-ups redirect home", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { for (const id of ["register-known-inertia", "register-unknown-inertia"]) p.steps.find((x) => x.id === id).location = "/dashboard"; }), "a register submit answers");
+mustFail("account-enumeration: both refused sign-ups say the email is taken", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { for (const id of ["register-mismatch-known", "register-mismatch-unknown"]) p.steps.find((x) => x.id === id).body.errors.email = ["The email has already been taken."]; }), "a register-invalid submit answers");
+aeGate("home answered after the sign-ups", "home-after-register", { status: 200, schema: "page.schema.json", location: undefined }, "is sent to /login: a sign-up never signs in");
+aeStep("restart before the home visit", "home-after-register", (st) => { st.restart = true; }, "only sign-up pairs and their visits run between");
+aeGate("the new sign-up signs in before its link", "login-new-account", { body: { redirect: "/dashboard" }, schema: "auth.schema.json#/$defs/response", status: 200 }, "a wrong password answers");
+mustFail("account-enumeration: done is the home page", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { i.auth.register.done = "/dashboard"; }), "is a bare guest page, one of the declared auth pages");
+mustFail("account-enumeration: home exempt", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { i.auth.exempt = ["/dashboard"]; }), "is an authenticated page, not a guest page or exempt");
+mustFail("account-enumeration: no register page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.register; }), "declares auth forgot, register and reset");
+for (const [ids, outcome] of [
+  [["register-unknown"], "no register-json pair"],
+  [["register-unknown-inertia", "register-unknown-inertia-visit"], "no register-inertia pair"],
+  [["register-mismatch-unknown"], "no register-invalid-json pair"],
+  [["register-mismatch-unknown-inertia", "register-mismatch-unknown-inertia-visit"], "no register-invalid-inertia pair"],
+  [["home-after-register"], "the step right after the last sign-up pair"],
+  [["login-new-account"], "tries to sign in as the new sign-up nobody8@example.net"],
+]) mustFail(`account-enumeration: ${outcome}`, "cases", AE_BOTH, aeDrop(...ids), outcome);
+aeGate("a pending account named by its login", "login-new-account", { body: { errors: { email: ["Please confirm your email address first."] } } }, "before its emailed link, which fails with 422 auth.failed");
+mustFail("account-enumeration: done voids the two-factor cases", "cases", ["fixtures/access/two-factor-no-bypass/input.json"], () => editJson("fixtures/access/two-factor-no-bypass/input.json", (i) => { i.auth.register = { done: i.auth.home, endpoint: "/_xk/auth/register", url: "/register" }; }), "is a bare guest page, one of the declared auth pages");
+mustFail("account-enumeration: done with a query", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { i.auth.register.done = "/login?registered=1"; }), "is a bare guest page, one of the declared auth pages");
+mustFail("account-enumeration: done exempt", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { i.auth.exempt = ["/login"]; }), "is a bare guest page, one of the declared auth pages");
+mustFail("account-enumeration: a sign-up outside a pair", "cases", AE_BOTH, () => {
+  editJson(AE_REQ, (r) => { r.steps.unshift({ body: { values: { email: "member@example.com", name: "New Person", password: "Join-Pass-7154", password_confirmation: "Join-Pass-7154" } }, id: "solo-signup", method: "POST", url: "/_xk/auth/register" }); });
+  editJson(AE_EXP, (p) => { p.steps.unshift({ body: { errors: { email: ["The email has already been taken."] } }, id: "solo-signup", schema: "validation-error.schema.json", status: 422 }); });
+}, "a sign-up outside an enumeration pair is not modelled");
+mustFail("account-enumeration: a sign-out between the sign-ups and the home visit", "cases", AE_BOTH, () => {
+  editJson(AE_REQ, (r) => { r.steps.splice(r.steps.findIndex((x) => x.id === "register-mismatch-known-inertia"), 0, { id: "logout", method: "POST", url: "/_xk/auth/logout" }); });
+  editJson(AE_EXP, (p) => { p.steps.push({ id: "logout", status: 204 }); });
+}, "only sign-up pairs and their visits run between");
+aeStep("a clock jump before the home visit", "home-after-register", (st) => { st.at = 999999; }, "only sign-up pairs and their visits run between");
+aeBoth("sign-up pair with the actor's password", ["register-known", "register-unknown"], (st) => { st.body.values.password = "Synthetic-Pass-4821"; st.body.values.password_confirmation = "Synthetic-Pass-4821"; }, "uses a password and a name other than the actor's");
+aeBoth("sign-up pair with the actor's name", ["register-known", "register-unknown"], (st) => { st.body.values.name = "Member User"; }, "uses a password and a name other than the actor's");
+mustFail("account-enumeration: no effects on the actor's row", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { delete p.effects; }), "lists row 3 with member's name and email, and every listed column as seeded");
+mustFail("account-enumeration: the sign-up renames the actor", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { p.effects.db.users[0].name = "New Person"; }), "lists row 3 with member's name and email, and every listed column as seeded");
+aeGate("refused sign-up message with another label", "register-mismatch-known", (st) => { st.body.errors.password = ["Password confirmation does not match."]; }, "a register-invalid submit answers");
+aeGate("accepted sign-up message not the catalog's", "register-known", (st) => { st.body.message = "Welcome!"; }, AE_UNLIKE);
+mustFail("account-enumeration: home visit without X-Inertia", "cases", [AE_REQ], () => editJson(AE_REQ, (r) => { delete r.steps.find((x) => x.id === "home-after-register").headers; }), "the step right after the last sign-up pair");
+mustFail("account-enumeration: refused Inertia pair pins the email error too", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { for (const id of ["register-mismatch-known-inertia-visit", "register-mismatch-unknown-inertia-visit"]) p.steps.find((x) => x.id === id).has.push("/props/errors/email"); }), "with has exactly");
+for (const [ids, outcome] of [
+  [["login-signup-password"], "with the password Join-Pass-7154 that an accepted sign-up pair tried"],
+  [["login-attempted-password"], "with the password Fresh-Pass-6390 that a reset pair tried"],
+  [["login-new-account-inertia-signup"], "the new sign-up nobody7@example.net"],
+]) mustFail(`account-enumeration: ${outcome}`, "cases", AE_BOTH, aeDrop(...ids), outcome);
+mustFail("account-enumeration: a lone sign-up in a two-factor case", "cases", ["fixtures/access/two-factor-no-bypass/input.json", "fixtures/access/two-factor-no-bypass/request.json", "fixtures/access/two-factor-no-bypass/expected.member.protocol.json"], () => {
+  editJson("fixtures/access/two-factor-no-bypass/input.json", (i) => { i.auth.register = { endpoint: "/_xk/auth/register", url: "/register" }; });
+  editJson("fixtures/access/two-factor-no-bypass/request.json", (r) => { r.steps.push({ body: { values: { email: "member@example.com", name: "X", password: "Join-Pass-7154", password_confirmation: "Join-Pass-7154" } }, id: "lone-signup", method: "POST", url: "/_xk/auth/register/" }); });
+  editJson("fixtures/access/two-factor-no-bypass/expected.member.protocol.json", (p) => { p.steps.push({ body: { redirect: "/dashboard" }, id: "lone-signup", schema: "auth.schema.json#/$defs/response", status: 200 }); });
+}, "a sign-up outside an enumeration pair is not modelled");
+mustFail("account-enumeration: register page is the home page of a two-factor case", "cases", ["fixtures/access/two-factor-no-bypass/input.json"], () => editJson("fixtures/access/two-factor-no-bypass/input.json", (i) => { i.auth.register = { endpoint: "/_xk/auth/register", url: i.auth.home }; }), "is a guest page of its own");
+mustFail("account-enumeration: done is not a declared auth page", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { i.auth.register.done = "/orders"; }), "one of the declared auth pages");
+mustFail("account-enumeration: register page is the login page", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { i.auth.register.url = "/login"; }), "is a guest page of its own");
+mustFail("account-enumeration: the refused sign-up's password stands in for the accepted one", "cases", AE_BOTH, () => {
+  editJson(AE_REQ, (r) => { for (const id of ["register-mismatch-known", "register-mismatch-unknown", "register-mismatch-known-inertia", "register-mismatch-unknown-inertia"]) r.steps.find((x) => x.id === id).body.values.password = "Other-Pass-1111"; r.steps.find((x) => x.id === "login-signup-password").body.values.password = "Other-Pass-1111"; });
+}, "with the password Join-Pass-7154 that an accepted sign-up pair tried");
+mustFail("account-enumeration: effects declare a changed hash", "cases", [AE_EXP], () => editJson(AE_EXP, (p) => { p.effects.db.users[0].password_hash = "changed"; }), "every listed column as seeded");
+mustFail("account-enumeration: failing sign-ins after the own sign-in", "cases", AE_BOTH, () => {
+  for (const f of [AE_REQ, AE_EXP]) editJson(f, (r) => { const i = r.steps.findIndex((x) => x.id === "login-own-password"); const [own] = r.steps.splice(i, 1); r.steps.splice(r.steps.findIndex((x) => x.id === "login-attempted-password"), 0, own); });
+}, "run before the actor's own sign-in");
+aeBoth("sign-up pair with a blank name", ["register-known", "register-unknown"], (st) => { st.body.values.name = " "; }, "a sign-up pair fills name");
+aeBoth("sign-up pair with an extra value", ["register-known", "register-unknown"], (st) => { st.body.values.role = "admin"; }, "a sign-up pair sends only email");
+aeGate("the sign-up password signs the actor in", "login-signup-password", { body: { redirect: "/dashboard" }, schema: "auth.schema.json#/$defs/response", status: 200 }, "a wrong password answers");
 mustFail("account-enumeration directory deleted", "cases", [AE], () => {
   rmSync(at(AE), { recursive: true });
 }, "required access case is missing");

@@ -1730,7 +1730,7 @@ A downstream app needed page-level commands on a dashboard (open a report, open 
    - **Forgot** (reset-link request): every well-formed request answers `200` `auth.schema.json#/$defs/response` `{redirect: <forgot page>, message: "auth.forgot.sent"}` to a JSON client; `303` to the forgot page to an Inertia visit, with the message as a `success` toast in the shared `xk.notify` of the next visit. The link is sent only when the account exists. A per-account resend limit (one link a minute, say) exists only for known accounts, so it is not lifted for the case and answers exactly like a success. A JSON answer flashes nothing to the session.
    - **Reset** with a wrong token: `422` with the `auth.reset.invalid` text under `email`, or `303` to the reset page with that text as the one string under `email` in the next visit, whether the email has an account or not.
    Messages are the catalog's: `auth.failed`, and the new keys `auth.forgot.sent` and `auth.reset.invalid` in all four locales. An application that rewords them fails the case; the catalog is the conformance text, as in D102. Timing stays review-only: the server SHOULD do the same work for both accounts (hash a dummy password for an unknown login, queue the email in both branches).
-2. **Registration** is not part of this decision (open question 32). An enumeration-safe sign-up cannot sign a new account in, because an existing email could not be answered the same way. That changes the sign-up flow and D76's reading of registration, so it waits for an owner call. Until then §2 is not decided for registration: an "email already taken" answer is not a conformance failure, and reviewers flag it as a known gap. D76 item 2 (no bypass of the second factor through registration) is unaffected.
+2. **Registration** is not part of this decision (open question 32; *resolved by D107*). An enumeration-safe sign-up cannot sign a new account in, because an existing email could not be answered the same way. That changes the sign-up flow and D76's reading of registration, so it waits for an owner call. D107 decides it: a sign-up never signs in.
 3. **DSL.** `input.json` `auth` gains `forgot` (`url`, `endpoint`); its page answers guests like the login page. A request step gains `sameAs`: the step is the unknown-account twin of an earlier step.
    - A twin submit has the same method, URL and headers and a body that differs only in `values.email`.
    - A twin visit opens the same redirect directly after its twin submit.
@@ -1776,6 +1776,50 @@ A downstream app needed page-level commands on a dashboard (open a report, open 
 **Security note.** The pairs catch the common leaks: "no account with this email", a reset link refused for unknown emails, a reset error that names the account, and differing redirects or toasts. Not covered: response timing, `Set-Cookie` differences, a throttle keyed by account existence, an expired (rather than wrong) token, the content of the emails, email verification (`auth.verify`) and registration (open question 32).
 
 **Behaviour to adopt.** Backends pass `access/account-enumeration`. Their test adapter declares the login, forgot and reset presets and lifts the submit limits for the case. Backends with an ASCII-only palette trim switch to Unicode White_Space.
+
+### D107. Enumeration-safe registration: a sign-up never signs in (open question 32)
+
+Owner decision (2026-12-07), resolving open question 32. `docs/security.md` §2 asks `auth.register` to answer a known and an unknown email alike, which is only possible when a sign-up does not sign in. Behaviour change for backends that sign in right after a sign-up or answer "email already taken"; no wire shape changes, and the catalog gains `auth.register.sent`.
+
+1. **Rule.** An accepted sign-up never signs anyone in.
+   - A new email gets an account that becomes usable only through the emailed link (`auth.verify` style confirmation; whether following the link also signs the new account in is the application's choice, and D76 still applies).
+   - An email that already has an account changes nothing: not its password, name or any other value. Its owner SHOULD get a notice email instead ("someone tried to register with your address").
+   - A pending account (signed up, link not yet followed) cannot sign in: its login answers exactly like a wrong password (`auth.failed`), never "confirm your email first". A repeat sign-up for a pending email replaces the pending name and password and sends a fresh link, with the same answer; each link is bound to its own pending sign-up, and only the latest one works. Following the link sets the account's password on the link page, so a password sent with a pending sign-up never becomes active unless the mailbox owner enters it there: a stranger who pre-registers a victim's address gains nothing. A reset-link request for a pending email answers as for any email but sends no reset link (a reset is never a way into an unconfirmed account). A guest gets the link again by signing up again; there is no separate resend endpoint.
+   - Both answer exactly the same: `200` `auth.schema.json#/$defs/response` `{redirect: <done page>, message: "auth.register.sent"}` to a JSON client (a renderer shows `message` as a success toast after following `redirect`; nothing is flashed to the session); `303` to the done page to an Inertia visit, whose next visit carries the message as one `success` toast in `xk.notify`. The done page is a guest page, the login page unless the application names another, and never the home page.
+   - A refused sign-up (for example a confirmation that differs) answers the same errors for both and never adds an error that the email is taken. Its message uses the field's label from the label table (`docs/dashboard.md`): for the `new-password` input that is `ui.password.new`, so a differing confirmation reads "New password confirmation does not match."
+   - `auth.verify` keeps its role for signed-in actors whose email is not verified (an email change, accounts created before this rule).
+   - D76 item 2 ("registration never signs in an actor who has two-factor") still holds and is now a special case.
+2. **DSL.** `input.json` `auth` gains `register` (`url`, `endpoint`, optional `done`); `sameAs` covers sign-up submits and their visits (D106 item 3 applies unchanged).
+3. **Oracle.** `check:cases` pins sign-up pairs as D106 item 4 does for the other presets:
+   - An accepted pair (name, password and a matching confirmation; no other values) answers `200` `{redirect: done, message: auth.register.sent}` or `303` to `done`, with twin visits whose `has` is exactly `/props/xk/notify/0`.
+   - A pair uses a non-blank name and a password and confirmation other than the actor's. Sign-up submits outside a pair are refused, so every sign-up is compared.
+   - A refused pair (confirmation differs) answers `422` with the `form.validation.confirmed` text for `ui.password.new` under `password`, or `303` to the register page with twin visits pinning `/props/errors/password`.
+   - Only sign-up pairs and their visits run from the first sign-up to the step right after the last pair, which visits `home` as an Inertia visit (no `restart`, no `at`) and is redirected to the login page.
+   - In every auth case: `done` is one of the declared auth pages (login, forgot, reset or register), never exempt; `forgot.url`, `reset.url` and `register.url` are pages of their own, never the login page, `home`, the challenge, the settings page or exempt; and a sign-up submit (trailing slash or not) outside a pair is refused. In the required case `home` is neither a guest page nor exempt.
+   - After the pairs, the actor's email with each password an accepted sign-up or a reset tried fails, and every accepted new email with its password fails, all with exactly `422` `auth.failed` and all before the actor's own sign-in.
+   - `effects.db` lists the actor's row with its name and email, and every listed column equals the seed.
+   - The Inertia toast text is not pinned by `has` (as in D106); the runner checks it on pair visits (D106 item 3).
+4. **Required case.** `access/account-enumeration` gains a JSON and an Inertia pair for an accepted sign-up and for a refused one, the home visit, and the sign-in of the new account.
+   - Gated:
+     - "email already taken" on an accepted or a refused sign-up;
+     - both twins signing in (JSON or Inertia);
+     - the home page answered after the sign-ups, or reached after a restart;
+     - the new account signing in before its link;
+     - `done` set to the home page;
+     - the home page exempt;
+     - no register page;
+     - a pending account answering "confirm your email first";
+     - `done` with a query, exempt, or the home page of a two-factor case;
+     - a sign-up outside a pair;
+     - a sign-out or a clock jump before the home visit, and a home visit without `X-Inertia`;
+     - a sign-up pair with the actor's password or name;
+     - missing or changed effects on the actor's row;
+     - the refused message with another label, and an extra error pointer on its visits;
+     - each missing pair, the missing home visit and each missing closing sign-in.
+
+**Security note.** The confirmation link is now the only way into a new account: it is single-use, expires, and is bound to the email it was sent to; its handling, the pending-account rules of item 1 beyond the login answer, and the email content stay review-only. Registration and sign-in by phone are XIT-210.
+
+**Behaviour to adopt.** Every backend's test adapter provides `auth.register` for the required case. Backends stop signing in on sign-up, send the finishing link (or the notice to an existing owner), answer with `auth.register.sent`, and pass the register pairs of `access/account-enumeration`. Downstream apps with invitation-only sign-up are unaffected.
 
 ## Still open
 
@@ -1849,4 +1893,4 @@ New in 0.6.0-alpha.14:
 
 New in 0.6.0-alpha.27:
 
-32. **Enumeration-safe registration** (D106 item 2). `docs/security.md` §2 asks `auth.register` to answer a known and an unknown email alike. That is only possible if a sign-up never signs in and is finished through an emailed link, with the existing owner getting a notice instead. Signing in right after sign-up, as many apps do, would then be non-conformant. It needs an owner call before a register pair joins `access/account-enumeration`.
+32. ~~Enumeration-safe registration~~ (D106 item 2). Resolved by D107 (owner): a sign-up never signs in and finishes through the emailed link; register pairs are part of `access/account-enumeration`.
