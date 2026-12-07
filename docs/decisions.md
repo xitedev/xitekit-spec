@@ -816,7 +816,7 @@ No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures
 | VUE8 empty `confirm` | D43 |
 | VUE9 broken `confirm` | D43 (fail closed) |
 | VUE10 `meta.ignored` notice and dictionary keys | D44 |
-| VUE11 select `nullable` and `multiple`, `[]` | D45 |
+| VUE11 select `nullable` and `multiple`, `[]` | D45; `attrs` on a select later by D63 |
 | VUE12 select value outside the options | D45 |
 | VUE13 `attrs` on a select | D45, D63 |
 | VUE14 field types not registered | note, no decision |
@@ -824,7 +824,7 @@ No schema or fixture change; `docs/02-schema-contract.md` §5 and `docs/fixtures
 | VUE16 one action at a time across widgets | note; D40 allows parallel widget actions |
 | VUE17 the §2.3 example | D43 |
 | SP14 response headers and rate limits in the case DSL | D47 |
-| SP15 machine check of unique input names | stays open (15); D41 adds filter names |
+| SP15 machine check of unique input names | stayed open (15); D41 adds filter names; resolved by D68 |
 | INT-b invalid filter values on Inertia visits | D48 |
 | INT-c detail page, richer stat values | D49 (proposal only; open questions 20, 21) |
 | INT-d `date`/`datetime` stat ("most recent record") | D49 (proposal only, first-priority variant; open question 21) |

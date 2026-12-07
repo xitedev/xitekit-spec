@@ -1,6 +1,6 @@
 # 1.0 readiness
 
-What stands between `SPEC_VERSION` `0.6.0-alpha.15` and `1.0.0`, with a proposed resolution for each item and who decides it. This is a working checklist (XIT-194), not part of the contract; `docs/decisions.md` stays the record of what is decided, and an item leaves this file when a decision or a merged change closes it.
+What stands between the current `SPEC_VERSION` (see `SPEC_VERSION`; written at `0.6.0-alpha.15`) and `1.0.0`, with a proposed resolution for each item and who decides it. This is a working checklist (XIT-194), not part of the contract; `docs/decisions.md` stays the record of what is decided, and an item leaves this file when a decision or a merged change closes it.
 
 **Exit rule (owner).** The spec leaves alpha only after the whole xitekit plan is done (the task indexes in `docs/backlog.md` of this repository, xitekit-rs and xitekit-vue) **and** xitekit-php implements it. The `docs/backlog.md` index still says xitekit-php is deferred ("do not start package work"); un-deferring it is an owner call (§6). After `1.0.0` every change that rejects previously valid JSON is a major bump (`docs/versioning.md`), so every such change should land before it.
 
@@ -85,10 +85,8 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | --- | --- | --- | --- |
 | A case runner against real backends | The required access cases are checked for consistency here; a backend proves conformance only by running them. | xitekit-rs test adapter (D91: credentials, limits) and a runner that passes every required case; the same for xitekit-php. | packages |
 | xitekit-php | Owner exit rule; the backlog row still says deferred. | Un-defer, implement against the frozen contract; its gaps feed the breaking batch while it is open. | **owner** / packages |
-| CI | Checks run locally while GitHub Actions are off (owner decision of 2026-12-05, recorded in the project rules, not in this repository); `.github/workflows/ci.yml` still triggers on push and PR, and `docs/versioning.md` and `docs/fixtures.md` (`XK_STRICT_DATA=1`) describe CI as live. | Turn at least `npm run check` and gitleaks back on for `main` before the 1.0 tag; until then, note local runs in those two documents. | **owner** |
-| `docs/02-schema-contract.md` | A Ukrainian draft that predates most decisions; schema descriptions, `case.json` `contract` and decisions cite its § numbers. Normative today: schemas, fixtures, decisions, `security.md`, `dashboard.md`, `detail.md`, `fixtures.md`. | Keep the § anchors, mark the file as an overview that defers to the normative documents, and fix the sections that contradict decisions. | spec |
-| `docs/backlog.md` | "Current state" pins describe 0.3.0-alpha.x; the "Security and contract checklist" still says "D16–D34 today" and asks authors to update `02-schema-contract.md` for every rule; "Open questions and their status" describes 0.3.0-alpha.1; the PHP row says deferred. | Rewrite those sections; keep the task index. | spec |
-| `docs/proposals/0001-detail-page-and-stat-values.md` | Superseded by D54–D56. | Mark superseded. | spec |
+| CI | Checks run locally while GitHub Actions are off (owner decision of 2026-12-05, recorded in the project rules, not in this repository); `.github/workflows/ci.yml` still triggers on push and PR, and `docs/versioning.md` and `docs/fixtures.md` now say how to run their checks locally while it is off. | Turn at least `npm run check` and gitleaks back on for `main` before the 1.0 tag. | **owner** |
+| `docs/02-schema-contract.md` | Marked as a non-normative overview (XIT-197); several sections still contradict later decisions. | Fix the contradicting sections, or keep it as a historical overview and stop citing it from schemas (a description-only change). | spec |
 | README | "pre-alpha" status. | Update at the release. | spec |
 
 ## 6. Owner calls
@@ -109,7 +107,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | Number | Group | Items |
 | --- | --- | --- |
 | XIT-195 | Additive form and table protocol | Open questions 24 (D94) and 30 (D96): done |
-| XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up |
+| XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up: banner, backlog sections, CI notes (done); the `02-schema-contract.md` sections stay open |
 | XIT-198 | Additive widgets and blocks | Open question 28 (activity paging) |
 | XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles (options, resolve, validate, palette, notifications, `menuBadges`) and account enumeration |
 | later numbers | Security cases, rest | Widget and page reorder cases and the D93 server default order; SEC-1 detail blocks, charts, D90 counters, D81/D82; SEC-2; the D91 remainder; SEC-3 header cases |

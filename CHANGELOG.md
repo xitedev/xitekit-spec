@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Documents (XIT-197): `docs/02-schema-contract.md` marked as a non-normative overview; `docs/backlog.md` current-state and open-question sections replaced by pointers and its checklist updated; the question map in `docs/decisions.md` notes D63 and D68; `docs/versioning.md`, `docs/fixtures.md`, `docs/canonical-json.md` and `README.md` say how to run their CI checks locally while CI is disabled; `docs/v1-readiness.md` updated. No contract change.
+
 ## [0.6.0-alpha.19] - 2026-12-07
 
 What `$v` means (D98) and created secrets (D97). No JSON changes validity.

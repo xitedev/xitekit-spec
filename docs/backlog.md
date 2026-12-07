@@ -4,23 +4,9 @@ Self-sufficient briefs for work that has not started yet. Paste one task into Cl
 
 Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-vue), [xitekit-rs](https://github.com/xitedev/xitekit-rs). The PHP package is deferred (see the last row of the index).
 
-## Current state (as of 2026-12-05)
+## Current state
 
-Read `SPEC_VERSION` and `git rev-parse HEAD` on this checkout. The SHAs below were current when XIT-078 landed; they will move.
-
-| Pin | Value |
-| --- | --- |
-| This repo before XIT-077 | `2e3f09eeb1d0d494ef2ff3e7d6f77cbb9a05afd4` — `[XIT-074] D26–D34`, `0.3.0-alpha.1` |
-| This repo after XIT-077 | `SPEC_VERSION` `0.3.0-alpha.2`, decisions D35–D53; use `git log -1 --oneline` on `main` for the merge sha |
-| xitekit-vue `main` (still on 0.3.0-alpha.1 until re-pinned) | `603ebf198078f83edad08ca32aa5628ba402cd74` — `[XIT-075]` |
-| xitekit-rs `main` (still on 0.3.0-alpha.1 until re-pinned) | `5a54c0b9020c01c6d2342875bc6452b1b084abfd` — `[XIT-076]` |
-
-If `SPEC_VERSION` on this checkout is `0.3.0-alpha.2`, XIT-077 has landed: the contract through D53 is on `main`, including a non-normative proposal for a detail page, richer stat values and a lazy stat (`docs/proposals/0001-detail-page-and-stat-values.md`, D49). Re-pin vue and rs (see their `docs/backlog.md`), then SPEC-1 can start from that proposal. If it is still `0.3.0-alpha.1`, XIT-077 has not merged yet: do not decide the questions below in another PR and do not open a competing D35+ PR.
-
-The Vue renderer and the Rust crates at the pins above implement auth, dashboard, table filters, row commands, buttons and `select` against 0.3.0-alpha.1 (D16–D34). They need a re-pin before they follow D35–D53.
-
-Re-read `origin/main` and `docs/decisions.md` before starting.
-
+Read `SPEC_VERSION`, `CHANGELOG.md` and `git log -1 --oneline` on `main`; this file does not pin versions. `docs/v1-readiness.md` lists what blocks 1.0. Re-read `origin/main` and `docs/decisions.md` before starting.
 
 ## How to run a task
 
@@ -38,18 +24,18 @@ Re-read `origin/main` and `docs/decisions.md` before starting.
 
 Walk the whole `git diff origin/main...HEAD` against this list before every hand-off and before every push.
 
-1. **Contract.** Follow the pinned `SPEC_VERSION` on `main`, then any decisions already merged (D16–D34 today; D35+ only after XIT-077 lands). Do not silently diverge. A payload that validated before must keep validating, or the change is marked Breaking in `docs/versioning.md` and `CHANGELOG.md`. Update every place a rule appears: `docs/decisions.md`, `docs/02-schema-contract.md`, `docs/dashboard.md`, `docs/fixtures.md`, schemas, fixtures, case DSL, checkers and their gates, i18n in all four locales (`en`, `uk`, `ru`, `ka`), generated `types/`, `SPEC_VERSION` / `$id` / `package.json` / `CHANGELOG.md` when the version changes.
+1. **Contract.** Follow `SPEC_VERSION` on `main` and every decision merged in `docs/decisions.md`. Do not silently diverge. A payload that validated before must keep validating, or the change is marked Breaking in `docs/versioning.md` and `CHANGELOG.md`. Update every place a rule appears: `docs/decisions.md`, `docs/security.md`, the overview in `docs/02-schema-contract.md` where it states the rule, `docs/dashboard.md`, `docs/detail.md`, `docs/fixtures.md`, schemas, fixtures, case DSL, checkers and their gates, i18n in all four locales (`en`, `uk`, `ru`, `ka`), generated `types/`, `SPEC_VERSION` / `$id` / `package.json` / `CHANGELOG.md` when the version changes.
 2. **URLs.** Same-origin rules stay intact (`localHref`, `navHref`, `endpoint`). No new open redirect. Computed targets stay `endpoint + "/" + encodeURIComponent(String(key))` (D25).
 3. **Secrets and XSS.** No password or secret echo in fixtures, examples, or error bodies. Fixture data is synthetic only (`example.test`, never real people or tenants).
 4. **Names.** No private application, company, host, or person names in this public repository or in the PR body. Say "a downstream app".
-5. **Checks.** `npm ci && npm run check` (all of `check:schema`, `check:canonical`, `check:version`, `check:cases`, `check:vectors`, `check:i18n`, `check:types`, `check:gates`). CI also runs gitleaks on the full history. Run gitleaks on the history and on the tree (`--no-git` / `gitleaks dir`) locally. A contract-path change against `main` needs a `CHANGELOG.md` entry; follow `docs/versioning.md` when `SPEC_VERSION` changes.
+5. **Checks.** `npm ci && npm run check` (all of `check:schema`, `check:canonical`, `check:version`, `check:cases`, `check:vectors`, `check:i18n`, `check:types`, `check:gates`). CI also runs gitleaks on the full history, a dependency-license allowlist and a `LICENSE` checksum (`.github/workflows/ci.yml`). CI is disabled for now: run `npm run check` and gitleaks locally, rerun the license steps of that workflow by hand when dependencies or `LICENSE` change, and say so in the pull request. Run gitleaks on the history and on the tree (`--no-git` / `gitleaks dir`) locally. A contract-path change against `main` needs a `CHANGELOG.md` entry; follow `docs/versioning.md` when `SPEC_VERSION` changes.
 6. **Tests.** Every new or changed rule has valid and invalid fixtures as claimed, and a checker change has a gate in `scripts/check-gates.mjs`. Hostile fixtures stay invalid.
 
 ## Task index
 
 | Id | Title | Priority | Dependencies | Can start |
 | --- | --- | --- | --- | --- |
-| *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **Done** when `SPEC_VERSION` on `main` is `0.3.0-alpha.2`. Until then: do not start a second copy. |
+| *(XIT-077)* | D35+: answers to the open questions (D35–D53, `0.3.0-alpha.2`) | P0 | — | **Done** in `0.3.0-alpha.2`. |
 | SPEC-1 | Detail page kind, richer stat values, lazy stat widget | P1 | — | **Done** in `0.4.0-alpha.0` (XIT-088, #7): D54 detail page, D55 stat value types, D56 lazy stats. Follow-up: access cases once the case DSL can declare them. |
 | SPEC-2 | Remaining still-open contract questions | P2 | Several need an owner decision first; some are touched by XIT-077 | One question per PR. **Done so far:** D57 integer keys ≤ 2^53−1 (XIT-091, #8, `0.5.0-alpha.0`, breaking); D58 options `values[name]=` encoding (XIT-096, #9, `0.5.0-alpha.1`); D59 modal commands (XIT-097, #10, `0.5.0-alpha.2`); D60 tags / text_list values, Q18 (XIT-099, #11, `0.5.0-alpha.3`); D61 `nullable` on every filter (XIT-100, #12, `0.5.0-alpha.4`); D62 default widget `span`, question 12 (XIT-101, #13, `0.5.0-alpha.5`); D63 `attrs` on `select`, question 19 (XIT-102, #14, `0.5.0-alpha.6`); D64 `delta.label`, question 8 (XIT-103, #15, `0.5.0-alpha.7`); D65 layout default `guest`, question 9 (XIT-104, #16, `0.5.0-alpha.8`); D66 `state.token` issue and rotation, Q16 (XIT-105, #17, `0.5.0-alpha.9`); D67 `model.version`, question 2 (XIT-106, #18, `0.5.0-alpha.10`); D68 breaking batch, questions 10 (rest), 13, 15, 18, 22, 23 (XIT-107, #19, `0.6.0-alpha.0`, **breaking**, owner approved); D69 upload answer and `file` / `media_gallery` value (XIT-121, #20, `0.6.0-alpha.1`); D70 `key` in `validateRequest` and D71 translatable values of every type (XIT-138, `0.6.0-alpha.2`). |
 | XIT-151 | Several interactive tables on one page: opt-in query namespace per lazy table widget (D72) | P1 | — | **Done** in `0.6.0-alpha.3` (D72): `features.history`. Additive on the wire; amends D14. |
@@ -66,7 +52,7 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | XIT-191 | Page tables reorder only in the default order, with on-screen keys (D93, answers open question 31) | P2 | — | **Done** in `0.6.0-alpha.15`. Package work: xitekit-vue page-table reorder; servers check the default order of `sortableRows` tables. |
 | XIT-195 | Additive form and table protocol from the 1.0 readiness list: the record on `/resolve` and options (open question 24), row-specific confirmation text (open question 30), one PR each | P2 | — | **Done**: open question 24 in `0.6.0-alpha.16` (D94), open question 30 in `0.6.0-alpha.18` (D96). Package work: xitekit-vue sends `key` and shows row confirmations; xitekit-rs loads the record on resolve and options and builds `confirms`. |
 | XIT-196 | Owner-scoped create forms as modals from detail pages, `formRef.keyless` (D95) | P1 | — | **Done** in `0.6.0-alpha.17`. Package work: xitekit-vue skips the key; xitekit-rs builder flag. |
-| XIT-197 | Decisions without new wire and document clean-up from the 1.0 readiness list: open question 26, the `$v` rule, stale documents, one PR each | P2 | — | Open question 26 **done** (D97, no schema change); the `$v` rule **done** in `0.6.0-alpha.19` (D98). |
+| XIT-197 | Decisions without new wire and document clean-up from the 1.0 readiness list: open question 26, the `$v` rule, stale documents, one PR each | P2 | — | Open question 26 **done** (D97, no schema change); the `$v` rule **done** in `0.6.0-alpha.19` (D98); stale documents cleaned up (`02-schema-contract.md` marked as overview, this file's current-state and open-question sections, CI notes). Fixing the contradicting sections of `02-schema-contract.md` stays in `docs/v1-readiness.md` §5. |
 | SEC-1 | Access cases for the review-only security items: run progress and channels, options scoping, resolve and validate oracles, palette and notifications scope, `menuBadges` scope (D75), account enumeration, detail blocks (D77: absent blocks, activity entries and component props with `leaks`), charts (D78: scope of figures, refresh re-authorized, data dropped on 403/401), relation counters and related-table links (D90: scoped counts, links independent of row existence, single-relation scope), widget-table reorder endpoints (D92: scope, ability, `sortableRows`), a page table without `sortableRows` answering 404 (D93), a `keyless` form load whose endpoint names an owner outside the actor's scope answering 404 (D95), row confirmation text without masked or reveal-only values (D96) | P1 | case DSL support for those endpoints | After D74. One PR per group. |
 | XIT-174 | SEC-1 subset: access cases for the two-factor endpoints (D76: expired challenge, attempt cap, per-actor throttle, replayed code, no bypass through reset or remember-me, `actions` enforced, enrollment guard) | P1 | — | **Done** in `0.6.0-alpha.13` (D91: case DSL `session`, `at`, `restart`, `factor`, `auth`; seven `access/two-factor-*` cases). Package work: xitekit-rs test adapter and a runner that passes them. |
 | SEC-2 | `leaks` for `action-per-row-policy`, `hidden-not-saved`, `locked-selection`; cases for upload and media access and child-form handles | P1 | case DSL multipart and nested forms | After D74. |
@@ -79,42 +65,7 @@ The `git+ssh` record that npm writes into a consumer `package-lock.json` is alre
 
 ## Open questions and their status
 
-The "Status on `main`" column describes `main` before XIT-077 (`0.3.0-alpha.1`). The last column is the decision in `0.3.0-alpha.2`. Once `SPEC_VERSION` on `main` is `0.3.0-alpha.2`, follow the merged `docs/decisions.md`, not this table, and re-pin vue and rs. A row that stays open says so.
-
-Sources: the five owner questions (U1–U5); `docs/decisions.md` still-open 14–16 (SP14–SP16); questions filed from xitekit-vue (R1.4a, R3.0) and xitekit-rs (R2c, R3.0); downstream gaps from a consumer of the Rust crates (INT-*).
-
-| Source | Question | Status on `main` | Decided in XIT-077 (D35+) |
-| --- | --- | --- | --- |
-| U1 | Nullable boolean filter (any / `1` / `0`) | Open | **Decided:** D35 |
-| U2 / RS4 | Who validates a filter `default`, and who applies it | Open | **Decided:** D36 |
-| U3 / RS7 / RR9 | Empty `filter[x]=` vs a missing filter | Open | **Decided:** D37 |
-| U4 / VUE1 | Global table `action`: method, payload, response | Open | **Decided:** D39 |
-| U5 / VUE2 / VUE3 | Canonical success and error shape of an action visit | Open | **Decided:** D40 |
-| VUE4 | Where the 303 goes when the action ran in a dashboard widget | Open | **Decided:** D40 (widget actions are always plain JSON calls, never a 303) |
-| RS1 | A reason `invalid` in `meta.ignored` instead of 422 for a bad filter value | Closed by S9 + D32 (422 only) | **Confirmed** in D41 |
-| RS2 | Filter names unique? | Open | **Decided:** D41 |
-| RS3 / INT-a | `perPage` not in the table's options: silent fallback, `meta.ignored`, or 422 | Open (crates fall back silently when options exist) | **Decided:** D42 (fallback **and** `meta.ignored` as `not_allowed`, never 422) |
-| RS5 / SP16 / VR8 / RR10 | `meta.filters` state of a boolean filter (`true`/`false` vs `"1"`/`"0"`) | Open (question 16) | **Decided:** D38 |
-| RS6 | `page.back.href`: `href` or `localHref` | Open | **Decided:** D46 |
-| RS8 | Values of an `async_select` filter (string vs integer) | Open | **Decided:** D38 / D41 |
-| RS9 | Leniency of the options request (`limit`, `cursor`) | Open | **Decided:** D42 |
-| RS10 | JSON answer to a non-preset form's plain redirect | Open | **Decided:** D46 |
-| RS11 | Reason for `filter[k]` when `k` is a visible column's `filterable_by` key | Open | **Decided:** D41 |
-| RS12 | Control characters in filter values and search terms | Open | **Decided:** D41 |
-| VUE5–VUE6, VUE8–VUE9, VUE15, VUE17 | `can` vs command keys; row link precedence; empty or broken `confirm`; confirmed links; §2.3 prose example still shows the old command shape | Open (VUE7, VUE14, VUE16 are notes, not decisions) | **Decided:** D43 |
-| VUE10 | `meta.ignored` notice and dictionary keys | Open | **Decided:** D44 |
-| VUE11–VUE13 | Select `nullable` / `multiple` / `[]`; a value outside the options; `field.attrs` on a select | Open | **Decided:** D45, D63 |
-| SP14 / Q14 | Response headers and rate limits in the case DSL | Open | **Decided:** D47 |
-| SP15 / Q15 | Machine check of unique input names (D28) | Open (would be breaking) | **Decided:** D68 (0.6.0) checks input names, filter names and command keys; `keys` bound is `maxItems: 500` |
-| INT-b | 422 on a bad filter during a full document or Inertia visit returns raw JSON, not a page | Open | **Decided:** D48 (the page is rendered with `props.errors` and the bad filter dropped; 422 stays for plain-JSON clients) |
-| INT-c, INT-d, INT-e | Detail page kind; stat values beyond number/money (text, date, datetime, badge, link); lazy stat widget | Open (still-open items 5–6 overlap) | **Proposal only** (D49, `docs/proposals/0001-detail-page-and-stat-values.md`), not a wire rule. Later stage: SPEC-1 |
-| INT-f | Fixed sort for a lazy table widget | No spec change: `table.sort.default` + `features.sort: false` already define it | Backend API in xitekit-rs (RS-4); noted in the D49 proposal |
-| VR1, VR2, VR10, RR7, RR8 | 429 countdown; 429 on non-submit `/_xk/` JSON calls; throttle key on `profile.*` / non-preset forms; keeping email after a throttled Inertia submit | Open | **Decided:** D50 |
-| VR3–VR5, RR1, RR2, RR11 | D28 renderer fail-closed; D29 humanize / warn / dictionary list / `xk.i18n`; D27 key below a built-in name; D29 enforced by a library on read; `X-Inertia-Error-Bag` | Open | **Decided:** D51 |
-| RR3–RR6, RR12 | Invalid reorder body (400 vs 422, order of checks); table without `sortableRows`; upper bound on `keys`; `1` vs `"1"`; string key trimming | Open | **Decided:** D52 |
-| VR6, VR7, VR9, RR13 | D33 absent vs unchanged `errors` after merge; D30 empty asset version; case fixtures not consumed by renderers | Open / note | **Decided:** D53 |
-
-Still open on `main` and **not** scheduled as a launch task (see SPEC-2): ~~Q16~~ (`state.token`; resolved by D66), ~~Q18~~ (resolved by D60), Q20 (`include=`), Q21 (native review of `ka` and `ru`, and the uk apostrophe, including keys added in 0.3.0-alpha.0), still-open 1 (non-geographic phone numbers), ~~2~~ (optimistic lock precision; resolved by D67), 4 (mask kinds beyond phone), 5 (widget refresh / polling), 6 (more widget types: charts, lists, progress — lazy stats are SPEC-1), ~~8~~ (delta comparison period; resolved by D64), ~~9~~ (layout without `shared.xk.layout`; resolved by D65), ~~10~~ (fractional and large numbers; resolved by D57 and D68), ~~12~~ (widget width without `span`; resolved by D62), ~~13~~ (which display links may leave the app; resolved by D68), ~~19~~ (`attrs` on a `select`; resolved by D63).
+The questions decided by XIT-077 are recorded in D35–D53 of `docs/decisions.md`. Open questions are the "Still open" list there; `docs/v1-readiness.md` gives each a proposed resolution and an owner.
 
 ---
 

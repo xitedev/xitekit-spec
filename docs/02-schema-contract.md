@@ -1,5 +1,7 @@
 # 02 · JSON-контракт схеми і протокол Inertia (v1, чернетка; доповнення v1.1 — розд. 8)
 
+> **Status: overview, not normative.** This draft predates most decisions. The normative sources are `schema/*.schema.json`, the fixtures, `docs/decisions.md`, `docs/security.md`, `docs/dashboard.md`, `docs/detail.md` and `docs/fixtures.md`; where this file disagrees with them, they win. Section numbers stay stable because schemas, `case.json` `contract` and decisions cite them.
+
 Мета: **одна** мова опису таблиць і форм між будь-яким бекендом (PHP, Rust) і **одним** Vue-рендерером.
 Джерело правди: репозиторій **`xitekit-spec`** (`schema/*.schema.json`, JSON Schema 2020-12, версіонується semver). Конформність перевіряють фікстури `xitekit-spec/fixtures/**`; **`xitekit-rs`, `xitekit-php` і `xitekit-vue` пінять версію spec (`spec.lock`) і проганяють усі фікстури** (`cargo test`, Pest, Vitest). Шляхи `spec/…` нижче читати як шляхи в `xitekit-spec`.
 
