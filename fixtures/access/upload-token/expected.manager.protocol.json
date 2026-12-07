@@ -12,7 +12,7 @@
         },
         {
           "id": 5,
-          "updated_at": "2026-12-04T12:00:00Z"
+          "updated_at": "2026-12-01T09:00:00Z"
         }
       ]
     }
@@ -67,8 +67,8 @@
     {
       "body": {
         "model": {
-          "key": 5,
-          "label": "Epsilon Kit",
+          "key": 1,
+          "label": "Alpha Widget",
           "updatedAt": "2026-12-04T12:00:00Z"
         },
         "status": "updated"
@@ -80,8 +80,8 @@
     {
       "body": {
         "model": {
-          "key": 5,
-          "label": "Epsilon Kit",
+          "key": 1,
+          "label": "Alpha Widget",
           "updatedAt": "2026-12-04T12:00:00Z"
         },
         "status": "updated"
@@ -93,8 +93,8 @@
     {
       "body": {
         "model": {
-          "key": 2,
-          "label": "Beta Gadget",
+          "key": 1,
+          "label": "Alpha Widget",
           "updatedAt": "2026-12-04T12:00:00Z"
         },
         "status": "updated"

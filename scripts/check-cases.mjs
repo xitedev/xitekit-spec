@@ -939,6 +939,18 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
   if (missing.length > 0) fail(where, `the upload case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D128)`);
 }
 
+/** D67: an update of a record whose resource has an optimistic-lock column sends the lock it loaded; a save without it is never an unlocked write. */
+function lintSaveLock(where, input, request, actorName, protocol) {
+  const endpoint = input.form?.endpoint;
+  if (!endpoint || !input.resource?.updatedAt) return;
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    if (step.method !== "PUT" || !path.startsWith(`${endpoint}/`) || path.slice(endpoint.length + 1).includes("/")) continue;
+    if (typeof step.body?.updatedAt !== "string" && typeof step.body?.version !== "string" && answers.get(step.id)?.status === 200) fail(where, `step ${step.id}: an update without updatedAt or version answers 200 to ${actorName}; a save without its lock is never an unlocked write (D67 item 2)`);
+  }
+}
+
 const mediaSeen = new Map();
 const INLINE_MEDIA = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
 const MEDIA_CSP = "sandbox; default-src 'none'";
@@ -3230,6 +3242,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintSaveLock(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintRuns(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintChild(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);

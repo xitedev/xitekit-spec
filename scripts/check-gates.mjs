@@ -1253,6 +1253,10 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-264 follow-up: saves send their lock (D67).
+mustFail("D67: an update without its lock answers 200", "cases", ["fixtures/access/hidden-not-saved/request.json"], () => editJson("fixtures/access/hidden-not-saved/request.json", (request) => {
+  delete request.steps.find((s) => s.id === "save-hidden").body.updatedAt;
+}), "never an unlocked write");
 // XIT-252 part 5: run polls and run channels (D74, D82, D132).
 const RN = "fixtures/access/action-per-row-policy/";
 mustFail("D132: a run poll answered in a new login session", "cases", [`${RN}expected.admin.protocol.json`], () => editJson(`${RN}expected.admin.protocol.json`, (protocol) => {

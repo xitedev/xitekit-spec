@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.27] - 2026-12-07
+
+Fixture fix (XIT-264 follow-up). Fixtures and a `check:cases` lint; no schema change.
+
+- **D67:** `hidden-not-saved` and `upload-token` updates now send the `updatedAt` they loaded (the saves of `upload-token` were rearranged so every lock matches for every actor); `check:cases` fails an update without `updatedAt` or `version` that answers `200`.
+
 ## [0.7.0-alpha.26] - 2026-12-07
 
 SEC-2 cases, part 5 (XIT-252). Minor, additive (case schema, required case steps).
