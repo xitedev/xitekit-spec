@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.18. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.19. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -2760,7 +2760,7 @@ export type Menu = MenuEntry[];
  */
 export type Key2 = SafeInteger | string;
 /**
- * Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: "Xitekit"` for every kind (form, table, dashboard, detail; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: ["data"]`) answers the same envelope with `props` reduced to `errors` and, when asked for, `data` (`errors` required since D68) (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.
+ * Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: "Xitekit"` for every kind (form, table, dashboard, detail; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: ["data"]`) answers the same envelope with `props` reduced to `errors` and, when asked for, `data` (`errors` required since D68) (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope. HTTP error pages are the second component, `XitekitError`, with `$defs/errorPage` (D127).
  */
 export type XitekitPage = InertiaPageEnvelope & {
   component: "Xitekit";
@@ -3059,6 +3059,31 @@ export type PaletteCursor = string;
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
 export type LocalHref14 = string;
+/**
+ * D127 (XIT-266): props of an HTTP error page, the Inertia component `XitekitError` (not `Xitekit`; see `#/$defs/errorPage`). `status` is the HTTP status of the answer (400 to 599). `message` is server-localized plain text for the visitor; on a `5xx` it is a generic text, never exception, query or trace text; `419` means the session or CSRF token expired (the renderer hands it to the app's session-expiry handling). `retryAfter` (whole seconds, 1 to 86400) only on `429` and `503`, present whenever the answer carries `Retry-After` (an HTTP-date converted to seconds, rounded up, at least 1, as D26). `reference` is an opaque support id the visitor can quote (a request or incident id), never exception or trace text. `xk` carries the shared props when the middleware shares them; `errors` is the Inertia error bag the adapter adds.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "errorProps".
+ */
+export type XitekitErrorProps = {
+  status: number;
+  message: PlainText;
+  retryAfter?: number;
+  reference?: string;
+  xk?: SharedProps;
+  errors?: XitekitPageErrors;
+};
+/**
+ * D127: the Inertia page object of an HTTP error page: component `XitekitError` with `#/$defs/errorProps`. Plain-JSON calls under `/_xk/` keep the `errorBody` answers (D24, D26); this page is only for Inertia visits and full page loads.
+ *
+ * This interface was referenced by `undefined`'s JSON-Schema
+ * via the `definition` "errorPage".
+ */
+export type XitekitErrorPage = InertiaPageEnvelope & {
+  component: "XitekitError";
+  props: XitekitErrorProps;
+  url: LocalHref;
+};
 /**
  * Opaque handle of a temporary upload (D69): a handle as in D66 item 1 (at least 128 bits from a CSPRNG, or a reference with a MAC of at least 128 bits under a server-only key covering its bindings), bound to the actor and login session, the form id and the field name (D66 item 2 terms), single-use and short-lived. The client sends it back unchanged in the field value only and never parses it, puts it in a URL, persists it beyond the Inertia page object, or logs it.
  *

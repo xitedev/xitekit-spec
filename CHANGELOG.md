@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.19] - 2026-12-07
+
+Error page props (XIT-266). Minor, additive.
+
+- **D127:** `page.schema.json#/$defs/errorPage` (Inertia component `XitekitError`) and `#/$defs/errorProps`: `status` (400 to 599) and plain-text `message` required, optional `retryAfter` (1 to 86400 s, only on `429`/`503`, mirrors `Retry-After`) and `reference` (opaque support id, never exception or trace text), plus `xk` and `errors`. A `5xx` message is generic; `419` means the session expired.
+
 ## [0.7.0-alpha.18] - 2026-12-07
 
 SEC-1 remainder cases, part 7 (XIT-251). Minor, additive (case schemas only).

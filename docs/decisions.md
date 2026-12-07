@@ -194,6 +194,8 @@ A preset form without `title` or `submit.label` takes them from fixed dictionary
 
 ### D16. One Inertia component, `Xitekit`, with the payload in `schema`
 
+*Amended by D127:* HTTP error pages use a second component, `XitekitError` (`page.schema.json#/$defs/errorPage`).
+
 Every xitekit page, whatever its kind (form, table, dashboard, and the auth and profile presets), is the Inertia component `Xitekit`. Its props are `schema` (the page payload, told apart by `kind`), `xk` (shared props, `shared-props.schema.json`, as before), `errors` (the Inertia error bag) and, on table pages only, `data` (the first page of rows; partial reloads use `only: ["data"]` instead of the `table.rows` / `table.meta` of §3). Nothing else is a xitekit prop. `schema/page.schema.json` is this contract: `component` is the constant `Xitekit`, `props` is closed, and `props.schema` is one of form, table and dashboard. The generic `envelope.schema.json` and its fixtures are unchanged; they keep describing any Inertia page. This matches what the Vue renderer already does. Answers review question 1.
 
 ### D17. Widget tables have ids of their own
@@ -2227,6 +2229,20 @@ The browser tab showed only the host name: nothing in the contract named a docum
 **Behaviour to adopt.** Renderers apply `head` as items 2 to 4 say and enforce item 3 by the effective layout kind. Servers send `head` on every page, render it into the root template with `data-xk-head` and `data-xk-default`, and send `X-Robots-Tag` as item 5 says. Backend libraries offer the application name, template and theme colour once per app and the title and description per page, and compute the title chain of item 2 against the vectors.
 
 **Why.** One shared object keeps head metadata out of every payload kind and works for pages that are not Xitekit pages. A template instead of a fixed separator lets an app follow its own style, while the restricted placeholders keep it a plain string. Indexing and Open Graph are opt-in and limited to public `guest` pages, so a private panel never leaks into search engines or link previews; an absent `head`, or an absent `robots` on a `guest` page, changes nothing, so adoption never de-indexes an existing public page.
+
+
+### D127. Error page props (XIT-266)
+
+Renderers and backends already used an Inertia component `XitekitError` for HTTP error pages with `status` and `message`, but the spec named neither, so a server could put exception text into `message` and a renderer could not show a retry time or a support id. Additive: two new `$defs` in `page.schema.json`; nothing else changes.
+
+1. **Page.** An HTTP error answered to a page `GET` (an Inertia visit or a full page load) is the Inertia page `page.schema.json#/$defs/errorPage`: component `XitekitError`, `url` a `localHref`, props `#/$defs/errorProps`. Where another decision defines the answer it stays: plain-JSON calls under `/_xk/` keep their `errorBody` answers (D24, D26, D50), a refused Inertia command is JSON (D40), a failed or throttled Inertia submit is a `303` with `props.errors` (D20, D26), a version mismatch is `X-Inertia-Location` (D30). The `retryAfter` of a `429` page is therefore that of a throttled page `GET`.
+2. **Props.** `status` (integer 400 to 599, the answer's HTTP status) and `message` (plain text, server-localized) are required. `retryAfter` (whole seconds, 1 to 86400) only on `429` and `503`, present whenever the answer carries `Retry-After` (an HTTP-date converted to seconds, rounded up, at least 1, as D26). `reference` is an opaque support id (`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`), such as a request or incident id the visitor can quote. `xk` (shared props) and `errors` (the Inertia bag) as on any page; no other prop.
+3. **Server.** On a `5xx` the `message` is a generic text: never exception, SQL, provider or trace text, and `reference` is never such text either (the id points to the server log, which holds the details). `419` means the session or CSRF token expired. A `403` or `404` message never names what exists or why access failed beyond the generic text.
+4. **Renderer.** Shows `message` as plain text, the status, a retry countdown from `retryAfter` (the button disabled until it elapses), `reference` as copyable text, and hands `401` and `419` to the app's session-expiry handling as every other answer does (`docs/security.md` §2, D40); on a full page load that has no client state the `419` page offers to reload or sign in. It never shows props it does not know.
+
+**Security note.** The page is the only place a visitor sees a server failure, so it is where stack traces leak if nothing forbids it: the props are closed, `message` is generic on `5xx`, and `reference` has a pattern that admits no spaces, slashes or backslashes, so a path or trace line cannot pass. Same rule as `docs/security.md` §4 "No secrets in props". Fixtures: `page/defs/errorProps/{valid,invalid}/`, `page/defs/errorPage/{valid,invalid}/`. D16 is amended: a page is component `Xitekit` except this error page.
+
+**Behaviour to adopt.** Backends send `retryAfter` and `reference` from their error handler; renderers show them. Neither is required. `message` is required and non-empty: a server that sent only `status` now sends a generic text too (renderers keep their status-text fallback for older servers).
 
 ## Still open
 

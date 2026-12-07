@@ -4,7 +4,7 @@ Contract for `kind: "dashboard"` (`schema/dashboard.schema.json`), for the Inert
 
 ## The Xitekit page (D16)
 
-Every xitekit page is one Inertia component, `Xitekit`, whatever its kind: form, table, dashboard, detail (D54), and the auth and profile pages (forms with a `preset`). The props are fixed (`page.schema.json`):
+Every xitekit page is one Inertia component, `Xitekit`, whatever its kind (HTTP error pages excepted: component `XitekitError`, D127): form, table, dashboard, detail (D54), and the auth and profile pages (forms with a `preset`). The props are fixed (`page.schema.json`):
 
 | Prop | Required | Content |
 | --- | --- | --- |
