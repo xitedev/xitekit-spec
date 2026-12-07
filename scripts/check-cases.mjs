@@ -3,6 +3,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
@@ -21,6 +22,7 @@ const REQUIRED_ACCESS_CASES = [
   "options-scope",
   "page-form-errors",
   "palette-scope",
+  "phone-enumeration",
   "reorder-invalid",
   "reorder-policy",
   "resolve-scope",
@@ -1455,6 +1457,7 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
   const required = manifest?.id === "access/account-enumeration";
   const twins = request.steps.filter((step) => step.sameAs !== undefined);
   if (twins.length > 0 && manifest.subject !== "auth") fail(where, "sameAs belongs to subject \"auth\" cases (D106)");
+  if (protocol.effects?.sms !== undefined && input.auth?.identifier !== "phone") fail(where, "effects.sms belongs to phone cases (auth.identifier phone, D111)");
   if (manifest.subject !== "auth") return;
   const auth = input.auth ?? {};
   const named = new Set(twins.map((s) => s.sameAs));
@@ -1463,6 +1466,11 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
     if (auth.register && s.method === "POST" && trimSlash(pathOf(s.url)) === trimSlash(auth.register.endpoint) && s.sameAs === undefined && !named.has(s.id)) {
       fail(where, `step ${s.id}: a sign-up outside an enumeration pair is not modelled; send it as a pair (D107)`);
     }
+  }
+  if (required && auth.identifier === "phone") fail(where, "access/account-enumeration is an email case; phone pairs belong in access/phone-enumeration (D111)");
+  if (manifest.id === "access/phone-enumeration" || auth.identifier === "phone") {
+    lintPhoneEnumeration(where, dir, manifest, input, request, actorName, actor, protocol);
+    return;
   }
   if (twins.length === 0 && !required) return;
   if (required && (!auth.forgot || !auth.reset || !auth.register)) fail(where, "the enumeration case declares auth forgot, register and reset (D106, D107)");
@@ -1656,6 +1664,281 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
 }
 
 /**
+ * D111: the phone twin of D106/D107. Each submit is sent for the actor's number and for a number no
+ * account has (sameAs): password login, sign-in by code, reset-code request, phone sign-up, and a wrong
+ * code on the code page and on the reset page after a request for each number. Both answers are the
+ * D109 answer; afterwards the reset-tried password fails and the actor's own signs in. `effects.sms` is
+ * exactly the codes D109 sends: sign-in and reset codes only to the active number, sign-up codes only
+ * to new numbers, at most one per number per `codes.resendSeconds` and `codes.dailyCap` a day.
+ */
+function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, actor, protocol) {
+  const auth = input.auth ?? {};
+  const required = manifest?.id === "access/phone-enumeration";
+  if (auth.identifier !== "phone") {
+    fail(where, "the phone enumeration case declares auth.identifier phone (D111)");
+    return;
+  }
+  const paired = request.steps.some((s) => s.sameAs !== undefined);
+  if (!auth.codeLogin || !auth.code || !auth.codes || ((required || paired) && (!auth.login || !auth.forgot || !auth.reset || !auth.register))) {
+    fail(where, "a phone case declares codeLogin, code and codes, and with pairs also login, forgot, register and reset (D111)");
+    return;
+  }
+  const endpoints = [auth.login, auth.codeLogin, auth.forgot, auth.register, auth.code, auth.reset].filter(Boolean).map((e) => e.endpoint);
+  if (new Set(endpoints).size !== endpoints.length) fail(where, "the phone flows have distinct endpoints (D109, D111)");
+  const mine = actor.phone?.number;
+  if (typeof mine !== "string") return;
+  const mineParsed = parsePhoneNumberFromString(mine);
+  if (!mineParsed?.isValid() || mineParsed.number !== mine || mineParsed.country !== actor.phone.country) fail(where, `${actorName}'s phone ${mine} is a valid E.164 number of its country (D111)`);
+  if ((required || paired) && manifest.session !== "guest") fail(where, "the phone enumeration case runs in a guest session (D111)");
+  if (required && !(manifest.leaks ?? []).some((l) => !l.steps && (!l.actors || l.actors.includes(actorName)) && (l.values ?? []).includes(actor.name))) {
+    fail(where, `the phone enumeration case declares the account name ${actor.name} a leak on every step (D111)`);
+  }
+  const numbers = new Set();
+  let own;
+  let seededKeys = [];
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    for (const { name: table } of db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()) {
+      if (!db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().some((r) => r.name === "phone")) continue;
+      for (const row of db.prepare(`SELECT phone FROM "${table}"`).all()) numbers.add(String(row.phone));
+    }
+    if (input.resource?.table) {
+      own = db.prepare(`SELECT * FROM "${input.resource.table}" WHERE "${input.resource.key}" = ?`).get(actor.id);
+      seededKeys = db.prepare(`SELECT "${input.resource.key}" AS k FROM "${input.resource.table}"`).all().map((r) => r.k);
+    }
+  } catch {
+    own = undefined;
+  } finally {
+    db.close();
+  }
+  if (own?.phone !== mine) fail(where, `the seed has no ${input.resource?.table} row ${actor.id} with ${actorName}'s phone ${mine} (D111)`);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const index = new Map(request.steps.map((s, i) => [s.id, i]));
+  const times = stepTimes(where, manifest.clock, request);
+  const twins = request.steps.filter((s) => s.sameAs !== undefined);
+  const strip = ({ id, ...rest }) => rest;
+  const numberOf = (s) => s?.body?.values?.phone?.number;
+  const kindAt = (s) => {
+    if (s?.method !== "POST") return undefined;
+    const path = trimSlash(pathOf(s.url));
+    return { [auth.login?.endpoint]: "login", [auth.codeLogin.endpoint]: "code-login", [auth.forgot?.endpoint]: "forgot", [auth.register?.endpoint]: "register", [auth.code.endpoint]: "code", [auth.reset?.endpoint]: "reset-code" }[path];
+  };
+  const trimSlash = (path) => (typeof path === "string" ? path.replace(/(.)\/+$/, "$1") : path);
+  const requestKinds = { code: ["code-login", "register"], "reset-code": ["forgot"] };
+  const samePhone = (s) => canonical(s?.body?.values?.phone ?? null) === canonical(actor.phone);
+  const lastRequest = (i, kinds) => {
+    for (let j = i - 1; j >= 0; j -= 1) if (kinds.includes(kindAt(request.steps[j]))) return j;
+    return -1;
+  };
+  const filled = (v) => typeof v === "string" && v !== "";
+  const otp = EN["auth.otp.sent"];
+  const bad = EN["auth.otp.invalid"];
+  const seen = new Set();
+  const visitKind = new Map();
+  const usedUnknown = new Set();
+  const named = new Set();
+  for (const step of twins) {
+    if (named.has(step.sameAs)) fail(where, `step ${step.id}: ${step.sameAs} already has a twin; each known step has one (D111)`);
+    named.add(step.sameAs);
+  }
+  const otpAnswer = (to, inertia) => (inertia ? { status: 303, location: to } : { status: 200, schema: AUTH_RESPONSE, body: { message: otp, redirect: to } });
+  const stillAt = (from, to) => !request.steps.slice(from + 1, to + 1).some((s) => s.at !== undefined || s.restart);
+  for (const step of twins) {
+    const twin = request.steps.find((s) => s.id === step.sameAs);
+    if (!twin || index.get(twin.id) >= index.get(step.id)) {
+      fail(where, `step ${step.id}: sameAs names an earlier step (D106)`);
+      continue;
+    }
+    if (twin.sameAs !== undefined) fail(where, `step ${step.id}: sameAs names a step that is itself a twin`);
+    for (const s of [step, twin]) if (s.at !== undefined || s.restart !== undefined || s.factor !== undefined) fail(where, `step ${s.id}: a step of an enumeration pair carries no at, restart or factor (D106)`);
+    if (step.method !== twin.method || step.url !== twin.url || canonical(step.headers ?? {}) !== canonical(twin.headers ?? {})) fail(where, `step ${step.id}: a twin repeats the method, URL and headers of ${twin.id} (D106)`);
+    const a = answers.get(step.id);
+    const b = answers.get(twin.id);
+    if (!a || !b) continue;
+    if (a.ignore !== undefined || b.ignore !== undefined) fail(where, `step ${step.id}: an enumeration pair compares whole answers, no ignore (D106)`);
+    if (canonical(strip(a)) !== canonical(strip(b))) fail(where, `step ${step.id}: the unknown number answers unlike ${twin.id}, which names the account (D111)`);
+    if (step.method === "GET") continue;
+    const kind = kindAt(step);
+    const inertia = headerOf(step, "X-Inertia") === "true";
+    if (!kind) {
+      fail(where, `step ${step.id}: sameAs in a phone case is for submits of login, codeLogin, forgot, register, code and reset and their follow-up visits (D111)`);
+      continue;
+    }
+    const known = twin.body?.values ?? {};
+    const unknown = step.body?.values ?? {};
+    let want;
+    let visit;
+    if (requestKinds.code.includes(kind) || kind === "forgot" || kind === "login") {
+      const without = (body) => canonical({ ...body, values: { ...(body?.values ?? {}), phone: undefined } });
+      if (without(twin.body) !== without(step.body)) fail(where, `step ${step.id}: a twin body differs from ${twin.id} only in values.phone (D111)`);
+      if (!samePhone(twin)) fail(where, `step ${twin.id}: the known twin uses the actor's number ${mine} and country ${actor.phone.country} (D111)`);
+      const parsed = typeof unknown.phone?.number === "string" ? parsePhoneNumberFromString(unknown.phone.number) : undefined;
+      if (!parsed?.isValid() || parsed.number !== unknown.phone.number || parsed.country !== unknown.phone.country || numbers.has(unknown.phone.number) || unknown.phone.number === mine) {
+        fail(where, `step ${step.id}: the unknown twin uses a valid E.164 number of its country that no account has (D111)`);
+      }
+      if (usedUnknown.has(numberOf(step))) fail(where, `step ${step.id}: an unknown number is used by one twin only`);
+      usedUnknown.add(numberOf(step));
+      if (kind === "login") {
+        if (!filled(known.password) || known.password === actor.password || Object.keys(known).some((k) => !["phone", "password", "remember"].includes(k))) fail(where, `step ${twin.id}: a login pair sends phone, a non-empty wrong password and remember only`);
+        want = inertia ? { status: 303, location: auth.login.url } : { status: 422, schema: VALIDATION_ERROR, body: { errors: { phone: [EN["auth.failed"]] } } };
+        visit = ["/props/errors/phone"];
+      } else if (kind === "register") {
+        if (!filled(known.name?.trim?.()) || known.name === actor.name || Object.keys(known).some((k) => !["phone", "name"].includes(k))) fail(where, `step ${twin.id}: a phone sign-up pair sends phone and a name other than the actor's, no password (D109)`);
+        want = otpAnswer(auth.code.url, inertia);
+        visit = ["/props/xk/notify/0"];
+      } else {
+        if (Object.keys(known).some((k) => k !== "phone")) fail(where, `step ${twin.id}: a ${kind} pair sends only values.phone`);
+        const to = kind === "forgot" ? auth.reset.url : auth.code.url;
+        want = otpAnswer(to, inertia);
+        visit = ["/props/xk/notify/0"];
+      }
+    } else {
+      if (canonical(twin.body) !== canonical(step.body)) fail(where, `step ${step.id}: a code twin sends exactly the body of ${twin.id}; only the number asked for before differs (D111)`);
+      if (typeof known.code !== "string" || !/^0{6,8}$/.test(known.code)) fail(where, `step ${twin.id}: a code pair sends an all-zero code of 6 to 8 digits, which the adapter never issues (D111)`);
+      if (kind === "reset-code" && (!filled(known.password) || known.password === actor.password || known.password !== known.password_confirmation)) fail(where, `step ${twin.id}: a reset-code pair sends a new password with a matching confirmation, so only the code is refused (D109)`);
+      const before = (s) => lastRequest(index.get(s.id), requestKinds[kind]);
+      const knownAsk = before(twin);
+      const unknownAsk = before(step);
+      if (kindAt(request.steps[knownAsk]) === "register") fail(where, `step ${twin.id}: a wrong code after a sign-up pair is not modelled (D111 item 4)`);
+      if (knownAsk < 0 || numberOf(request.steps[knownAsk]) !== mine) fail(where, `step ${twin.id}: the known code twin follows a request for the actor's number (D111)`);
+      if (unknownAsk <= index.get(twin.id) || numberOf(request.steps[unknownAsk]) === mine || knownAsk < 0 || request.steps[unknownAsk]?.sameAs !== request.steps[knownAsk].id) fail(where, `step ${step.id}: the unknown code twin follows the unknown twin of the request ${twin.id} follows (D111)`);
+      if ((knownAsk >= 0 && !stillAt(knownAsk, index.get(twin.id))) || (unknownAsk >= 0 && !stillAt(unknownAsk, index.get(step.id)))) fail(where, `step ${step.id}: no time passes and no restart comes between a code request and its code twin, so only the code is wrong (D111)`);
+      const to = kind === "reset-code" ? auth.reset.url : auth.code.url;
+      want = inertia ? { status: 303, location: to } : { status: 422, schema: VALIDATION_ERROR, body: { errors: { code: [bad] } } };
+      visit = ["/props/errors/code"];
+    }
+    for (const answer of [b, a]) {
+      const got = { status: answer.status, location: answer.location, schema: answer.schema, body: answer.body };
+      if (canonical(got) !== canonical(want)) fail(where, `step ${answer.id}: a ${kind} submit answers ${JSON.stringify(want)} for the actor's number and an unknown one alike (D109, D111)`);
+    }
+    if (inertia) {
+      const tv = request.steps[index.get(twin.id) + 1];
+      const mv = request.steps[index.get(step.id) + 1];
+      const opens = (v) => v?.method === "GET" && headerOf(v, "X-Inertia") === "true" && v.url === want.location;
+      if (!opens(tv) || !opens(mv) || mv.sameAs !== tv.id) {
+        fail(where, `step ${step.id}: an Inertia pair is followed by twin visits of ${want.location} (D106)`);
+      } else {
+        for (const v of [tv, mv]) {
+          visitKind.set(v.id, kind);
+          const ans = answers.get(v.id);
+          if (ans && (ans.status !== 200 || ans.schema !== "page.schema.json" || canonical([...(ans.has ?? [])].sort()) !== canonical(visit))) fail(where, `step ${v.id}: the twin visit after a ${kind} submit answers 200 page.schema.json with has exactly ${JSON.stringify(visit)} (D111)`);
+        }
+      }
+    }
+    seen.add(`${kind}-${inertia ? "inertia" : "json"}`);
+  }
+  for (const step of twins.filter((s) => s.method === "GET")) {
+    if (!visitKind.has(step.id)) fail(where, `step ${step.id}: a twin visit directly follows the twin submit whose redirect it opens (D106)`);
+  }
+  const twinIds = new Set([...twins.map((s) => s.id), ...named]);
+  for (const s of request.steps) {
+    const kind = kindAt(s);
+    if (!kind || kind === "login" || kind === "register" || twinIds.has(s.id)) continue;
+    if (kind === "code" || kind === "reset-code") {
+      fail(where, `step ${s.id}: a code submit outside a pair is not modelled; send it as a pair (D111)`);
+      continue;
+    }
+    if (!samePhone(s) || headerOf(s, "X-Inertia") === "true" || Object.keys(s.body?.values ?? {}).some((k) => k !== "phone")) {
+      fail(where, `step ${s.id}: a ${kind} request outside a pair is a JSON submit of the actor's number only (D111)`);
+      continue;
+    }
+    const a = answers.get(s.id);
+    const want = otpAnswer(kind === "forgot" ? auth.reset.url : auth.code.url, false);
+    if (a && canonical({ status: a.status, location: a.location, schema: a.schema, body: a.body }) !== canonical(want)) fail(where, `step ${s.id}: a ${kind} request answers ${JSON.stringify(want)} whether a code is sent or silently held back (D109 item 4, D111)`);
+  }
+  // Codes the sender fake records (D109 items 2 to 4).
+  const sends = [];
+  const wrong = new Map();
+  const triedRequests = new Set();
+  const held = { interval: false, cap: false };
+  request.steps.forEach((s, i) => {
+    const kind = kindAt(s);
+    if (kind === "code" || kind === "reset-code") {
+      const ask = lastRequest(i, requestKinds[kind]);
+      if (ask < 0) {
+        fail(where, `step ${s.id}: a code submit follows a code request (D111)`);
+        return;
+      }
+      const n = numberOf(request.steps[ask]);
+      if (triedRequests.has(ask)) fail(where, `step ${s.id}: a case sends at most one wrong code per pending request (D111)`);
+      triedRequests.add(ask);
+      wrong.set(n, (wrong.get(n) ?? 0) + 1);
+      return;
+    }
+    if (!["code-login", "forgot", "register"].includes(kind)) return;
+    const n = numberOf(s);
+    const purpose = { "code-login": "sign-in", forgot: "reset", register: "sign-up" }[kind];
+    if (purpose === "sign-up" ? numbers.has(n) : !numbers.has(n)) return;
+    const t = times[i];
+    const previous = sends.filter((x) => x.number === n);
+    const lastSend = previous[previous.length - 1];
+    const last = lastSend ? lastSend.time : -Infinity;
+    if (t - last === auth.codes.resendSeconds) fail(where, `step ${s.id}: a code request exactly codes.resendSeconds after the last send is left open; move it off the boundary`);
+    if (previous.some((x) => t - x.time === 86400)) fail(where, `step ${s.id}: a code request exactly 24 hours after a send is left open; move it off the boundary`);
+    if (t - last < auth.codes.resendSeconds) {
+      if (n === mine && lastSend.purpose !== purpose) held.interval = true;
+      return;
+    }
+    if (previous.filter((x) => x.time > t - 86400).length >= auth.codes.dailyCap) {
+      if (n === mine) held.cap = true;
+      return;
+    }
+    sends.push({ number: n, purpose, time: t });
+  });
+  for (const [n, count] of wrong) if (count >= auth.codes.failureBudget) fail(where, `number ${n} gets ${count} wrong codes; a case stays under codes.failureBudget (${auth.codes.failureBudget})`);
+  const expected = sends.map(({ number, purpose }) => ({ number, purpose }));
+  if (canonical(protocol.effects?.sms ?? (expected.length === 0 ? [] : null)) !== canonical(expected)) fail(where, `effects.sms is exactly the codes D109 sends: ${JSON.stringify(expected)} (D111)`);
+  if (!required) return;
+  for (const kind of ["login", "code-login", "forgot", "register", "code", "reset-code"]) {
+    for (const via of ["json", "inertia"]) if (!seen.has(`${kind}-${via}`)) fail(where, `the phone enumeration case has no ${kind}-${via} pair for ${actorName} (D111)`);
+  }
+  for (const purpose of ["sign-in", "reset", "sign-up"]) {
+    if (!expected.some((x) => x.purpose === purpose)) fail(where, `the phone enumeration case lets the sender record a ${purpose} code (D111)`);
+  }
+  for (const [id, kind] of visitKind) {
+    if (kind === "login") continue;
+    const covered = new Set((manifest.leaks ?? []).filter((l) => l.steps?.includes(id) && (!l.actors || l.actors.includes(actorName))).flatMap((l) => l.values ?? []));
+    const missing = [mine, ...usedUnknown].filter((n) => !covered.has(n));
+    if (missing.length > 0) fail(where, `step ${id}: the ${kind} page visit declares the numbers ${JSON.stringify(missing)} as leaks; a code or reset page never shows the number (D109 item 3, D111)`);
+  }
+  if (!held.interval) fail(where, `the phone enumeration case holds back a request for ${mine} within codes.resendSeconds of a send for another purpose (D111)`);
+  if (!held.cap) fail(where, `the phone enumeration case holds back a request for ${mine} over codes.dailyCap (D111)`);
+  const lastPair = Math.max(...twins.map((s) => index.get(s.id)));
+  const loginOf = (s) => s.method === "POST" && pathOf(s.url) === auth.login.endpoint && s.sameAs === undefined;
+  if (request.steps.slice(0, lastPair).some((s) => loginOf(s) && numberOf(s) === mine && s.body.values.password === actor.password)) fail(where, "the pairs run signed out, so no sign-in comes before the last pair (D106)");
+  const registers = twins.filter((s) => kindAt(s) === "register" || ["register"].includes(visitKind.get(s.id)));
+  if (registers.length > 0) {
+    const first = Math.min(...request.steps.map((s, i) => (kindAt(s) === "register" ? i : Infinity)));
+    const last = Math.max(...registers.map((s) => index.get(s.id)));
+    const ids = new Set(registers.flatMap((s) => [s.id, s.sameAs]));
+    const home = request.steps[last + 1];
+    const answer = home && answers.get(home.id);
+    if (request.steps.slice(first, last + 1).some((s) => !ids.has(s.id)) || request.steps.slice(first, last + 2).some((s) => s.restart) || home?.at !== undefined) fail(where, "only sign-up pairs and their visits run between the first sign-up and the home visit, with no restart and no at (D107)");
+    const ok = home?.method === "GET" && pathOf(home.url) === auth.home && headerOf(home, "X-Inertia") === "true" && answer && (answer.status === 302 || answer.status === 303) && answer.location === auth.login.url;
+    if (!ok) fail(where, `the step right after the last sign-up pair visits ${auth.home} and is sent to ${auth.login.url}: a sign-up never signs in (D107, D109)`);
+  }
+  const after = request.steps.slice(lastPair + 1).filter(loginOf);
+  const failsWith = (s) => {
+    const a = answers.get(s.id);
+    return a && a.status === 422 && a.ignore === undefined && canonical(a.body) === canonical({ errors: { phone: [EN["auth.failed"]] } });
+  };
+  const tried = new Set(twins.filter((s) => kindAt(s) === "reset-code").map((s) => s.body?.values?.password));
+  for (const password of tried) {
+    if (!after.some((s) => numberOf(s) === mine && s.body?.values?.password === password && failsWith(s))) fail(where, `the phone enumeration case signs in after the pairs with ${mine} and the password ${password} that a reset-code pair tried, which fails with 422 auth.failed under phone (D111)`);
+  }
+  const ownAt = after.findIndex((s) => numberOf(s) === mine && s.body?.values?.password === actor.password);
+  if (ownAt < 0) fail(where, "the phone enumeration case ends with a sign-in with the actor's number and own password, which still works (D111)");
+  else if (after.slice(ownAt + 1).some(failsWith)) fail(where, "the closing sign-ins that must fail run before the actor's own sign-in (D111)");
+  const row = protocol.effects?.db?.[input.resource?.table]?.find((r) => r[input.resource?.key] === actor.id);
+  if (!row || row.phone !== mine || row.name !== actor.name || Object.keys(row).some((k) => !own || canonical(row[k]) !== canonical(own[k]))) {
+    fail(where, `effects.db.${input.resource?.table} lists row ${actor.id} with ${actorName}'s name and phone, and every listed column as seeded (D111)`);
+  }
+  const listed = (protocol.effects?.db?.[input.resource?.table] ?? []).map((r) => r[input.resource?.key]);
+  if (canonical([...listed].sort()) !== canonical([...seededKeys].sort())) fail(where, `effects.db.${input.resource?.table} lists exactly the seeded rows ${JSON.stringify(seededKeys)}: a phone sign-up adds no row before its code is entered (D109, D111)`);
+}
+
+/**
  * D76: replays a sign-in case (`input.auth`) as a small state machine and checks every expected
  * answer against it. See `case-input.schema.json#/$defs/auth` for the rules it models.
  */
@@ -1697,6 +1980,16 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     }
   }
   const endsAt = auth.reset?.endsAt ?? "login";
+  const phone = auth.identifier === "phone";
+  const sameAccount = (values) => (phone ? typeof values.phone?.number === "string" && values.phone.number === actor.phone?.number : values.email === actor.email);
+  if (phone) {
+    if (!actor.phone?.number) fail(where, `actor ${actorName} has no phone, the account identifier of a phone case (D111)`);
+    if (auth.register?.done !== undefined) fail(where, "a phone sign-up lands on the code page, so auth.register.done is not declared in a phone case (D109, D111)");
+    for (const [name, url] of [["codeLogin.url", auth.codeLogin?.url], ["code.url", auth.code?.url]]) {
+      const others = [auth.login.url, auth.forgot?.url, auth.reset?.url, auth.register?.url, name === "code.url" ? auth.codeLogin?.url : auth.code?.url];
+      if (url !== undefined && (signedInPages.includes(url) || exempt.has(url) || others.includes(url))) fail(where, `auth.${name} ${url} is a guest page of its own (D111)`);
+    }
+  }
 
   let password = actor.password;
   let resetToken = actor.resetToken;
@@ -1762,7 +2055,10 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const path = pathOf(step.url);
     const inertia = headerOf(step, "X-Inertia") === "true";
     const values = step.body?.values ?? {};
-    const filled = ["code", "recovery_code"].filter((name) => typeof values[name] === "string" && values[name] !== "");
+    // D111: a phone code (code page, reset by code) is a first factor the server issued, never a TOTP.
+    const phoneCode = phone && step.method === "POST" && [auth.code?.endpoint, auth.reset?.endpoint].includes(path.replace(/(.)\/+$/, "$1"));
+    if (phoneCode && step.factor !== undefined) fail(where, `step ${step.id}: a phone code is not a second factor; it carries no \`factor\` (D111)`);
+    const filled = phoneCode ? [] : ["code", "recovery_code"].filter((name) => typeof values[name] === "string" && values[name] !== "");
     if (filled.length > 0 && step.factor === undefined) fail(where, `step ${step.id}: submits a second-factor code without \`factor\``);
     if (filled.length === 0 && step.factor !== undefined) fail(where, `step ${step.id}: declares \`factor\` but submits no code`);
     if (filled.length === 2) fail(where, `step ${step.id}: submits both code and recovery_code; D76 leaves how such a submit counts open, so cases do not send it (D91)`);
@@ -1772,7 +2068,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (filled.length === 1) checkFactor(step, values[field], time);
 
     if (step.method === "POST" && path === auth.login.endpoint) {
-      const correct = values.email === actor.email && values.password === password;
+      const correct = sameAccount(values) && values.password === password;
       if (!correct) {
         expect(step, inertia ? redirectsTo(step, answer, auth.login.url) : answer.status === 422, `a wrong password answers ${inertia ? `303 to ${auth.login.url}` : "422"}, never the challenge (D20, D76)`);
         return;
@@ -1905,7 +2201,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
 
     if (exempt.has(path)) return;
     const page = step.method === "GET" && inertia && !path.startsWith("/_xk/");
-    if (page && ![auth.login.url, auth.reset?.url, auth.forgot?.url, auth.register?.url].includes(path)) {
+    if (page && ![auth.login.url, auth.reset?.url, auth.forgot?.url, auth.register?.url, auth.codeLogin?.url, auth.code?.url].includes(path)) {
       if (!signedIn) {
         expect(step, redirectsTo(step, answer, auth.login.url), `a signed-out visit (a pending challenge is not a sign-in) redirects to ${auth.login.url} (D76 item 2)`);
       } else if (confined() && path !== auth.settings?.url) {

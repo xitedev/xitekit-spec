@@ -61,7 +61,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | SEC-1 two-factor (D76) | **Done**: D91, seven `two-factor-*` required cases. |
 | Options, resolve and validate oracles (options done by D101, validate by D102, resolve by D103); palette scope (D79; done by D105); notifications and `menuBadges` scope (D75; done by D104) | Case: one DSL extension for plain-JSON steps with expected bodies and `leaks`, then one case per endpoint group (SEC-1). |
 | Account enumeration (`docs/security.md` §2: login, forgot, register, reset) | **Done** for login, forgot and reset: D106, required case `access/account-enumeration`; registration done by D107; timing stays review-only. |
-| Phone accounts (D109: one answer per number, code rules, silent per-number limits) | XIT-210 part 2: case DSL and a required access case; timing and SMS content stay review-only. |
+| Phone accounts (D109: one answer per number, code rules, silent per-number limits) | **Done**: D111, required case `access/phone-enumeration` (answers, codes sent, per-number limits); timing, number changes, per-prefix budgets and SMS content stay review-only. |
 | Detail blocks (D77), charts (D78, including figure scope and refresh), relation counters and related-table links (D90) | Case: needs `subject: "detail"` and chart answers in the DSL (SEC-1). |
 | Run progress and channel authorization (D82), the generate endpoint (D81) | Case: plain-JSON steps with `leaks` (SEC-1). |
 | Widget and page reorder (D92, D93): a widget table's own endpoint, a page table without `sortableRows` (404) | Case (SEC-1). |

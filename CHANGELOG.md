@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0-alpha.32] - 2026-12-07
+
+Phone accounts as a required access case (D111, XIT-210 part 2). Additive DSL keys; a new required case.
+
+### Added
+
+- **D111:** `case-input.schema.json` `auth.identifier` (`email`, `phone`), `auth.codeLogin`, `auth.code`, `auth.codes` (`resendSeconds`, `dailyCap`, `failureBudget`); `case-actors.schema.json` `phone`; `case-protocol.schema.json` `effects.sms` (`{number, purpose}`, the sender fake's record). `check:cases` (`lintPhoneEnumeration`, gated) pins phone pairs, requests held back by the per-number interval and daily cap, and predicts the codes sent. Required access case `access/phone-enumeration`.
+
+### Behaviour to adopt
+
+- **D111:** backend libraries pass `access/phone-enumeration` with a test adapter that provides the sender fake, issues no all-zero code and lifts per-session and per-client caps.
+- **D111 amends D109 item 4:** the per-number daily cap counts the sends of the last 24 hours (rolling window). The case runs within minutes, so the window shape stays review-only.
+
 ## [0.6.0-alpha.31] - 2026-12-07
 
 Live refresh of lazy stats (D110, open question 5). Additive.

@@ -1907,7 +1907,7 @@ Owner request (2026-12-07): optional registration and sign-in by phone instead o
    - **Session id.** Every success that signs in, an activation that signs in included, regenerates the session id (§2).
    - **Two-factor.** A correct sign-in code for an actor with two-factor opens the D76 pending challenge (new session id, the same limits), exactly as a correct password does. A remember-device token skips only that challenge, as after a password. Remember-me is issued only after the challenge, as in D76. The phone code is a first factor only.
 4. **Sending limits.** These guard against SMS pumping (toll fraud through these forms).
-   - **Per number, across all purposes.** At most one code per 60 seconds and a daily cap (RECOMMENDED 5). A refused send answers exactly like a sent one, because a per-number refusal would name the number.
+   - **Per number, across all purposes.** At most one code per 60 seconds and a daily cap (RECOMMENDED 5). A refused send answers exactly like a sent one, because a per-number refusal would name the number. *Amended by D111:* the daily cap counts the sends of the last 24 hours (a rolling window).
    - **Per session and per client.** A cap on distinct numbers (RECOMMENDED 3 per guest session). Per-client caps are answered as D26: the throttle message under `phone`, or `429` with `Retry-After`. They are keyed by session or client, never by number.
    - **Wider budgets.** Per country or number prefix, and globally, with an alert to the operator. They SHOULD be tried prefix by prefix before a global stop, so that one attacker cannot switch off code sign-in for everyone.
 5. **Transport.** Delivering the code is the application's job (SMS, or a messenger), through a pluggable sender in each backend library.
@@ -1931,7 +1931,7 @@ Owner request (2026-12-07): optional registration and sign-in by phone instead o
   - Anyone can spend a number's failure budget or daily send cap, which silently disables code sign-in and reset for that number for a while and sends its owner SMS. Neither budget ever affects password sign-in or a session already signed in.
   - With 6-digit codes, 3 tries per code and 5 codes a day, a number gets about 15 guesses a day (1.5 × 10⁻⁵); the global and per-prefix budget is what stops guessing spread over many numbers.
   - Applications that need more add D76 two-factor.
-- Review-only until part 2: timing, the session binding and the SMS content.
+- Review-only until part 2 (*amended by D111*: the answers, the codes sent and the per-number limits are the required case `access/phone-enumeration`): timing, the session binding and the SMS content.
 
 **Behaviour to adopt.**
 - Renderers know `auth.otp` (title and submit keys) and label `phone` with `auth.field.phone`.
@@ -1967,6 +1967,49 @@ Open question 5 asked for a refresh of dashboard widgets; D78 item 7 answered it
 **Behaviour to adopt.** Renderers pinned on 0.6.0-alpha.31 or later refresh lazy stats that carry `refreshMs`. Servers send the key only to them (the stat object is closed). Backend builders offer it next to the chart's. Fixtures: `dashboard/defs/stat/valid/{lazy-live,lazy-live-bounds,lazy-live-max}.json`, `dashboard/defs/stat/invalid/refresh-{without-url,too-fast,too-slow,fraction}.json`, `dashboard/valid/lazy-stat.json`, a live stat block in `detail/valid/blocks.json` and a live stat widget in `detail/valid/widgets-live-stat.json`.
 
 **Why.** Live figures such as queue depth or today's orders are as common as live charts, and reusing D78's bounded refresh adds no new transport or failure rules.
+
+### D111. Phone accounts as a required access case (XIT-210, part 2)
+
+D109 left its rules review-only until the case DSL could express them. This adds the DSL and the required case `access/phone-enumeration`. Additive: new optional keys in `case-input`, `case-actors` and `case-protocol`, and a new required case.
+
+1. **DSL.**
+   - `input.json` `auth.identifier` is `email` (the default) or `phone`.
+   - A phone case declares:
+     - `codeLogin`, the sign-in-by-code number form and its own endpoint;
+     - `code`, the `auth.otp` page and its endpoint;
+     - `codes {resendSeconds, dailyCap, failureBudget}`, the backend's per-number limits (D109 items 3 and 4).
+   - An email case declares none of them.
+   - `actor.json` gains `phone` (`phone.schema.json`).
+   - `case-protocol` `effects.sms` is the complete, ordered list of codes the sender fake recorded, `{number, purpose}`, never the code itself. Only phone cases declare it; a phone case without code requests may leave it out.
+   - In a phone case, `register.done` is not declared, because a phone sign-up lands on the code page. A code page or reset step carries no `factor`, since a phone code is not a TOTP.
+2. **Oracle** (`check:cases`, `lintPhoneEnumeration`). Each submit is a pair (`sameAs`, D106 item 3): the actor's number and a number no account has. The unknown number is a valid E.164 number of its country, used by one twin only. Each known step has one twin. The actor's own number is valid too, and the six phone endpoints are distinct.
+   - **Number forms.**
+     - Password login answers `auth.failed` under `phone`.
+     - Sign-in by code answers `auth.otp.sent` with a redirect to the code page.
+     - Reset-code request answers `auth.otp.sent` with a redirect to the reset page.
+     - Phone sign-up sends `phone` and `name`, no password, and answers like a code request.
+   - **Code pairs.** A wrong code on the code page, and on the reset page with a matching new password, both answer `auth.otp.invalid` under `code`. The twins send the same body. The known twin follows a request for the actor's number, and the unknown twin follows that request's own unknown twin. No `at` and no `restart` come between a request and its code twin, so only the code is wrong, never an expired or lost request.
+   - **Inertia.** Each Inertia pair is followed by twin visits of its redirect. They pin `/props/xk/notify/0`, `/props/errors/phone` or `/props/errors/code`.
+   - **Codes sent.** `effects.sms` is predicted from the steps, their times (`clock` plus `at`) and `codes`:
+     - sign-in and reset codes go only to the actor's (active) number;
+     - sign-up codes go only to new numbers;
+     - at most one code per number per `resendSeconds`, across purposes;
+     - at most `dailyCap` codes per number in 24 hours;
+     - a request exactly on the interval or the 24-hour boundary is refused as left open.
+   - **Requests outside a pair.** Code-login and reset-code requests outside a pair are JSON submits of the actor's number, and answer exactly like a sent request whether the limits hold them back or not. Code submits and sign-ups outside a pair are refused as not modelled.
+   - **Tries.** A case sends at most one wrong code per pending request, and keeps every number under `failureBudget`.
+   - **Required case.** Both protocols for every pair kind. The sender records at least one sign-in, one reset and one sign-up code. At least one request for the actor's number is held back by the interval after a send for another purpose, and one by the daily cap, so a backend without per-number limits fails `effects.sms`. Every code and reset page visit of a pair declares the actor's number and every unknown number as leaks (D109 item 3). A wrong-code pair after a sign-up pair is refused as not modelled. The home visit right after the sign-up pairs is sent to the login page.
+   - **Closing checks.** After the pairs, the password the reset tried fails with `auth.failed` under `phone`. The member's row (name, phone) is unchanged, `effects.db` lists exactly the seeded rows (a phone sign-up adds none before its code is entered), and the member's own password still signs in.
+3. **Runner duties.**
+   - As D106 item 3: one guest session, and twins compared with each other.
+   - The adapter lifts the per-session and per-client caps (D26, D109 item 4), because the case asks for many distinct numbers. The per-number limits stay, because they are what `effects.sms` checks.
+   - The adapter provides the sender fake. It records codes only; the optional notice of D109 item 2 is switched off under the case, or neither recorded nor counted against the limits.
+   - The adapter's code generator never issues an all-zero code; the wrong code of every code pair is all zeros (6 to 8 digits).
+4. **Still review-only:** timing, the GET of a code page without a pending request, the per-prefix and global budgets, number changes, the SMS text, a wrong code after a sign-up for an existing number, repeated sign-ups to one new number, and the session binding of a pending request (the pairs run in one session, so the unknown twin's code page could be served by the actor's still pending request). The email-only parts of the sign-in replay (`lintAuth`'s reset token and throttled challenge) do not run in phone cases.
+
+**Behaviour to adopt.** Backend libraries (xitekit-rs, xitekit-php) ship phone accounts (D109) and pass `access/phone-enumeration` with a test adapter that declares the phone presets, the limits and the sender fake, like the two-factor cases. An application that does not offer phone accounts does not enable them; nothing changes for it.
+
+**Why.** The sender fake makes "codes only to active accounts" and "no code to an existing number from a sign-up" observable without reading real codes. Pairs keep the D106 method, so one runner covers both identifiers.
 
 ## Still open
 
