@@ -2,15 +2,15 @@
 
 ## [0.6.0-alpha.29] - 2026-12-07
 
-Chart value axis: a fitted baseline for lines and scatter, and tick precision (D108). Additive keys; the default look of line and scatter axes changes.
+Chart value axis: a fitted baseline for lines and scatter, and tick precision (D108). Existing unstacked line and scatter charts are drawn on a fitted axis once the renderer moves to this version; on the wire only optional keys are added.
 
 ### Added
 
-- **D108:** `dashboard.schema.json#/$defs/chart` `yScale` (`auto`, `zero`), `yMin`, `yMax`, only on unstacked `line` and `scatter`; `yScale: "zero"` takes no bound; `yMin` below `yMax` (`check:schema`, `chartAxisProblems`, gated). Fixtures under `dashboard/defs/chart/`.
+- **D108:** `dashboard.schema.json#/$defs/chart` `yScale` (`auto`, `zero`), `yMin`, `yMax`, only on unstacked `line` and `scatter`; `yScale: "zero"` takes `yMax` but not `yMin`; `yMin` below `yMax` (`check:schema`, `chartAxisProblems`, gated). Fixtures under `dashboard/defs/chart/`.
 
 ### Changed
 
-- **D108:** the value axis of an unstacked line or a scatter is fitted to the data by default (margin at most 10 % of the span, rounded to tick steps, zero only when reached); bounds widen and never clip. Axis ticks use `decimals`, else the fewest fraction digits that keep adjacent ticks distinct; compact notation only while ticks stay distinct. Amends D78 item 5.
+- **D108:** the value axis of an unstacked line or a scatter is fitted to the data by default (never crossing zero for its own sake, margin at most 10 % of the span, ending exactly at a sent bound); bounds widen and never clip. Axis tick labels never repeat: the tick step follows `decimals`, else the fewest fraction digits that keep labels distinct, else fewer ticks; compact notation only while ticks stay distinct. Amends D78 item 5.
 
 ### Behaviour to adopt
 

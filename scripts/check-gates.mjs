@@ -1259,8 +1259,7 @@ mustFail("D108: axis bounds on a bar chart", "schema", [AXIS], () => editJson(AX
 mustFail("D108: axis bounds on a stacked line", "schema", [AXIS], () => editJson(AXIS, (chart) => {
   chart.stacked = true;
 }), "expected valid, but failed: dashboard/defs/chart/valid/line-y-bounds.json");
-mustFail("D108: yScale zero with yMax", "schema", [AXIS], () => editJson(AXIS, (chart) => {
-  delete chart.yMin;
+mustFail("D108: yScale zero with yMin", "schema", [AXIS], () => editJson(AXIS, (chart) => {
   chart.yScale = "zero";
 }), "expected valid, but failed: dashboard/defs/chart/valid/line-y-bounds.json");
 mustFail("D108: yScale on a gauge", "schema", [GAUGE], () => editJson(GAUGE, (chart) => {
