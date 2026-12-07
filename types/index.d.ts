@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.16. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.6.0-alpha.17. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -2903,7 +2903,7 @@ export interface SearchState {
   strict: boolean;
 }
 /**
- * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
+ * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates; none either for a detail-page command whose ref has `keyless`, D95) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "formRef".
@@ -2928,6 +2928,10 @@ export interface FormRef {
     [k: string]: Name | undefined;
   };
   parent?: ParentHandle;
+  /**
+   * D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: "global"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.
+   */
+  keyless?: boolean;
 }
 /**
  * Stored file or image, with URLs resolved by the server.
@@ -3127,7 +3131,7 @@ export interface FormGenerateResponse {
   value: string;
 }
 /**
- * Query parameters of the modal load `GET {endpoint}?key=&fill[...]` (D59), as the server decodes them. `key`: the record to edit (a row key, a detail page's `model.key`); absent for a form that creates. `fill`: prefill values from `formRef.fill` (D58 encoding), filtered by the server's fill allowlist (§6a.6) and never written to masked or read-only fields. The server loads the record through the actor's scope (404 outside it, 403 without the form's ability) and answers 200 with a bare `form.schema.json` (with `model` when `key` was given), 403/404 with an empty body or `errorBody`, 429 with `Retry-After`. An unknown `key` is 404; an unknown fill name is ignored.
+ * Query parameters of the modal load `GET {endpoint}?key=&fill[...]` (D59), as the server decodes them. `key`: the record to edit (a row key, a detail page's `model.key`); absent for a form that creates (a global command, or a `keyless` ref, D95). `fill`: prefill values from `formRef.fill` (D58 encoding), filtered by the server's fill allowlist (§6a.6) and never written to masked or read-only fields. The server loads the record through the actor's scope (404 outside it, 403 without the form's ability) and answers 200 with a bare `form.schema.json` (with `model` when `key` was given), 403/404 with an empty body or `errorBody`, 429 with `Retry-After`. An unknown `key` is 404; an unknown fill name is ignored.
  *
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "loadRequest".
@@ -4046,7 +4050,7 @@ export interface Table {
   i18n?: string;
 }
 /**
- * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
+ * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates; none either for a detail-page command whose ref has `keyless`, D95) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
  */
 export interface FormRef1 {
   form: Identifier;
@@ -4068,9 +4072,13 @@ export interface FormRef1 {
     [k: string]: Name | undefined;
   };
   parent?: ParentHandle;
+  /**
+   * D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: "global"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.
+   */
+  keyless?: boolean;
 }
 /**
- * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
+ * Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates; none either for a detail-page command whose ref has `keyless`, D95) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).
  */
 export interface FormRef2 {
   form: Identifier;
@@ -4092,6 +4100,10 @@ export interface FormRef2 {
     [k: string]: Name | undefined;
   };
   parent?: ParentHandle;
+  /**
+   * D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: "global"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.
+   */
+  keyless?: boolean;
 }
 /**
  * This interface was referenced by `Table`'s JSON-Schema

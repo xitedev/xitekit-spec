@@ -18,6 +18,7 @@ import {
   inputNameProblems,
   childRefProblems,
   childRefPlacementProblems,
+  keylessPlacementProblems,
   tableProblems,
   filterDefaultProblems,
   caseInputProblems,
@@ -86,7 +87,7 @@ for (const file of listFiles(join(root, "schema"), (name) => name.endsWith(".sch
 // Rules JSON Schema cannot express. A fixture that breaks one counts as invalid.
 function semanticProblems(ref, value) {
   // D73: a bare formRef fixture is checked by its schema alone; placement is checked in payloads.
-  const placement = ref === "common#/$defs/formRef" ? [] : childRefPlacementProblems(value);
+  const placement = ref === "common#/$defs/formRef" ? [] : [...childRefPlacementProblems(value), ...keylessPlacementProblems(value)];
   return [...placement, ...payloadProblems(ref, value)];
 }
 

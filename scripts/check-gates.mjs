@@ -613,6 +613,16 @@ mustFail("validate: D73 child ref rule dropped for page forms", "schema", ["scri
   writeFileSync(at("scripts/validate.mjs"), text.replace("...inputNameProblems(payload), ...childRefProblems(payload)];", "...inputNameProblems(payload)];"));
 }, "expected invalid, but passed: page/invalid/form-child-fill-from-unknown.json");
 
+mustFail("lib: D95 keyless placement rule dropped", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('if (typeof value.form === "string" && value.keyless === true && !allowed) {', "if (false) {"));
+}, "expected invalid, but passed: command/invalid/row-modal-keyless.json");
+
+mustFail("lib: D95 keyless allowed on any command modal ref", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('globalModal && key === "modal"', 'key === "modal"'));
+}, "expected invalid, but passed: command/invalid/row-modal-keyless.json");
+
 mustFail("lib: D73 fill source ban dropped (masked)", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("field.masked === true || ", ""));
