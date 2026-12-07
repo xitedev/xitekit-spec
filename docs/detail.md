@@ -76,7 +76,7 @@ Command `key`s are unique in `buttons` (D39; `check:schema` checks it, D68). `ca
 
 ## Widgets
 
-`widgets` holds dashboard widgets (`dashboard.schema.json#/$defs/widget`) with every dashboard rule: stats (including the value types of D55 and lazy stats of D56), embedded and lazy table widgets for relations (each with a table id of its own, D17), `span` within `grid.cols` (12 without `grid`; without `span` the default of D62), ids unique, a widget the actor may not see absent. Actions of a widget table are plain JSON calls (D40). Lazy URLs are under `/_xk/`; the fixtures put them below the record's endpoint (`/_xk/items/12/widgets/orders`), and the server re-checks access on each call. Several interactive related tables go here as lazy widgets; with `features.history` each keeps its filters, search, sort and page in the page URL under its widget id (D72, `docs/dashboard.md`).
+`widgets` holds dashboard widgets (`dashboard.schema.json#/$defs/widget`) with every dashboard rule: stats (including the value types of D55 and lazy stats of D56, live with `refreshMs` by D110), embedded and lazy table widgets for relations (each with a table id of its own, D17), `span` within `grid.cols` (12 without `grid`; without `span` the default of D62), ids unique, a widget the actor may not see absent. Actions of a widget table are plain JSON calls (D40). Lazy URLs are under `/_xk/`; the fixtures put them below the record's endpoint (`/_xk/items/12/widgets/orders`), and the server re-checks access on each call. Several interactive related tables go here as lazy widgets; with `features.history` each keeps its filters, search, sort and page in the page URL under its widget id (D72, `docs/dashboard.md`).
 
 ## Blocks (D77)
 
@@ -85,7 +85,7 @@ A record page assembled from standard reusable blocks instead of sections plus w
 | `type` | Shape | Notes |
 | --- | --- | --- |
 | `fields` | `{id, title?, description?, span?, columns?, items}` | a section as a block; same items, reveal and name rules |
-| `stat` | a dashboard stat widget | D55 value types, D56 lazy stats |
+| `stat` | a dashboard stat widget | D55 value types, D56 lazy stats, D110 live refresh |
 | `table` | a dashboard table widget | embedded or lazy, `features`, D72 `history`, D92 `reorder` |
 | `chart` | a dashboard chart widget (D78) | ten chart kinds, embedded or lazy, optional live refresh; an embedded chart with no data is left out (a lazy one shows `ui.chart.empty`) |
 | `media` | `{id, title?, description?, span?, items}` | 1 to 100 `common.schema.json#/$defs/media`; raster images inline, other files as download links |

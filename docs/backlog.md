@@ -93,7 +93,7 @@ D72 amends D14 (and the resolution of question 7). Additive on the wire; rendere
 - Mapping vectors (page query + widget id + features → lazy request query, and the rewrite back) in `check:vectors`, including ids with `.` and `-`.
 - Update `docs/dashboard.md` (features), `docs/detail.md`, §3 of `docs/02-schema-contract.md`, still-open question 7, CHANGELOG, version.
 
-Out of scope: embedded widgets with pagination, sort, filters or search (use a lazy widget); widget refresh (open question 5).
+Out of scope: embedded widgets with pagination, sort, filters or search (use a lazy widget); table widget refresh (not in 1.0, D110; charts and lazy stats refresh by D78 and D110).
 
 ### Security
 
@@ -144,7 +144,7 @@ See the handle and trust bullets. Fill values are still filtered by the allowlis
 
 ### Scope (D75, separate PR)
 
-Live menu badge counts refreshed without a full reload, reusing the notifications poll (no new timer, the no-hammering rule of D56 and open question 5), counted only within the actor's scope, and absent for absent menu items.
+Live menu badge counts refreshed without a full reload, reusing the notifications poll (no new timer, the no-hammering rule of D56), counted only within the actor's scope, and absent for absent menu items.
 
 ### Security
 

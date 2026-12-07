@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.31] - 2026-12-07
+
+Live refresh of lazy stats (D110, open question 5). Additive.
+
+### Added
+
+- **D110:** `dashboard.schema.json#/$defs/stat` `refreshMs` (15000 to 3600000, only with `url`), refreshing like a live chart (D78 item 7); catalog key `ui.dashboard.stale` (en, uk, ru, ka). Open question 5 resolved; table widgets keep no timer.
+
+### Behaviour to adopt
+
+- **D110:** renderers refresh lazy stats with `refreshMs`; backend builders offer `refreshMs` on lazy stats; servers send it only to renderers on 0.6.0-alpha.31 or later, with an HTTP `max-age` below `refreshMs`, re-checking ability and scope on every refresh and never extending an idle-session window.
+
 ## [0.6.0-alpha.30] - 2026-12-07
 
 Phone as the account identifier (D109, XIT-210 part 1). Additive: a new preset, catalog keys and `check:schema` rules; email-only applications change nothing.
