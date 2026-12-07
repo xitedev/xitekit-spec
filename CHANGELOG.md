@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.16] - 2026-12-07
+
+The record of `/resolve` and options requests (D94, XIT-195). Additive.
+
+### Added
+
+- **D94** (answers open question 24): optional `key` on `form.schema.json#/$defs/resolveRequest` and on `options.schema.json#/$defs/request` (field options only, never filters), with D70's rules: the record through the actor's scope (`404` for an unknown, out-of-scope or malformed key, also on options), then the form's ability (`403`); `/resolve` takes `readonly` values from the record and never re-evaluates rules over values the actor cannot see; the record may narrow options, never widen them. Fixtures `form/defs/resolveRequest/{valid,invalid}/*key*.json`, `options/defs/request/valid/record-key.json`, `options/defs/request/invalid/{key-object,key-dot,key-dot-dot,key-empty-string,key-too-long,key-slash,key-backslash}.json`.
+
+### Behaviour to adopt
+
+- **D94:** renderers send `key` on resolve and field options calls of edit forms to peers on 0.6.0-alpha.16 or later and never repeat a refused call without it; servers with record-aware resolve rules or options load the record as D94 says.
+
 ## [0.6.0-alpha.15] - 2026-12-06
 
 Reorder on page tables (D93, XIT-191). No JSON shape changes; renderer and server behaviour changes.
