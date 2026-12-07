@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.26] - 2026-12-07
+
+Palette search as a required access case (D105, XIT-199). Additive to the case DSL; nothing on the wire changes.
+
+### Added
+
+- **D105:** case subject `palette` and `case-input.schema.json` `palette` (ability, `minLength`, modules over the case resource with `see`, `search` columns and `unmask`); `check:cases` computes every `GET /_xk/palette` answer: `403` without the ability, `{modules: []}` for paging requests and short or long terms, otherwise only visible modules with rows inside the scope matched on columns the actor may see unmasked, `no-store`; unreachable matches must be declared leaks; required access case `access/palette-scope` (gated).
+
+### Behaviour to adopt
+
+- **D105:** backends pass `access/palette-scope`.
+
 ## [0.6.0-alpha.25] - 2026-12-07
 
 Notifications and menu badges as a required access case (D104, XIT-199). Additive to the case DSL; nothing on the wire changes.
