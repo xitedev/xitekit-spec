@@ -89,7 +89,7 @@ Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, 
 
 - §6a.5 and §8.16 show `{value}` as a string. The reveal body is `{value}` where `value` has the wire shape of the column type: `{number, country}` for a phone, `{amount, currency}` for money, a string or number otherwise.
 - §8.9 `poll_ms` is `pollMs` (Q8).
-- §8.14 `SearchSpec` has two keys the draft lacks: `allowlist` (without it there is no `search[key]=` at all) and `driver` (`"sql"`, reserved for external engines).
+- §8.14 `SearchSpec` has two keys the draft lacks: `allowlist` (without it there is no `search[key]=` at all) and `driver` (`"sql"`; `"engine"` since D124).
 - §8.10 says about 80 `ui.*` keys; the dictionaries had 110 then (120 since 0.3.0-alpha.2, D44). The dictionaries in `i18n/` are the source.
 - §7 `expected.protocol.http` is a JSON file per actor, `expected.<actor>.protocol.json` (`docs/fixtures.md`).
 
@@ -2184,6 +2184,19 @@ Additive: `form.schema.json` gains `steps`.
 3. **Texts.** `ui.form.step_back`, `ui.form.step_next`, `ui.form.step_progress` (`{current}`, `{total}`). A dirty wizard follows D73's unsaved-changes guard.
 
 **Behaviour to adopt (D121–D123).** Backends add the two field types, nested value handling, per-row validation and dotted error paths, and `steps`; renderers draw groups, repeaters (add, remove, reorder with announcements) and wizards; an older renderer fails the form closed (D115). Access case `access/form-nested-scope` follows in P2. Owner choices taken from the roadmap: client-side wizard state, depth 3, no repeater in table editing.
+
+### D124. External search engines (XIT-255)
+
+Additive: `search.driver` gains `engine`. Recommendation taken: the contract names no product; the wire (`search=`, `meta`) does not change.
+
+1. **Declaration.** `driver: "engine"` searches in hybrid mode over `fields` and `relations` only (at least one of them when enabled): no `exact`, `allowlist`, `keyExact`, `normalize`, `strategy`, `splitByComma`, `strictToggle` or other mode (`check:schema`), so the unsupported controls are not offered and their parameters are reported as for any table without them. Typo tolerance and ranking are the engine's.
+2. **Scope first.** The engine query carries the actor's scope (tenant, owner) as an engine-side filter, so which candidates it returns and their rank never depend on rows outside the scope (a per-tenant index or a filter on indexed scope attributes). The server then reads the candidate keys through SQL with the full scope and the applied filters (`WHERE key IN (…) AND <scope> AND <filters>`). When the server caps candidates, it fills the cap after that re-check (paging the engine), and `meta.total` counts the rows inside the result, at most the cap. Without `sort=` the rows are in rank order, then key; an explicit `sort=` wins. Rank is never sent.
+3. **Freshness.** Deleted rows and rows that left the scope are re-checked by SQL and never shown. A value that becomes masked, hidden, `sensitive` or redacted is removed from the index synchronously (before the change is reported done), so an old value cannot be probed; other edits may lag until reindex.
+4. **What is indexed.** Never a masked, `sensitive` or secret value, and only fields every actor who can see the table may search, so neither a match nor the rank proves a value the actor cannot see. Relation fields follow the same rule, and the server re-checks the relation's scope in SQL (`EXISTS` with scope, D90) for a match that came through a relation. Highlights come from the cells the actor gets, never from engine snippets.
+5. **Terms and semantics.** Term cleaning stays the server's (control characters, trim, length cut, `minLength`, before the engine call); tokens, LIKE, escaping and case rules are the `sql` driver's; with `engine` matching (typos, stemming) and rank are engine-defined. `splitByComma` is not available.
+6. **Options.** `async_select` search MAY use an engine under the same rules (options scope, D101).
+
+**Behaviour to adopt.** Backends MAY offer an engine driver (for example a Meilisearch feature) with the two-phase query; renderers change nothing. Access case `access/search-engine-scope` follows in P2. Fixtures: `search/valid/engine.json`, `search/invalid/engine-*.json`; `search/invalid/external-driver.json` (a named product) stays invalid.
 
 ### D125. Document head metadata (XIT-227)
 

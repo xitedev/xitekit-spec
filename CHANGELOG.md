@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.10] - 2026-12-07
+
+External search engines (D124, XIT-255). Minor, additive.
+
+- **D124:** `search.driver` `engine` (hybrid over `fields` and `relations` only); the engine proposes keys, the server re-reads them through SQL with scope and filters; masked, sensitive and secret values are never indexed.
+
 ## [0.7.0-alpha.9] - 2026-12-07
 
 Nested forms (D121–D123, XIT-254). Minor, additive.

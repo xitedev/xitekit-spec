@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.9. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.10. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -319,6 +319,70 @@ export type AsyncSelectField = FieldBase & {
   search?: SearchSpec;
   create?: FormRef | null;
   edit?: FormRef | null;
+};
+/**
+ * Search declaration of a table or async select (§8.14). The built-in driver is plain SQL in the same SELECT as scope and filters, and the matching rules below (tokens, LIKE, escaping, case) are its rules; with `driver: "engine"` (D124) matching and rank are the engine's while term cleaning stays the server's; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
+ */
+export type SearchSpec = {
+  [k: string]: unknown | undefined;
+} & {
+  /**
+   * `false` switches search off: `search=`, `search[key]=` and `strict=` are ignored and reported with reason `disabled`.
+   */
+  enabled: boolean;
+  /**
+   * D124: `sql` (default) runs search in the same SELECT as scope and filters. `engine` uses an external full-text engine the server chooses (the contract names none): hybrid mode over `fields` and `relations` only, so no `exact`, `allowlist`, `keyExact`, `normalize`, `strategy`, `strictToggle` or mode other than `hybrid`. The engine only proposes candidate keys and a rank; the server re-reads them through SQL with the actor's scope and the applied filters, so the engine never widens what the actor sees.
+   */
+  driver?: "sql" | "engine";
+  /**
+   * Default mode. `hybrid`: the term is split into tokens and every token must match somewhere (AND between tokens, OR between fields and relations); `fields` and relations use the per-field `strategy`, `exact[]` fields are compared with `=`. `exact`: the whole term is compared with `=` on every field and relation field, no tokens, no partial match. `strict` (or `strict=1` when `strictToggle` is true): the whole term is a LIKE pattern (with `ESCAPE '\'`) on root `fields` only; the caller supplies wildcards; no relations, no `keyExact`, no normalizers. In strict mode `search[key]=` on a root key is a LIKE pattern on that key, and a relation key (`brand.name`) is ignored with reason `disabled`.
+   */
+  mode?: "hybrid" | "exact" | "strict";
+  /**
+   * Allows `strict=1` in the URL. When false the parameter is ignored and reported in `meta.ignored` as `{"param": "strict", "value": "1", "reason": "disabled"}`.
+   */
+  strictToggle?: boolean;
+  placeholder?: PlainText;
+  /**
+   * Root columns searched with LIKE (or the per-field `strategy`).
+   */
+  fields?: Name[];
+  /**
+   * Root columns compared with `=` (after normalizing) for each token in hybrid mode, for `search=` and for `search[key]=` on that key. Never matched partially.
+   */
+  exact?: Name[];
+  /**
+   * Related columns searched through `EXISTS` on the declared relation.
+   */
+  relations?: SearchRelation[];
+  /**
+   * Keys accepted as `search[key]=`. Each key must be declared in `fields`, `exact` or a relation's `fields` as `path.field` (checked by `check:schema`). Other keys are ignored and reported in `meta.ignored`: `not_allowed` for a visible column, `unknown` otherwise (including hidden columns). Absent means no per-field search.
+   */
+  allowlist?: Path[];
+  /**
+   * Hybrid `search=` only: a fragment of ASCII digits also matches the primary key with `=`. The fragment is read as an unsigned decimal integer without loss: leading zeros are ignored (`007` is key 7), and a value above 2^63-1 matches no key. Never parse it through a float.
+   */
+  keyExact?: boolean;
+  /**
+   * Hybrid only: commas split the term into fragments joined with OR; each fragment is tokenized on whitespace.
+   */
+  splitByComma?: boolean;
+  /**
+   * Trimmed terms shorter than this many Unicode code points add no constraint.
+   */
+  minLength?: number;
+  /**
+   * Per-field normalizer applied to both the term (per token) and the column (SQL `REGEXP_REPLACE` or equivalent). `digits` keeps 0-9; `alnum_upper` keeps ASCII letters and digits and uppercases them. A token that normalizes to an empty string cannot match that field. Not applied in strict mode. Keys must be declared fields.
+   */
+  normalize?: {
+    [k: string]: "digits" | "alnum_upper" | undefined;
+  };
+  /**
+   * Per-field match strategy for hybrid tokens. `like` (default) is `%term%`; `prefix` is `term%`; `full_text` uses the engine full-text index on mysql, mariadb and pgsql and falls back to `like` on sqlite. Keys must be declared fields.
+   */
+  strategy?: {
+    [k: string]: "like" | "prefix" | "full_text" | undefined;
+  };
 };
 /**
  * Dotted attribute path: a name, or a relation path such as `brand.name`.
@@ -3159,69 +3223,7 @@ export interface OptionsSource {
   options: Name;
 }
 /**
- * Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
- */
-export interface SearchSpec {
-  /**
-   * `false` switches search off: `search=`, `search[key]=` and `strict=` are ignored and reported with reason `disabled`.
-   */
-  enabled: boolean;
-  /**
-   * SearchDriver implementation. Only the built-in SQL driver exists in v1; the key is reserved for external engines.
-   */
-  driver?: "sql";
-  /**
-   * Default mode. `hybrid`: the term is split into tokens and every token must match somewhere (AND between tokens, OR between fields and relations); `fields` and relations use the per-field `strategy`, `exact[]` fields are compared with `=`. `exact`: the whole term is compared with `=` on every field and relation field, no tokens, no partial match. `strict` (or `strict=1` when `strictToggle` is true): the whole term is a LIKE pattern (with `ESCAPE '\'`) on root `fields` only; the caller supplies wildcards; no relations, no `keyExact`, no normalizers. In strict mode `search[key]=` on a root key is a LIKE pattern on that key, and a relation key (`brand.name`) is ignored with reason `disabled`.
-   */
-  mode?: "hybrid" | "exact" | "strict";
-  /**
-   * Allows `strict=1` in the URL. When false the parameter is ignored and reported in `meta.ignored` as `{"param": "strict", "value": "1", "reason": "disabled"}`.
-   */
-  strictToggle?: boolean;
-  placeholder?: PlainText;
-  /**
-   * Root columns searched with LIKE (or the per-field `strategy`).
-   */
-  fields?: Name[];
-  /**
-   * Root columns compared with `=` (after normalizing) for each token in hybrid mode, for `search=` and for `search[key]=` on that key. Never matched partially.
-   */
-  exact?: Name[];
-  /**
-   * Related columns searched through `EXISTS` on the declared relation.
-   */
-  relations?: SearchRelation[];
-  /**
-   * Keys accepted as `search[key]=`. Each key must be declared in `fields`, `exact` or a relation's `fields` as `path.field` (checked by `check:schema`). Other keys are ignored and reported in `meta.ignored`: `not_allowed` for a visible column, `unknown` otherwise (including hidden columns). Absent means no per-field search.
-   */
-  allowlist?: Path[];
-  /**
-   * Hybrid `search=` only: a fragment of ASCII digits also matches the primary key with `=`. The fragment is read as an unsigned decimal integer without loss: leading zeros are ignored (`007` is key 7), and a value above 2^63-1 matches no key. Never parse it through a float.
-   */
-  keyExact?: boolean;
-  /**
-   * Hybrid only: commas split the term into fragments joined with OR; each fragment is tokenized on whitespace.
-   */
-  splitByComma?: boolean;
-  /**
-   * Trimmed terms shorter than this many Unicode code points add no constraint.
-   */
-  minLength?: number;
-  /**
-   * Per-field normalizer applied to both the term (per token) and the column (SQL `REGEXP_REPLACE` or equivalent). `digits` keeps 0-9; `alnum_upper` keeps ASCII letters and digits and uppercases them. A token that normalizes to an empty string cannot match that field. Not applied in strict mode. Keys must be declared fields.
-   */
-  normalize?: {
-    [k: string]: "digits" | "alnum_upper" | undefined;
-  };
-  /**
-   * Per-field match strategy for hybrid tokens. `like` (default) is `%term%`; `prefix` is `term%`; `full_text` uses the engine full-text index on mysql, mariadb and pgsql and falls back to `like` on sqlite. Keys must be declared fields.
-   */
-  strategy?: {
-    [k: string]: "like" | "prefix" | "full_text" | undefined;
-  };
-}
-/**
- * This interface was referenced by `SearchSpec`'s JSON-Schema
+ * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "relation".
  */
 export interface SearchRelation {
@@ -3234,7 +3236,7 @@ export interface SearchRelation {
 /**
  * Effective search state echoed in table `meta`. All keys are always present so the JSON is byte-stable.
  *
- * This interface was referenced by `SearchSpec`'s JSON-Schema
+ * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "state".
  */
 export interface SearchState {
