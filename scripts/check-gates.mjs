@@ -1376,6 +1376,93 @@ mustFail("D110: refreshMs bounds dropped from the schema", "schema", ["schema/da
   delete schema.$defs.stat.properties.refreshMs.minimum;
   writeFileSync(at("schema/dashboard.schema.json"), JSON.stringify(schema, null, 2) + "\n");
 }, "expected invalid, but passed: dashboard/defs/stat/invalid/refresh-too-fast.json");
+// D111: phone accounts answer a known and an unknown number alike; the sender records only D109's codes.
+const PE = "fixtures/access/phone-enumeration";
+const PE_REQ = `${PE}/request.json`;
+const PE_EXP = `${PE}/expected.member.protocol.json`;
+const PE_IN = `${PE}/input.json`;
+const peGate = (name, id, change, expect) =>
+  mustFail(`phone-enumeration: ${name}`, "cases", [PE_EXP], () => editJson(PE_EXP, (p) => { const st = p.steps.find((x) => x.id === id); if (typeof change === "function") change(st); else Object.assign(st, change); }), expect);
+const peStep = (name, id, change, expect) =>
+  mustFail(`phone-enumeration: ${name}`, "cases", [PE_REQ], () => editJson(PE_REQ, (r) => change(r.steps.find((x) => x.id === id), r)), expect);
+const peDrop = (...ids) => () => {
+  editJson(PE_REQ, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); });
+  editJson(PE_EXP, (p) => { p.steps = p.steps.filter((x) => !ids.includes(x.id)); });
+};
+const PE_UNLIKE = "the unknown number answers unlike";
+const PE_SMS = "sends: [{\"number\":\"+380501234567\",\"purpose\":\"sign-in\"},{\"number\":\"+380501234567\",\"purpose\":\"sign-in\"},{\"number\":\"+380501234567\",\"purpose\":\"reset\"},{\"number\":\"+380501234567\",\"purpose\":\"reset\"},{\"number\":\"+380501234567\",\"purpose\":\"sign-in\"},{\"number\":\"+380501230017\",\"purpose\":\"sign-up\"},{\"number\":\"+380501230018\",\"purpose\":\"sign-up\"}]";
+const PE_M = '{"number":"+380501234567","purpose":';
+peGate("password login names the unknown number", "login-unknown", { body: { errors: { phone: ["No account uses this number."] } } }, PE_UNLIKE);
+peGate("password login error under email", "login-known", { body: { errors: { email: ["These credentials do not match our records."] } } }, "a login submit answers");
+peGate("code sign-in refused for an unknown number", "code-login-unknown", { status: 422, schema: "validation-error.schema.json", body: { errors: { phone: ["No account uses this number."] } } }, PE_UNLIKE);
+peGate("code sign-in lands on the login page", "code-login-known", (st) => { st.body.redirect = "/login"; }, "a code-login submit answers");
+peGate("reset-code request with the email message", "forgot-known", (st) => { st.body.message = "If an account exists for this email, we have sent a password reset link."; }, "a forgot submit answers");
+peGate("phone sign-up says the number is taken", "register-known", { status: 422, schema: "validation-error.schema.json", body: { errors: { phone: ["This number is already registered."] } } }, "a register submit answers");
+peGate("phone sign-up redirects to the login page", "register-unknown-inertia", { location: "/login" }, PE_UNLIKE);
+peGate("a wrong code after an unknown number answers differently", "code-unknown", { body: { errors: { phone: ["No account uses this number."] } } }, PE_UNLIKE);
+peGate("a wrong code with another message", "code-known", (st) => { st.body.errors.code = ["Wrong code."]; }, "a code submit answers");
+peGate("a wrong reset code names the email", "reset-code-known", { body: { errors: { email: ["This password reset link is invalid or has expired."] } } }, "a reset-code submit answers");
+peGate("the code page visit shows another error key", "code-known-inertia-visit", { has: ["/props/errors/phone"] }, "with has exactly");
+peGate("a phone sign-up signs in", "home-after-register", { status: 200, schema: "page.schema.json", location: undefined }, "a sign-up never signs in");
+peGate("the reset-tried password works", "login-attempted-password", { status: 200, schema: "auth.schema.json#/$defs/response", body: { redirect: "/dashboard" } }, "that a reset-code pair tried");
+mustFail("phone-enumeration: a sign-in code sent to an unknown number", "cases", [PE_EXP], () => editJson(PE_EXP, (p) => { p.effects.sms.splice(1, 0, { number: "+380501230013", purpose: "sign-in" }); }), PE_SMS);
+mustFail("phone-enumeration: a sign-up code sent to the existing number", "cases", [PE_EXP], () => editJson(PE_EXP, (p) => { p.effects.sms.splice(5, 0, { number: "+380501234567", purpose: "sign-up" }); }), PE_SMS);
+mustFail("phone-enumeration: the per-number interval ignored", "cases", [PE_REQ], () => editJson(PE_REQ, (r) => { delete r.steps.find((x) => x.id === "tick-1").at; }), `sends: [${PE_M}"sign-in"},${PE_M}"reset"}`);
+mustFail("phone-enumeration: a daily cap of 2 ignored", "cases", [PE_IN], () => editJson(PE_IN, (i) => { i.auth.codes.dailyCap = 2; }), `sends: [${PE_M}"sign-in"},${PE_M}"sign-in"},{"number":"+380501230017"`);
+mustFail("phone-enumeration: no sms effects", "cases", [PE_EXP], () => editJson(PE_EXP, (p) => { delete p.effects.sms; }), PE_SMS);
+peStep("a code request exactly on the interval boundary", "tick-1", (st) => { st.at = 60; }, "exactly codes.resendSeconds after the last send");
+peStep("the unknown twin uses the member's number", "login-unknown", (st) => { st.body.values.phone = { country: "UA", number: "+380501234567" }; }, "a valid E.164 number of its country that no account has");
+peStep("the unknown twin uses an invalid number", "forgot-unknown", (st) => { st.body.values.phone = { country: "UA", number: "+3805012" }; }, "a valid E.164 number of its country that no account has");
+peStep("a phone sign-up pair sends a password", "register-unknown", (st, r) => { st.body.values.password = "Join-Pass-7154"; r.steps.find((x) => x.id === "register-known").body.values.password = "Join-Pass-7154"; }, "no password (D109)");
+peStep("a code twin after the known number", "code-unknown", (st, r) => { const i = r.steps.findIndex((x) => x.id === "code-login-unknown"); const [moved] = r.steps.splice(i, 1); r.steps.splice(r.steps.findIndex((x) => x.id === "code-known"), 0, moved); }, "the unknown code twin follows the unknown twin of the request");
+mustFail("phone-enumeration: two wrong codes for one pending request", "cases", [PE_REQ, PE_EXP], () => {
+  editJson(PE_REQ, (r) => { const i = r.steps.findIndex((x) => x.id === "code-known"); r.steps.splice(i + 1, 0, { body: { values: { code: "111111" } }, id: "code-known-again", method: "POST", url: "/_xk/auth/code" }); });
+  editJson(PE_EXP, (p) => { const i = p.steps.findIndex((x) => x.id === "code-known"); p.steps.splice(i + 1, 0, { body: { errors: { code: ["This code is invalid or has expired."] } }, id: "code-known-again", schema: "validation-error.schema.json", status: 422 }); });
+}, "at most one wrong code per pending request");
+for (const [outcome, ids] of [
+  ["no code-login-json pair", ["code-login-known", "code-login-unknown", "code-known", "code-unknown"]],
+  ["no reset-code-inertia pair", ["reset-code-known-inertia", "reset-code-known-inertia-visit", "reset-code-unknown-inertia", "reset-code-unknown-inertia-visit"]],
+  ["no register-json pair", ["register-known", "register-unknown"]],
+]) mustFail(`phone-enumeration: ${outcome}`, "cases", [PE_REQ, PE_EXP], peDrop(...ids), outcome.replace("no ", "has no "));
+mustFail("phone-enumeration: case missing", "cases", [PE], () => rmSync(at(PE), { recursive: true, force: true }), "fixtures/access/phone-enumeration: required access case is missing");
+mustFail("phone-enumeration: an email identifier", "cases", [PE_IN], () => editJson(PE_IN, (i) => { delete i.auth.identifier; }), "declares auth.identifier phone");
+mustFail("phone-enumeration: a phone factor on a code step", "cases", [PE_REQ], () => editJson(PE_REQ, (r) => { r.steps.find((x) => x.id === "code-known").factor = { type: "wrong" }; }), "a phone code is not a second factor");
+mustFail("phone-enumeration: the member row changed", "cases", [PE_EXP], () => editJson(PE_EXP, (p) => { p.effects.db.users[0].name = "New Person"; }), "every listed column as seeded");
+mustFail("phone-enumeration: no request held back by the interval", "cases", [PE_REQ, PE_EXP], peDrop("limit-interval"), "within codes.resendSeconds of a send for another purpose");
+mustFail("phone-enumeration: no request held back by the daily cap", "cases", [PE_REQ, PE_EXP], peDrop("limit-cap"), "over codes.dailyCap");
+peGate("a held-back request names the limit", "limit-interval", { status: 429, schema: "validation-error.schema.json", body: { errors: { phone: ["Too many codes for this number."] } } }, "whether a code is sent or silently held back");
+peStep("a lone request for an unknown number", "limit-cap", (st) => { st.body.values.phone = { country: "UA", number: "+380501230019" }; }, "outside a pair is a JSON submit of the actor's number only");
+peStep("a lone code submit", "limit-cap", (st) => { st.url = "/_xk/auth/code"; st.body = { values: { code: "000000" } }; }, "a code submit outside a pair is not modelled");
+peStep("a restart between a code request and its code twin", "code-known", (st) => { st.restart = true; }, "no time passes and no restart");
+peStep("a code twin after an expired request", "code-login-known-inertia-visit", (st) => { st.at = 3600; }, "no time passes and no restart");
+peStep("a code request exactly 24 hours after a send", "limit-cap", (st) => { st.at = 86400; }, "exactly 24 hours after a send");
+mustFail("phone-enumeration: a known step with two twins", "cases", [PE_REQ, PE_EXP], () => {
+  editJson(PE_REQ, (r) => { const twin = { ...r.steps.find((x) => x.id === "code-unknown"), id: "code-unknown-again" }; r.steps.splice(r.steps.findIndex((x) => x.id === "home-after-register"), 0, twin); });
+  editJson(PE_EXP, (p) => { const twin = { ...p.steps.find((x) => x.id === "code-unknown"), id: "code-unknown-again" }; p.steps.splice(p.steps.findIndex((x) => x.id === "home-after-register"), 0, twin); });
+}, "already has a twin");
+mustFail("phone-enumeration: a sign-up row before its code", "cases", [PE_EXP], () => editJson(PE_EXP, (p) => { p.effects.db.users.push({ id: 4, name: "New Person", phone: "+380501230017" }); }), "lists exactly the seeded rows");
+mustFail("phone-enumeration: the actor's number is invalid", "cases", [`${PE}/actor.json`, `${PE}/seed.sql`], () => {
+  editJson(`${PE}/actor.json`, (a) => { a.member.phone.number = "+380001234567"; });
+  writeFileSync(at(`${PE}/seed.sql`), readFileSync(at(`${PE}/seed.sql`), "utf8").replaceAll("+380501234567", "+380001234567"));
+}, "is a valid E.164 number of its country");
+mustFail("phone-enumeration: code sign-in shares the login endpoint", "cases", [PE_IN], () => editJson(PE_IN, (i) => { i.auth.codeLogin.endpoint = i.auth.login.endpoint; }), "distinct endpoints");
+mustFail("phone-enumeration: wrong codes over the failure budget", "cases", [PE_IN], () => editJson(PE_IN, (i) => { i.auth.codes.failureBudget = 4; }), "stays under codes.failureBudget");
+peStep("an unknown number used twice", "forgot-unknown", (st) => { st.body.values.phone.number = "+380501230013"; }, "is used by one twin only");
+mustFail("phone-enumeration: register.done declared", "cases", [PE_IN], () => editJson(PE_IN, (i) => { i.auth.register.done = "/login"; }), "auth.register.done is not declared in a phone case");
+mustFail("phone-enumeration: no account-name leak", "cases", [`${PE}/case.json`], () => editJson(`${PE}/case.json`, (c) => { c.leaks = c.leaks.filter((l) => l.steps); }), "declares the account name Member User a leak");
+mustFail("phone-enumeration: no closing own sign-in", "cases", [PE_REQ, PE_EXP], peDrop("login-own-password"), "ends with a sign-in with the actor's number and own password");
+mustFail("account-enumeration: a phone identifier", "cases", ["fixtures/access/account-enumeration/input.json"], () => editJson("fixtures/access/account-enumeration/input.json", (i) => { i.auth.identifier = "phone"; }), "access/account-enumeration is an email case");
+peStep("a known twin with another country", "code-login-known", (st) => { st.body.values.phone.country = "US"; }, "the known twin uses the actor's number");
+peStep("a login twin body differs beyond the number", "login-unknown", (st) => { st.body.values.password = "Other-Pass-1111"; }, "differs from login-known only in values.phone");
+peStep("a code twin sends another code", "code-unknown", (st) => { st.body.values.code = "00000000"; }, "a code twin sends exactly the body of");
+peStep("a code pair with a real-looking code", "code-known", (st, r) => { st.body.values.code = "123456"; r.steps.find((x) => x.id === "code-unknown").body.values.code = "123456"; }, "an all-zero code");
+peGate("a twin visit after a code-login with another error key", "code-login-unknown-inertia-visit", { has: ["/props/errors/phone"] }, PE_UNLIKE);
+mustFail("phone-enumeration: no number leak on code pages", "cases", [`${PE}/case.json`], () => editJson(`${PE}/case.json`, (c) => { c.leaks = c.leaks.filter((l) => !l.steps); }), "declares the numbers");
+mustFail("phone-enumeration: no reset code recorded", "cases", [PE_REQ, PE_EXP], () => {
+  peDrop("forgot-known", "reset-code-known", "forgot-unknown", "reset-code-unknown", "forgot-known-inertia", "forgot-known-inertia-visit", "reset-code-known-inertia", "reset-code-known-inertia-visit", "forgot-unknown-inertia", "forgot-unknown-inertia-visit", "reset-code-unknown-inertia", "reset-code-unknown-inertia-visit")();
+}, "lets the sender record a reset code");
+peStep("a lone request with a trailing slash", "limit-cap", (st) => { st.url = "/_xk/auth/login-code/"; st.body.values.phone.country = "US"; }, "a JSON submit of the actor's number only");
+mustFail("account-enumeration: sms effects in an email case", "cases", ["fixtures/access/account-enumeration/expected.member.protocol.json"], () => editJson("fixtures/access/account-enumeration/expected.member.protocol.json", (p) => { p.effects = { ...(p.effects ?? {}), sms: [] }; }), "effects.sms belongs to phone cases");
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {
