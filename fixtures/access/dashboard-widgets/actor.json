@@ -21,7 +21,8 @@
   "manager": {
     "abilities": [
       "items.view",
-      "items.update"
+      "items.update",
+      "members.invite"
     ],
     "attributes": {
       "team_id": 10

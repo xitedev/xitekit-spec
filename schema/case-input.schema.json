@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.13/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.14/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -406,6 +406,21 @@
           },
           "additionalProperties": false
         },
+        "rowConfirm": {
+          "description": "D96 row-specific confirmation (row commands only): each row offering the command carries `confirms[key]` equal to `message` with every `{column}` replaced by that row's cell value. Placeholders name only non-sensitive declared columns (D96 item 4); the server builds the text, the renderer never fills it.",
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "properties": {
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "additionalProperties": false
+        },
         "throttle": {
           "$ref": "#/$defs/throttle"
         }
@@ -677,7 +692,7 @@
           }
         },
         "buttons": {
-          "description": "D100 page commands as the backend declares them, in order: each `button` is sent exactly as written to actors who have `see` (to every actor when `see` is absent), and is absent otherwise. A `modal` button carries `form`, the create form its endpoint (`modal.endpoint`, default `/_xk/form/{form}`) serves: a keyless `GET` of that endpoint answers exactly `form` to those actors, `403` to the others, `400` without `X-Xitekit`; any other form id under `/_xk/form/` answers `404` (XIT-251).",
+          "description": "D100 page commands as the backend declares them, in order: each `button` is sent exactly as written to actors who have `see` (to every actor when `see` is absent), and is absent otherwise. A `modal` button carries `form`, the create form its endpoint (`modal.endpoint`, default `/_xk/form/{form}`) serves: a keyless `GET` of that endpoint answers exactly `form` to those actors, `403` to the others, `400` without `X-Xitekit`; any other form id under `/_xk/form/` answers `404` (XIT-251). With `owner` (D95) the endpoint is `/_xk/form/{form}/{owner}`: a load naming an owner outside the actor's scope or not in `owner.ids` answers `404` before the `403`, and an in-scope load answers the form with the loaded endpoint.",
           "type": "array",
           "items": {
             "type": "object",
@@ -711,6 +726,30 @@
               "form": {
                 "description": "The form payload the modal endpoint serves on load; a create form (no `model`) whose `id` and `endpoint` match the button.",
                 "$ref": "form.schema.json"
+              },
+              "owner": {
+                "description": "D95 owner-scoped create form: the last path segment of the endpoint is the owner's id. The owner is in scope for an actor holding the case `scope.bypass`, or whose `attributes[actor]` equals it; `ids` lists every existing owner.",
+                "type": "object",
+                "required": [
+                  "actor",
+                  "ids"
+                ],
+                "properties": {
+                  "actor": {
+                    "$ref": "common.schema.json#/$defs/name"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": false,

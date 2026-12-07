@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.14] - 2026-12-07
+
+SEC-1 remainder cases, part 3 (XIT-251). Minor, additive (case schemas only).
+
+- **XIT-251 e:** case input `dashboard.buttons[].owner` and command `rowConfirm`. `access/dashboard-widgets` pins that an owner-scoped create form (D95) answers `400` without `X-Xitekit` first, then `404` to a load naming a team outside the actor's scope (the manager may invite, but only for team 10) or an unknown team, before the `403`, and the form with the loaded endpoint inside it; the ownerless URL is `404`. `access/masked-sort-blocked` pins a row confirmation (D96) built only from unmasked cells, never from the masked phone.
+
 ## [0.7.0-alpha.13] - 2026-12-07
 
 SEC-1 remainder cases, part 2 (XIT-251). Fixtures and a `check:cases` lint; no schema change.

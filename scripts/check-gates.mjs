@@ -1253,17 +1253,38 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-251 e: owner-scoped create form load (D95) and row confirmation text (D96).
+const DWE = "fixtures/access/dashboard-widgets/";
+mustFail("D95: an owner outside the scope answered 403", "cases", [`${DWE}expected.manager.protocol.json`], () => editJson(`${DWE}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "invite-form-other-team").status = 403;
+}), "owner scope 404 before");
+mustFail("D95: no load names an owner outside the scope", "cases", [`${DWE}request.json`], () => editJson(`${DWE}request.json`, (request) => {
+  request.steps.find((s) => s.id === "invite-form-other-team").url = "/_xk/form/admin.invitations.form/99";
+}), "pins the 404");
+mustFail("D95: the admin's other-team form keeps the button endpoint", "cases", [`${DWE}expected.admin.protocol.json`], () => editJson(`${DWE}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "invite-form-other-team").body.endpoint = "/_xk/form/admin.invitations.form/10";
+}), "D95 item 3");
+const MSB = "fixtures/access/masked-sort-blocked/";
+mustFail("D96: a row confirmation built from a masked column", "cases", [`${MSB}input.json`], () => editJson(`${MSB}input.json`, (input) => {
+  input.table.commands[0].rowConfirm.message = "Archive {phone}?";
+}), "not sensitive");
+mustFail("D95: no bare load of another owner", "cases", [`${DWE}request.json`], () => editJson(`${DWE}request.json`, (request) => {
+  request.steps.find((s) => s.id === "invite-form-other-team-no-header").headers["X-Xitekit"] = "1";
+}), "pins 400 before the owner check");
+mustFail("D96: a row offering the command without its confirmation", "cases", [`${MSB}expected.manager.filter.rows.json`], () => editJson(`${MSB}expected.manager.filter.rows.json`, (data) => {
+  delete data.rows[0].confirms;
+}), "built from the row's own unmasked cells");
 // XIT-251 f: dashboard page commands (D100).
 const DWC = "fixtures/access/dashboard-widgets/";
 mustFail("D100: a command shown without its ability", "cases", [`${DWC}expected.readonly.schema.json`], () => editJson(`${DWC}expected.readonly.schema.json`, (page) => {
   page.buttons.unshift(JSON.parse(readFileSync(at(`${DWC}expected.admin.schema.json`), "utf8")).buttons[0]);
 }), "buttons for readonly must be exactly");
-mustFail("D100: a command form loads without its ability", "cases", [`${DWC}expected.manager.protocol.json`], () => editJson(`${DWC}expected.manager.protocol.json`, (protocol) => {
+mustFail("D100: a command form loads without its ability", "cases", [`${DWC}expected.readonly.protocol.json`], () => editJson(`${DWC}expected.readonly.protocol.json`, (protocol) => {
   const step = protocol.steps.find((s) => s.id === "invite-form");
   step.status = 200;
   step.schema = "form.schema.json";
   step.body = JSON.parse(readFileSync(at(`${DWC}expected.admin.protocol.json`), "utf8")).steps.find((s) => s.id === "invite-form").body;
-}), "must answer 403 to manager");
+}), "must answer 403 to readonly");
 mustFail("D100: the command form load is not pinned", "cases", [`${DWC}request.json`, `${DWC}expected.admin.protocol.json`, `${DWC}expected.manager.protocol.json`, `${DWC}expected.readonly.protocol.json`], () => {
   editJson(`${DWC}request.json`, (request) => {
     request.steps = request.steps.filter((s) => s.id !== "invite-form");
@@ -1279,7 +1300,7 @@ mustFail("D100: commands out of order", "cases", [`${DWC}expected.admin.schema.j
 }), "buttons for admin must be exactly");
 mustFail("D100: the command loads another form", "cases", [`${DWC}expected.admin.protocol.json`], () => editJson(`${DWC}expected.admin.protocol.json`, (protocol) => {
   protocol.steps.find((s) => s.id === "invite-form").body.title = "Edit member";
-}), "is exactly the declared form");
+}), "is the declared form with endpoint");
 // D126: placeholders and captures.
 const SCOPING_REQUEST = "fixtures/access/scoping/request.json";
 mustFail("D126: a placeholder without vars", "cases", [SCOPING_REQUEST], () => editJson(SCOPING_REQUEST, (request) => {

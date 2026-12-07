@@ -27,6 +27,22 @@
       "status": 403
     },
     {
+      "id": "invite-form-other-team",
+      "status": 404
+    },
+    {
+      "id": "invite-form-unknown-team",
+      "status": 404
+    },
+    {
+      "id": "invite-form-other-team-no-header",
+      "status": 400
+    },
+    {
+      "id": "invite-form-ownerless",
+      "status": 404
+    },
+    {
       "id": "invite-form-no-header",
       "status": 400
     },

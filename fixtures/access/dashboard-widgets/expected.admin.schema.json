@@ -5,7 +5,7 @@
       "key": "invite",
       "kind": "modal",
       "modal": {
-        "endpoint": "/_xk/form/admin.invitations.form",
+        "endpoint": "/_xk/form/admin.invitations.form/10",
         "form": "admin.invitations.form",
         "keyless": true
       },

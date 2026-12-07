@@ -150,6 +150,38 @@ function lintTable(where, schema, rowsFiles) {
   }
 }
 
+/**
+ * D96 (XIT-251 e): a row command with `rowConfirm` carries `confirms[key]` on every row that offers it,
+ * built from the template and the row's own cells; never on rows that do not offer it. A placeholder
+ * names a non-sensitive declared column only, so neither a masked nor a reveal-only value reaches the text.
+ */
+function lintRowConfirms(where, input, rowsFiles) {
+  const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
+  const templates = new Map((input.table?.commands ?? []).filter((c) => c.rowConfirm).map((c) => [c.key, c]));
+  for (const [key, command] of templates) {
+    if (command.scope !== "row") fail(where, `command ${key}: rowConfirm belongs to row commands only (D96 item 2)`);
+    for (const [, name] of command.rowConfirm.message.matchAll(/\{([^{}]*)\}/g)) {
+      if (!columns.has(name) || columns.get(name).sensitive || columns.get(name).see) fail(where, `command ${key}: rowConfirm placeholder {${name}} must name a declared column that is not sensitive and has no see (D96 item 4)`);
+    }
+  }
+  for (const [file, data] of rowsFiles) {
+    for (const row of data.rows ?? []) {
+      const confirms = row.confirms ?? {};
+      for (const key of Object.keys(confirms)) {
+        if (!templates.has(key) || !(row.buttons ?? []).includes(key)) fail(`${where} + ${file}`, `row ${row.key}: confirms.${key} names no confirmed command this row offers (D96 item 2)`);
+      }
+      for (const key of row.buttons ?? []) {
+        const command = templates.get(key);
+        if (!command) continue;
+        const missing = [...command.rowConfirm.message.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]).filter((name) => row.cells?.[name]?.v === undefined || row.cells[name].v === null || row.cells[name].masked);
+        if (missing.length > 0) fail(`${where} + ${file}`, `row ${row.key}: confirms.${key} needs the unmasked cells ${JSON.stringify(missing)}, which this row does not send (D96 item 4)`);
+        const want = command.rowConfirm.message.replace(/\{([^{}]*)\}/g, (_, name) => String(row.cells?.[name]?.v ?? ""));
+        if (canonical(confirms[key]) !== canonical(want)) fail(`${where} + ${file}`, `row ${row.key}: confirms.${key} must be ${JSON.stringify(want)}, built from the row's own unmasked cells (D96)`);
+      }
+    }
+  }
+}
+
 function lintForm(where, form) {
   const fields = new Map(form.fields.map((f) => [f.name, f]));
   for (const [name, value] of Object.entries(form.values)) {
@@ -250,16 +282,43 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
     if (declaredButton.see && !steps.some((s) => sendsXitekit(s) && buttonAnswers.has(s.id))) fail(where, `button ${declaredButton.button.key}: a JSON GET of its form endpoint pins the load for ${actorName} (D100)`);
     for (const step of steps) {
       if (step.url.includes("?")) fail(where, `step ${step.id}: the load of a dashboard command's form carries no query (D95)`);
+      if (declaredButton.owner) continue;
       const answer = buttonAnswers.get(step.id);
       const want = !sendsXitekit(step) ? 400 : buttonVisible(declaredButton) ? 200 : 403;
       if (answer && answer.status !== want) fail(where, `step ${step.id}: the form of button ${declaredButton.button.key} must answer ${want} to ${actorName}, is ${answer.status} (D100)`);
       if (answer?.status === 200 && canonical(answer.body) !== canonical(form)) fail(where, `step ${step.id}: the form of button ${declaredButton.button.key} is exactly the declared form (D100)`);
     }
   }
+  // D95 (XIT-251 e): an owner-scoped create form re-checks the owner in its endpoint on load.
+  const ownerPaths = new Set();
+  for (const b of (dashboard.buttons ?? []).filter((b) => b.owner && (b.button.kind !== "modal" || b.button.modal?.keyless !== true))) {
+    fail(where, `button ${b.button.key}: owner belongs to a keyless modal button only (D95 item 2)`);
+  }
+  for (const declaredButton of modals.filter((b) => b.owner)) {
+    const { owner, form } = declaredButton;
+    const base = `/_xk/form/${encodeURIComponent(declaredButton.button.modal?.form ?? "")}/`;
+    if (!endpointOf(declaredButton).startsWith(base) || !owner.ids.includes(Number(endpointOf(declaredButton).slice(base.length)))) fail(where, `button ${declaredButton.button.key}: an owner-scoped form's endpoint is ${base}{owner} with a declared owner id (D95)`);
+    const bypass = input.scope?.bypass !== undefined && (actor.abilities ?? []).includes(input.scope.bypass);
+    const inScope = (id) => owner.ids.includes(id) && (bypass || actor.attributes?.[owner.actor] === id);
+    let outside = false;
+    for (const step of request.steps) {
+      const path = pathOf(step.url);
+      if (step.method !== "GET" || !path.startsWith(base) || !/^[1-9][0-9]*$/.test(path.slice(base.length))) continue;
+      ownerPaths.add(path);
+      const id = Number(path.slice(base.length));
+      const answer = buttonAnswers.get(step.id);
+      const want = !sendsXitekit(step) ? 400 : !inScope(id) ? 404 : buttonVisible(declaredButton) ? 200 : 403;
+      if (want === 404 && !bypass && owner.ids.includes(id)) outside = true;
+      if (answer && answer.status !== want) fail(where, `step ${step.id}: the load of button ${declaredButton.button.key}'s form for owner ${id} must answer ${want} to ${actorName}, is ${answer.status} (D95 item 5: owner scope 404 before the create ability 403)`);
+      if (answer?.status === 200 && canonical(answer.body) !== canonical({ ...form, endpoint: path })) fail(where, `step ${step.id}: the form for owner ${id} is the declared form with endpoint ${path} (D95 item 3)`);
+    }
+    if (!request.steps.some((s) => s.method === "GET" && !sendsXitekit(s) && pathOf(s.url).startsWith(base) && pathOf(s.url) !== endpointOf(declaredButton))) fail(where, `button ${declaredButton.button.key}: a load of another owner without X-Xitekit pins 400 before the owner check (D95, D24)`);
+    if (!bypass && !outside) fail(where, `button ${declaredButton.button.key}: a JSON load naming an existing owner outside ${actorName}'s scope pins the 404 (D95)`);
+  }
   const known = new Set(modals.map(endpointOf));
   for (const step of request.steps) {
     const path = pathOf(step.url);
-    if (step.method !== "GET" || !path.startsWith("/_xk/form/") || known.has(path) || !sendsXitekit(step)) continue;
+    if (step.method !== "GET" || !path.startsWith("/_xk/form/") || known.has(path) || ownerPaths.has(path) || !sendsXitekit(step)) continue;
     const answer = buttonAnswers.get(step.id);
     if (answer && answer.status !== 404) fail(where, `step ${step.id}: a form no command declares answers 404 to ${actorName}, is ${answer.status} (D100)`);
   }
@@ -2445,6 +2504,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     const rowsFiles = [...files].filter(([name]) => name.endsWith(".rows.json"));
     if (schema?.kind === "table") {
       lintTable(`${where}/${schemaFile}`, schema, rowsFiles);
+      lintRowConfirms(`${where}/${schemaFile}`, load(join(dir, "input.json")) ?? {}, rowsFiles);
     } else if (rowsFiles.length > 0) {
       fail(where, `${actor} has rows files but no table schema`);
     }
