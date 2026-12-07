@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.25] - 2026-12-07
+
+Notifications and menu badges as a required access case (D104, XIT-199). Additive to the case DSL; nothing on the wire changes.
+
+### Added
+
+- **D104:** case subject `notifications` and `case-input.schema.json` `notifications` (table, owner column, columns, optional `badges` counted over the case resource inside the scope); `check:cases` replays `GET /_xk/notifications`, `POST /_xk/notifications/{id}/read` and `read-all` against the seed: only the actor's own rows, newest first, `404` for any other id, read-all only the actor's own, `menuBadges` only for entries the actor may see; `effects` hold every row's read state; required access case `access/notifications-scope` (gated).
+
+### Behaviour to adopt
+
+- **D104:** backends pass `access/notifications-scope`.
+
 ## [0.6.0-alpha.24] - 2026-12-07
 
 Resolve as a required access case (D103, XIT-199). No shape changes; answers D94 left open are pinned.
