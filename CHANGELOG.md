@@ -6,11 +6,11 @@ Chart value axis: a fitted baseline for lines and scatter, and tick precision (D
 
 ### Added
 
-- **D108:** `dashboard.schema.json#/$defs/chart` `yScale` (`auto`, `zero`), `yMin`, `yMax`, only on unstacked `line` and `scatter`; `yScale: "zero"` takes `yMax` but not `yMin`; `yMin` below `yMax` (`check:schema`, `chartAxisProblems`, gated). Fixtures under `dashboard/defs/chart/`.
+- **D108:** `dashboard.schema.json#/$defs/chart` `yScale` (`auto`, `zero`), `yMin`, `yMax`, only on unstacked `line` and `scatter`; `yScale: "zero"` takes a positive `yMax` but not `yMin`; `yMin` below `yMax` (`check:schema`, `chartAxisProblems`, gated). Fixtures under `dashboard/defs/chart/`.
 
 ### Changed
 
-- **D108:** the value axis of an unstacked line or a scatter is fitted to the data by default (never crossing zero for its own sake, margin at most 10 % of the span, ending exactly at a sent bound); bounds widen and never clip. Axis tick labels never repeat: the tick step follows `decimals`, else the fewest fraction digits that keep labels distinct, else fewer ticks; compact notation only while ticks stay distinct. Amends D78 item 5.
+- **D108:** the value axis of an unstacked line or a scatter is fitted to the data by default (never extended to zero for its own sake, a margin of up to 10 % of the span then rounded outward, ending exactly at a sent bound); bounds widen and never clip. Axis tick labels never repeat: the tick step follows `decimals`, else the fewest fraction digits that keep labels distinct, else fewer ticks (at least two distinct labels); compact notation only while ticks stay distinct. Amends D78 item 5.
 
 ### Behaviour to adopt
 

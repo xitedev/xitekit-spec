@@ -1278,6 +1278,10 @@ mustFail("D108: a detail chart block with yMin not below yMax", "schema", ["fixt
     block.yMin = "9.5";
     block.yMax = "9.5";
   }), "widget revenue: yMin is not below yMax (D108)");
+mustFail("D108: yScale zero with a negative yMax", "schema", ["fixtures/dashboard/defs/chart/valid/line-zero-y-max.json"], () =>
+  editJson("fixtures/dashboard/defs/chart/valid/line-zero-y-max.json", (chart) => {
+    chart.yMax = "-0.5";
+  }), "yMax with yScale zero is not above zero (D108)");
 mustFail("lib: D108 axis check dropped", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("export function chartAxisProblems(where, chart) {", "export function chartAxisProblems(where, chart) {\n  return [];"));

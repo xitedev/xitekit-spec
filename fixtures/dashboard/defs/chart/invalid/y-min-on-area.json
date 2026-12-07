@@ -28,7 +28,6 @@
     ]
   },
   "id": "traffic",
-  "stacked": true,
   "title": "Traffic",
   "type": "chart",
   "yMin": 0

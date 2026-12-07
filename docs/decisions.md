@@ -1827,31 +1827,33 @@ A downstream app's exchange-rate line (41 to 45) drew as a flat band on a zero-b
 
 1. **Keys.** `dashboard.schema.json#/$defs/chart` gains `yScale` (`auto` or `zero`), `yMin` and `yMax` (chart figures, D68). They sit on the widget or block, never in a lazy answer (`chartWidgetResponse`).
    - Allowed only on unstacked `line` and `scatter` charts (`stacked: false` counts as unstacked).
-   - `yScale: "zero"` takes `yMax` but not `yMin`.
+   - `yScale: "zero"` takes a positive `yMax` but not `yMin`.
    - `yMin` is below `yMax`, compared exactly (`check:schema`, `chartAxisProblems`).
    - On `scatter` they bound `y`. The `x` axis of a scatter is fitted by the same rules as `auto`, without bounds.
-2. **Default (`auto`).** Without `yScale`, the value axis of an unstacked line or a scatter is fitted:
-   - It covers every value and every sent bound.
-   - It never crosses zero for its own sake: when every value and bound is at or above zero, the axis minimum is at or above zero (mirrored for all values at or below zero). It may end exactly at zero when rounding lands there, and it includes zero when the data crosses it.
-   - On a side where the data sets the extent, the renderer SHOULD keep the line off the plot edge with a margin of at most 10 % of the span, then round outward to a whole tick step, within the zero rule.
-   - On a side where a sent bound sets the extent (every value lies within it), the axis ends exactly at the bound: no margin and no rounding past it, and a tick need not land on it.
-   - A single distinct value `v` (a span of 0) gets `v ± max(10 % of |v|, one tick step)` within the zero rule; `0` alone gets `0` to `1`.
+2. **Default (`auto`).** Without `yScale`, the value axis of an unstacked line or a scatter is fitted. The span is the largest minus the smallest of the values and the sent bounds.
+   - MUST: the axis covers every value and every sent bound.
+   - MUST: it never extends to zero for its own sake. When every value and bound is at or above zero, the axis minimum is at or above zero (mirrored when all are at or below zero). It may end exactly at zero when rounding lands there, and it includes zero when the data or a bound crosses it.
+   - MUST: on a side where a sent bound sets the extent (every value lies within it), the axis ends exactly at the bound: no margin and no rounding past it, and a tick need not land on it.
+   - SHOULD: on a side where the data sets the extent, keep the line off the plot edge with a margin of up to 10 % of the span, then round outward to a whole tick step (the rounded axis may exceed the 10 %), within the zero rule.
+   - SHOULD: a span of 0 (one distinct value `v`, no other bound) widens to `v ± 10 % of |v|`, then rounds outward, on each side without a bound and within the zero rule; `0` alone gets `0` to `1`.
    - The axis is recomputed from each answer a lazy or refreshed chart receives (D78 items 6 and 7), and stale data keeps its axis. A server that wants a steady axis across refreshes sends `yMin` and `yMax`.
-3. **`zero`.** The axis starts at zero (or ends at zero when every value is negative), as zero-based renderers drew it; it is the opt-in for lines that measure an amount from nothing. With `yMax` the axis reaches at least that value; a percent line from 0 to 100 is `{yScale: "zero", yMax: 100}`.
+3. **`zero`.** The axis MUST include zero and cover every value, as zero-based renderers drew it; it is the opt-in for lines that measure an amount from nothing. The side away from zero follows item 2 (margin and rounding, or exactly `yMax` when every value is at or below it). With mixed signs both sides follow item 2. `yMax` is above zero (`check:schema`); a percent line from 0 to 100 is `{yScale: "zero", yMax: 100}`. A negative-only line that needs a fixed frame uses `auto` with `yMin` and `yMax`.
 4. **Bounds never clip.** `yMin` and `yMax` widen the axis; data outside them still extends it, so no point is hidden. A bound is not a filter and does not change the tooltips or the table view.
 5. **Unchanged.** Bars, areas and stacked lines always include zero, since a non-zero base would misstate their lengths. Radar, part-of-whole charts and gauges have no such axis (a gauge keeps its data `min`/`max`).
 6. **Tick precision.** On every numeric axis, formatted tick labels are distinct strings:
    - With `valueFormat.decimals` (the currency's own digits for `money`), the tick step is a whole multiple of that precision. With `decimals: 0` on 41 to 45, the ticks are 41, 42, 43, never 41, 42, 42.
    - Without it, ticks show the fewest fraction digits (at most 6) that keep adjacent labels distinct: 41.5, 42, 42.5, never 42, 42, 42.
-   - When the precision cannot separate them, the renderer draws fewer ticks.
+   - When the precision cannot separate them, the renderer draws fewer ticks, but MUST keep at least two distinct labels. When `decimals` cannot give two ticks inside the axis (for example `yMin: "41.2"`, `yMax: "41.8"`, `decimals: 0`), the axis alone shows more fraction digits; tooltips and the table keep `decimals`.
+   - A scatter's `x` axis has no `valueFormat` and uses the rule without `decimals`.
    - Compact notation stays allowed only while every formatted tick stays distinct.
    - Tooltips and the table view are unchanged: never compact, and `decimals` or the renderer's default applies.
 
 **Behaviour to adopt.**
+- A server whose renderers are pinned below 0.6.0-alpha.29 keeps the old look and cannot send the keys.
 - Renderers pinned on 0.6.0-alpha.29 or later fit the value axis of unstacked lines and scatter charts by default, honour `zero`, `yMin` and `yMax`, and pick ticks as in item 6. A server that wants the old zero-based look sends `yScale: "zero"`.
 - Backend data builders offer the three keys. Servers send them only to renderers pinned on 0.6.0-alpha.29 or later, because the chart object is closed.
 - The fit and the tick rule are renderer duties, review-only here (`docs/v1-readiness.md`).
-- Fixtures: `dashboard/defs/chart/valid/{line-auto-scale,line-y-bounds,line-zero-y-max,line-negative-y-min,scatter-y-zero,scatter-y-bounds,lazy-live-y-bounds}.json` and `dashboard/defs/chart/invalid/y-*.json`.
+- Fixtures: `dashboard/defs/chart/valid/{line-auto-scale,line-y-bounds,line-y-max-only,line-zero-y-max,line-zero-mixed-signs,line-negative-y-min,scatter-y-zero,scatter-y-bounds,lazy-live-y-bounds}.json`, `dashboard/defs/chart/invalid/y-*.json` and `dashboard/defs/chartWidgetResponse/invalid/y-min-in-answer.json`.
 
 **Why.** A zero baseline suits lengths (bars, areas, stacks) and misleads for levels such as rates, prices and temperatures, where the change is the message. Fitting by default matches what readers expect from a line, and `zero` keeps the other reading one key away. Bounds that end the axis exactly give a steady frame without hiding outliers. Tick steps tied to the shown precision stop a fitted axis from repeating a label.
 

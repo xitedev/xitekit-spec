@@ -783,10 +783,12 @@ export function chartProblems(where, data, kind, xType) {
   return problems;
 }
 
-/** D108: `yMin` below `yMax` on a chart's value axis. */
+/** D108: `yMin` below `yMax` on a chart's value axis; a zero-based axis takes only a positive `yMax`. */
 export function chartAxisProblems(where, chart) {
-  if (chart?.yMin !== undefined && chart?.yMax !== undefined && compareFigures(chart.yMin, chart.yMax) >= 0) return [`${where}: yMin is not below yMax (D108)`];
-  return [];
+  const problems = [];
+  if (chart?.yMin !== undefined && chart?.yMax !== undefined && compareFigures(chart.yMin, chart.yMax) >= 0) problems.push(`${where}: yMin is not below yMax (D108)`);
+  if (chart?.yScale === "zero" && chart?.yMax !== undefined && compareFigures(chart.yMax, 0) <= 0) problems.push(`${where}: yMax with yScale zero is not above zero (D108)`);
+  return problems;
 }
 
 /** D79: module ids unique in a palette answer, result ids unique within each module. */
