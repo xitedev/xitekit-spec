@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.24. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.25. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -4107,6 +4107,16 @@ export interface CaseFormField {
     in: [string | number | boolean, ...(string | number | boolean)[]];
   };
   dependsOn?: Name[];
+  /**
+   * D131: the `create` child form of an `async_select` field (D73). The parent form's load sends `create {form, mode, parent}` on this field exactly to actors who may write the field (`update`) and hold `ability`, with a fresh `parent` handle. The child form `form` lives at `endpoint`; its save creates a row in `table` with the `label` column from the sent value and answers `{model: {key, label}, status: "created"}`. Calls that carry `X-Xitekit-Parent` answer `400` without `X-Xitekit`, `403` without `ability`, then `404` (load) for every handle that cannot be resolved for that call, and `no-store` on every answer.
+   */
+  child?: {
+    form: string;
+    endpoint: Endpoint;
+    ability: string;
+    table: Name;
+    label: Name;
+  };
   /**
    * D128: the types a `file` field accepts, as `type/subtype` or `type/*` (the field's `accept`, D69 item 3). The upload oracle detects the type of a synthetic part from its `kind` (`png` image/png, `text` text/plain, `svg-script` image/svg+xml, `html` text/html), never from the declared `mime` or file name.
    *

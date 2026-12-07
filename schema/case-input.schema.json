@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.24/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.25/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -644,6 +644,36 @@
           "items": {
             "$ref": "common.schema.json#/$defs/name"
           }
+        },
+        "child": {
+          "description": "D131: the `create` child form of an `async_select` field (D73). The parent form's load sends `create {form, mode, parent}` on this field exactly to actors who may write the field (`update`) and hold `ability`, with a fresh `parent` handle. The child form `form` lives at `endpoint`; its save creates a row in `table` with the `label` column from the sent value and answers `{model: {key, label}, status: \"created\"}`. Calls that carry `X-Xitekit-Parent` answer `400` without `X-Xitekit`, `403` without `ability`, then `404` (load) for every handle that cannot be resolved for that call, and `no-store` on every answer.",
+          "type": "object",
+          "required": [
+            "form",
+            "endpoint",
+            "ability",
+            "table",
+            "label"
+          ],
+          "properties": {
+            "form": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_.-]*$"
+            },
+            "endpoint": {
+              "$ref": "common.schema.json#/$defs/endpoint"
+            },
+            "ability": {
+              "type": "string"
+            },
+            "table": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "label": {
+              "$ref": "common.schema.json#/$defs/name"
+            }
+          },
+          "additionalProperties": false
         },
         "accept": {
           "description": "D128: the types a `file` field accepts, as `type/subtype` or `type/*` (the field's `accept`, D69 item 3). The upload oracle detects the type of a synthetic part from its `kind` (`png` image/png, `text` text/plain, `svg-script` image/svg+xml, `html` text/html), never from the declared `mime` or file name.",

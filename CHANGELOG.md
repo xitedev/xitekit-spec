@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.25] - 2026-12-07
+
+SEC-2 cases, part 4 (XIT-252). Minor, additive (case schema, required case).
+
+- **D131:** case input form field `child {form, endpoint, ability, table, label}`; new required case `access/child-handle`: the create ref and its parent handle only for actors who may write the field and open the child, the child load and save with the handle (`no-store`, created record named), and one bare `404` with `no-store` for a forged, malformed, keyed, foreign-form or earlier-session handle; a save with a forged handle is a `422` that writes nothing; `400` first, `403` before the handle.
+
 ## [0.7.0-alpha.24] - 2026-12-07
 
 SEC-2 cases, part 3 (XIT-252). Minor, additive (case schemas, required case).

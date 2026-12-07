@@ -1253,6 +1253,63 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-252 part 4: child-form handles (D73, D131).
+const CH = "fixtures/access/child-handle/";
+mustFail("D131: a forged parent handle loads the child", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "child-load-forged"), { status: 200, schema: "form.schema.json", bodyFile: "expected.admin.child.schema.json" });
+}), "a forged handle");
+mustFail("D131: a handle of an earlier login session loads the child", "cases", [`${CH}expected.manager.protocol.json`], () => editJson(`${CH}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "child-load-new-session"), { status: 200, schema: "form.schema.json", bodyFile: "expected.manager.child.schema.json" });
+}), "a session handle");
+mustFail("D131: a create handle loads a keyed child", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "child-load-with-key"), { status: 200, schema: "form.schema.json", bodyFile: "expected.admin.child.schema.json" });
+}), "a key handle");
+mustFail("D131: a malformed handle gets its own answer", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "child-load-malformed").status = 400;
+}), "a malformed handle");
+mustFail("D131: a handle accepted by another form", "cases", [`${CH}expected.manager.protocol.json`], () => editJson(`${CH}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "other-form"), { status: 200, schema: "form.schema.json", bodyFile: "expected.manager.schema.json" });
+  delete protocol.steps.find((s) => s.id === "other-form").headers;
+}), "another form");
+mustFail("D131: a refused handle without no-store", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "child-load-forged").headers;
+}), "a bare 404 with no-store (a forged handle");
+mustFail("D131: a create ref for an actor who may not write the field", "cases", [`${CH}expected.creator.schema.json`], () => editJson(`${CH}expected.creator.schema.json`, (form) => {
+  form.fields[1].create = { form: "teams.create", mode: "modal", parent: "p".repeat(22) };
+}), "no create ref");
+mustFail("D131: a save with a forged handle succeeds", "cases", [`${CH}expected.manager.protocol.json`], () => editJson(`${CH}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "child-save-forged"), { status: 200, schema: "form.schema.json#/$defs/saveResponse", body: { model: { key: 32, label: "Team Fifty" }, status: "created" } });
+  delete protocol.steps.find((s) => s.id === "child-save-forged").ignore;
+}), "nothing written");
+mustFail("D131: a refused save writes a row", "cases", [`${CH}expected.creator.protocol.json`], () => editJson(`${CH}expected.creator.protocol.json`, (protocol) => {
+  protocol.effects = { db: { teams: [{ id: 31, name: "Team Forty" }] } };
+}), "effects.db.teams");
+mustFail("D131: the created row is not pinned", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  delete protocol.effects;
+}), "effects.db.teams");
+mustFail("D131: the case loses its child field", "cases", [`${CH}input.json`], () => editJson(`${CH}input.json`, (input) => {
+  delete input.form.fields[1].child;
+}), "declares a form with a child field");
+mustFail("D131: the case loses the actor without the child ability", "cases", [`${CH}case.json`, `${CH}expected.editor.protocol.json`, `${CH}expected.editor.schema.json`], () => {
+  editJson(`${CH}case.json`, (c) => { c.actors = ["admin", "manager", "creator"]; });
+  rmSync(at(`${CH}expected.editor.protocol.json`));
+  rmSync(at(`${CH}expected.editor.schema.json`));
+}, "across its actors");
+mustFail("D131: the handle checked before the child's ability", "cases", [`${CH}expected.editor.protocol.json`], () => editJson(`${CH}expected.editor.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "child-load-forged"), { status: 404, headers: { "Cache-Control": "no-store" } });
+}), "before the handle");
+mustFail("D131: a create ref for an actor who may not open the child", "cases", [`${CH}expected.editor.schema.json`], () => editJson(`${CH}expected.editor.schema.json`, (form) => {
+  form.fields[1].create = { form: "teams.create", mode: "modal", parent: "p".repeat(22) };
+}), "no create ref");
+mustFail("D131: the child save answer without the created record", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "child-save").body = { status: "created" };
+}), "D73 item 8");
+mustFail("D131: child answered without X-Xitekit", "cases", [`${CH}expected.creator.protocol.json`], () => editJson(`${CH}expected.creator.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "child-load-no-xitekit").status = 403;
+}), "400 first");
+mustFail("D131: child-handle directory deleted", "cases", ["fixtures/access/child-handle"], () => {
+  rmSync(at("fixtures/access/child-handle"), { recursive: true });
+}, "required access case is missing");
 // XIT-252 part 3: media access (D130).
 const MA = "fixtures/access/media-access/";
 mustFail("D130: another team's media served", "cases", [`${MA}expected.manager.protocol.json`], () => editJson(`${MA}expected.manager.protocol.json`, (protocol) => {

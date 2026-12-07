@@ -10,6 +10,7 @@ import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames
 const REQUIRED_ACCESS_CASES = [
   "account-enumeration",
   "action-per-row-policy",
+  "child-handle",
   "column-hidden",
   "dashboard-widgets",
   "detail-activity",
@@ -1010,6 +1011,111 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   if (manifest?.id === "access/media-access" && actorName === manifest.actors.at(-1)) {
     const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D130)`);
+  }
+}
+
+const childSeen = new Map();
+/**
+ * D73, D131: a parent handle is captured from the parent form's load exactly for actors who may
+ * write the field and open the child; with `X-Xitekit-Parent` the child answers 400 first, 403
+ * without its ability, the load and save for a handle of this login session, and the same bare
+ * 404 (no-store) for every other handle, a create handle on a keyed load, and another form.
+ */
+function lintChild(where, dir, input, request, actorName, actor, protocol, files, manifest) {
+  const form = input.form;
+  const field = (form?.fields ?? []).find((f) => f.child);
+  if (manifest?.id === "access/child-handle" && (!field || !input.resource || !input.scope?.where?.length)) fail(where, "the required case access/child-handle declares a form with a child field, a resource and a scope (D131)");
+  if (!field) return;
+  const child = field.child;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const offered = has(form.save) && has(field.see) && has(field.update) && has(child.ability);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const index = form.fields.indexOf(field);
+  const pointer = `/fields/${index}/create/parent`;
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const nextKey = (db.prepare(`SELECT MAX(id) AS id FROM "${child.table}"`).get().id ?? 0) + 1;
+  db.close();
+  const issued = new Map();
+  const seen = new Set();
+  let session = 0;
+  for (const step of request.steps) {
+    if (step.restart) session += 1;
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    const path = pathOf(step.url);
+    const query = new URLSearchParams(step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "");
+    const handle = headerOf(step, "X-Xitekit-Parent");
+    const expect = (ok, what, tag) => {
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D73, D131)`);
+      seen.add(tag);
+    };
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+    const noStore = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1] === "no-store";
+    if (handle === undefined) {
+      if (step.method !== "GET" || path !== form.endpoint || answer.status !== 200) continue;
+      const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+      const ref = body?.fields?.find((f) => f.name === field.name)?.create;
+      const captures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === pointer);
+      if (offered) {
+        expect(ref?.form === child.form && typeof ref.parent === "string" && (answer.ignore ?? []).includes(pointer) && captures.length === 1, `a create ref to ${child.form} with its parent handle ignored and captured from ${pointer}`, "ref");
+        for (const [name] of captures) issued.set(name, session);
+      } else {
+        expect(ref === undefined || ref === null, `no create ref (the actor may not write ${field.name} or open ${child.form})`, "no-ref");
+      }
+      continue;
+    }
+    if (!sendsXitekit(step)) {
+      expect(answer.status === 400, "400 first (D24)", "400");
+      continue;
+    }
+    if (path.startsWith(`${child.endpoint}/`) || !["GET", "POST"].includes(step.method)) {
+      fail(where, `step ${step.id}: only the child load and save are modelled with X-Xitekit-Parent (D131)`);
+      continue;
+    }
+    if (path !== child.endpoint) {
+      expect(answer.status === 404 && bare && noStore, "a bare 404 with no-store (a handle presented to another form, D73 item 4)", "404-other-form");
+      continue;
+    }
+    if (!has(child.ability)) {
+      expect(answer.status === 403 && bare, `a bare 403 (no ${child.ability}; the child's ability comes before the handle, D73 item 5)`, "403");
+      continue;
+    }
+    const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(handle);
+    const keyed = query.has("key");
+    const sent = whole && !issued.has(whole[1]) ? request.vars?.[whole[1]] ?? "" : handle;
+    const cause = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : issued.get(whole[1]) !== session ? "session" : keyed ? "key" : undefined;
+    if (step.method === "POST") {
+      if (cause) {
+        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle, D73 item 7)`, "422-save");
+        continue;
+      }
+      const want = { model: { key: nextKey + [...seen].filter((t) => t === "200-save").length, label: step.body?.values?.[child.label] }, status: "created" };
+      expect(answer.status === 200 && answer.schema === "form.schema.json#/$defs/saveResponse" && canonical(answer.body) === canonical(want) && noStore, `200 ${JSON.stringify(want)} with no-store (D73 item 8)`, "200-save");
+      continue;
+    }
+    if (cause) {
+      expect(answer.status === 404 && bare && noStore, `a bare 404 with no-store (a ${cause} handle: one answer for every cause, D73 item 7)`, `404-${cause}`);
+      continue;
+    }
+    expect(answer.status === 200 && answer.schema === "form.schema.json" && noStore, "200 with the child form and no-store (D73 item 5)", "200-load");
+  }
+  const need = ["400", "404-other-form", ...(offered ? ["ref"] : ["no-ref"])];
+  if (!has(child.ability)) need.push("403");
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session");
+  else need.push("404-forged", "422-save");
+  const rows = protocol.effects?.db?.[child.table];
+  const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);
+  const wantRows = saves.map((s, i) => ({ id: nextKey + i, [child.label]: s.body?.values?.[child.label] }));
+  if (canonical(rows ?? []) !== canonical(wantRows)) fail(where, `effects.db.${child.table} for ${actorName} lists exactly the rows the child saves created, ${JSON.stringify(wantRows)} (D131)`);
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the child case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D131)`);
+  const caseSeen = childSeen.get(dir) ?? new Set();
+  childSeen.set(dir, caseSeen);
+  for (const tag of seen) caseSeen.add(tag);
+  if (manifest?.id === "access/child-handle" && actorName === manifest.actors.at(-1)) {
+    const absent = ["ref", "no-ref", "403", "200-save", "404-forged"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the child case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D131)`);
   }
 }
 
@@ -3052,6 +3158,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintChild(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
