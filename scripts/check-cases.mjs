@@ -7,6 +7,7 @@ import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
+  "account-enumeration",
   "action-per-row-policy",
   "column-hidden",
   "dashboard-widgets",
@@ -910,8 +911,8 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
         continue;
       }
       const raw = params.get("q");
-      if (raw !== null && /[^\x00-\x7f]/.test(raw)) fail(where, `step ${step.id}: a palette case term is ASCII (case folding and white space beyond ASCII are not modelled)`);
-      const q = (raw ?? "").replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, "");
+      const q = (raw ?? "").replace(UNICODE_TRIM, "");
+      if (/[^\x00-\x7f]/.test(q)) fail(where, `step ${step.id}: a palette case term is ASCII once trimmed (case folding beyond ASCII is not modelled)`);
       let want = { modules: [] };
       let kind;
       const trimmed = raw !== null && raw !== q;
@@ -953,7 +954,7 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
           if (Object.values(actors ?? {}).some((who) => !(who.abilities ?? []).includes(module.see) && (who.abilities ?? []).includes(pal.ability))) seen.add("gated-module-hit");
         }
         kind = want.modules.length > 0 ? "hit" : "miss";
-        if (kind === "hit" && trimmed) seen.add(/[\x00-\x1f\x7f]/.test(raw) ? "trimmed-control-hit" : "trimmed-hit");
+        if (kind === "hit" && trimmed) seen.add(/[^\x00-\x7f]/.test(raw) ? "trimmed-unicode-hit" : /[\x00-\x1f\x7f]/.test(raw) ? "trimmed-control-hit" : "trimmed-hit");
         // Rows that match the term but are not reachable for this actor must never reach it.
         const everyone = () => true;
         for (const module of pal.modules) {
@@ -983,7 +984,7 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
   }
   if (required) {
     const need = holds(pal.ability)
-      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "infix-hit", "wildcard-percent", "wildcard-underscore"]
+      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "trimmed-unicode-hit", "infix-hit", "wildcard-percent", "wildcard-underscore"]
       : ["403"];
     for (const k of need) if (!seen.has(k)) fail(where, `the palette case has no ${k} step for ${actorName} (D105)`);
     const caseSeen = paletteSeen.get(dir) ?? new Set();
@@ -998,6 +999,8 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
 }
 
 const paletteSeen = new Map();
+// Unicode White_Space as N3 and D37 list it (not U+FEFF).
+const UNICODE_TRIM = /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
 
 /**
  * D101, SEC-1: options of an `async_select` field with a `source` come from the case resource
@@ -1444,6 +1447,154 @@ function factorProblem(step, value, actor, time) {
 }
 
 /**
+ * D106, SEC-1: the login, forgot and reset presets answer a known and an unknown account alike.
+ * A step with `sameAs` is the unknown-account twin of an earlier step; both expected answers are
+ * the same and pinned to the catalog's messages, and the runner compares the two actual answers too.
+ */
+function lintEnumeration(where, dir, manifest, input, request, actorName, actor, protocol) {
+  const required = manifest?.id === "access/account-enumeration";
+  const twins = request.steps.filter((step) => step.sameAs !== undefined);
+  if (twins.length > 0 && manifest.subject !== "auth") fail(where, "sameAs belongs to subject \"auth\" cases (D106)");
+  if (manifest.subject !== "auth" || (twins.length === 0 && !required)) return;
+  const auth = input.auth ?? {};
+  if (required && (!auth.forgot || !auth.reset)) fail(where, "the enumeration case declares auth forgot and reset (D106)");
+  if (required && manifest.session !== "guest") fail(where, "the enumeration case runs in a guest session (D106)");
+  if (required && !actor.resetToken) fail(where, `the enumeration case gives ${actorName} a resetToken (a reset pair is refused only by its wrong token)`);
+  if (required && !(manifest.leaks ?? []).some((l) => !l.steps && (!l.actors || l.actors.includes(actorName)) && (l.values ?? []).includes(actor.name))) {
+    fail(where, `the enumeration case declares the account name ${actor.name} a leak on every step (D106)`);
+  }
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const index = new Map(request.steps.map((s, i) => [s.id, i]));
+  const lowerEmail = (v) => String(v).toLowerCase();
+  const emails = new Set();
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
+    for (const table of tables) {
+      if (!db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().some((r) => r.name === "email")) continue;
+      for (const row of db.prepare(`SELECT email FROM "${table}"`).all()) emails.add(lowerEmail(row.email));
+    }
+  } finally {
+    db.close();
+  }
+  const own = (() => {
+    const table = input.resource?.table;
+    const db2 = new DatabaseSync(":memory:");
+    try {
+      db2.exec(readText(join(dir, "seed.sql")));
+      return table ? db2.prepare(`SELECT * FROM "${table}" WHERE "${input.resource.key}" = ?`).get(actor.id) : undefined;
+    } catch {
+      return undefined;
+    } finally {
+      db2.close();
+    }
+  })();
+  if (own?.email !== actor.email) fail(where, `the seed has no ${input.resource?.table} row ${actor.id} with ${actorName}'s email ${actor.email}, so the known twin would name no account (D106)`);
+  const seen = new Set();
+  const strip = ({ id, ...rest }) => rest;
+  const kindOf = new Map();
+  for (const step of twins) {
+    const twin = request.steps.find((s) => s.id === step.sameAs);
+    if (!twin || index.get(twin.id) >= index.get(step.id)) {
+      fail(where, `step ${step.id}: sameAs names an earlier step (D106)`);
+      continue;
+    }
+    if (twin.sameAs !== undefined) fail(where, `step ${step.id}: sameAs names a step that is itself a twin`);
+    for (const s of [step, twin]) {
+      if (s.at !== undefined || s.restart !== undefined || s.factor !== undefined) fail(where, `step ${s.id}: a step of an enumeration pair carries no at, restart or factor (D106)`);
+    }
+    if (step.method !== twin.method || step.url !== twin.url || canonical(step.headers ?? {}) !== canonical(twin.headers ?? {})) {
+      fail(where, `step ${step.id}: a twin repeats the method, URL and headers of ${twin.id} (D106)`);
+    }
+    const mine = answers.get(step.id);
+    const theirs = answers.get(twin.id);
+    if (!mine || !theirs) continue;
+    if (mine.ignore !== undefined || theirs.ignore !== undefined) fail(where, `step ${step.id}: an enumeration pair compares whole answers, no ignore (D106)`);
+    if (canonical(strip(mine)) !== canonical(strip(theirs))) fail(where, `step ${step.id}: the unknown account answers unlike ${twin.id}, which names the account (D106)`);
+    const inertia = headerOf(step, "X-Inertia") === "true";
+    const path = pathOf(step.url);
+    if (step.method === "GET") continue;
+    if (step.method !== "POST") fail(where, `step ${step.id}: a twin submit is a POST (D106)`);
+    const withoutEmail = (body) => canonical({ ...body, values: { ...(body?.values ?? {}), email: undefined } });
+    if (withoutEmail(twin.body) !== withoutEmail(step.body)) fail(where, `step ${step.id}: a twin body differs from ${twin.id} only in values.email (D106)`);
+    const known = twin.body?.values ?? {};
+    const unknown = step.body?.values ?? {};
+    if (known.email !== actor.email) fail(where, `step ${twin.id}: the known twin uses the actor's email ${actor.email} (D106)`);
+    if (typeof unknown.email !== "string" || !/^[a-z0-9]+([.-][a-z0-9]+)*@[a-z0-9]+([.-][a-z0-9]+)*\.[a-z]+$/.test(unknown.email) || emails.has(lowerEmail(unknown.email))) {
+      fail(where, `step ${step.id}: the unknown twin uses a well-formed email (lower-case letters, digits, dots and hyphens) that no account has (D106)`);
+    }
+    if (request.steps.some((s) => s !== step && lowerEmail(s.body?.values?.email ?? "") === lowerEmail(unknown.email))) fail(where, `step ${step.id}: an unknown email is used by one step only`);
+    const filled = (v) => typeof v === "string" && v !== "";
+    let kind;
+    let want;
+    let visit;
+    if (path === auth.login?.endpoint) {
+      if (!filled(known.password) || known.password === actor.password) fail(where, `step ${twin.id}: a login pair sends a non-empty wrong password (an empty one is refused earlier, a correct one signs in)`);
+      kind = "login";
+      want = inertia ? { status: 303, location: auth.login.url } : { status: 422, schema: VALIDATION_ERROR, body: { errors: { email: [EN["auth.failed"]] } } };
+      visit = ["/props/errors/email"];
+    } else if (path === auth.forgot?.endpoint) {
+      if (Object.keys(known).some((k) => k !== "email")) fail(where, `step ${twin.id}: a forgot pair sends only values.email`);
+      kind = "forgot";
+      want = inertia ? { status: 303, location: auth.forgot.url } : { status: 200, schema: AUTH_RESPONSE, body: { message: EN["auth.forgot.sent"], redirect: auth.forgot.url } };
+      visit = ["/props/xk/notify/0"];
+    } else if (path === auth.reset?.endpoint) {
+      if (!filled(known.token) || known.token === actor.resetToken || !filled(known.password) || known.password !== known.password_confirmation) {
+        fail(where, `step ${twin.id}: a reset pair sends a non-empty wrong token and a matching password and confirmation (other refusals come earlier)`);
+      }
+      kind = "reset";
+      want = inertia ? { status: 303, location: auth.reset.url } : { status: 422, schema: VALIDATION_ERROR, body: { errors: { email: [EN["auth.reset.invalid"]] } } };
+      visit = ["/props/errors/email"];
+    } else {
+      fail(where, `step ${step.id}: sameAs is for submits of login, forgot and reset and their follow-up visits (D106)`);
+      continue;
+    }
+    for (const answer of [theirs, mine]) {
+      const got = { status: answer.status, location: answer.location, schema: answer.schema, body: answer.body };
+      if (canonical(got) !== canonical(want)) fail(where, `step ${answer.id}: a ${kind} submit answers ${JSON.stringify(want)} for a known and an unknown account alike (D106)`);
+    }
+    if (inertia) {
+      const twinVisit = request.steps[index.get(twin.id) + 1];
+      const myVisit = request.steps[index.get(step.id) + 1];
+      const opens = (v) => v?.method === "GET" && headerOf(v, "X-Inertia") === "true" && v.url === want.location;
+      if (!opens(twinVisit) || !opens(myVisit) || myVisit.sameAs !== twinVisit.id) {
+        fail(where, `step ${step.id}: an Inertia pair is followed by twin visits of ${want.location} (D106)`);
+      } else {
+        for (const v of [twinVisit, myVisit]) {
+          kindOf.set(v.id, kind);
+          const a = answers.get(v.id);
+          if (a && (a.status !== 200 || a.schema !== "page.schema.json" || canonical([...(a.has ?? [])].sort()) !== canonical(visit))) {
+            fail(where, `step ${v.id}: the twin visit after a ${kind} submit answers 200 page.schema.json with has exactly ${JSON.stringify(visit)} (D106)`);
+          }
+        }
+      }
+    }
+    seen.add(`${kind}-${inertia ? "inertia" : "json"}`);
+  }
+  for (const step of twins.filter((s) => s.method === "GET")) {
+    if (!kindOf.has(step.id)) fail(where, `step ${step.id}: a twin visit directly follows the twin submit whose redirect it opens (D106)`);
+  }
+  if (required) {
+    for (const kind of ["login", "forgot", "reset"]) {
+      for (const via of ["json", "inertia"]) if (!seen.has(`${kind}-${via}`)) fail(where, `the enumeration case has no ${kind}-${via} pair for ${actorName} (D106)`);
+    }
+    // The refused submits changed nothing: the attempted password fails, the actor's own still signs in.
+    const lastPair = Math.max(...twins.map((s) => index.get(s.id)));
+    const signsIn = (s) =>
+      s.method === "POST" &&
+      s.body?.values?.email === actor.email &&
+      ((pathOf(s.url) === auth.login?.endpoint && s.body.values.password === actor.password) || (pathOf(s.url) === auth.reset?.endpoint && s.body.values.token === actor.resetToken));
+    const early = request.steps.slice(0, lastPair).find(signsIn);
+    if (early) fail(where, `step ${early.id}: the pairs run signed out, so no sign-in or valid reset comes before the last pair (D106)`);
+    const after = request.steps.slice(lastPair + 1).filter((s) => s.method === "POST" && pathOf(s.url) === auth.login?.endpoint && s.sameAs === undefined);
+    const attempted = new Set(twins.filter((s) => pathOf(s.url) === auth.reset?.endpoint).map((s) => s.body?.values?.password).filter((p) => typeof p === "string" && p !== actor.password));
+    if (!after.some((s) => attempted.has(s.body?.values?.password) && s.body?.values?.email === actor.email)) fail(where, "the enumeration case signs in after the pairs with a password a reset pair tried, which fails (D106)");
+    if (!after.some((s) => s.body?.values?.password === actor.password && s.body?.values?.email === actor.email)) fail(where, "the enumeration case ends with a sign-in with the actor's own password, which still works (D106)");
+  }
+}
+
+/**
  * D76: replays a sign-in case (`input.auth`) as a small state machine and checks every expected
  * answer against it. See `case-input.schema.json#/$defs/auth` for the rules it models.
  */
@@ -1682,7 +1833,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
 
     if (exempt.has(path)) return;
     const page = step.method === "GET" && inertia && !path.startsWith("/_xk/");
-    if (page && path !== auth.login.url && path !== auth.reset?.url) {
+    if (page && ![auth.login.url, auth.reset?.url, auth.forgot?.url].includes(path)) {
       if (!signedIn) {
         expect(step, redirectsTo(step, answer, auth.login.url), `a signed-out visit (a pending challenge is not a sign-in) redirects to ${auth.login.url} (D76 item 2)`);
       } else if (confined() && path !== auth.settings?.url) {
@@ -1839,6 +1990,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintThrottle(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     lintAuth(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
+    lintEnumeration(`${where}/expected.${actor}.protocol.json`, dir, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
     }
