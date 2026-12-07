@@ -1360,6 +1360,12 @@ mustFail("D110: refreshMs on an embedded stat", "schema", ["fixtures/dashboard/d
     delete stat.url;
     stat.value = 12;
   }), "expected valid, but failed: dashboard/defs/stat/valid/lazy-live.json");
+for (const [name, value] of [["just under the minimum", 14999], ["just over the maximum", 3600001], ["a fraction", 30000.5]]) {
+  mustFail(`D110: refreshMs ${name}`, "schema", ["fixtures/dashboard/defs/stat/valid/lazy-live.json"], () =>
+    editJson("fixtures/dashboard/defs/stat/valid/lazy-live.json", (stat) => {
+      stat.refreshMs = value;
+    }), "expected valid, but failed: dashboard/defs/stat/valid/lazy-live.json");
+}
 // D79: palette module ids unique, result ids unique within a module.
 const PALETTE = "fixtures/shared-props/defs/paletteResponse/valid/modules.json";
 mustFail("D79: two palette modules with one id", "schema", [PALETTE], () => editJson(PALETTE, (answer) => {

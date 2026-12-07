@@ -1308,7 +1308,7 @@ export type StatWidget = {} & {
     href?: LocalHref10;
     span?: GridSize1;
     /**
-     * D110: live update of a lazy stat, as a lazy chart (D78 item 7): re-`GET {url}` every `refreshMs` milliseconds (15000 to 3600000) while the page is visible, keeping the shown value meanwhile; failures keep it marked stale with `ui.dashboard.stale`. Only with `url`. Table widgets have no timer.
+     * D110: live update of a lazy stat, as a lazy chart (D78 item 7): re-`GET {url}` every `refreshMs` milliseconds (15000 to 3600000) while the page is visible, keeping the shown value meanwhile; failures keep it marked stale with `ui.dashboard.stale`. Only with `url`. Table widgets have no timer. See docs/dashboard.md, "Lazy stats".
      */
     refreshMs?: number;
   };

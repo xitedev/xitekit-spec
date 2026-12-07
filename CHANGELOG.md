@@ -10,7 +10,7 @@ Live refresh of lazy stats (D110, open question 5). Additive.
 
 ### Behaviour to adopt
 
-- **D110:** renderers refresh lazy stats with `refreshMs`; backend builders offer the key.
+- **D110:** renderers refresh lazy stats with `refreshMs`; backend builders offer `refreshMs` on lazy stats; servers send it only to renderers on 0.6.0-alpha.31 or later, with an HTTP `max-age` below `refreshMs`.
 
 ## [0.6.0-alpha.30] - 2026-12-07
 
