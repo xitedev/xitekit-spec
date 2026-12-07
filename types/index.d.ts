@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.10. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.11. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -886,7 +886,7 @@ export type CaseProtocolStep = {
   [k: string]: unknown | undefined;
 } & {
   id: string;
-  status: 200 | 201 | 204 | 302 | 303 | 400 | 403 | 404 | 409 | 422 | 429;
+  status: 200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 429;
   location?: LocalHref6;
   /**
    * Expected response headers, by name (compared case-insensitively). Only the listed headers are compared: a string value must equal the header's value exactly, `null` means the header must be absent. `Location` is not listed here; it is `location`. `Retry-After` is whole seconds (`"60"`), computed against the case's frozen `clock`; a 429 to a rate-limited plain-JSON call carries it, the 303 to an Inertia visit must not (`"Retry-After": null`, D26, D47).
@@ -915,11 +915,57 @@ export type CaseProtocolStep = {
    * @minItems 1
    */
   has?: [string, ...string[]];
+  /**
+   * D126: values this actor's answer issues, kept for later steps of the same actor (`{{name}}` in `case-request`): a JSON pointer into the body (`/token`), or `header:<Name>` (exactly one such header; a missing or repeated one fails the step). The value must exist and be a string or a safe integer; one used in a header must be visible ASCII. A missing value fails the step. A body pointer needs a pinned `body` or `bodyFile` (where it resolves to a string or safe integer listed in `ignore`) or a `schema`. The runner treats every captured value as a leak value in the actor's later answers.
+   */
+  capture?: {
+    [k: string]: string | undefined;
+  };
 };
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
 export type LocalHref6 = string;
+/**
+ * This interface was referenced by `CaseRequest`'s JSON-Schema
+ * via the `definition` "step".
+ */
+export type CaseRequestStep = {
+  [k: string]: unknown | undefined;
+} & {
+  id: string;
+  method: "GET" | "POST" | "PUT" | "DELETE" | "OPTIONS";
+  /**
+   * Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page or media link), else the step fails. Default headers are chosen from the substituted URL.
+   */
+  url: string;
+  /**
+   * Request headers, by name (compared case-insensitively). Without `headers`, a runner sends the session cookie plus, on a step whose `url` is under `/_xk/` (a plain-JSON call), `Accept: application/json` and `X-Xitekit: 1` (D24); on a page URL a runner MUST send a `GET` of the case's `table.url` as the plain-JSON table data call (`Accept: application/json`, `X-Xitekit: 1`; an in-process runner gives it the plain-JSON class) and a `GET` of any other page URL (`dashboard.url`) as an Inertia visit (`X-Inertia: true`, `X-Inertia-Version`), never as a bare document request (D48). With `headers`, the runner sends exactly these (plus the session cookie, and `X-Inertia-Version` with the backend's current asset version on an Inertia `GET`, D30; for a backend without a versioned build the version is `""`, and an absent header is a match, D53): Inertia visits set `X-Inertia: true` (and never get `X-Xitekit` added), and a step under `/_xk/` that sets headers without `X-Xitekit: 1` tests the rejection and expects 400 (`check:cases` enforces this). A server classifies a request as an Inertia visit (`X-Inertia: true`), else a plain-JSON client (`X-Xitekit: 1`), else a document request (D48); an Inertia visit of the table page sets `X-Inertia: true`. D126: an `OPTIONS` step sends exactly its `headers` (which it must have, with `Origin`) and no cookie and no default header. The runner always adds the body's `Content-Type` (`application/json`, or `multipart/form-data` with its boundary) and the session's CSRF token. Header values may hold placeholders `{{name}}` (`vars`), such as `X-Xitekit-Parent: {{handle}}`; a preflight is an `OPTIONS` step with `Origin` and `Access-Control-Request-Method` headers.
+   */
+  headers?: {
+    [k: string]: string | undefined;
+  };
+  /**
+   * Request body, sent as JSON. D126: string values may hold placeholders `{{name}}` (`vars`); a string that is exactly one placeholder takes the captured value with its JSON type (a key captured as a number is sent as a number). Not with `multipart`; an `OPTIONS` step has no body.
+   */
+  body?: {
+    [k: string]: unknown | undefined;
+  };
+  /**
+   * Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step).
+   */
+  at?: number;
+  /**
+   * Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2). D126: outside `subject: "auth"` the runner drops every cookie (persistent ones too), leaves the old server session alive (not logged out), and signs the same actor in again through its test adapter, so the next steps run in a new login session of the same actor (tests binding to the login session: upload tokens, handles, cursors). Captured values survive a restart.
+   */
+  restart?: true;
+  factor?: CaseFactor;
+  /**
+   * D106, `subject: "auth"` cases only: this step is the unknown-account twin of the earlier step named here, a `POST` submit of `auth.login`, `auth.forgot`, `auth.register` (D107) or `auth.reset` or the Inertia visit that follows one. A twin submit has the same method, URL and headers and a body that differs only in `values.email`; a twin visit opens the same redirect. Both run in the same guest session, which the runner keeps (cookies, CSRF token); the test adapter lifts the D26 submit limits for the case (not a per-account resend limit, which must answer like a success), and a run whose limits cannot be lifted fails. Besides comparing each answer with its expected step, the runner compares the two actual answers with each other after replacing, in the unknown twin's answer, every string exactly equal to its email (for a visit, the email of the submit before it) by the known email, case-sensitively: for submits the status, `Location` and whole body; for visits the status, `component`, `url`, `props.errors`, `props.schema` and `props.xk.notify` without toast `id`s. On pair visits it also checks that `props.errors` is exactly `{email: <catalog text>}` after a login or reset pair and `props.xk.notify` exactly one `success` toast with the `auth.forgot.sent` text after a forgot pair (`auth.register.sent` after an accepted sign-up pair; `{password: <catalog text>}` errors after a refused one). `Set-Cookie` and other headers are not compared. Any difference is an account-enumeration failure.
+   */
+  sameAs?: string;
+  multipart?: CaseMultipart;
+};
 /**
  * What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key.
  */
@@ -11610,38 +11656,140 @@ export interface CaseRequest {
    * @minItems 1
    */
   steps: [CaseRequestStep, ...CaseRequestStep[]];
-}
-/**
- * This interface was referenced by `CaseRequest`'s JSON-Schema
- * via the `definition` "step".
- */
-export interface CaseRequestStep {
-  id: string;
-  method: "GET" | "POST" | "PUT" | "DELETE";
   /**
-   * Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them.
+   * D126: fallback values of the placeholders `{{name}}` that steps use. A placeholder takes the value the same actor captured earlier (`case-protocol` step `capture`), else this fallback (a value that was never issued, so a refused step stays testable). Every placeholder a step uses and every captured name is declared here (`check:cases`). Substitution is one pass: inserted text is not scanned again.
    */
-  url: string;
-  /**
-   * Request headers, by name (compared case-insensitively). Without `headers`, a runner sends the session cookie plus, on a step whose `url` is under `/_xk/` (a plain-JSON call), `Accept: application/json` and `X-Xitekit: 1` (D24); on a page URL a runner MUST send a `GET` of the case's `table.url` as the plain-JSON table data call (`Accept: application/json`, `X-Xitekit: 1`; an in-process runner gives it the plain-JSON class) and a `GET` of any other page URL (`dashboard.url`) as an Inertia visit (`X-Inertia: true`, `X-Inertia-Version`), never as a bare document request (D48). With `headers`, the runner sends exactly these (plus the session cookie, and `X-Inertia-Version` with the backend's current asset version on an Inertia `GET`, D30; for a backend without a versioned build the version is `""`, and an absent header is a match, D53): Inertia visits set `X-Inertia: true` (and never get `X-Xitekit` added), and a step under `/_xk/` that sets headers without `X-Xitekit: 1` tests the rejection and expects 400 (`check:cases` enforces this). A server classifies a request as an Inertia visit (`X-Inertia: true`), else a plain-JSON client (`X-Xitekit: 1`), else a document request (D48); an Inertia visit of the table page sets `X-Inertia: true`.
-   */
-  headers?: {
+  vars?: {
     [k: string]: string | undefined;
   };
-  body?: unknown;
+}
+/**
+ * D126: a `multipart/form-data` body instead of `body`: text `fields` and synthetic file `parts`, in this order. The runner builds each file from `kind` (`docs/fixtures.md`, "Placeholders, multipart and preflight steps") and pads it to `size` bytes when given; the part's declared `mime` and `filename` are sent as written (they may lie, to test content sniffing). A part without `mime` has no part `Content-Type`. Text fields are UTF-8.
+ */
+export interface CaseMultipart {
+  fields?: {
+    [k: string]: string | undefined;
+  };
   /**
-   * Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step).
+   * @minItems 1
+   * @maxItems 5
    */
-  at?: number;
-  /**
-   * Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2).
-   */
-  restart?: true;
-  factor?: CaseFactor;
-  /**
-   * D106, `subject: "auth"` cases only: this step is the unknown-account twin of the earlier step named here, a `POST` submit of `auth.login`, `auth.forgot`, `auth.register` (D107) or `auth.reset` or the Inertia visit that follows one. A twin submit has the same method, URL and headers and a body that differs only in `values.email`; a twin visit opens the same redirect. Both run in the same guest session, which the runner keeps (cookies, CSRF token); the test adapter lifts the D26 submit limits for the case (not a per-account resend limit, which must answer like a success), and a run whose limits cannot be lifted fails. Besides comparing each answer with its expected step, the runner compares the two actual answers with each other after replacing, in the unknown twin's answer, every string exactly equal to its email (for a visit, the email of the submit before it) by the known email, case-sensitively: for submits the status, `Location` and whole body; for visits the status, `component`, `url`, `props.errors`, `props.schema` and `props.xk.notify` without toast `id`s. On pair visits it also checks that `props.errors` is exactly `{email: <catalog text>}` after a login or reset pair and `props.xk.notify` exactly one `success` toast with the `auth.forgot.sent` text after a forgot pair (`auth.register.sent` after an accepted sign-up pair; `{password: <catalog text>}` errors after a refused one). `Set-Cookie` and other headers are not compared. Any difference is an account-enumeration failure.
-   */
-  sameAs?: string;
+  parts:
+    | [
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+      ]
+    | [
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+      ]
+    | [
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+      ]
+    | [
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+      ]
+    | [
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+        {
+          name: string;
+          filename: string;
+          mime?: string;
+          kind: "text" | "png" | "svg-script" | "html";
+          size?: number;
+        },
+      ];
 }
 export interface CaseHead {
   $v: SchemaVersion;

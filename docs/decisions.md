@@ -2198,6 +2198,19 @@ Additive: `search.driver` gains `engine`. Recommendation taken: the contract nam
 
 **Behaviour to adopt.** Backends MAY offer an engine driver (for example a Meilisearch feature) with the two-phase query; renderers change nothing. Access case `access/search-engine-scope` follows in P2. Fixtures: `search/valid/engine.json`, `search/invalid/engine-*.json`; `search/invalid/external-driver.json` (a named product) stays invalid.
 
+### D126. Case DSL for the security cases (XIT-250)
+
+Roadmap P2.1. Additive in the case schemas (`case-request`, `case-protocol`); no payload schema changes.
+
+1. **Server-generated values.** `vars` with fallbacks, `{{name}}` placeholders in URL, header values, body strings and multipart fields, and `capture` on an expected step (body pointer or `header:<Name>`), per actor. Upload tokens, child-form handles, cursors and signed links can flow from one step to the next; a refused step keeps a never-issued fallback, so the same request list serves every actor.
+2. **Multipart.** `multipart` (fields and up to 5 synthetic file parts: `text`, `png`, `svg-script`, `html`, with declared `filename`/`mime` that may lie and a `size`) for D69 uploads.
+3. **CORS preflight.** Method `OPTIONS` without body or cookies; `Origin` and other request headers as written.
+4. **Login session.** `restart` outside `auth` cases drops every cookie, leaves the old server session alive and signs the same actor in again: a new login session for tokens and handles bound to it.
+5. **Statuses.** `401`, `405`, `413`, `415` join the expected statuses (`419` waits for a case that sets its own CSRF token). Expected `headers` with `null` (D47) already pin absent headers; `X-Xitekit-Parent` is an ordinary request header value.
+6. **Not added yet.** `subject: "detail"` and chart answers need no DSL key (`schema` already names any `$defs` answer); the detail and chart oracles come with their cases in XIT-251. Captures are per actor; cross-actor reuse (actor B sends actor A's token) is added with the binding cases of XIT-252 if they need it.
+
+**Behaviour to adopt.** Case runners (xitekit-rs `testing::cases`) implement placeholders and captures, multipart bodies with the synthetic files, `OPTIONS` steps and re-sign-in on `restart`; nothing changes for applications.
+
 ### D125. Document head metadata (XIT-227)
 
 The browser tab showed only the host name: nothing in the contract named a document title or head tags. The owner asked for a page title, a description and the rest (2026-12-07). Additive: a new optional `shared.xk.head`. Numbered D125 because the xitekit 1.0 roadmap (owner, 2026-12-07) reserves D115–D118 for the four rules of `docs/v1-readiness.md` §1 and D119–D124 for later drafts.

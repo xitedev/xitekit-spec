@@ -1245,6 +1245,40 @@ mustFail("D77: a block wider than the grid", "schema", [BLOCKS], () => editJson(
   for (const block of page.blocks) delete block.span;
   page.blocks.find((block) => block.id === "history").span = 8;
 }), "block history: span 8 exceeds grid.cols 6 (D77)");
+// D126: placeholders and captures.
+const SCOPING_REQUEST = "fixtures/access/scoping/request.json";
+mustFail("D126: a placeholder without vars", "cases", [SCOPING_REQUEST], () => editJson(SCOPING_REQUEST, (request) => {
+  const step = request.steps[0];
+  step.url += (step.url.includes("?") ? "&" : "?") + "z={{token}}";
+}), "is not declared in vars");
+mustFail("D126: an unused var", "cases", [SCOPING_REQUEST], () => editJson(SCOPING_REQUEST, (request) => {
+  request.vars = { token: "never-issued" };
+}), "is neither used nor captured");
+const SCOPING_ADMIN = "fixtures/access/scoping/expected.admin.protocol.json";
+mustFail("D126: a capture no later step uses", "cases", [SCOPING_REQUEST, SCOPING_ADMIN], () => {
+  editJson(SCOPING_REQUEST, (request) => {
+    request.vars = { token: "never-issued" };
+  });
+  editJson(SCOPING_ADMIN, (protocol) => {
+    protocol.steps[protocol.steps.length - 1].capture = { token: "header:X-Example" };
+  });
+}, "is used by no later step");
+const RATE_REQUEST = "fixtures/access/rate-limited-submit/request.json";
+mustPass("D126: a declared placeholder in a header value", "cases", [RATE_REQUEST], () => editJson(RATE_REQUEST, (request) => {
+  request.vars = { tag: "never-issued" };
+  request.steps[0].headers["X-Example"] = "{{tag}}";
+}));
+mustFail("D126: a malformed placeholder", "cases", [RATE_REQUEST], () => editJson(RATE_REQUEST, (request) => {
+  request.steps[0].headers["X-Example"] = "{{ tag }}";
+}), "holds a malformed placeholder");
+mustFail("D126: a fallback carrying a leak value", "cases", [RATE_REQUEST], () => editJson(RATE_REQUEST, (request) => {
+  request.vars = { tag: "Synthetic-Old-4821" };
+  request.steps[0].headers["X-Example"] = "{{tag}}";
+}), "carries the leak value");
+const QUERY_REQUEST = "fixtures/access/table-query-rules/request.json";
+mustPass("D126: restart outside an auth case", "cases", [QUERY_REQUEST], () => editJson(QUERY_REQUEST, (request) => {
+  request.steps[1].restart = true;
+}));
 // D121-D123: nested forms.
 const NESTED = "fixtures/form/valid/group-repeater.json";
 mustFail("D121: a file inside a group", "schema", [NESTED], () => editJson(NESTED, (form) => {
@@ -2312,7 +2346,7 @@ mustFail("D91: session on a non-auth case", "cases", [`${RLS}/case.json`], () =>
 }), "session belongs to subject \"auth\" cases");
 mustFail("D91: at used outside an auth case", "cases", [`${RLS}/request.json`], () => editJson(`${RLS}/request.json`, (request) => {
   request.steps[0].at = 5;
-}), "at, restart and factor belong to subject \"auth\" cases");
+}), "at and factor belong to subject \"auth\" cases");
 mustFail("D91: an actor recovery code without digits", "cases", [`${TF("challenge")}/actor.json`], () => editJson(`${TF("challenge")}/actor.json`, (actors) => {
   actors.member.twoFactor.recoveryCodes[9] = "abcde-fghij";
 }), "needs letters and digits");

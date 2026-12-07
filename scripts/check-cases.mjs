@@ -1107,6 +1107,53 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
 }
 
 /**
+ * D126: placeholders `{{name}}` in a step's URL, header values, body strings and multipart fields
+ * are declared in `vars`; every captured name is declared too and used by a later step; a capture
+ * reads a pointer the step pins as server-generated (`ignore`) when it pins a body.
+ */
+const PLACEHOLDER = /\{\{([a-z][a-zA-Z0-9]*)\}\}/g;
+const textsOf = (step) => [step.url, ...Object.values(step.headers ?? {}), ...strings(step.body ?? null), ...Object.values(step.multipart?.fields ?? {})].filter((t) => typeof t === "string");
+function lintVars(where, request, actorName, protocol, files, manifest) {
+  const vars = request.vars ?? {};
+  const index = new Map(request.steps.map((s, i) => [s.id, i]));
+  const used = new Map();
+  request.steps.forEach((step, i) => {
+    for (const text of textsOf(step)) {
+      if (text.replace(PLACEHOLDER, "").includes("{{")) fail(where, `step ${step.id}: ${JSON.stringify(text)} holds a malformed placeholder (D126)`);
+      for (const [, name] of text.matchAll(PLACEHOLDER)) {
+        if (!Object.hasOwn(vars, name)) fail(where, `step ${step.id}: placeholder {{${name}}} is not declared in vars (D126)`);
+        used.set(name, Math.max(used.get(name) ?? i, i));
+      }
+    }
+    const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(step.url);
+    if (whole && Object.hasOwn(vars, whole[1]) && (!vars[whole[1]].startsWith("/") || vars[whole[1]].startsWith("//") || pathOf(vars[whole[1]]).startsWith("/_xk/"))) fail(where, `step ${step.id}: a whole-URL placeholder stands for a local link outside /_xk/ (D126)`);
+  });
+  for (const [name, value] of Object.entries(vars)) {
+    for (const leak of manifest.leaks ?? []) for (const v of leak.values) if (value.includes(v)) fail(where, `vars.${name} carries the leak value ${JSON.stringify(v)} (D126)`);
+  }
+  const captured = new Set();
+  for (const answer of protocol.steps) {
+    for (const [name, from] of Object.entries(answer.capture ?? {})) {
+      captured.add(name);
+      if (!Object.hasOwn(vars, name)) fail(where, `step ${answer.id}: captured ${name} for ${actorName} is not declared in vars (D126)`);
+      if (!(used.get(name) > index.get(answer.id))) fail(where, `step ${answer.id}: captured ${name} for ${actorName} is used by no later step (D126)`);
+      if (!from.startsWith("/")) continue;
+      const pinned = answer.body !== undefined ? answer.body : answer.bodyFile ? files.get(answer.bodyFile) : undefined;
+      if (pinned === undefined) {
+        if (answer.schema === undefined) fail(where, `step ${answer.id}: a body pointer capture needs a body, bodyFile or schema (D126)`);
+        continue;
+      }
+      const value = from.split("/").slice(1).map((t) => t.replace(/~1/g, "/").replace(/~0/g, "~")).reduce((v, k) => (v && typeof v === "object" ? v[k] : undefined), pinned);
+      if (typeof value !== "string" && !Number.isSafeInteger(value)) fail(where, `step ${answer.id}: captured pointer ${from} is no string or safe integer in the pinned body (D126)`);
+      if (!(answer.ignore ?? []).includes(from)) fail(where, `step ${answer.id}: captured pointer ${from} is server-generated, so it is in ignore (D126)`);
+    }
+  }
+  for (const name of Object.keys(vars)) {
+    if (!used.has(name) && !captured.has(name)) fail(where, `vars.${name} is neither used nor captured (D126)`);
+  }
+}
+
+/**
  * D24: every plain-JSON call under `/_xk/` carries `X-Xitekit: 1`. Runners add it to a step
  * under `/_xk/` that has no `headers`; a step that sets `headers` sends exactly those. So a
  * step under `/_xk/` that sets headers without `X-Xitekit: 1` (names compared
@@ -1115,7 +1162,7 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
 function lintXitekitHeader(where, request, actorName, protocol) {
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   for (const step of request.steps) {
-    if (!pathOf(step.url).startsWith("/_xk/") || step.headers === undefined) continue;
+    if (!pathOf(step.url).startsWith("/_xk/") || step.headers === undefined || step.method === "OPTIONS") continue;
     if (headerOf(step, "X-Inertia") !== undefined || headerOf(step, "X-Xitekit") === "1") continue;
     const answer = answers.get(step.id);
     if (answer && answer.status !== 400) {
@@ -1952,8 +1999,8 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (manifest.subject === "auth") fail(where, "an auth case declares auth in input.json");
     if (manifest.session !== undefined) fail(where, `session belongs to subject "auth" cases (D91)`);
     for (const step of request.steps) {
-      if (step.at !== undefined || step.restart !== undefined || step.factor !== undefined) {
-        fail(where, `step ${step.id}: at, restart and factor belong to subject "auth" cases (D91)`);
+      if (step.at !== undefined || step.factor !== undefined) {
+        fail(where, `step ${step.id}: at and factor belong to subject "auth" cases (D91)`);
       }
     }
     return;
@@ -2363,6 +2410,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       lintPageForm(`${where}/expected.${actor}.protocol.json`, (load(join(dir, "input.json")) ?? {}).form, request, actor, protocol);
     }
     lintXitekitHeader(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
+    lintVars(`${where}/expected.${actor}.protocol.json`, request, actor, protocol, files, manifest);
     lintOptions(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintValidate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);

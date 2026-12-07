@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.11] - 2026-12-07
+
+Case DSL for the security cases (D126, XIT-250). Minor, additive (case schemas only).
+
+- **D126:** `vars`, `{{name}}` placeholders and `capture` for server-generated values; `multipart` steps with synthetic files; `OPTIONS` preflight steps; `restart` starts a new login session outside `auth` cases; statuses `401`, `405`, `413`, `415`.
+
 ## [0.7.0-alpha.10] - 2026-12-07
 
 External search engines (D124, XIT-255). Minor, additive.
