@@ -2296,6 +2296,18 @@ D74 bound a run to the actor and login session that started it and D82 authorize
 
 **Behaviour to adopt.** None beyond D74 and D82; the test adapter must expose the broadcast auth endpoint.
 
+### D133. Security headers and CORS in the access cases (XIT-253)
+
+`docs/security.md` §6 and §7 listed the response headers, history encryption and the CORS rule, but the case DSL compared headers only exactly, so a CSP with a nonce or a `Cache-Control` with more directives could not be pinned, and a preflight's status is the framework's. Additive in the case schemas; no payload change.
+
+1. **DSL.** Expected steps gain `headersLike` (a case-insensitive regular expression per header, in the syntax common to ECMAScript and Rust `regex`), `csp: "strict"` (a strict CSP rule with vectors in `fixtures/csp/strict`, so a nonce or extra sources never need a pattern), `document: true` (a full page load), `bodyValues` (exact values at JSON pointers of a schema-only page answer) and, on `OPTIONS` steps only, `statusIn` instead of `status`.
+2. **CORS.** A preflight from a foreign or `null` origin to `/_xk/` or to a page answers any of `200`, `204`, `400`, `403`, `404`, `405`, with no `Access-Control-Allow-Origin`, `-Credentials`, `-Headers` or `-Methods`; the pinned page and `/_xk/` answers carry no `Access-Control-Allow-Origin` or `-Credentials`, and the Inertia visit is sent with a foreign `Origin` so a reflecting CORS layer would show. Part of §2's CORS bullet made checkable: a cross-origin script can never send `X-Xitekit` with the user's cookie.
+3. **Case.** Required case `access/security-headers`: the §6 headers on an Inertia visit and a full page load (both with the strict CSP), on a `/_xk/` answer and on its `400`, `encryptHistory: true` on the page, and three preflights. The CSP is pinned on pages only: §6 asks it of `/_xk/` answers too, which stays a review item.
+
+**Not yet checked.** `clearHistory` after an actor change, `Clear-Site-Data` on sign-out, cookie attributes (`Secure`, `HttpOnly`, `SameSite`), HSTS, the headers on every other endpoint and status, a foreign `Origin` on a credentialed `POST` (a server's CSRF origin check may refuse it first), `'strict-dynamic'` without a nonce, nonce freshness, `style-src`, `Vary: Origin`, and the one-time secret dialog (a renderer duty) stay review items.
+
+**Behaviour to adopt.** None beyond §6 and §7; servers that set these headers pass. The test adapter must answer `OPTIONS` as the application would.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

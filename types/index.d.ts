@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.27. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.7.0-alpha.28. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -970,7 +970,17 @@ export type CaseProtocolStep = {
   [k: string]: unknown | undefined;
 } & {
   id: string;
-  status: 200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 429;
+  status?: 200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 429;
+  /**
+   * D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body.
+   *
+   * @minItems 2
+   */
+  statusIn?: [
+    200 | 204 | 400 | 403 | 404 | 405,
+    200 | 204 | 400 | 403 | 404 | 405,
+    ...(200 | 204 | 400 | 403 | 404 | 405)[],
+  ];
   location?: LocalHref9;
   /**
    * Expected response headers, by name (compared case-insensitively). Only the listed headers are compared: a string value must equal the header's value exactly, `null` means the header must be absent. `Location` is not listed here; it is `location`. `Retry-After` is whole seconds (`"60"`), computed against the case's frozen `clock`; a 429 to a rate-limited plain-JSON call carries it, the 303 to an Inertia visit must not (`"Retry-After": null`, D26, D47).
@@ -978,6 +988,20 @@ export type CaseProtocolStep = {
   headers?: {
     [k: string]: string | null | undefined;
   };
+  /**
+   * D133: expected response headers whose value the server chooses within a rule: header name (compared case-insensitively) → a regular expression matched case-insensitively against the whole header value (repeated headers joined with `, `); a missing header fails. Rules use only the syntax common to ECMAScript (flags `iu`) and the Rust `regex` crate: no lookaround and no backreferences. A name is not listed in both `headers` and `headersLike`.
+   */
+  headersLike?: {
+    [k: string]: string | undefined;
+  };
+  /**
+   * D133: `strict`: the `Content-Security-Policy` header (repeated headers joined with `, `) passes the strict rule of `docs/fixtures.md` (vectors `fixtures/csp/strict`, `cspStrictProblems` in `scripts/lib.mjs`).
+   */
+  csp?: "strict";
+  /**
+   * D133: the body is an HTML document (a full page load) that the runner does not compare. Only on a `200` `GET` step without `body`, `bodyFile` or `schema`.
+   */
+  document?: true;
   /**
    * Schema of the body, relative to `schema/`, e.g. `reveal.schema.json` or `command.schema.json#/$defs/runStarted`.
    */
@@ -999,6 +1023,10 @@ export type CaseProtocolStep = {
    * @minItems 1
    */
   has?: [string, ...string[]];
+  /**
+   * D133: JSON pointer → the exact JSON value the body holds there, on a schema-only `200` page step (like `has`), e.g. `{"/encryptHistory": true}`.
+   */
+  bodyValues?: {};
   /**
    * D130: the body is the synthetic file of `kind` (`docs/fixtures.md`, D126), byte for byte, as the test adapter stored it from the seed. Only on a `200` step without `body`, `bodyFile` or `schema`.
    */
@@ -1072,7 +1100,7 @@ export type CaseFactor =
       type: "wrong";
     };
 /**
- * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain.
+ * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain. `cspStrict` cases are D133 vectors of the strict Content-Security-Policy rule.
  */
 export type ConformanceCase =
   | ScenarioCase
@@ -1081,7 +1109,8 @@ export type ConformanceCase =
   | PhoneCase
   | WidgetQueryCase
   | MaskCase
-  | DocumentTitleCase;
+  | DocumentTitleCase
+  | CspStrictCase;
 /**
  * Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`. A `dashboard` subject declares `dashboard` in `input.json`; its expected schema files are `kind: "dashboard"`. An `auth` subject declares `auth` in `input.json` and runs one actor with credentials (D76).
  */
@@ -1344,6 +1373,27 @@ export type DocumentTitleCase = CaseHead & {
    * @minItems 1
    */
   vectors: [DocumentTitleVector, ...DocumentTitleVector[]];
+};
+/**
+ * D133: vectors of the strict Content-Security-Policy rule (`docs/fixtures.md`); `check:vectors` runs `cspStrictProblems` and compares whether it passes.
+ */
+export type CspStrictCase = CaseHead & {
+  kind?: "cspStrict";
+  /**
+   * @minItems 1
+   */
+  vectors: [
+    {
+      note?: string;
+      input: string;
+      expected: boolean;
+    },
+    ...{
+      note?: string;
+      input: string;
+      expected: boolean;
+    }[],
+  ];
 };
 /**
  * Table column (§2.2 v1.1). Ten primitives: `text`, `badge`, `relation`, `media`, `link`, `stack`, `actions`, `checkbox`, `drag_handle`, `component`. `text` takes a `format` from the registry; any column takes composable `decorations`. Legacy class names (IdColumn, MoneyColumn, ...) are server-side presets that expand to these primitives (docs/columns.md). There is no `html` type. A column the actor may not see is absent; a masked column stays with `masked: true` and is never sortable, filterable or searchable (§6a.2-3).
@@ -12483,7 +12533,15 @@ export interface CaseHead {
    * Path of the case directory under `fixtures/`.
    */
   id: string;
-  kind: "scenario" | "search" | "money" | "phone" | "widgetQuery" | "mask" | "documentTitle";
+  kind:
+    | "scenario"
+    | "search"
+    | "money"
+    | "phone"
+    | "widgetQuery"
+    | "mask"
+    | "documentTitle"
+    | "cspStrict";
   title: string;
   description?: string;
   /**

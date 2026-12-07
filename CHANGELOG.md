@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.28] - 2026-12-07
+
+SEC-3 cases, part 1 (XIT-253). Minor, additive (case schemas, required case).
+
+- **D133:** expected steps gain `headersLike` (regular expression per header), `bodyValues` (exact values on a schema-only page answer) and, on `OPTIONS` steps, `statusIn`. New required case `access/security-headers`: `no-store`, `Referrer-Policy`, `nosniff`, `X-Robots-Tag` on an Inertia visit, a full page load, a `/_xk/` answer and its `400`, a strict CSP on both pages; `encryptHistory: true`; no `Access-Control-Allow-*` grant, and empty foreign and `null`-origin preflights. Expected steps also gain `csp: "strict"` (vectors `fixtures/csp/strict`, case kind `cspStrict`) and `document: true` (a full page load).
+
 ## [0.7.0-alpha.27] - 2026-12-07
 
 Fixture fix (XIT-264 follow-up). Fixtures and a `check:cases` lint; no schema change.

@@ -1172,3 +1172,47 @@ export function maskShapeOk(mask, masked) {
   if (mask?.kind === "partial") return masked === FULL_MASK || new RegExp(`^${BULLETS} [0-9A-Za-z]{${keep}}$`).test(masked);
   return masked === FULL_MASK;
 }
+
+/**
+ * D133: problems of a `Content-Security-Policy` header value under the strict rule, `[]` when it
+ * passes. Several policies (comma-joined headers) pass when one of them passes, since browsers
+ * enforce all of them. Directive names and keywords compare case-insensitively; the first
+ * occurrence of a directive wins, as in browsers.
+ */
+export function cspStrictProblems(value) {
+  const policies = String(value ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  if (policies.length === 0) return ["no policy"];
+  const results = policies.map(cspPolicyProblems);
+  return results.some((r) => r.length === 0) ? [] : results[0];
+}
+
+function cspPolicyProblems(policy) {
+  const directives = new Map();
+  for (const part of policy.split(";")) {
+    const tokens = part.trim().split(/[\t\n\f\r ]+/).filter(Boolean);
+    if (tokens.length === 0) continue;
+    const name = tokens[0].toLowerCase();
+    if (!directives.has(name)) directives.set(name, tokens.slice(1).map((t) => t.toLowerCase()));
+  }
+  const problems = [];
+  const only = (name, allowed) => {
+    const sources = directives.get(name);
+    if (!sources || sources.length !== 1 || !allowed.includes(sources[0])) problems.push(`${name} is ${allowed.join(" or ")}`);
+  };
+  const unsafeScript = (t) => t === "*" || /^[a-z][a-z0-9+.-]*:$/.test(t) || /^\*\./.test(t) || t.includes("*") || ["'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", "'wasm-unsafe-eval'"].includes(t);
+  const def = directives.get("default-src");
+  if (!def) problems.push("default-src is present");
+  else if (!def.includes("'self'") && !(def.length === 1 && def[0] === "'none'")) problems.push("default-src holds 'self' (or is 'none')");
+  else if (def.some(unsafeScript)) problems.push("default-src has no wildcard, scheme source or unsafe keyword");
+  for (const name of ["script-src", "script-src-elem", "script-src-attr"]) {
+    const sources = directives.get(name);
+    if (sources?.some(unsafeScript)) problems.push(`${name} has no wildcard, scheme source or unsafe keyword`);
+  }
+  if (directives.has("object-src")) only("object-src", ["'none'"]);
+  else if (!(def?.length === 1 && def[0] === "'none'")) problems.push("object-src is 'none'");
+  only("base-uri", ["'self'", "'none'"]);
+  const form = directives.get("form-action");
+  if (!form || !form.includes("'self'") || form.some((t) => t.includes("*") || /^[a-z][a-z0-9+.-]*:$/.test(t))) problems.push("form-action holds 'self' and no wildcard or scheme source");
+  only("frame-ancestors", ["'none'", "'self'"]);
+  return problems;
+}

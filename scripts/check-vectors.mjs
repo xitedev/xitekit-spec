@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems } from "./lib.mjs";
+import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems } from "./lib.mjs";
 
 let failed = 0;
 let checked = 0;
@@ -533,6 +533,11 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     case "documentTitle":
       manifest.vectors.forEach((vector, i) => {
         expectEqual(`${where} vectors[${i}]`, documentTitle(vector.input), vector.expected);
+      });
+      break;
+    case "cspStrict":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, cspStrictProblems(vector.input).length === 0, vector.expected);
       });
       break;
     case "widgetQuery":

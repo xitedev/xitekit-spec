@@ -34,6 +34,7 @@ const REQUIRED_ACCESS_CASES = [
   "reveal-audit",
   "rate-limited-submit",
   "scoping",
+  "security-headers",
   "table-query-rules",
   "validate-scope",
   "two-factor-attempt-cap",
@@ -1201,6 +1202,70 @@ function lintRuns(where, input, request, actorName, actor, protocol, manifest) {
   const need = started ? ["200-poll", "404-poll-unknown", "404-poll-session", "200-channel", "403-channel-unknown", "403-channel-session"] : ["404-poll-unknown", "403-channel-unknown"];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the run case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D132)`);
+}
+
+const SECURITY_RULES = {
+  "Cache-Control": String.raw`^(.*,\s*)?no-store(\s*,.*)?$`,
+  "Referrer-Policy": String.raw`^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\s*,\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$`,
+  "X-Robots-Tag": String.raw`^noindex,\s*nofollow(,\s*(noarchive|nosnippet|noimageindex))*$`,
+};
+const NO_GRANT = ["Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"];
+const NO_PREFLIGHT = [...NO_GRANT, "Access-Control-Allow-Headers", "Access-Control-Allow-Methods"];
+const PREFLIGHT_STATUSES = [200, 204, 400, 403, 404, 405];
+const FOREIGN_ORIGINS = ["https://evil.example", "null"];
+/**
+ * D133: `headersLike` rules compile, avoid lookaround and backreferences, and never repeat a pinned
+ * header; `statusIn` belongs to `OPTIONS` steps, `document` to page `GET`s. In the required case
+ * access/security-headers every answer pins the §6 rules exactly as written here, pages (Inertia and
+ * the full load) the strict CSP, the Inertia page `encryptHistory: true` (§7), no answer grants a
+ * foreign origin, and preflights from a foreign or `null` origin allow nothing.
+ */
+function lintSecurityHeaders(where, request, actorName, protocol, manifest) {
+  const steps = new Map(request.steps.map((s) => [s.id, s]));
+  const lower = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+  for (const answer of protocol.steps) {
+    for (const [name, rule] of Object.entries(answer.headersLike ?? {})) {
+      try {
+        new RegExp(rule, "iu");
+      } catch {
+        fail(where, `step ${answer.id}: headersLike ${name} is not a valid regular expression (D133)`);
+      }
+      if (/\(\?[=!<]|\\[1-9]/.test(rule)) fail(where, `step ${answer.id}: headersLike ${name} uses lookaround or a backreference (D133)`);
+      if (Object.hasOwn(lower(answer.headers), name.toLowerCase())) fail(where, `step ${answer.id}: ${name} is in headers and headersLike (D133)`);
+    }
+    if (answer.csp && Object.hasOwn(lower({ ...answer.headers, ...answer.headersLike }), "content-security-policy")) fail(where, `step ${answer.id}: csp and a pinned Content-Security-Policy together (D133)`);
+    if (answer.statusIn && steps.get(answer.id)?.method !== "OPTIONS") fail(where, `step ${answer.id}: statusIn is only on OPTIONS steps (D133)`);
+    if (answer.document && steps.get(answer.id)?.method !== "GET") fail(where, `step ${answer.id}: document is only on GET steps (D133)`);
+  }
+  if (manifest?.id !== "access/security-headers") return;
+  const seen = new Set();
+  for (const answer of protocol.steps) {
+    const step = steps.get(answer.id);
+    if (!step) continue;
+    const pinned = lower(answer.headers);
+    const like = lower(answer.headersLike);
+    if (step.method === "OPTIONS") {
+      const origin = headerOf(step, "Origin");
+      const asked = (headerOf(step, "Access-Control-Request-Headers") ?? "").toLowerCase();
+      const xk = pathOf(step.url).startsWith("/_xk/");
+      const ok = NO_PREFLIGHT.every((h) => pinned[h.toLowerCase()] === null) && FOREIGN_ORIGINS.includes(origin) && asked.includes(xk ? "x-xitekit" : "x-inertia") && canonical(answer.statusIn ?? []) === canonical(PREFLIGHT_STATUSES);
+      if (!ok) fail(where, `step ${answer.id}: a preflight from a foreign or null origin asking for ${xk ? "x-xitekit" : "x-inertia"} pins ${NO_PREFLIGHT.join(", ")} absent with statusIn ${JSON.stringify(PREFLIGHT_STATUSES)} (D133)`);
+      seen.add(origin === "null" ? "preflight-null" : xk ? "preflight-xk" : "preflight-page");
+      continue;
+    }
+    const inertia = headerOf(step, "X-Inertia") === "true";
+    const page = inertia || answer.document === true;
+    const bad = Object.entries(SECURITY_RULES).filter(([h, r]) => like[h.toLowerCase()] !== r).map(([h]) => h);
+    if (pinned["x-content-type-options"] !== "nosniff") bad.push("X-Content-Type-Options: nosniff");
+    if (!NO_GRANT.every((h) => pinned[h.toLowerCase()] === null)) bad.push(`${NO_GRANT.join(" and ")} absent`);
+    if (page && answer.csp !== "strict") bad.push("csp: strict");
+    if (inertia && answer.bodyValues?.["/encryptHistory"] !== true) bad.push("bodyValues /encryptHistory true");
+    if (inertia && !FOREIGN_ORIGINS.includes(headerOf(step, "Origin"))) bad.push("a foreign Origin on the request, so the absent grant means something");
+    if (bad.length > 0) fail(where, `step ${answer.id}: the security headers case pins ${bad.join(", ")} for ${actorName} exactly as docs/security.md §6 and §7 say (D133)`);
+    seen.add(answer.document ? "document" : inertia ? "page" : answer.status === 400 ? "json-400" : "json");
+  }
+  const missing = ["page", "document", "json", "json-400", "preflight-xk", "preflight-page", "preflight-null"].filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the security headers case pins every answer kind for ${actorName}; missing ${JSON.stringify(missing)} (D133)`);
 }
 
 function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
@@ -3242,6 +3307,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintSecurityHeaders(`${where}/expected.${actor}.protocol.json`, request, actor, protocol, manifest);
     lintSaveLock(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintRuns(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintChild(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);

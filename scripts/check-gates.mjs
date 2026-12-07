@@ -1253,6 +1253,65 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-253 part 1: security headers and CORS (D133).
+const SH = "fixtures/access/security-headers/";
+mustFail("D133: a page CSP pinned loosely instead of strict", "cases", [`${SH}expected.admin.protocol.json`], () => editJson(`${SH}expected.admin.protocol.json`, (protocol) => {
+  const step = protocol.steps.find((s) => s.id === "page");
+  delete step.csp;
+  step.headersLike["Content-Security-Policy"] = ".*";
+}), "csp: strict");
+mustFail("D133: the full page load without the strict CSP", "cases", [`${SH}expected.manager.protocol.json`], () => editJson(`${SH}expected.manager.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "document").csp;
+}), "csp: strict");
+mustFail("D133: the Inertia page asked without a foreign Origin", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  delete request.steps.find((s) => s.id === "page").headers.Origin;
+}), "a foreign Origin on the request");
+mustFail("D133: a 400 grants a foreign origin", "cases", [`${SH}expected.readonly.protocol.json`], () => editJson(`${SH}expected.readonly.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "json-no-header").headers["Access-Control-Allow-Origin"];
+}), "Access-Control-Allow-Origin and Access-Control-Allow-Credentials absent");
+mustFail("D133: a preflight that does not ask for X-Xitekit", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  request.steps.find((s) => s.id === "preflight-xk").headers["Access-Control-Request-Headers"] = "content-type";
+}), "asking for x-xitekit");
+mustFail("D133: a headersLike rule with lookaround", "cases", [`${SH}expected.admin.protocol.json`], () => editJson(`${SH}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "json").headersLike["X-Robots-Tag"] = "^(?=noindex).*$";
+}), "lookaround or a backreference");
+mustFail("D133: a strict-CSP vector flipped", "vectors", ["fixtures/csp/strict/case.json"], () => editJson("fixtures/csp/strict/case.json", (manifest) => {
+  manifest.vectors.find((v) => v.note === "unsafe-inline script").expected = true;
+}), "vectors[");
+mustFail("D133: document on a body step", "schema", [`${SH}expected.admin.protocol.json`], () => editJson(`${SH}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "json").document = true;
+}), "security-headers/expected.admin.protocol.json");
+mustFail("D133: a /_xk/ answer without the no-store rule", "cases", [`${SH}expected.manager.protocol.json`], () => editJson(`${SH}expected.manager.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "json").headersLike["Cache-Control"];
+}), "Cache-Control");
+mustFail("D133: a 400 without nosniff", "cases", [`${SH}expected.readonly.protocol.json`], () => editJson(`${SH}expected.readonly.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "json-no-header").headers;
+}), "X-Content-Type-Options: nosniff");
+mustFail("D133: a page without encryptHistory", "cases", [`${SH}expected.admin.protocol.json`], () => editJson(`${SH}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "page").bodyValues = { "/encryptHistory": false };
+}), "/encryptHistory true");
+mustFail("D133: a foreign preflight granted", "cases", [`${SH}expected.admin.protocol.json`], () => editJson(`${SH}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "preflight-xk").headers["Access-Control-Allow-Origin"] = "https://evil.example";
+}), "a preflight from a foreign or null origin");
+mustFail("D133: a JSON answer grants a foreign origin", "cases", [`${SH}expected.manager.protocol.json`], () => editJson(`${SH}expected.manager.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "json").headers["Access-Control-Allow-Origin"];
+}), "Access-Control-Allow-Origin and Access-Control-Allow-Credentials absent");
+mustFail("D133: a bad headersLike rule", "cases", [`${SH}expected.admin.protocol.json`], () => editJson(`${SH}expected.admin.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "json").headersLike["X-Robots-Tag"] = "(";
+}), "not a valid regular expression");
+mustFail("D133: statusIn on a non-OPTIONS step", "cases", [`${SH}expected.admin.protocol.json`], () => editJson(`${SH}expected.admin.protocol.json`, (protocol) => {
+  const step = protocol.steps.find((s) => s.id === "json-no-header");
+  delete step.status;
+  step.statusIn = [400, 403];
+}), "only on OPTIONS steps");
+mustFail("D133: the page preflight dropped", "cases", [`${SH}request.json`, `${SH}expected.admin.protocol.json`, `${SH}expected.manager.protocol.json`, `${SH}expected.readonly.protocol.json`], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${SH}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "preflight-page");
+  });
+}, "preflight-page");
+mustFail("D133: security-headers directory deleted", "cases", ["fixtures/access/security-headers"], () => {
+  rmSync(at("fixtures/access/security-headers"), { recursive: true });
+}, "required access case is missing");
 // XIT-264 follow-up: saves send their lock (D67).
 mustFail("D67: an update without its lock answers 200", "cases", ["fixtures/access/hidden-not-saved/request.json"], () => editJson("fixtures/access/hidden-not-saved/request.json", (request) => {
   delete request.steps.find((s) => s.id === "save-hidden").body.updatedAt;
