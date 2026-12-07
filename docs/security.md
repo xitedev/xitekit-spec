@@ -52,6 +52,7 @@ Order on every call: `400` without `X-Xitekit` (plain-JSON calls), session and C
 | Media and file URLs (`existing`, media cells, media blocks (D77)) | served by an endpoint that checks session and scope on every request; never a guessable public path for private files; signed URLs only as the exception of §4 | this chapter |
 | Row links, command `href`s | the target page checks access itself; a link is not a grant | D21 |
 | Command palette (`GET /_xk/palette`), notifications | results and notifications only from the actor's scope; palette terms never match masked, hidden, `sensitive` or secret values, cursors re-scoped on every page, `no-store`; marking read only the actor's own | §6, §8.9, D79 |
+| Dashboard page commands (D100) | the list filtered for the actor; `link` and `modal` only (no POST endpoint); each modal form authorizes itself on every call | D59, D100 |
 | Activity pages (D99) | the record through the scope and the block's visibility on every call; entries filtered as embedded ones; the cursor MACed or encrypted and bound to actor, login session, record and block, a missing or bad one ends the list; filtered before the page is cut; `no-store`; the block's entries discarded on any refusal | D77, D99 |
 | Row confirmation text (D96) | server-built plain text naming only the row key and values sent unmasked in that row; rewords a confirmation, never adds, removes or weakens one; malformed shapes drop the command | D96 |
 | Brand version (D89) | only on `app` pages to actors who may know it; rejected in `guest` and `auth` layouts | D89 |

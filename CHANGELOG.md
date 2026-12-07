@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0-alpha.21] - 2026-12-07
+
+Page commands on dashboards (D100, XIT-203). Additive.
+
+### Added
+
+- **D100:** `dashboard.schema.json` `buttons` (at most 50 global `link` or `modal` commands, unique keys checked by `check:schema`, gated), shown in the page header like a detail page's `buttons`; no `action`; a modal reloads the dashboard after a save (D59). Fixtures `dashboard/valid/page-buttons.json`, `dashboard/invalid/buttons-{action,row-scope,duplicate-key,too-many}.json`.
+
+### Behaviour to adopt
+
+- **D100:** servers send `buttons` only to renderers pinned on 0.6.0-alpha.21 or later; renderers draw them in the dashboard header.
+
 ## [0.6.0-alpha.20] - 2026-12-07
 
 Loading older entries of an activity block (D99, XIT-198). Additive.

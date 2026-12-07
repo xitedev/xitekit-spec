@@ -1646,6 +1646,21 @@ Answers open question 28 (D77). An activity block carries at most 100 entries an
 
 **Why.** A cursor page next to the embedded newest entries matches lazy tables (D14) without making the block a table, keeps the first paint free of an extra request, and keeps the full-history page (`href`) for search and filters.
 
+### D100. Page commands on dashboards
+
+A downstream app needed page-level commands on a dashboard (open a report, open a create form as a modal), as detail pages have `buttons` (D54) and tables have global commands; a dashboard had none. Additive in the schema; the dashboard payload is a closed object, so a server sends `buttons` only to renderers pinned on 0.6.0-alpha.21 or later.
+
+1. **Wire.** `dashboard.schema.json` gains `buttons`: up to 50 `command.schema.json` commands with `scope: "global"` and `kind` `link` or `modal`, in display order, already filtered for the actor; a server leaves it out when there are none (`[]` is accepted and means the same). Keys are unique in the list (`check:schema`, gated). The name and shape follow a detail page's `buttons`, so a renderer draws both with one component in the page header.
+2. **No `action`.** A dashboard has no protocol endpoint, so an `action` command (`POST {endpoint}/buttons/{key}`, D39) has nowhere to go; it is invalid here. A one-click operation belongs to a table or detail page, or becomes a `modal` form. A renderer drops any command in dashboard `buttons` that is not a global `link` or `modal` (D43 item 1 extended to this list) and never posts one.
+3. **Modal.** A `modal` loads its form as D59 says, without `key` (a dashboard has no record); D95 `keyless` is allowed and changes nothing. The form's endpoint authorizes every call (load, options, resolve, validate, generate, upload, save), never because the command was shown. After a save the renderer follows the answer's `redirect` when there is one, otherwise reloads the dashboard with a full Inertia visit (D59 item 6).
+4. **Link.** `href` is a same-origin `localHref`, as for every command (`command.schema.json`); a confirmed `link` follows D43 (never exposed as a plain anchor). D87's default dialog applies to `action` commands only, so it does not apply here.
+
+**Security note.** The list is filtered for the actor on the server and carries no grant: a modal form is authorized by its own endpoint on every call, and a link target authorizes itself. No `action` means no new POST endpoint on dashboards. A form reached from a dashboard keeps every rule of D59, D74 and D95.
+
+**Behaviour to adopt.** Servers send `buttons` on dashboards to renderers pinned on 0.6.0-alpha.21 or later; renderers show them in the page header with the detail-page command component. Fixtures: `dashboard/valid/page-buttons{,-50}.json`; `dashboard/invalid/buttons-{action,row-scope,duplicate-key,too-many}.json`. No access case yet (SEC-1): a dashboard without a command for an actor, and its modal form load answering `403` for that actor.
+
+**Why.** Reusing the detail page's `buttons` (name, scope, kinds) keeps one command model for page headers; leaving out `action` avoids inventing a dashboard endpoint for something a modal form or a table already does.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

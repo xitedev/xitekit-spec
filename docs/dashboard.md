@@ -69,6 +69,7 @@ A dashboard is a page payload like a table or a form: the same `$v`, a `kind`, a
 | `title` | no | server-localized plain text, not empty; without it the client shows `ui.dashboard.title` |
 | `description` | no | plain text |
 | `grid` | no | `{cols}`, 1–12: the number of columns every `span` is measured in. Without `grid`, `cols` is 12. |
+| `buttons` | no | page commands, global `link` or `modal` only, unique keys, at most 50 (D100, below) |
 | `widgets` | yes | widgets in display order. May be empty: an actor who may see no widget gets an empty dashboard, not an error. |
 
 Every object is closed (`additionalProperties: false`), keys are camelCase, and a widget with an unknown `type` makes the page invalid. Texts (`title`, `label`) are plain text the server has already localized, as everywhere else in the contract (table and column titles, menu titles); they are rendered escaped. Labels and titles are never empty strings.
@@ -76,6 +77,10 @@ Every object is closed (`additionalProperties: false`), keys are camelCase, and 
 Widget `id`s are unique within the page. JSON Schema cannot say that, so `check:schema` checks it (`scripts/lib.mjs`, `dashboardProblems`); backends must guarantee it.
 
 **Grid and span.** `span` (on every widget type) is the number of grid columns the widget covers, counted in `grid.cols` columns (12 when `grid` is absent): `1 <= span <= cols`. A span wider than `cols` is invalid; `check:schema` rejects it (`dashboard/invalid/span-exceeds-cols.json`), because JSON Schema cannot compare two values at different levels. With `grid: {cols: 2}`, `span: 1` is half the row and `span: 2` the full row. Without `span` the width is fixed by D62: a `stat` covers `ceil(cols / 4)` columns (3 of 12, 2 of 6 or 8, 1 of 1 to 4) and a `table` widget the full row (`cols`). The same default holds for the widgets of a detail page. Widgets flow left to right in array order and wrap when the next one does not fit in the row; leftover columns at the end of a row stay empty. The default is computed from the declared `cols`, before any reflow to fewer columns on narrow screens. On narrow screens the client may reflow to fewer columns, keeping the proportions.
+
+### Page commands (D100)
+
+`buttons` holds the dashboard's page commands in display order, already filtered for the actor, shown in the page header. Each is a `command.schema.json` command with `scope: "global"` and `kind` `link` or `modal`; `action` is invalid (a dashboard has no endpoint to post to; an action belongs to a table or detail page). A renderer drops any command in dashboard `buttons` that is not a global `link` or `modal` and never posts one (D43's fail-closed rule). A `modal` loads its form as D59 says, without `key` (D95 `keyless` is allowed and changes nothing here), and after a save the renderer follows the answer's `redirect` when there is one, otherwise reloads the dashboard (D59 item 6). A confirmed `link` follows D43. Keys are unique in the list (`check:schema`, `dashboard/invalid/buttons-duplicate-key.json`). The server authorizes the form on every call, never because the command was shown.
 
 ## Widgets
 
