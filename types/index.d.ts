@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.16. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.17. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1205,18 +1205,19 @@ export type Name12 = string;
  */
 export type Name13 = string;
 /**
- * What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key.
+ * What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key, except a `totp` with `uri` (D155), whose `TOTP` marker they replace with the code of the captured secret.
  */
 export type CaseFactor =
   | {
       /**
-       * `totp`: the body carries the RFC 6238 code of the actor at step `floor(time / 30) + offset`.
+       * `totp`: the body carries the RFC 6238 code of the actor at step `floor(time / 30) + offset`, or, with `uri`, the marker `TOTP` that the runner replaces with the code of a server-generated secret (D155).
        */
       type: "totp";
       /**
        * Offset in 30-second steps from the step time, -10 to 10.
        */
       offset: number;
+      uri?: Name14;
     }
   | {
       /**
@@ -1234,6 +1235,10 @@ export type CaseFactor =
        */
       type: "wrong";
     };
+/**
+ * Column, field, filter or attribute name.
+ */
+export type Name14 = string;
 /**
  * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain. `cspStrict` cases are D133 vectors of the strict Content-Security-Policy rule. `cookieStrict` cases are D135 vectors of the strict `Set-Cookie` rule. `cookieRememberDevice` cases are D138 vectors of the remember-device cookie rule.
  */
@@ -1317,7 +1322,7 @@ export type SearchCase = CaseHead & {
   seed: RelativeFile;
   input: RelativeFile;
   actors?: RelativeFile;
-  actor?: Name14;
+  actor?: Name15;
   spec: SearchSpec1;
   /**
    * The table request URL with its search query.
@@ -1339,7 +1344,7 @@ export type RelativeFile = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name14 = string;
+export type Name15 = string;
 /**
  * Search declaration of a table or async select (§8.14). The built-in driver is plain SQL in the same SELECT as scope and filters, and the matching rules below (tokens, LIKE, escaping, case) are its rules; with `driver: "engine"` (D124) matching and rank are the engine's while term cleaning stays the server's; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
  */

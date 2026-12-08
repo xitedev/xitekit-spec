@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0-alpha.17] - 2026-12-08
+
+Two-factor setup with the server-generated secret (XIT-313, SEC-5 part 3). Minor, additive (request `factor.uri`, `check:cases` rules, a new required case).
+
+- **D155:** a `totp` factor may name `uri`, a captured `/setup/otpauthUri`; the step writes the code as `TOTP` and the runner computes it from that secret. `check:cases` models the pending and confirmed setups: confirm `200` with recovery codes, `409` without a live setup (none, expired, from before the latest sign-in) or after its cap, `429` under the per-actor lock, codes of other setups wrong, the confirm's time step refused at the challenge, refused `enable` and `disable` changing nothing, a remembered device refused after `disable` and re-enabling. New required case `access/two-factor-setup`. Narrows the two-factor setup rows of `docs/security.md` §9 to what stays unchecked.
+
+### Behaviour to adopt
+
+- Runners (xitekit-rs): replace the `TOTP` marker of a `factor` with `uri` by the RFC 6238 code of the captured URI's secret (algorithm, digits, 30-second steps) at the step time; fail the step when the name was never captured, the URI's secret differs from `/setup/secret` or is not base32, or the URI names a period other than 30 or an unknown algorithm.
+- Backends (xitekit-rs): count wrong confirm codes toward the per-actor throttle and the setup's own cap, end a pending setup at the next sign-in and after its lifetime, accept only the live pending setup's codes on `confirm` and only the confirmed secret's at the challenge, store the confirm's time step as the last accepted one, change nothing on a refused `enable` or `disable`, revoke remembered devices on `confirm` and `disable`; pass `access/two-factor-setup`.
+
 ## [0.8.0-alpha.16] - 2026-12-08
 
 Upload caps and list values (XIT-312, SEC-4 part 9). Minor, additive (case-input file field keys and form `twin`, `check:cases` rules, a grown required case).

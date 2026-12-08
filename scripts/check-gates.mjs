@@ -3817,5 +3817,95 @@ mustFail("D153: a new login session after an access change", "cases", [`${BEC("c
   request.steps.find((s) => s.id === "child-save-moved").restart = true;
 }), "step child-save-moved: no restart after an access change");
 
+// D155: a setup with the server-generated secret, whose codes the runner computes from the captured URI.
+const TS = "fixtures/access/two-factor-setup/";
+const tsStep = (protocol, id) => protocol.steps.find((s) => s.id === id);
+const tsAnswer = (id, edit) => () => editJson(`${TS}expected.member.protocol.json`, (protocol) => edit(tsStep(protocol, id), protocol));
+const tsDrop = (ids) => () => {
+  editJson(`${TS}request.json`, (request) => {
+    request.steps = request.steps.filter((s) => !ids.includes(s.id));
+  });
+  editJson(`${TS}expected.member.protocol.json`, (protocol) => {
+    protocol.steps = protocol.steps.filter((s) => !ids.includes(s.id));
+  });
+};
+const TSP = [`${TS}expected.member.protocol.json`];
+const TSB = [`${TS}request.json`, `${TS}expected.member.protocol.json`];
+mustFail("D155: a confirm with the pending setup's code refused", "cases", TSP, tsAnswer("confirm-d", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "confirm-other-setup"), id: "confirm-d" })), "step confirm-d: a confirm with a code of the pending secret answers 200");
+mustFail("D155: a confirm with another setup's code accepted", "cases", TSP, tsAnswer("confirm-other-setup", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "confirm-d"), id: "confirm-other-setup" })), "step confirm-other-setup: a confirm code that does not match the pending secret answers 422");
+mustFail("D155: a valid code after the setup's cap accepted", "cases", TSP, tsAnswer("confirm-a-capped", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "confirm-d"), id: "confirm-a-capped" })), "step confirm-a-capped: confirm without a live pending setup answers 409");
+mustFail("D155: a valid code under the lock accepted", "cases", TSP, tsAnswer("confirm-c-throttled", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "confirm-d"), id: "confirm-c-throttled" })), "step confirm-c-throttled: a throttled confirm answers 429");
+mustFail("D155: a refused enable issued a setup", "cases", TSP, tsAnswer("confirm-after-refused-enable", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "confirm-other-setup"), id: "confirm-after-refused-enable" })), "step confirm-after-refused-enable: confirm without a live pending setup answers 409");
+mustFail("D155: a code of a never-confirmed setup signs in", "cases", TSP, tsAnswer("challenge-other-setup", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "challenge-setup-secret"), id: "challenge-other-setup" })), "step challenge-other-setup: a wrong, reused or out-of-window code answers 422 under code");
+mustFail("D155: a refused disable turned two-factor off", "cases", TSP, tsAnswer("login-after-setup", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "login"), id: "login-after-setup" })), "step login-after-setup: a correct password of an actor with two-factor opens the challenge");
+mustFail("D155: a remembered device skips the challenge after re-enabling", "cases", TSP, tsAnswer("login-after-reenable", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "login"), id: "login-after-reenable" })), "step login-after-reenable: a correct password of an actor with two-factor opens the challenge");
+mustFail("D155: a challenge after disable", "cases", TSP, tsAnswer("login-after-disable", (s, protocol) => Object.assign(s, { ...tsStep(protocol, "login-after-setup"), id: "login-after-disable" })), "step login-after-disable: a correct password of an actor without two-factor signs in");
+mustFail("D155: a uri code written as digits", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  request.steps.find((s) => s.id === "confirm-d").body.values.code = "123456";
+}), "step confirm-d: a totp factor with uri writes values.code as the marker \"TOTP\"");
+mustFail("D155: a uri code out of the window", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  request.steps.find((s) => s.id === "confirm-d").factor.offset = 3;
+}), "step confirm-d: a totp factor with uri has an offset of -1 to 1");
+mustFail("D155: a uri never captured from an enable", "cases", TSB, () => {
+  editJson(`${TS}request.json`, (request) => {
+    request.vars.uriZ = request.vars.uriA;
+    request.steps.find((s) => s.id === "confirm-other-setup").factor.uri = "uriZ";
+  });
+}, "step confirm-other-setup: factor.uri uriZ is captured from /setup/otpauthUri of an earlier enable answer");
+mustFail("D155: the setup case without the lock", "cases", TSB, tsDrop(["confirm-c-throttled"]), "missing [\"throttled-valid-code\"]");
+mustFail("D155: the setup case without re-enabling", "cases", TSB, tsDrop(["enable-e", "confirm-e", "login-after-reenable", "challenge-disabled-secret", "challenge-reenabled", "home-after-reenable"]), "missing [\"re-enabled\"");
+mustFail("D155: the setup case with a provisioned secret", "cases", [`${TS}actor.json`], () => editJson(`${TS}actor.json`, (actors) => {
+  actors.member.twoFactor = { recoveryCodes: ["q4w8e-r2t6y", "a3s7d-f9g2h", "z5x1c-v7b3n", "m6k2j-h8g4f", "p9o3i-u5y7t", "l2k6j-h4g8d", "c7v3b-n9m1q", "w4e8r-t2y6u"], secret: "KRUGS4ZANFZSAYJAON4W45DIMV2GSYZA" };
+}), "the setup case runs an actor without a provisioned twoFactor");
+mustFail("D155: two-factor-setup directory deleted", "cases", ["fixtures/access/two-factor-setup"], () => {
+  rmSync(at("fixtures/access/two-factor-setup"), { recursive: true });
+}, "required access case is missing");
+
+const tsAccept = (id, from) => tsAnswer(id, (s, protocol) => Object.assign(s, { ...tsStep(protocol, from), id }));
+mustFail("D155: a setup of an earlier login session confirmed", "cases", TSP, tsAccept("confirm-other-session", "confirm-d"), "step confirm-other-session: confirm without a live pending setup answers 409");
+mustFail("D155: a setup past its lifetime confirmed", "cases", TSP, tsAccept("confirm-expired", "confirm-d"), "step confirm-expired: confirm without a live pending setup answers 409");
+mustFail("D155: the confirm's time step accepted at the challenge", "cases", TSP, tsAccept("challenge-replayed-step", "challenge-setup-secret"), "step challenge-replayed-step: a wrong, reused or out-of-window code answers 422 under code");
+mustFail("D155: a code of the disabled setup signs in", "cases", TSP, tsAccept("challenge-disabled-secret", "challenge-reenabled"), "step challenge-disabled-secret: a wrong, reused or out-of-window code answers 422 under code");
+mustFail("D155: the setup case without a refused enable keeping the setup", "cases", TSB, tsDrop(["enable-wrong-password-again"]), "missing [\"refused-enable-kept-setup\"]");
+mustFail("D155: the setup case without a refused disable", "cases", TSB, tsDrop(["disable-wrong-password"]), "missing [\"refused-disable-kept\"]");
+mustFail("D155: the setup case without the device skipping the challenge", "cases", TSB, tsDrop(["login-device-skips", "home-device-skips"]), "the setup case shows the remembered device skipping the challenge before disable");
+mustFail("D155: the other setup's code from an expired setup only", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  request.steps.find((s) => s.id === "confirm-other-setup").factor.uri = "uriC";
+}), "missing [\"confirm-other-setup\"]");
+mustFail("D155: the device not remembered on the setup secret's challenge", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  request.steps.find((s) => s.id === "challenge-setup-secret").body.values.remember_device = false;
+}), "step challenge-setup-secret: a valid code without remember_device pins rememberDevice \"none\"");
+mustFail("D155: recovery codes without no-store", "cases", TSP, tsAnswer("confirm-d", (s) => {
+  delete s.headers;
+}), "step confirm-d: a two-factor answer (200) expects Cache-Control: no-store");
+mustFail("D155: one capture name for two setups", "cases", TSP, tsAnswer("enable-c2", (s) => {
+  s.capture = { uriC: "/setup/otpauthUri" };
+}), "uriC is captured from an earlier enable already");
+
+mustFail("D155: a replay of another step than the confirm's", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  request.steps.find((s) => s.id === "challenge-replayed-step").factor.offset = -1;
+}), "missing [\"challenge-replayed-step\"");
+mustFail("D155: a replay with a code of another setup", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  request.steps.find((s) => s.id === "challenge-replayed-step").factor.uri = "uriC";
+}), "missing [\"challenge-replayed-step\"");
+mustFail("D155: a setup of an earlier login session that also expired", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  const steps = request.steps;
+  steps.splice(steps.findIndex((s) => s.id === "enable-g") + 1, 0, { ...steps.find((s) => s.id === "home-third-session"), id: "home-before-wait", at: 1240 });
+  delete steps.find((s) => s.id === "home-before-wait").at;
+  steps.find((s) => s.id === "login-third-session").at = 1240;
+}), "missing [\"setup-other-session\"");
+mustFail("D155: the revoked device past its lifetime", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  for (const id of ["login-after-reenable", "challenge-disabled-secret", "challenge-reenabled"]) request.steps.find((s) => s.id === id).at = 1300 + 86400 + 60;
+}), "revoked by disable or the next confirm");
+mustFail("D155: a uri not declared in vars", "cases", [`${TS}request.json`], () => editJson(`${TS}request.json`, (request) => {
+  delete request.vars.uriD;
+}), "uriD");
+mustFail("D155: a confirm without a live setup under the lock", "cases", TSB, () => {
+  tsDrop(["enable-c"])();
+  editJson(`${TS}request.json`, (request) => {
+    request.steps.find((s) => s.id === "confirm-c-throttled").factor.uri = "uriA";
+  });
+}, "a confirm without a live setup while the actor is locked");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

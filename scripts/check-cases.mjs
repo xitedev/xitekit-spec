@@ -52,6 +52,7 @@ const REQUIRED_ACCESS_CASES = [
   "two-factor-no-bypass",
   "two-factor-settings-actions",
   "two-factor-remember-device",
+  "two-factor-setup",
   "two-factor-throttle",
   "upload-token",
 ];
@@ -3479,6 +3480,10 @@ function lintVars(where, request, actorName, protocol, files, manifest) {
         used.set(name, Math.max(used.get(name) ?? i, i));
       }
     }
+    if (step.factor?.uri !== undefined) {
+      if (!Object.hasOwn(vars, step.factor.uri)) fail(where, `step ${step.id}: factor.uri ${step.factor.uri} is not declared in vars (D155)`);
+      used.set(step.factor.uri, Math.max(used.get(step.factor.uri) ?? i, i));
+    }
     const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(step.url);
     if (whole && Object.hasOwn(vars, whole[1]) && (!vars[whole[1]].startsWith("/") || vars[whole[1]].startsWith("//") || pathOf(vars[whole[1]]).startsWith("/_xk/"))) fail(where, `step ${step.id}: a whole-URL placeholder stands for a local link outside /_xk/ (D126)`);
   });
@@ -4001,6 +4006,11 @@ function factorProblem(step, value, actor, time) {
   const factor = step.factor;
   const twoFactor = actor.twoFactor;
   if (!factor) return "submits a second-factor code without `factor`";
+  // D155: the secret is the server's, so the runner computes the code in place of the marker.
+  if (factor.uri !== undefined) {
+    if (value !== "TOTP") return `a totp factor with uri writes values.code as the marker "TOTP", is ${JSON.stringify(value)} (D155)`;
+    return Math.abs(factor.offset) > 1 ? "a totp factor with uri has an offset of -1 to 1, so no out-of-window code can collide with an in-window one (D155)" : undefined;
+  }
   if (!twoFactor) return factor.type === "wrong" ? undefined : "declares a totp or recovery `factor`, but the actor has no twoFactor secret";
   const now = Math.floor(time / 30);
   if (factor.type === "totp") {
@@ -4577,6 +4587,27 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   let resetToken = actor.resetToken;
   let enrolled = Boolean(actor.twoFactor);
   let lastStep = actor.twoFactor?.lastStep ?? -1;
+  // D155: the capture name of the confirmed server-generated setup; null while the factor is actor.json's.
+  let enrolledUri = null;
+  // D155: every captured setup: when and in which login session it was issued, and whether its cap ended it.
+  const setupUris = new Map();
+  let loginSession = 0;
+  // The time step a successful confirm used, until a challenge accepts a code.
+  let confirmStep = null;
+  const setupLive = (step, uri, time) => {
+    const setup = setupUris.get(uri);
+    if (setup === undefined) return false;
+    if (time - setup.issued === auth.lifetimeSeconds) ambiguous(step, `a setup exactly ${auth.lifetimeSeconds} s old`);
+    return time - setup.issued < auth.lifetimeSeconds;
+  };
+  const everEnrolled = new Set();
+  const setupSeen = new Set();
+  let cappedUri = null;
+  // D155: the setup the last pending one ended as, other than by its cap: its login session or its lifetime.
+  let setupEnded = null;
+  let refusedEnable = false;
+  let refusedDisable = false;
+  let enrolledAgain = false;
   const usedRecovery = new Set();
   let recoveryReplaced = false;
   let credentials = 0;
@@ -4639,6 +4670,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       return ok;
     }
     const accepted = Math.floor(time / 30) + factor.offset;
+    if ((factor.uri ?? null) !== enrolledUri) return false;
     const ok = field === "code" && Math.abs(factor.offset) <= 1 && accepted > lastStep;
     if (ok) lastStep = accepted;
     return ok;
@@ -4654,7 +4686,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       signedIn = rememberCookie;
       actorChanged = signedIn;
       challenge = null;
+      if (pendingSetup?.uri !== undefined) setupEnded = { uri: pendingSetup.uri, why: time - pendingSetup.issued < auth.lifetimeSeconds ? "session" : "lifetime" };
       pendingSetup = null;
+      loginSession += 1;
+      refusedEnable = false;
+      cappedUri = null;
     }
     if (!answer) return;
     const path = pathOf(step.url);
@@ -4688,6 +4724,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (codeSubmit && filled.length === 0) fail(where, `step ${step.id}: submits no code; D76 leaves how such a submit counts open, so cases do not send it (D91)`);
     const field = filled[0] ?? "code";
     if (filled.length === 1) checkFactor(step, values[field], time);
+    if (step.factor?.uri !== undefined && !setupUris.has(step.factor.uri)) fail(where, `step ${step.id}: factor.uri ${step.factor.uri} is captured from /setup/otpauthUri of an earlier enable answer (D155)`);
 
     if (step.method === "POST" && path === auth.login.endpoint) {
       const correct = sameAccount(values) && values.password === password;
@@ -4707,14 +4744,21 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         lastSignIn = { id: step.id, kind: "device" };
         rememberCookie = values.remember === true;
         if (device.restarted) deviceSeen.add("skipped");
+        device.skipped = true;
         const ok = inertia ? redirectsTo(step, answer, auth.home) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.home;
         expect(step, ok, `a correct password with a valid remember-device token skips only the challenge: ${inertia ? `303 to ${auth.home}` : `200 with redirect ${auth.home}`} (D76 item 5, D138)`);
       } else if (enrolled) {
-        if (remembers && device !== null) deviceSeen.add(device.revoked ?? "expired");
+        if (remembers && device !== null) {
+          // D155: a disable revocation counts only for a device that skipped the challenge and is still inside its lifetime.
+          const proven = device.revoked !== "revoked-disable" || (device.skipped === true && time - device.issued < remembers.maxDays * 86400);
+          deviceSeen.add(proven ? device.revoked ?? "expired" : "revoked-unproven");
+        }
+        if (refusedDisable) setupSeen.add("refused-disable-kept");
         openChallenge(time, values.remember === true);
         const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.challenge.url;
         expect(step, ok, `a correct password of an actor with two-factor opens the challenge: ${inertia ? `303 to ${auth.challenge.url}` : `200 ${AUTH_RESPONSE} with redirect ${auth.challenge.url}`}, whether or not the actor is throttled (D76 item 2)`);
       } else {
+        if (enrolledAgain) setupSeen.add("no-challenge-after-disable");
         signedIn = true;
         actorChanged = true;
         lastSignIn = { id: step.id, kind: "password" };
@@ -4759,8 +4803,17 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         }
         return;
       }
-      if (verify(step, field, time)) {
+      const valid = verify(step, field, time);
+      if (step.factor?.uri !== undefined) {
+        const uri = step.factor.uri;
+        const replay = !valid && uri === enrolledUri && field === "code" && Math.floor(time / 30) + step.factor.offset === confirmStep;
+        if (valid) setupSeen.add("challenge-setup-secret");
+        else if (replay) setupSeen.add("challenge-replayed-step");
+        else if (uri !== enrolledUri) setupSeen.add(everEnrolled.has(uri) ? "challenge-disabled-secret" : "challenge-other-setup");
+      }
+      if (valid) {
         rotates(step, answer, "a valid code");
+        confirmStep = null;
         lastSuccess = time;
         signedIn = true;
         actorChanged = true;
@@ -4826,31 +4879,79 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       }
       if (action === "confirm") {
         if (pendingSetup !== null && time - pendingSetup.issued === auth.lifetimeSeconds) ambiguous(step, `a pending setup exactly ${auth.lifetimeSeconds} s old`);
-        if (pendingSetup !== null && time - pendingSetup.issued > auth.lifetimeSeconds) pendingSetup = null;
+        if (pendingSetup !== null && time - pendingSetup.issued > auth.lifetimeSeconds) {
+          if (pendingSetup.uri !== undefined) setupEnded = { uri: pendingSetup.uri, why: "lifetime" };
+          pendingSetup = null;
+        }
         if (pendingSetup === null) {
+          if (throttled(step, time)) ambiguous(step, "a confirm without a live setup while the actor is locked (409 or 429)");
           expect(step, answer.status === 409, "confirm without a live pending setup answers 409 (D76 item 3)");
+          const uri = step.factor?.uri;
+          if (uri !== undefined && uri === cappedUri && setupLive(step, uri, time)) setupSeen.add("capped-valid-code");
+          if (uri !== undefined && uri === setupEnded?.uri && (setupEnded.why === "lifetime" || setupLive(step, uri, time))) setupSeen.add(setupEnded.why === "session" ? "setup-other-session" : "setup-expired");
+          if (refusedEnable) setupSeen.add("refused-enable-no-setup");
         } else if (throttled(step, time)) {
           expect(step, answer.status === 429, "a throttled confirm answers 429 (D76 item 2)");
+          if (step.factor?.uri !== undefined && step.factor.uri === pendingSetup.uri) setupSeen.add("throttled-valid-code");
+        } else if (step.factor?.uri !== undefined && step.factor.uri === pendingSetup.uri && field === "code") {
+          // D155: the runner computed the code from the pending setup's own secret.
+          expect(step, answer.status === 200 && answer.schema === TWO_FACTOR_RESPONSE && answer.body?.recoveryCodes !== undefined && (answer.ignore ?? []).includes("/recoveryCodes") && expectedHeader(answer, "Cache-Control") === "no-store", `a confirm with a code of the pending secret answers 200 ${TWO_FACTOR_RESPONSE} with recoveryCodes (ignored) and Cache-Control: no-store, and turns two-factor on (D76 item 3, D155)`);
+          enrolled = true;
+          enrolledUri = pendingSetup.uri;
+          everEnrolled.add(enrolledUri);
+          // D76 item 3: a new confirm revokes remembered devices too; the first cause stays recorded.
+          if (device && !device.revoked) device.revoked = "revoked-confirm";
+          lastStep = Math.floor(time / 30) + step.factor.offset;
+          confirmStep = lastStep;
+          recoveryReplaced = true;
+          if (pendingSetup.survived) setupSeen.add("refused-enable-kept-setup");
+          setupSeen.add(enrolledAgain ? "re-enabled" : "confirmed");
+          pendingSetup = null;
         } else {
-          // The pending secret is the server's, so a case can only send a code it cannot match.
-          if (step.factor?.type !== "wrong") fail(where, `step ${step.id}: a confirm code in a case is always \`factor: {type: "wrong"}\` (the pending secret is generated by the server)`);
+          // A setup replaced in this login session, uncapped and inside its lifetime, so replacement is the only cause.
+          const other = setupUris.get(step.factor?.uri);
+          if (other !== undefined && step.factor.uri !== pendingSetup.uri && field === "code" && other.session === loginSession && !other.capped && setupLive(step, step.factor.uri, time)) setupSeen.add("confirm-other-setup");
+          if (step.factor?.uri === undefined && step.factor?.type !== "wrong") fail(where, `step ${step.id}: a confirm code is \`factor: {type: "wrong"}\` or a totp with uri of a captured setup (D155)`);
           failures.push(time);
           pendingSetup.failures += 1;
-          if (pendingSetup.failures >= auth.maxAttempts) pendingSetup = null;
+          if (pendingSetup.failures >= auth.maxAttempts) {
+            cappedUri = pendingSetup.uri ?? null;
+            if (cappedUri !== null) setupUris.get(cappedUri).capped = true;
+            pendingSetup = null;
+          }
           expect(step, answer.status === 422 && answer.body?.errors?.code !== undefined, "a confirm code that does not match the pending secret answers 422 under code and counts toward the per-actor throttle (D76 item 3)");
         }
         return;
       }
       if (values.current_password !== password) {
         expect(step, answer.status === 422 && answer.body?.errors?.current_password !== undefined, `${action} re-authenticates: a wrong current_password answers 422 under current_password (D76 item 3)`);
+        // D155: a refused action changes nothing: no setup issued or replaced, two-factor stays on.
+        if (action === "enable") {
+          refusedEnable = pendingSetup === null;
+          if (pendingSetup !== null) pendingSetup.survived = true;
+        }
+        if (action === "disable") refusedDisable = true;
         return;
       }
+      refusedEnable = false;
       const shape = { enable: "setup", "recovery-codes": "recoveryCodes", disable: "status" }[action];
       expect(step, answer.status === 200 && answer.schema === TWO_FACTOR_RESPONSE && answer.body?.[shape] !== undefined, `${action} answers 200 ${TWO_FACTOR_RESPONSE} with ${shape} (D76 item 3)`);
-      if (action === "enable") pendingSetup = { issued: time, failures: 0 };
-      if (action !== "enable" && device) device.revoked = `revoked-${action}`;
+      if (action === "enable") {
+        const uri = Object.entries(answer.capture ?? {}).find(([, from]) => from === "/setup/otpauthUri")?.[0];
+        if (uri !== undefined && setupUris.has(uri)) fail(where, `step ${step.id}: ${uri} is captured from an earlier enable already; each setup gets a name of its own (D155)`);
+        if (uri !== undefined) setupUris.set(uri, { issued: time, session: loginSession, capped: false });
+        pendingSetup = { issued: time, failures: 0, uri };
+        cappedUri = null;
+      }
+      if (action !== "enable" && device && !device.revoked) device.revoked = `revoked-${action}`;
       if (action === "recovery-codes") recoveryReplaced = true;
-      if (action === "disable") enrolled = false;
+      if (action === "disable") {
+        enrolled = false;
+        enrolledUri = null;
+        enrolledAgain = true;
+        refusedDisable = false;
+        setupSeen.add("disabled");
+      }
       return;
     }
 
@@ -4881,6 +4982,14 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     }
   });
   if (actorChanged) fail(where, `the last sign-in has no page visit after it; the case visits a page after every sign-in so clearHistory is pinned (D135)`);
+  if (manifest.id === "access/two-factor-setup") {
+    if (actor.twoFactor) fail(where, "the setup case runs an actor without a provisioned twoFactor, so every factor is the server's (D155)");
+    const need = ["refused-enable-no-setup", "capped-valid-code", "throttled-valid-code", "setup-other-session", "setup-expired", "refused-enable-kept-setup", "confirmed", "confirm-other-setup", "refused-disable-kept", "challenge-replayed-step", "challenge-other-setup", "challenge-setup-secret", "disabled", "no-challenge-after-disable", "re-enabled", "challenge-disabled-secret"];
+    const missing = need.filter((k) => !setupSeen.has(k));
+    if (missing.length > 0) fail(where, `the setup case pins every outcome; missing ${JSON.stringify(missing)} (D155)`);
+    if (!deviceSeen.has("skipped")) fail(where, "the setup case shows the remembered device skipping the challenge before disable, as the positive control (D138, D155)");
+    if (!deviceSeen.has("revoked-disable")) fail(where, "the setup case shows a remember-device token that skipped the challenge, then revoked by disable or the next confirm and still refused after two-factor is enabled again, inside its lifetime (D138, D155)");
+  }
   if (manifest.id === "access/two-factor-remember-device") {
     if (!remembers) fail(where, "the remember-device case declares auth.rememberDevice (D138)");
     const missing = ["issued", "refused", "skipped", "wrong-password", "revoked-reset", "revoked-recovery-codes", "expired", "recovery", "plain"].filter((k) => !deviceSeen.has(k));
