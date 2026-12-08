@@ -1,6 +1,6 @@
 # xitekit-spec
 
-> Language-neutral contract of xitekit, a toolkit for server-driven admin and client-cabinet UIs (tables, forms, dashboards, detail pages, auth). It holds JSON Schemas, conformance fixtures and access cases, shared dictionaries, and the decisions behind them. There is no runtime code. Status: alpha, pre-1.0.
+> Language-neutral contract of xitekit, a toolkit for server-driven admin and client-cabinet UIs (tables, forms, dashboards, detail pages, auth). It holds JSON Schemas, conformance fixtures and access cases, shared dictionaries, and the decisions behind them. There is no runtime code. Status: stable, 1.x.
 
 ## Start here
 
@@ -34,5 +34,5 @@
 ## Plans
 
 - [docs/backlog.md](docs/backlog.md): planned work as task briefs
-- [docs/v1-readiness.md](docs/v1-readiness.md): what 1.0 still needs
+- [docs/v1-readiness.md](docs/v1-readiness.md): the 1.0 readiness checklist (done at 1.0.0)
 - [CHANGELOG.md](CHANGELOG.md): release notes

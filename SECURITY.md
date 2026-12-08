@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Before 1.0 only `main` is supported. After 1.0, the latest 1.x release is supported.
+The latest 1.x release (`SPEC_VERSION` on `main`) is supported.
 
 ## Reporting a vulnerability
 

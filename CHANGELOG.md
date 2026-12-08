@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.0] - 2026-12-08
+
+The first stable release (D118: the first version without a suffix). The content is `0.8.0-alpha.24`: no schema change and no validation or expected-output change, only the version in `SPEC_VERSION`, `package.json` and every schema `$id`, and one corrected case description (`access/dashboard-widgets` now says `no-store`, as D167 requires). From here on `docs/versioning.md` holds for 1.x: a change that rejects previously valid JSON, or a required case that adds a new requirement, is a major; new keys, schemas and required cases for existing rules are minors with `### Behaviour to adopt`.
+
+The 1.0 gate (`docs/v1-readiness.md`): every required access case is consistent here (`check:cases`) and passes against the reference backend xitekit-rs (7fe6da0), and the renderer tests pass in xitekit-vue (110c9f0), both at `0.8.0-alpha.24`, whose cases and schemas 1.0.0 carries unchanged, so those runs stand for 1.0.0. xitekit-php conforms to 1.x later by running the same cases.
+
 ## [0.8.0-alpha.24] - 2026-12-08
 
 The frozen 1.0 set of `docs/security.md` §9 (XIT-312, SEC-4 parts 14 to 19). Minor, additive (case DSL: `case-input` `signOut`, `detail.blocks`, `formField.child` `options`/`generate`/`upload`/`edit`/`sibling`/`nested`, `media` in table and detail cases; `case-request` method `HEAD`, `jarFrom` and `anonymous` widened; `case-protocol` `statusIn` on one step kind; `check:cases` rules; required cases grown and four new ones).

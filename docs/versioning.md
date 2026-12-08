@@ -16,9 +16,9 @@ This document is the versioning source of truth. For the 0.x line it **replaces*
 
 A breaking schema change is always a major bump once the spec is at 1.0.0 or later. Before 1.0.0, the same change is a minor bump plus an explicit mark in `CHANGELOG.md` (a `### Breaking` section, or a `**BREAKING**` prefix on the entry). That mark is mandatory: a pre-1.0 minor bump without it is incomplete.
 
-## Pre-release
+## Pre-release history (closed at 1.0.0)
 
-While `SPEC_VERSION` carries a pre-release label (currently `0.8.0-alpha.24`):
+While `SPEC_VERSION` carried a pre-release label (the last was `0.8.0-alpha.24`; `1.0.0` is the first release without one), these rules applied:
 
 - Patch stays on the same triple: `0.1.0-alpha.(N+1)`.
 - Backward-compatible additions may stay on that patch sequence, or start a new minor pre-release (`0.2.0-alpha.0`) if a new triple is wanted.

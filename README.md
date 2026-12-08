@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: alpha, pre-1.0 (`SPEC_VERSION` is `0.8.0-alpha.24`). The specification may still change; `docs/v1-readiness.md` lists what 1.0 still needs. See `CONTRIBUTING.md` and `SECURITY.md`.
+Status: stable, 1.x (`SPEC_VERSION` is `1.0.0`). Within 1.x no change rejects previously valid JSON; new keys and schemas, and required cases for rules already in `docs/security.md` or a decision, arrive as minor releases with `### Behaviour to adopt`; a required case that adds a new requirement is a major (`docs/versioning.md`), and a backend conforms to 1.N when it passes every required case whose `since` is at most 1.N. See `CONTRIBUTING.md` and `SECURITY.md`.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 

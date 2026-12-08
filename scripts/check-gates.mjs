@@ -3492,18 +3492,24 @@ mustFail("D116: a since later than the spec version", "cases", ["SPEC_VERSION", 
 mustFail("D116: a since on a patch", "schema", ["fixtures/access/scoping/case.json"], () => editJson("fixtures/access/scoping/case.json", (manifest) => {
   manifest.since = "1.0.1";
 }), "expected valid, but failed: access/scoping/case.json");
-mustFail("D116: a later since before 1.0", "cases", ["fixtures/access/scoping/case.json"], () => editJson("fixtures/access/scoping/case.json", (manifest) => {
-  manifest.since = "1.1.0";
-}), "every case required now is the 1.0.0 baseline (D116)");
+mustFail("D116: a later since before 1.0", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json"], () => {
+  writeFileSync(at("SPEC_VERSION"), "0.8.0-alpha.24\n");
+  editJson("fixtures/access/scoping/case.json", (manifest) => {
+    manifest.since = "1.1.0";
+  });
+}, "every case required now is the 1.0.0 baseline (D116)");
 mustFail("D116: a malformed since after 1.0", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json"], () => {
   writeFileSync(at("SPEC_VERSION"), "1.0.0\n");
   editJson("fixtures/access/scoping/case.json", (manifest) => {
     manifest.since = "1.0";
   });
 }, "is not a 1.x minor version (D116)");
-mustPass("D116: a missing since before 1.0 only warns", "cases", ["fixtures/access/scoping/case.json"], () => editJson("fixtures/access/scoping/case.json", (manifest) => {
-  delete manifest.since;
-}));
+mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json"], () => {
+  writeFileSync(at("SPEC_VERSION"), "0.8.0-alpha.24\n");
+  editJson("fixtures/access/scoping/case.json", (manifest) => {
+    delete manifest.since;
+  });
+});
 mustFail("D116: a malformed since", "schema", ["fixtures/access/scoping/case.json"], () => editJson("fixtures/access/scoping/case.json", (manifest) => {
   manifest.since = "1.0";
 }), "expected valid, but failed: access/scoping/case.json");

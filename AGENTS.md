@@ -15,7 +15,7 @@ The language-neutral contract of xitekit, a toolkit for server-driven admin and 
 
 It has no runtime code. Packages pin a released `SPEC_VERSION` and vendor the fixtures.
 
-Status: alpha, pre-1.0. Every change to `schema/` or `fixtures/` after a pushed version needs a new pre-release version (D118: a published `$id` never changes meaning).
+Status: stable, 1.x (`1.0.0` and later, semver per `docs/versioning.md`). Every change to `schema/` or `fixtures/` after a pushed version needs a new version (D118: a published `$id` never changes meaning).
 
 ## Map
 
@@ -62,7 +62,7 @@ Each check is explained, with the meaning of its failures, in `docs/agents/comma
   - "Behaviour to adopt".
 
   One decision or open question per change. Never renumber decisions or the sections of `docs/02-schema-contract.md`: schemas, cases and other repositories cite them.
-- **Version and changelog.** A change under `schema/`, `fixtures/`, `i18n/`, `types/` or `SPEC_VERSION` needs a `CHANGELOG.md` entry and a new pre-release version (see "Version bump").
+- **Version and changelog.** A change under `schema/`, `fixtures/`, `i18n/`, `types/` or `SPEC_VERSION` needs a `CHANGELOG.md` entry and a new version: patch, minor or major per `docs/versioning.md` (see "Version bump").
 - **Security.**
   - Every new security rule gets a required access case or an explicit review-only entry in `docs/security.md`.
   - Every new checker gets a negative gate in `scripts/check-gates.mjs` (see `docs/agents/security-checklist.md`).
@@ -85,8 +85,8 @@ Each check is explained, with the meaning of its failures, in `docs/agents/comma
 Do the bump after the schema and fixture edits and before generating files, because it rewrites every schema `$id`:
 
 ```sh
-old=$(cat SPEC_VERSION); new="${old%.*}.$(( ${old##*.} + 1 ))"
-sed -i "s/$(printf '%s' "$old" | sed 's/\./\\./g')/$new/g" SPEC_VERSION package.json package-lock.json schema/*.json README.md docs/versioning.md
+old=$(cat SPEC_VERSION); new=1.1.0   # the target version: patch, minor or major per docs/versioning.md
+sed -i "s/$(printf '%s' "$old" | sed 's/\./\\./g')/$new/g" SPEC_VERSION package.json package-lock.json schema/*.json README.md
 npm run gen:types && npm run fix:canonical && npm run gen:agents
 ```
 
