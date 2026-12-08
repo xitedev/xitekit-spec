@@ -1865,6 +1865,26 @@ mustFail("D81: a field without a generator answered", "cases", [`${GS}expected.a
 mustFail("D81: the case loses its generators", "cases", [`${GS}input.json`], () => editJson(`${GS}input.json`, (input) => {
   for (const field of input.form.fields) delete field.generator;
 }), "declares a form with generator fields");
+const gsStep = (actor, id, change) => editJson(`${GS}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id)));
+const gsFiles = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.editor.protocol.json", "expected.readonly.protocol.json"].map((f) => `${GS}${f}`);
+const gsDrop = (...ids) => { for (const f of gsFiles) editJson(f, (doc) => { doc.steps = doc.steps.filter((s) => !ids.includes(s.id)); }); };
+mustFail("D146: the suffix counts a row outside the scope", "cases", [`${GS}expected.manager.protocol.json`], () => gsStep("manager", "gen-code", (s) => { s.body.value = "alpha-widget-3"; }), "from the stored name");
+mustFail("D146: no suffix for a taken value", "cases", [`${GS}expected.admin.protocol.json`], () => gsStep("admin", "gen-code", (s) => { s.body.value = "forged-name"; }), "from the sent name");
+mustFail("D146: a missing input generates anyway", "cases", [`${GS}expected.admin.protocol.json`], () => gsStep("admin", "gen-code-blank", (s) => { s.status = 200; s.schema = "form.schema.json#/$defs/generateResponse"; s.body = { value: "item" }; s.headers = { "Cache-Control": "no-store" }; }), "the missing input, D81 item 3");
+mustFail("D146: a missing input keyed by the generated field", "cases", [`${GS}expected.admin.protocol.json`], () => gsStep("admin", "gen-code-blank", (s) => { s.body = { errors: { internal_code: ["Code is required."] } }; }), "the missing input");
+mustFail("D146: the case drops its missing input", "cases", gsFiles, () => { for (const f of gsFiles) editJson(f, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "gen-code-blank"); }); }, "422-input");
+mustFail("D146: a hidden row holding the base slug moves it", "cases", [`${GS}expected.manager.protocol.json`], () => gsStep("manager", "gen-code-2", (s) => { s.body.value = "beta-gadget-2"; }), "from the stored name");
+mustFail("D146: the record's own value moves the suffix", "cases", [`${GS}expected.editor.protocol.json`], () => gsStep("editor", "gen-code-self", (s) => { s.body.value = "epsilon-kit-2"; }), "from the sent name");
+mustFail("D146: a sent input suffixed over hidden rows", "cases", [`${GS}expected.editor.protocol.json`], () => gsStep("editor", "gen-code", (s) => { s.body.value = "forged-name-3"; }), "from the sent name");
+mustFail("D146: the case drops its hidden base holder", "cases", gsFiles, () => gsDrop("gen-code-2"), "200-base-hidden");
+mustFail("D146: the case drops its own-value record", "cases", gsFiles, () => gsDrop("gen-code-self"), "200-self");
+mustFail("D146: the case drops its blank calls refused first", "cases", gsFiles, () => gsDrop("gen-blank-out-of-scope", "gen-note-blank"), "blank-refused-first");
+mustFail("D146: a blank call outside the scope answers 422", "cases", [`${GS}expected.manager.protocol.json`], () => gsStep("manager", "gen-blank-out-of-scope", (s) => { s.status = 422; s.schema = "validation-error.schema.json"; s.body = { errors: { name: ["Name is required."] } }; }), "a bare 404");
+mustFail("D146: the case loses its editor", "cases", [`${GS}case.json`, `${GS}expected.editor.protocol.json`], () => {
+  editJson(`${GS}case.json`, (c) => { c.actors = ["admin", "manager", "readonly"]; });
+  rmSync(at(`${GS}expected.editor.protocol.json`));
+}, "sends the generator input");
+mustFail("D146: no hidden row that would bump the suffix", "cases", [`${GS}seed.sql`], () => editText(`${GS}seed.sql`, (t) => t.replace("'alpha-widget-2'", "'alpha-widget-9'")), "200-suffix-scoped");
 mustFail("D81: generate-scope directory deleted", "cases", ["fixtures/access/generate-scope"], () => {
   rmSync(at("fixtures/access/generate-scope"), { recursive: true });
 }, "required access case is missing");

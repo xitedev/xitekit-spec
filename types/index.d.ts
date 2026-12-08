@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.7. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.8. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -5007,11 +5007,15 @@ export interface CaseFormField {
     label: Name;
   };
   /**
-   * D81 server value generator (XIT-251 g): `POST {form.endpoint}/generate/{field}` with `{values, key}` answers `200 {value}` with `Cache-Control: no-store` = `kind` applied to the value of the `from` field the save would use: the sent value when the actor may write `from`, else the stored one (then `from` must be visible and unmasked for that actor; a hidden or masked `from` is not modelled). `400` without `X-Xitekit`, `404` for a key outside the scope or unknown, `403` without `form.save`, `404` for a field the save would not write (hidden, masked, readonly), unknown or without a generator. `slug`: lower case, runs of other than `a-z0-9` become `-`, no leading or trailing `-`. Case forms are edit forms: every generate step sends `key`.
+   * D81 server value generator (XIT-251 g): `POST {form.endpoint}/generate/{field}` with `{values, key}` answers `200 {value}` with `Cache-Control: no-store` = `kind` applied to the value of the `from` field the save would use: the sent value when the actor may write `from`, else the stored one (then `from` must be visible and unmasked for that actor; a hidden or masked `from` is not modelled). `400` without `X-Xitekit`, `404` for a key outside the scope or unknown, `403` without `form.save`, `404` for a field the save would not write (hidden, masked, readonly), unknown or without a generator. A sent `from` that is missing or blank answers `422` with the catalogued required message under `from` (D146). `slug`: lower case, runs of other than `a-z0-9` become `-`, no leading or trailing `-`. Case forms are edit forms: every generate step sends `key`.
    */
   generator?: {
     kind: "slug";
     from: Name;
+    /**
+     * D146: a uniqueness suffix over the field's column: the slug, else `<slug>-2`, `-3` and so on, skipping values held by rows inside the actor's scope other than the record (never by rows the actor cannot see).
+     */
+    unique?: boolean;
   };
   /**
    * D121, D122, D142: the children of a `group` or `repeater` field (case-input form fields, with their own `see` and `update`). The test adapter stores a group child in the resource column `<group>_<child>` and a repeater's rows as JSON text in the column named like the repeater; `effects.db` compares a repeater column as a JSON value.

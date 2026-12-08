@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.8] - 2026-12-08
+
+Generator `422` and uniqueness suffix (XIT-312, SEC-4 part 3). Minor, additive (case-input key, `check:cases` rules, a grown required case).
+
+- **D146:** case-input `generator.unique`; `check:cases` requires a `422` with the catalogued required message under a missing sent input, and a uniqueness suffix counted over rows inside the actor's scope only. `access/generate-scope` pins both. Removes the D81 **Case** row of the `docs/security.md` §9 table (the child-form handle moves to the child-form endpoints row).
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): a generator answers `422` under the missing input; a uniqueness suffix skips only values of rows inside the actor's scope (never the record itself); the test adapter maps `generator.unique` and passes `access/generate-scope`.
+
 ## [0.8.0-alpha.7] - 2026-12-08
 
 Relation lists and single relations in the access cases (XIT-312, SEC-4 part 2). Minor, additive (case-input keys, `check:cases` rules, a grown required case).

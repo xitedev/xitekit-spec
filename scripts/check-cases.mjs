@@ -813,6 +813,7 @@ const validateSeen = new Map();
  * D81 (XIT-251 g): `POST {endpoint}/generate/{name}` is authorized like the save and generates only
  * for a field the save would write; inputs the actor may not write come from the stored record.
  */
+const sentScoped = new Set();
 function lintGenerate(where, dir, input, request, actorName, actor, protocol, manifest) {
   const form = input.form;
   const generated = (form?.fields ?? []).filter((f) => f.generator);
@@ -836,6 +837,7 @@ function lintGenerate(where, dir, input, request, actorName, actor, protocol, ma
   for (const step of request.steps) {
     const path = pathOf(step.url);
     if (step.method !== "POST" || !path.startsWith(prefix)) continue;
+    const blankCall = step.body?.values && Object.keys(step.body.values).length === 0;
     const answer = answers.get(step.id);
     if (!answer) continue;
     if (!step.body || !("key" in step.body)) {
@@ -856,12 +858,14 @@ function lintGenerate(where, dir, input, request, actorName, actor, protocol, ma
     }
     if (!record.inScope) {
       expect(answer.status === 404 && bare, "a bare 404 (record outside the scope or unknown, before the ability)", record.row ? "404-scope" : "404-unknown");
+      if (blankCall && answer.status === 404) seen.add("blank-refused-first");
       continue;
     }
     if (!has(form.save)) {
       expect(answer.status === 403 && bare, `a bare 403 (no ${form.save})`, "403");
       continue;
     }
+    if (blankCall && (!field?.generator || why(field))) seen.add("blank-refused-first");
     if (!field?.generator || why(field)) {
       expect(answer.status === 404 && bare, `a bare 404 (${!field ? "unknown field" : !field.generator ? "no generator" : `a ${why(field)} field the save would not write`}, D81 item 4)`, !field ? "404-unknown-field" : !field.generator ? "404-no-generator" : `404-${why(field)}`);
       continue;
@@ -869,11 +873,31 @@ function lintGenerate(where, dir, input, request, actorName, actor, protocol, ma
     const from = fieldOf(field.generator.from);
     const sent = !why(from);
     const source = sent ? step.body.values?.[from.name] : record.row[from.name];
-    if (typeof source !== "string" || slug(source) === "") {
-      fail(where, `step ${step.id}: the generate oracle needs a non-blank ${sent ? "sent" : "stored"} ${from.name} string (a missing input is a 422, review-only)`);
+    if (sent && (source === undefined || source === null || (typeof source === "string" && source.trim() === ""))) {
+      // D81 item 3, D146: an input the generator needs but did not get is a 422 under that input, as a save would key it.
+      const want = { errors: { [from.name]: [EN["form.validation.required"].replace("{attribute}", () => from.label)] } };
+      expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.ignore === undefined && canonical(answer.body) === canonical(want), `422 ${JSON.stringify(want)} (the missing input, D81 item 3)`, "422-input");
       continue;
     }
-    const want = { value: slug(source) };
+    if (typeof source !== "string" || slug(source) === "") {
+      fail(where, `step ${step.id}: the generate oracle needs a ${sent ? "sent" : "stored"} ${from.name} string with letters or digits`);
+      continue;
+    }
+    // D146: a uniqueness suffix counts only rows inside the actor's scope, the record itself left out (D81 item 4).
+    const suffixed = (rows) => {
+      const taken = new Set(rows.filter((r) => String(r[input.resource.key]) !== String(record.row[input.resource.key])).map((r) => r[field.name]));
+      let value = slug(source);
+      for (let n = 2; taken.has(value); n += 1) value = `${slug(source)}-${n}`;
+      return value;
+    };
+    const want = { value: field.generator.unique ? suffixed(scopedRows(db, input, actor)) : slug(source) };
+    if (field.generator.unique) {
+      const unscoped = suffixed(scopedRows(db, { ...input, scope: undefined }, actor));
+      if (want.value !== slug(source)) seen.add("200-suffix");
+      if (unscoped !== want.value) seen.add(want.value === slug(source) ? "200-base-hidden" : "200-suffix-scoped");
+      if (unscoped !== want.value && sent) sentScoped.add(dir);
+      if (record.row[field.name] === slug(source)) seen.add("200-self");
+    }
     const cache = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
     expect(answer.status === 200 && answer.schema === "form.schema.json#/$defs/generateResponse" && answer.ignore === undefined && canonical(answer.body) === canonical(want) && cache === "no-store", `200 ${JSON.stringify(want)} with Cache-Control: no-store (from the ${sent ? "sent" : "stored"} ${from.name}, D81 items 3, 4)`, sent ? "200-sent" : "200-stored");
   }
@@ -885,11 +909,13 @@ function lintGenerate(where, dir, input, request, actorName, actor, protocol, ma
     need.push("404-unknown-field", "404-no-generator");
     for (const field of generated) {
       if (why(field)) need.push(`404-${why(field)}`);
-      else need.push(why(fieldOf(field.generator.from)) ? "200-stored" : "200-sent");
+      else need.push(why(fieldOf(field.generator.from)) ? "200-stored" : "200-sent", ...(why(fieldOf(field.generator.from)) ? [] : ["422-input"]), ...(field.generator.unique ? ["200-suffix", "200-self", ...(bypass ? [] : ["200-suffix-scoped", "200-base-hidden"])] : []));
     }
   }
+  if (manifest?.id === "access/generate-scope" && !bypass && has(form.save)) need.push("blank-refused-first");
   const missing = [...new Set(need)].filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the generate case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D81)`);
+  if (missing.length > 0) fail(where, `the generate case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D81, D146)`);
+  if (manifest?.id === "access/generate-scope" && actorName === manifest.actors.at(-1) && !sentScoped.has(dir)) fail(where, "an actor without the bypass sends the generator input and meets a suffix a hidden row would have moved (D146)");
 }
 
 const UPLOAD_KINDS = { png: "image/png", text: "text/plain", "svg-script": "image/svg+xml", html: "text/html" };

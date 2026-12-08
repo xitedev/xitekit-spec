@@ -1372,7 +1372,7 @@ The draft table carried `createForm` and `editForm` (§2) before modal commands 
 3. **Answer.** `200` `generateResponse` `{value}` with `Cache-Control: no-store`. The renderer drops a value longer than the field's `maxLength`, sets the input (and its `_confirmation` twin), marks the form dirty, runs the usual dependents (`/resolve` when the field is in another field's `dependsOn`) and never saves. On a password input it shows the value (the reveal toggle on) so the user can copy it, and keeps it only in the form state (never storage, URL or logs). 422 `validation-error` (the generator lacks an input, such as a slug without a title; the errors are keyed by the input that is missing or wrong, as a save would key them) shows its errors like a save would; 404 (the field or generator is unknown to this actor and form), 403, 5xx and network errors change nothing and show `ui.state.error`; 429 disables the button until `Retry-After` and shows the message as D50 says for calls the user started; 401/419 go to session expiry. One request per field in flight; an answer that arrives after the user edited the field again is dropped.
 4. **Server.** The call is authorized like the form's save (create, or update of `key` loaded through the actor's scope; 403/404 as a save), and generates only for a field the save would write for this actor and record (D70 item 3): a readonly, masked, hidden or not visible field, or one the actor may not update, answers `404` like an unknown generator. As in D70 item 3, values sent for fields the save would ignore are replaced by the stored ones (none on a create form), locked values (D66) come from the stored state, and an input the generator needs but cannot get is a `422` under that input's key. Generators are allowlisted per field and form; `generator` is a name, never code or a template. Generated secrets (passwords, codes) come from a CSPRNG; generated text uses only values the actor may see. A uniqueness suffix (`alpha-widget-2`) tells that `alpha-widget` exists, the same oracle as a `unique` validation error; a generator over data the actor must not learn about does not add one. Bodies and answers are never logged; the server SHOULD throttle per actor.
 
-The required case `access/generate-scope` (XIT-251) pins items 2 to 4 for one generator (authorization order, field rule, stored inputs, `no-store`); the `422`, child-form handle and uniqueness suffix stay review-only.
+The required case `access/generate-scope` (XIT-251) pins items 2 to 4 for one generator (authorization order, field rule, stored inputs, `no-store`); the `422` and the uniqueness suffix are part of it since D146; the child-form handle is a review item until the child-form endpoints are pinned (SEC-4).
 
 **Security.** Same ability and scope as the save and only for fields the save would write, secrets left out of the request, `no-store` answers, nothing persisted by the renderer, CSPRNG for secrets, documented uniqueness oracle. A generated password is a named exception to "no password in any JSON answer" (`docs/security.md` §4): the actor asked for it, it is for their own input, it travels only in this `no-store` plain-JSON answer, is never logged and lives only in the form state.
 
@@ -2480,6 +2480,20 @@ D90 left many-relation item lists and "+N", the list and defaulted-filter link f
 4. **Case.** `access/relation-counts` adds a many relation with `limit: 1` (list link with a blank `status` filter), each team's lead item as a single relation, and a team with no items and no lead.
 
 **Behaviour to adopt.** Servers compute relation lists, "+N" and single relations inside the related resource's scope, send the related record's id and link only when it is in scope, and never its label otherwise.
+
+### D146. Generator `422` and uniqueness suffix in the access cases (XIT-312, SEC-4)
+
+D81 left the generate endpoint's `422` and the uniqueness suffix review-only. Additive: case-input `generator.unique`, `check:cases` rules, a grown required case; no wire change.
+
+1. **Missing input.** When the actor may write the generator's `from` field and the sent value is missing, `null` or whitespace only, the answer is `422`, after the scope, ability and field checks, `validation-error` with exactly the catalogued `form.validation.required` message under `from` (D81 item 3: keyed by the input, as a save would key it).
+2. **Uniqueness suffix.** With `generator.unique`, the value is the slug, else `<slug>-2`, `-3` and so on, skipping values of the field's column held by rows inside the actor's scope other than the record. A row the actor cannot see never moves the suffix (D81 item 4: generated text uses only values the actor may see).
+3. **Case.** `access/generate-scope` makes the code generator unique, seeds taken values inside and outside the scopes, adds an editor who may rename (so an actor without the bypass chooses the input), and adds calls without the input in scope, outside it and on a hidden field. Each actor that gets a unique value meets the record's own value (no suffix); each actor without the bypass meets a suffix a hidden row would have moved further and a base value only a hidden row holds; some actor without the bypass meets the former on a sent input.
+
+A save of the offered value under a uniqueness rule that counts rows outside the scope would reveal them again; that rule's scope is the D102 row of the `docs/security.md` §9 table (Case + DSL, SEC-5).
+
+The generate call's child-form handle is pinned with the other child-form endpoints (the D131 row of the `docs/security.md` §9 table).
+
+**Behaviour to adopt.** Generators answer `422` under the missing input, and compute uniqueness suffixes over the actor's scope only.
 
 ## Still open
 
