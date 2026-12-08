@@ -2348,6 +2348,18 @@ D92 put the reorder calls of a lazy table widget on the widget table's own endpo
 
 **Behaviour to adopt.** None beyond D92 and D34; servers pass the case with the widget table's endpoint routed to the same checks as the page table, plus the widget's `see`.
 
+### D137. Notifications channel authorization in the access cases (SEC-1)
+
+D82 item 4 authorizes the notifications channel only for its own actor and login session, but no case subscribed to it, and the run channel case cannot name another actor's run (no cross-actor capture). Additive: one optional case-input field and `check:cases` rules; no wire change.
+
+1. **Declaration.** `input.json` `realtime.notifications` names an actor's notifications channel (`settings.channel`) with `{id}` for the actor's `id`, as the backend names it; not in the `private-xk.run.` namespace. It belongs to a case with `notifications`. Because the name derives from the actor's key (which D82 item 4 allows, and which keeps refusals uniform: an unknown id and another actor's id are the same `403`), a case can name every actor's channel without capturing it. The required case's fixture uses `private-xk.notifications.{id}`, so a backend that runs it names its channel that way; `settings.channel` on the wire stays any private name.
+2. **Checks.** A step `POST <realtime.auth>` (exactly that path, in the actor's session, one status) sends exactly `{socket_id, channel_name}`. The actor's own name answers `200 {auth}` (`/auth` ignored) with `no-store`; a bare `403` answers each of: another actor's name, another id or id form (unknown, an existing non-actor, a longer id, zero-padded, trailing space), a `presence-` or public form or another case, and a suffix. `check:cases` requires every kind for every actor.
+3. **Cases.** The required case `access/notifications-scope` declares `realtime` and subscribes, for each actor, to its own channel, the other actor's channel and ten refused names.
+
+**Not yet checked.** That `settings.channel` in the shared props equals the declared name; the login-session binding (with a key-derived name, a new login session of the same actor gets the same channel, so the binding comes down to a live signed-in session on the auth endpoint and ending subscriptions on sign-out); a subscription without cookies (the cookieless `POST` meets the CSRF check first, and `419` is not in the DSL yet); the event payload (`{}`) on the socket; a malformed `socket_id`, the shape of `auth` and form-encoded bodies (as for D132); `no-store` on the `403`.
+
+**Behaviour to adopt.** A backend authorizes the notifications channel only when the id in the name is exactly the signed-in actor's key as a string (Laravel `Broadcast::channel('xk.notifications.{id}', fn ($user, $id) => (string) $user->getKey() === $id)`, never a loose `==` or integer cast), with `no-store` on the answer.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

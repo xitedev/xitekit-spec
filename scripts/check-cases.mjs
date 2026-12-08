@@ -1316,6 +1316,7 @@ function lintRuns(where, input, request, actorName, actor, protocol, manifest) {
       continue;
     }
     if (input.realtime && step.method === "POST" && path === input.realtime.auth) {
+      if (step.url !== input.realtime.auth) fail(where, `step ${step.id}: a subscription step posts to ${input.realtime.auth} itself, no query or fragment (D132)`);
       const channel = String(step.body?.channel_name ?? "");
       if (!channel.startsWith("private-xk.run.")) {
         expect(answer.status === 403 && bare, "a bare 403 (not a run channel of this actor: another name, prefix or kind)", "403-channel-other");
@@ -1679,6 +1680,7 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
   if (required && (manifest.subject !== "notifications" || !n || !n.badges || !input.scope?.where?.length)) fail(where, "the notifications case has subject notifications and declares notifications with badges and a scope (D104)");
   if (manifest?.subject === "notifications" && !n) fail(where, "a notifications case declares input.json notifications (D104)");
   if (n && manifest?.subject !== "notifications") fail(where, "input.json notifications belongs to subject \"notifications\" (D104)");
+  if (input.realtime?.notifications && !n) fail(where, "input.json realtime.notifications belongs to a case with notifications (D137)");
   if (!n) return;
   const holds = (who, ability) => typeof ability === "string" && (who.abilities ?? []).includes(ability);
   const mine = (row) => String(row[n.owner]) === String(actor.id);
@@ -1736,6 +1738,10 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
     };
     request.steps.forEach((step, index) => {
       const path = pathOf(step.url);
+      if (input.realtime && step.method === "POST" && path === input.realtime.auth) {
+        lintNotificationChannel(where, step, answers.get(step.id), input, actorName, actor, actors, manifest, seen);
+        return;
+      }
       if (path !== "/_xk/notifications" && !path.startsWith("/_xk/notifications/")) {
         // The oracle replays only notifications calls; any other step could change what badges count.
         fail(where, `step ${step.id}: a notifications case has only notifications steps, not ${step.method} ${path} (D104)`);
@@ -1805,9 +1811,51 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
   }
   if (required) {
     for (const k of ["list", "read-own", "read-other", "read-unknown", "read-all"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} step for ${actorName} (D104)`);
+    if (!input.realtime?.notifications) fail(where, "the notifications case declares realtime.notifications (D137)");
+    else for (const k of ["channel-own", "channel-actor", "channel-id", "channel-kind", "channel-other"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} subscription step for ${actorName} (D137)`);
     if (lastList < lastWrite) fail(where, "the notifications case lists again after its last read call (D104)");
     if (actorName === manifest.actors.at(-1)) lintBadgeCoverage(where, dir, input, manifest, actors);
   }
+}
+
+/**
+ * D82, D137: the notifications channel is authorized only for its own actor: the declared name with
+ * the actor's id answers 200 {auth}; another actor's name, another id or id form, another channel
+ * kind and a suffix each a bare 403.
+ */
+function lintNotificationChannel(where, step, answer, input, actorName, actor, actors, manifest, seen) {
+  const template = input.realtime.notifications;
+  if (!template) {
+    fail(where, `step ${step.id}: a notifications case subscribes only with realtime.notifications declared (D137)`);
+    return;
+  }
+  if (step.url !== input.realtime.auth) fail(where, `step ${step.id}: a subscription step posts to ${input.realtime.auth} itself, no query or fragment (D137)`);
+  const body = step.body ?? {};
+  if (Object.keys(body).sort().join(",") !== "channel_name,socket_id" || typeof body.channel_name !== "string" || typeof body.socket_id !== "string") {
+    fail(where, `step ${step.id}: a subscription step sends exactly {socket_id, channel_name} (D137)`);
+    return;
+  }
+  if (step.restart || step.jarFrom) fail(where, `step ${step.id}: a subscription step keeps the actor's session (D137)`);
+  if (!answer) return;
+  const [head, tail] = template.split("{id}");
+  const nameOf = (who) => `${head}${String(who.id)}${tail}`;
+  const channel = body.channel_name;
+  const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+  const cache = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
+  const expect = (ok, what, tag) => {
+    if (!ok) fail(where, `step ${step.id}: ${channel} answers ${what} to ${actorName}, is ${answer.status} (D82, D137)`);
+    seen.add(tag);
+  };
+  if (step.anonymous || answer.statusIn) fail(where, `step ${step.id}: a subscription step is sent in the actor's session and pins one status (D137)`);
+  if (channel === nameOf(actor)) {
+    expect(answer.status === 200 && canonical(answer.ignore ?? []) === canonical(["/auth"]) && typeof answer.body?.auth === "string" && Object.keys(answer.body).length === 1 && cache === "no-store", "200 {auth} with /auth ignored and no-store (the actor's own channel)", "channel-own");
+    return;
+  }
+  const owner = manifest.actors.find((name) => name !== actorName && nameOf(actors[name] ?? {}) === channel);
+  const id = channel.startsWith(head) && channel.endsWith(tail) && channel.length > head.length + tail.length ? channel.slice(head.length, channel.length - tail.length) : undefined;
+  const kind = owner ? "channel-actor" : !channel.startsWith("private-") ? "channel-kind" : id !== undefined && !id.includes(".") ? "channel-id" : "channel-other";
+  const what = { "channel-actor": `the channel of ${owner}`, "channel-kind": "a presence or public form", "channel-id": "another id or id form", "channel-other": "another name or a suffix" }[kind];
+  expect(answer.status === 403 && bare, `a bare 403 (${what})`, kind);
 }
 
 /** The required notifications case must make the badge rules observable (D104). */

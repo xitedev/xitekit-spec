@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.34] - 2026-12-08
+
+SEC-1 deferred item (notifications channel). Minor, additive (case-input field, fixture steps).
+
+- **D137:** `input.json` `realtime.notifications` names an actor's notifications channel with `{id}` for the actor's `id`. `check:cases` requires `200 {auth}` with `no-store` for the actor's own channel and a bare `403` for another actor's channel and any other name; the required case `access/notifications-scope` now subscribes to both actors' channels and ten refused names (other ids and id forms, `presence-`, public and upper-case forms, a suffix). Subscription steps of `access/action-per-row-policy` must post to `realtime.auth` exactly.
+
 ## [0.7.0-alpha.33] - 2026-12-08
 
 SEC-1 deferred item (widget reorder). Minor, additive (required case, fixture steps).

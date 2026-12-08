@@ -407,7 +407,7 @@ mustFail("notifications-scope: badges removed", "cases", [`${NS}/input.json`], (
 mustFail("notifications-scope: every badge visible to every actor", "cases", [`${NS}/input.json`, `${NS}/case.json`, `${NS}/expected.admin.protocol.json`], () => {
   editJson(`${NS}/input.json`, (i) => { i.notifications.badges.pop(); });
   editJson(`${NS}/case.json`, (c) => { c.leaks.pop(); });
-  editJson(`${NS}/expected.admin.protocol.json`, (p) => { for (const st of p.steps) if (st.body) delete st.body.menuBadges["internal-review"]; });
+  editJson(`${NS}/expected.admin.protocol.json`, (p) => { for (const st of p.steps) if (st.body?.menuBadges) delete st.body.menuBadges["internal-review"]; });
 }, "has no badge hidden from an actor for whom it would count above 0");
 mustFail("notifications-scope: leaks limited to a body-less step", "cases", [`${NS}/case.json`],
   () => editJson(`${NS}/case.json`, (c) => { for (const l of c.leaks) l.steps = ["read-all"]; }), "is not a declared leak for admin");
@@ -1282,6 +1282,29 @@ mustFail("D136: the case loses its outsider", "cases", [`${WR}case.json`, `${WR}
 mustFail("D136: widget-reorder directory deleted", "cases", ["fixtures/access/widget-reorder"], () => {
   rmSync(at("fixtures/access/widget-reorder"), { recursive: true });
 }, "required access case is missing");
+// SEC-1 deferred: notifications channel (D137).
+const NC = "fixtures/access/notifications-scope/";
+const ncStep = (actor, id, change) => editJson(`${NC}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id)));
+mustFail("D137: another actor's notifications channel authorized", "cases", [`${NC}expected.manager.protocol.json`], () => ncStep("manager", "channel-admin", (s) => { s.status = 200; s.body = { auth: "x" }; s.ignore = ["/auth"]; }), "the channel of admin");
+mustFail("D137: a suffixed channel name authorized", "cases", [`${NC}expected.admin.protocol.json`], () => ncStep("admin", "channel-suffix", (s) => { s.status = 200; s.body = { auth: "x" }; s.ignore = ["/auth"]; }), "another name or a suffix");
+mustFail("D137: a zero-padded id authorized", "cases", [`${NC}expected.admin.protocol.json`], () => ncStep("admin", "channel-zero-padded", (s) => { s.status = 200; s.body = { auth: "x" }; s.ignore = ["/auth"]; }), "another id or id form");
+mustFail("D137: a refused subscription with a body", "cases", [`${NC}expected.manager.protocol.json`], () => ncStep("manager", "channel-presence", (s) => { s.body = { message: "Forbidden" }; }), "a bare 403");
+mustFail("D137: a subscription in a new login session", "cases", [`${NC}request.json`], () => editJson(`${NC}request.json`, (request) => { request.steps.find((s) => s.id === "channel-admin").restart = true; }), "keeps the actor's session");
+mustFail("D137: a subscription step with a query", "cases", [`${NC}request.json`], () => editJson(`${NC}request.json`, (request) => { request.steps.find((s) => s.id === "channel-admin").url = "/broadcasting/auth?x=1"; }), "no query or fragment");
+mustFail("D137: the case keeps no other id", "cases", [`${NC}request.json`, `${NC}expected.admin.protocol.json`, `${NC}expected.manager.protocol.json`], () => {
+  const ids = ["channel-unknown", "channel-other-user", "channel-longer-12", "channel-longer-21", "channel-zero-padded", "channel-trailing-space"];
+  editJson(`${NC}request.json`, (request) => { request.steps = request.steps.filter((s) => !ids.includes(s.id)); });
+  for (const actor of ["admin", "manager"]) editJson(`${NC}expected.${actor}.protocol.json`, (protocol) => { protocol.steps = protocol.steps.filter((s) => !ids.includes(s.id)); });
+}, "channel-id");
+mustFail("D137: the own channel refused", "cases", [`${NC}expected.admin.protocol.json`], () => ncStep("admin", "channel-admin", (s) => { for (const k of ["body", "ignore", "headers"]) delete s[k]; s.status = 403; }), "the actor's own channel");
+mustFail("D137: the own channel answer cacheable", "cases", [`${NC}expected.manager.protocol.json`], () => ncStep("manager", "channel-manager", (s) => { delete s.headers; }), "no-store");
+mustFail("D137: the case drops its cross-actor subscription", "cases", [`${NC}request.json`, `${NC}expected.admin.protocol.json`, `${NC}expected.manager.protocol.json`], () => {
+  editJson(`${NC}request.json`, (request) => { request.steps = request.steps.filter((s) => s.id !== "channel-manager"); });
+  for (const actor of ["admin", "manager"]) editJson(`${NC}expected.${actor}.protocol.json`, (protocol) => { protocol.steps = protocol.steps.filter((s) => s.id !== "channel-manager"); });
+}, "channel-actor");
+mustFail("D137: the case drops realtime.notifications", "cases", [`${NC}input.json`], () => editJson(`${NC}input.json`, (input) => { delete input.realtime.notifications; }), "realtime.notifications");
+mustFail("D137: a channel name without {id}", "schema", [`${NC}input.json`], () => editJson(`${NC}input.json`, (input) => { input.realtime.notifications = "private-xk.notifications"; }), "/realtime/notifications");
+mustFail("D137: a channel name in the run namespace", "schema", [`${NC}input.json`], () => editJson(`${NC}input.json`, (input) => { input.realtime.notifications = "private-xk.run.{id}"; }), "/realtime/notifications");
 // XIT-253 part 3: session cookies, history clearing, secret answers (D135).
 const TFC = "fixtures/access/two-factor-challenge/";
 mustFail("D135: a sign-in without the session cookie pinned", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {
