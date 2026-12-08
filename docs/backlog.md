@@ -8,6 +8,8 @@ Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-v
 
 Read `SPEC_VERSION`, `CHANGELOG.md` and `docs/v1-readiness.md` for the current version and what 1.0 still needs. The task index below marks which briefs are done.
 
+Task ids recorded after the fact (2026-12-08; `main` history is not rewritten): D136–D138 (`dc58720`, `b31adc7`, `a6752ff`) are XIT-306; the agent docs of roadmap P5.1 (`128bb3e`) are XIT-307; the case DSL freeze D139 (`43f2204`, with the follow-up `5f5d823`) is XIT-308; the breaking notifications-channel fix (`b441e5b`, `0.8.0-alpha.0`) belongs to XIT-296 with open question 33. Every commit title carries its `XIT-NNN` from now on.
+
 ## How to run a task
 
 1. Take **one** task from the index. If `Can start` is not "now", wait for the dependency.
