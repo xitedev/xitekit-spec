@@ -92,9 +92,9 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D118 | Release path (XIT-245) | – | – | – |
 | D119 | List and progress widgets (XIT-219) | `schema/dashboard.schema.json`, `schema/detail.schema.json` | – | 4 |
 | D120 | Relation loading and `include=` (XIT-220) | `schema/case-input.schema.json`, `schema/table-data.schema.json`, `schema/table.schema.json` | `fixtures/access/include-scope` | 2 |
-| D121 | Field groups and nested-field rules (XIT-254) | `schema/command.schema.json`, `schema/field.schema.json` | – | 4 |
-| D122 | Repeater (XIT-254) | `schema/command.schema.json`, `schema/field.schema.json` | – | 2 |
-| D123 | Wizard forms (XIT-254) | `schema/form.schema.json` | – | 2 |
+| D121 | Field groups and nested-field rules (XIT-254) | `schema/case-input.schema.json`, `schema/command.schema.json`, `schema/field.schema.json` | – | 4 |
+| D122 | Repeater (XIT-254) | `schema/case-input.schema.json`, `schema/command.schema.json`, `schema/field.schema.json` | – | 2 |
+| D123 | Wizard forms (XIT-254) | `schema/form.schema.json` | `fixtures/access/form-nested-scope` | 2 |
 | D124 | External search engines (XIT-255) | `schema/case-input.schema.json`, `schema/case.schema.json`, `schema/search.schema.json` | `fixtures/access/search-engine-scope` | – |
 | D125 | Document head metadata (XIT-227) | `schema/case.schema.json`, `schema/shared-props.schema.json` | `fixtures/head/title/case.json` | 11 |
 | D126 | Case DSL for the security cases (XIT-250) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | – | 5 |
@@ -113,3 +113,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D139 | The case DSL is frozen at version 1 (open question 15, P6.2) | `schema/case-input.schema.json`, `schema/case.schema.json` | `fixtures/case-actors/valid`, `fixtures/case-input/valid` | 8 |
 | D140 | External search engine scope in the access cases (XIT-300) | `schema/case-input.schema.json` | `fixtures/access/search-engine-scope` | 13 |
 | D141 | `include=` scope in the access cases (XIT-301) | `schema/case-input.schema.json` | `fixtures/access/include-scope` | 11 |
+| D142 | Nested form fields in the access cases (XIT-302) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/form-nested-scope` | 29 |

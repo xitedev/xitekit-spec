@@ -17,6 +17,7 @@ const REQUIRED_ACCESS_CASES = [
   "fill-ignores-masked",
   "filter-invalid-422",
   "generate-scope",
+  "form-nested-scope",
   "form-readonly",
   "hidden-not-saved",
   "include-scope",
@@ -2324,6 +2325,224 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
 }
 const includeKinds = new Map();
 
+/**
+ * D142 (D121, D122): a form with `group` and `repeater` fields. A key outside the actor's scope is
+ * 404 to load and to save. The load answer lists only the children the actor may see (a group child
+ * without `update` readonly; a repeater readonly unless the actor sees and edits every child) with the
+ * declared attributes and their stored values; a save keeps stored values for absent and readonly
+ * children (and a readonly repeater), runs the rules on the result, answers 422 with dotted paths and
+ * catalog messages, and otherwise writes only writable children (`<group>_<child>` columns, the
+ * repeater as JSON text of its declared children).
+ */
+const nestedKinds = new Map();
+const NESTED_KINDS = ["out-of-scope", "hidden-group-child", "hidden-repeater-child", "readonly-child", "readonly-repeater-hidden", "readonly-repeater-noedit", "ignored-hidden-child", "ignored-readonly-child", "ignored-repeater", "ignored-row-key", "stored-before-rules", "written", "repeater-written", "dotted-422", "row-422"];
+function lintNestedForm(where, dir, input, request, actorName, actor, protocol, files, manifest) {
+  const form = input.form;
+  const nested = (form?.fields ?? []).filter((f) => (f.type === "group" || f.type === "repeater") && f.fields);
+  const required = REQUIRED_ACCESS_CASES.includes(manifest.id?.replace(/^access\//, ""));
+  if (nested.length === 0) {
+    if (required && manifest.id === "access/form-nested-scope") fail(where, "access/form-nested-scope declares a group and a repeater with fields (D142)");
+    return;
+  }
+  for (const n of nested) {
+    for (const key of ["see", "update", "readonly", "disabled", "min", "visibleWhen", "dependsOn"]) if (n[key] !== undefined) fail(where, `${n.name}: the case oracle does not model ${key} on a group or repeater (D142)`);
+    for (const c of n.fields) {
+      if (c.fields) fail(where, `${n.name}.${c.name}: the case oracle reads one nesting level (D142)`);
+      for (const key of ["readonly", "disabled", "sensitive", "visibleWhen", "dependsOn", "source", "options"]) if (c[key] !== undefined) fail(where, `${n.name}.${c.name}: the case oracle does not model ${key} on a nested child (D142)`);
+    }
+  }
+  const holds = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const sees = (f) => holds(f.see);
+  const writes = (f) => sees(f) && holds(f.update);
+  const editable = (r) => r.fields.every(writes);
+  const table = input.resource?.table;
+  const keyColumn = input.resource?.key ?? "id";
+  const kinds = new Set();
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    const parseRows = (text) => {
+      try {
+        const rows = JSON.parse(text ?? "[]");
+        return Array.isArray(rows) ? rows : null;
+      } catch {
+        return null;
+      }
+    };
+    const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+    const bodyOf = (answer) => (answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body);
+    const states = new Map();
+    const opened = [];
+    const stateOf = (key) => {
+      if (!states.has(key)) {
+        const row = db.prepare(`SELECT * FROM "${table}" WHERE "${keyColumn}" = ?`).get(key);
+        states.set(key, row ? { ...row } : null);
+      }
+      return states.get(key);
+    };
+    const inScope = (key) => scopedRows(db, input, actor, [{ column: keyColumn, in: [key] }]).length === 1;
+    const pick = (f) => Object.fromEntries(["label", "max", "required", "type"].filter((k) => f[k] !== undefined && f[k] !== false).map((k) => [k, f[k]]));
+    const groupValue = (g, row) => Object.fromEntries(g.fields.filter(sees).map((c) => [c.name, row[`${g.name}_${c.name}`] ?? null]));
+    const repeaterValue = (r, row) => (parseRows(row[r.name]) ?? []).map((line) => Object.fromEntries(r.fields.filter(sees).map((c) => [c.name, line[c.name] ?? null])));
+    for (const step of request.steps ?? []) {
+      const path = pathOf(step.url);
+      const answer = answers.get(step.id);
+      const load = step.method === "GET" && path === form.endpoint;
+      const save = step.method === "PUT" && path.startsWith(`${form.endpoint}/`) && !path.slice(form.endpoint.length + 1).includes("/");
+      if (!load && !save) continue;
+      const key = validKey(load ? new URLSearchParams(step.url.split("?")[1] ?? "").get("key") : decodeURIComponent(path.slice(form.endpoint.length + 1)));
+      const row = key === undefined ? undefined : stateOf(key);
+      if (!row || !inScope(key)) {
+        if (answer?.status !== 404) fail(where, `step ${step.id}: a key outside ${actorName}'s scope answers 404 (D121 item 4, §6a)`);
+        else if (row) kinds.add("out-of-scope");
+        continue;
+      }
+      if (load) {
+        const body = bodyOf(answer);
+        if (answer?.status !== 200 || !body?.fields) {
+          fail(where, `step ${step.id}: loading a record in scope answers 200 with the form for ${actorName} (D142)`);
+          continue;
+        }
+        opened.push(key);
+        for (const n of nested) {
+          const got = body.fields.find((f) => f.name === n.name);
+          const want = n.fields.filter(sees).map((c) => c.name);
+          if (!got || canonical(pick(got)) !== canonical(pick(n)) || canonical((got.fields ?? []).map((c) => c.name)) !== canonical(want)) {
+            fail(where, `step ${step.id}: ${n.name} keeps its declared ${JSON.stringify(pick(n))} and lists exactly the children ${actorName} may see, ${JSON.stringify(want)} (D121 item 4)`);
+            continue;
+          }
+          for (const c of n.fields.filter(sees)) {
+            const shown = got.fields.find((x) => x.name === c.name);
+            if (canonical(pick(shown)) !== canonical(pick(c))) fail(where, `step ${step.id}: ${n.name}.${c.name} keeps its declared ${JSON.stringify(pick(c))} for ${actorName} (D142)`);
+          }
+          if (n.fields.some((c) => !sees(c))) kinds.add(n.type === "group" ? "hidden-group-child" : "hidden-repeater-child");
+          if (n.type === "group") {
+            for (const c of n.fields.filter(sees)) {
+              const readonly = (got.fields.find((x) => x.name === c.name).readonly ?? false) === true;
+              if (readonly !== !writes(c)) fail(where, `step ${step.id}: ${n.name}.${c.name} is ${writes(c) ? "editable" : "readonly"} for ${actorName} (D121 item 4)`);
+              if (!writes(c)) kinds.add("readonly-child");
+            }
+          } else {
+            if ((got.readonly ?? false) !== !editable(n)) fail(where, `step ${step.id}: repeater ${n.name} is ${editable(n) ? "editable" : "readonly"} for ${actorName}: readonly unless the actor sees and edits every child (D122 item 3)`);
+            if (got.fields.some((c) => c.readonly !== undefined)) fail(where, `step ${step.id}: repeater ${n.name} children carry no readonly of their own (D122 item 3)`);
+            if (n.fields.some((c) => !sees(c))) kinds.add("readonly-repeater-hidden");
+            else if (!editable(n)) kinds.add("readonly-repeater-noedit");
+          }
+          const value = n.type === "group" ? groupValue(n, row) : repeaterValue(n, row);
+          if (canonical(body.values?.[n.name]) !== canonical(value)) fail(where, `step ${step.id}: values.${n.name} for ${actorName} is ${JSON.stringify(value)} (stored values of the children the actor sees; D121 item 4)`);
+        }
+        continue;
+      }
+      const sent = step.body?.values ?? {};
+      const errors = {};
+      const stepKinds = new Set();
+      let judged = true;
+      const judge = (field, value, at) => {
+        const message = validationMessage(field.type === "textarea" ? { ...field, type: "text" } : field, value);
+        if (message === undefined) judged = false;
+        else if (message !== null) errors[at] = [message];
+        return message;
+      };
+      const next = { ...row };
+      for (const f of form.fields) {
+        if (nested.includes(f)) continue;
+        if (writes(f) && f.name in sent) next[f.name] = sent[f.name];
+        if (f.name in next) judge(f, next[f.name], f.name);
+      }
+      for (const n of nested.filter((x) => x.type === "group")) {
+        const got = sent[n.name] && typeof sent[n.name] === "object" ? sent[n.name] : {};
+        for (const c of n.fields) {
+          const column = `${n.name}_${c.name}`;
+          if (writes(c) && c.name in got) {
+            if (got[c.name] !== row[column]) stepKinds.add("written");
+            next[column] = got[c.name];
+          } else if (c.name in got && got[c.name] !== row[column]) {
+            stepKinds.add(sees(c) ? "ignored-readonly-child" : "ignored-hidden-child");
+            if (c.required && blank(got[c.name]) && !blank(row[column])) stepKinds.add("stored-before-rules");
+          }
+          judge(c, next[column], `${n.name}.${c.name}`);
+        }
+      }
+      for (const r of nested.filter((x) => x.type === "repeater")) {
+        const lines = sent[r.name];
+        if (Array.isArray(lines) && editable(r)) {
+          if (lines.some((line) => !line || typeof line !== "object" || Array.isArray(line))) {
+            fail(where, `step ${step.id}: the oracle models repeater rows as objects only (D142)`);
+            judged = false;
+            continue;
+          }
+          const names = r.fields.map((c) => c.name);
+          if (lines.some((line) => Object.keys(line).some((k) => !names.includes(k)))) stepKinds.add("ignored-row-key");
+          const kept = lines.map((line) => Object.fromEntries(names.map((name) => [name, line[name] ?? null])));
+          if (canonical(kept) !== canonical(parseRows(row[r.name]))) stepKinds.add("repeater-written");
+          next[r.name] = JSON.stringify(kept);
+        } else if (Array.isArray(lines) && canonical(lines) !== canonical(parseRows(row[r.name]))) {
+          stepKinds.add("ignored-repeater");
+          if (lines.some((line) => r.fields.some((c) => c.required && blank(line?.[c.name])))) stepKinds.add("stored-before-rules");
+        }
+        (parseRows(next[r.name]) ?? []).forEach((line, i) => r.fields.forEach((c) => judge(c, line[c.name], `${r.name}.${i}.${c.name}`)));
+      }
+      if (!judged) {
+        fail(where, `step ${step.id}: the oracle cannot judge a value of this save; use text values the D102 rules decide (D142)`);
+        continue;
+      }
+      const failing = Object.keys(errors).length > 0;
+      if (answer?.status !== (failing ? 422 : 200)) {
+        fail(where, `step ${step.id}: the save answers ${failing ? `422 with ${JSON.stringify(errors)}` : "200"} for ${actorName}: absent and readonly children keep stored values before rules run (D121 item 5)`);
+        continue;
+      }
+      if (failing) {
+        if (canonical(answer.body?.errors) !== canonical(errors)) fail(where, `step ${step.id}: 422 errors for ${actorName} are exactly ${JSON.stringify(errors)} (dotted paths, catalog messages; D121 item 1, D122 item 1)`);
+        if (Object.keys(errors).some((k) => k.includes("."))) kinds.add("dotted-422");
+        if (Object.keys(errors).some((k) => /\.[0-9]+\./.test(k))) kinds.add("row-422");
+        continue;
+      }
+      for (const kind of stepKinds) kinds.add(kind);
+      states.set(key, next);
+    }
+    const listed = protocol.effects?.db?.[table] ?? [];
+    const columns = [
+      ...form.fields.filter((f) => !nested.includes(f)).map((f) => f.name),
+      ...nested.flatMap((n) => (n.type === "group" ? n.fields.map((c) => `${n.name}_${c.name}`) : [n.name])),
+    ];
+    const repeaters = new Set(nested.filter((n) => n.type === "repeater").map((n) => n.name));
+    for (const [key, state] of states) {
+      if (!state) continue;
+      const got = listed.find((r) => r[keyColumn] === key);
+      const same = got && columns.every((c) => (repeaters.has(c) ? parseRows(got[c]) !== null && canonical(parseRows(got[c])) === canonical(parseRows(state[c])) : got[c] === state[c]));
+      if (!same) {
+        const want = Object.fromEntries([[keyColumn, key], ...columns.map((c) => [c, state[c]])]);
+        fail(where, `effects.db.${table} for ${actorName} lists row ${key} with every form column after the last step, ${JSON.stringify(want)} (every row the case loads or saves; repeater columns compared as JSON; D142)`);
+      }
+    }
+    if (required) {
+      const declared = (manifest.leaks ?? []).filter((l) => l.actors.includes(actorName) && !l.steps).flatMap((l) => l.values);
+      for (const n of nested) {
+        for (const c of n.fields.filter((x) => !sees(x))) {
+          const values = [c.label];
+          for (const key of opened) {
+            const row = db.prepare(`SELECT * FROM "${table}" WHERE "${keyColumn}" = ?`).get(key);
+            if (n.type === "group") values.push(row[`${n.name}_${c.name}`]);
+            else for (const line of parseRows(row[n.name]) ?? []) values.push(line[c.name]);
+          }
+          for (const value of values.filter((v) => v !== null && v !== undefined && v !== "")) {
+            if (!declared.includes(String(value))) fail(where, `a required nested-form case declares ${JSON.stringify(String(value))} (${n.name}.${c.name}) as a leak for ${actorName} (D142)`);
+          }
+        }
+      }
+      const caseKey = where.split("/expected.")[0];
+      const seen = nestedKinds.get(caseKey) ?? new Set();
+      for (const kind of kinds) seen.add(kind);
+      nestedKinds.set(caseKey, seen);
+      if (actorName === manifest.actors.at(-1)) {
+        for (const kind of NESTED_KINDS) if (!seen.has(kind)) fail(where, `a required nested-form case pins ${kind} (D142)`);
+      }
+    }
+  } finally {
+    db.close();
+  }
+}
+
 function lintOptions(where, dir, input, request, actorName, actor, protocol, manifest) {
   const form = input.form;
   if (!form) return;
@@ -3966,6 +4185,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintSearchEngine(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
     lintIncludes(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
+    lintNestedForm(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintReorderAbsent(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);

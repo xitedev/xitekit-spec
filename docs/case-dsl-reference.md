@@ -192,11 +192,13 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `form.fields[].child.table` | `common.schema.json#/$defs/name` | – | – |
 | `form.fields[].confirmation` | boolean | – | A password field with a `<name>_confirmation` twin, as on the wire (`field.schema.json` text `confirmation`). Both inputs count as password inputs for the echo check (D20). |
 | `form.fields[].dependsOn` | array | – | – |
+| `form.fields[].fields` | array | minItems 1, maxItems 50 | D121, D122, D142: the children of a `group` or `repeater` field (case-input form fields, with their own `see` and `update`). The test adapter stores a group child in the resource column `<group>_<child>` and a repeater's rows as JSON text in the column named like the repeater; `effects.db` compares a repeater column as a JSON value. |
 | `form.fields[].generator` | object | – | D81 server value generator (XIT-251 g): `POST {form.endpoint}/generate/{field}` with `{values, key}` answers `200 {value}` with `Cache-Control: no-store` = `kind` applied to the value of the `from` field the save would use: the sent value when the actor may write `from`, else the stored one (then `from` must be visible and unmasked for that actor; a hidden or masked `from` is not modelled). `400` without `X-Xitekit`, `404` for a key outside the scope or unknown, `403` without `form.save`, `404` for a field the save would not write (hidden, masked, readonly), unknown or without a generator. `slug`: lower case, runs of other than `a-z0-9` become `-`, no leading or trailing `-`. Case forms are edit forms: every generate step sends `key`. |
 | `form.fields[].generator.from` | `common.schema.json#/$defs/name` | – | – |
 | `form.fields[].generator.kind` | const "slug" | – | – |
 | `form.fields[].inputType` | string | – | – |
 | `form.fields[].label` | string | – | – |
+| `form.fields[].max` | integer | minimum 1, maximum 100 | D122: a repeater's row limit (default 100). |
 | `form.fields[].name` | `common.schema.json#/$defs/name` | – | – |
 | `form.fields[].options` | array | – | – |
 | `form.fields[].required` | boolean | – | – |
@@ -426,7 +428,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | --- | --- | --- | --- |
 | `effects` | CaseEffects | – | State after the last step. `audit` and `sms` are compared as complete lists, `db` only on the listed rows and columns; an absent key asserts nothing. |
 | `effects.audit` | array | – | Complete list of audit entries written during the case, in order. |
-| `effects.db` | object | – | Row state after the last step, by table. Rows are matched by `id`; only the listed columns are compared. |
+| `effects.db` | object | – | Row state after the last step, by table. Rows are matched by `id`; only the listed columns are compared. A column that `input.json` declares as a `repeater` (D142) holds JSON text and is compared as parsed JSON. |
 | `effects.sms` | array | – | D111: complete ordered list of the one-time codes the backend's sender fake recorded during the case (D109 item 5): the E.164 number and the purpose, never the code. `check:cases` predicts it for phone cases from the code requests, the actor's number and `auth.codes`. |
 | `effects.sms[].number` | string | pattern `^\+[1-9][0-9]{6,14}$` | E.164 number the fake SMS sender recorded. |
 | `effects.sms[].purpose` | "sign-in" \\| "sign-up" \\| "reset" | – | Why the code was sent: `sign-in`, `sign-up` or `reset` (D111). |

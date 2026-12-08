@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.3. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.4. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -4930,6 +4930,17 @@ export interface CaseFormField {
     kind: "slug";
     from: Name;
   };
+  /**
+   * D121, D122, D142: the children of a `group` or `repeater` field (case-input form fields, with their own `see` and `update`). The test adapter stores a group child in the resource column `<group>_<child>` and a repeater's rows as JSON text in the column named like the repeater; `effects.db` compares a repeater column as a JSON value.
+   *
+   * @minItems 1
+   * @maxItems 50
+   */
+  fields?: [CaseFormField, ...CaseFormField[]];
+  /**
+   * D122: a repeater's row limit (default 100).
+   */
+  max?: number;
 }
 /**
  * Dashboard page (docs/dashboard.md) as a backend would declare it. `url` is the page URL; a runner compares the page payload (`props.schema` of the Xitekit page, D16) with `expected.<actor>.schema.json`. Widgets keep their order; a widget whose `see` ability the actor lacks is absent from the payload.
@@ -13781,7 +13792,7 @@ export interface CaseEffects {
    */
   audit?: AuditEntry[];
   /**
-   * Row state after the last step, by table. Rows are matched by `id`; only the listed columns are compared.
+   * Row state after the last step, by table. Rows are matched by `id`; only the listed columns are compared. A column that `input.json` declares as a `repeater` (D142) holds JSON text and is compared as parsed JSON.
    */
   db?: {
     [k: string]:
@@ -13828,7 +13839,7 @@ export interface CaseEffects1 {
    */
   audit?: AuditEntry[];
   /**
-   * Row state after the last step, by table. Rows are matched by `id`; only the listed columns are compared.
+   * Row state after the last step, by table. Rows are matched by `id`; only the listed columns are compared. A column that `input.json` declares as a `repeater` (D142) holds JSON text and is compared as parsed JSON.
    */
   db?: {
     [k: string]:

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.4] - 2026-12-08
+
+Nested form fields access case (XIT-302). Minor, additive (case-input keys, `check:cases` oracle, required case).
+
+- **D142:** case-input form fields `fields` (children of a `group` or `repeater`) and `max`; `check:cases` requires `404` outside the scope, recomputes the nested template, readonly flags and values per actor, replays saves (ignored children, stored values before the rules, unknown row keys dropped, dotted `422` keys) and requires `effects.db` with every form column; repeater columns in `effects.db` compare as JSON. New required case `access/form-nested-scope`.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): the test adapter maps a group child to `<group>_<child>` and a repeater to JSON text in its own column, the runner compares repeater columns as JSON values, and the form passes `access/form-nested-scope` (D142).
+
 ## [0.8.0-alpha.3] - 2026-12-08
 
 `include=` access case (XIT-301) and the `uk` review recorded. Minor, additive (case-input key, `check:cases` oracle, required case).

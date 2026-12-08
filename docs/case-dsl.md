@@ -96,7 +96,7 @@ The comparison rules are in `schema/case-protocol.schema.json` and `docs/fixture
   - `document` accepts an HTML page without comparing it.
   - `file` requires the served bytes to equal, byte for byte, the synthetic file of that `kind` (D130).
 - **Captures.** Keep `capture` values for later steps. A capture fails the step when its value is missing; a `header:` capture needs exactly one such header.
-- **Effects.** After the last step, compare `effects.db` (the listed rows and columns), `effects.audit` (the complete list of entries, in order) and `effects.sms` (the complete list of messages). An absent `effects` key asserts nothing.
+- **Effects.** After the last step, compare `effects.db` (the listed rows and columns; a column that `input.json` declares as a `repeater` is compared as parsed JSON, D142), `effects.audit` (the complete list of entries, in order) and `effects.sms` (the complete list of messages). An absent `effects` key asserts nothing.
 - **Leaks.** Scan everything the actor receives, on every step: bodies (error bodies included, and JSON after decoding), `location` and other headers, and every request of a `tamper` step. The values are the case `leaks` that apply to that actor and step, plus the automatic ones: every captured value in later answers (D126); in form cases every non-empty password value the actor submitted; in `auth` cases the actor's own password, reset token, two-factor secret, recovery codes and every submitted `totp` or `recovery` code (D91). A value matches as a substring and, when it has 7 or more digits, also on its digits alone. Any hit fails the case.
 
 ### Reporting
