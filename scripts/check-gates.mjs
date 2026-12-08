@@ -3373,5 +3373,154 @@ mustFail("D93: a reorderable case table sorted by another column", "cases", ["fi
   input.table.sort = { allowed: ["id"], default: "id" };
 }), "a reorderable table's default sort is its order column position ascending");
 
+// D151: a value obtained by another actor (`as`) is refused like one never issued.
+const PEER = (name) => `fixtures/access/${name}`;
+const peerStep = (protocol, id) => protocol.steps.find((s) => s.id === id);
+mustFail("D151: another actor's upload token attaches", "cases", [`${PEER("upload-token")}/expected.admin.protocol.json`], () => editJson(`${PEER("upload-token")}/expected.admin.protocol.json`, (protocol) => {
+  Object.assign(peerStep(protocol, "save-peer-token"), { body: { model: { key: 1, label: "Alpha Widget", updatedAt: "2026-12-04T12:00:00Z" }, status: "updated" }, schema: "form.schema.json#/$defs/saveResponse", status: 200 });
+}), "step save-peer-token: answers 422 {errors: {photo: [form.validation.upload_invalid]}} (a peer token");
+mustFail("D151: the upload case without another actor's token", "cases", [`${PEER("upload-token")}/request.json`, ...["admin", "manager", "readonly"].map((a) => `${PEER("upload-token")}/expected.${a}.protocol.json`)], () => {
+  editJson(`${PEER("upload-token")}/request.json`, (request) => {
+    request.steps = request.steps.filter((s) => s.id !== "save-peer-token");
+  });
+  for (const a of ["admin", "manager", "readonly"]) {
+    editJson(`${PEER("upload-token")}/expected.${a}.protocol.json`, (protocol) => {
+      protocol.steps = protocol.steps.filter((s) => s.id !== "save-peer-token");
+    });
+  }
+}, "missing [\"save-422-peer\",\"peer-own\"]");
+mustFail("D151: another actor's child-form handle opens the child", "cases", [`${PEER("child-handle")}/expected.manager.protocol.json`], () => editJson(`${PEER("child-handle")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(peerStep(protocol, "child-load-peer"), { bodyFile: "expected.manager.child.schema.json", schema: "form.schema.json", status: 200 });
+}), "step child-load-peer: answers a bare 404 with no-store (a peer handle");
+mustFail("D151: another actor's run answers its poll", "cases", [`${PEER("action-per-row-policy")}/expected.manager.protocol.json`], () => editJson(`${PEER("action-per-row-policy")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(peerStep(protocol, "run-poll-peer"), { body: { done: 0, failed: 3, finished: true, total: 3 }, headers: { "Cache-Control": "no-store" }, schema: "command.schema.json#/$defs/runProgress", status: 200 });
+}), "step run-poll-peer: answers a bare 404 (a run of another actor)");
+mustFail("D151: another actor's run channel authorized", "cases", [`${PEER("action-per-row-policy")}/expected.readonly.protocol.json`], () => editJson(`${PEER("action-per-row-policy")}/expected.readonly.protocol.json`, (protocol) => {
+  Object.assign(peerStep(protocol, "run-channel-peer"), { body: { auth: "x" }, headers: { "Cache-Control": "no-store" }, ignore: ["/auth"], status: 200 });
+}), "step run-channel-peer: answers a bare 403 (a run of another actor)");
+mustFail("D151: another actor's signed media URL serves", "cases", [`${PEER("signed-media")}/expected.manager.protocol.json`], () => editJson(`${PEER("signed-media")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(peerStep(protocol, "signed-peer"), { ...peerStep(protocol, "signed-png"), id: "signed-peer" });
+}), "step signed-peer: answers a bare 404 with Cache-Control: no-store (peer)");
+mustFail("D151: another actor's activity cursor continues the list", "cases", [`${PEER("detail-activity")}/expected.manager.protocol.json`], () => editJson(`${PEER("detail-activity")}/expected.manager.protocol.json`, (protocol) => {
+  peerStep(protocol, "other-actor").body = { ...peerStep(protocol, "more").body };
+}), "step other-actor: the activity page answers 200 activityPage {\"items\":[],\"cursor\":null}");
+mustFail("D151: a step as an actor the case runs", "cases", [`${PEER("detail-activity")}/request.json`], () => editJson(`${PEER("detail-activity")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "peer-page").as = "manager";
+}), "as manager names an actor the case runs");
+mustFail("D151: a step as another actor in a new session", "cases", [`${PEER("detail-activity")}/request.json`], () => editJson(`${PEER("detail-activity")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "peer-page").restart = true;
+}), "step peer-page: a step as another actor carries no restart");
+mustFail("D151: another actor's answer differs between running actors", "cases", [`${PEER("detail-activity")}/expected.readonly.protocol.json`], () => editJson(`${PEER("detail-activity")}/expected.readonly.protocol.json`, (protocol) => {
+  peerStep(protocol, "peer-page").ignore.push("/title");
+}), "step peer-page: the answer to peer is the same in every actor's protocol file");
+mustFail("D151: a step as an actor missing from actor.json", "cases", [`${PEER("detail-activity")}/request.json`], () => editJson(`${PEER("detail-activity")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "peer-page").as = "ghost";
+}), "as ghost is not defined in actor.json");
+
+mustFail("D151: another actor's palette cursor continues the list", "cases", [`${PEER("palette-scope")}/expected.manager.protocol.json`], () => editJson(`${PEER("palette-scope")}/expected.manager.protocol.json`, (protocol) => {
+  peerStep(protocol, "bolt-peer").body = { ...peerStep(protocol, "peer-bolt-next").body };
+}), "step bolt-peer: GET /_xk/palette?q=bolt&module=items&cursor={{pc1}} must answer 200 {\"modules\":[]}");
+mustFail("D151: the palette case without another actor's cursor", "cases", [`${PEER("palette-scope")}/request.json`, ...["admin", "manager", "readonly"].map((a) => `${PEER("palette-scope")}/expected.${a}.protocol.json`)], () => {
+  editJson(`${PEER("palette-scope")}/request.json`, (request) => {
+    request.steps.find((s) => s.id === "bolt-peer").url = "/_xk/palette?q=bolt&module=items&cursor={{c1}}x";
+  });
+}, "the palette case has no cursor-peer step for manager");
+mustFail("D151: the upload case without the other actor's own use", "cases", [`${PEER("upload-token")}/request.json`, ...["admin", "manager", "readonly"].map((a) => `${PEER("upload-token")}/expected.${a}.protocol.json`)], () => {
+  editJson(`${PEER("upload-token")}/request.json`, (request) => {
+    request.steps = request.steps.filter((s) => s.id !== "peer-save-own");
+  });
+  for (const a of ["admin", "manager", "readonly"]) {
+    editJson(`${PEER("upload-token")}/expected.${a}.protocol.json`, (protocol) => {
+      protocol.steps = protocol.steps.filter((s) => s.id !== "peer-save-own");
+    });
+  }
+}, "missing [\"peer-own\"]");
+mustFail("D151: a step as another actor in a sign-in case", "cases", ["fixtures/access/two-factor-challenge/request.json"], () => editJson("fixtures/access/two-factor-challenge/request.json", (request) => {
+  request.steps[0].as = "member";
+}), "steps as another actor are not in sign-in cases");
+mustFail("D151: a step as another actor at a later time", "cases", [`${PEER("detail-activity")}/request.json`], () => editJson(`${PEER("detail-activity")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "peer-page").at = 10;
+}), "step peer-page: a step as another actor carries no at");
+mustFail("D151: another actor's answer in the running actor's body file", "cases", [...["admin", "creator", "editor", "manager"].map((a) => `${PEER("child-handle")}/expected.${a}.protocol.json`)], () => {
+  for (const a of ["admin", "creator", "editor", "manager"]) {
+    editJson(`${PEER("child-handle")}/expected.${a}.protocol.json`, (protocol) => {
+      peerStep(protocol, "peer-open").bodyFile = `expected.${a}.schema.json`;
+    });
+  }
+}, "step peer-open uses another actor's file");
+mustFail("D151: another actor's handle sent with a key", "cases", [`${PEER("child-handle")}/request.json`], () => editJson(`${PEER("child-handle")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "child-load-peer").url = "/_xk/form/teams.create?key=10";
+}), "another actor's handle is presented without key");
+mustFail("D151: another actor's cursor sent for another record", "cases", [`${PEER("detail-activity")}/request.json`], () => editJson(`${PEER("detail-activity")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "other-actor").url = "/_xk/detail/admin.items.show/2/activity/history?cursor={{peerHistory}}";
+}), "step other-actor: another actor's cursor is sent for its own record");
+mustFail("D151: another actor's signed URL tampered", "cases", [`${PEER("signed-media")}/request.json`], () => editJson(`${PEER("signed-media")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-peer").tamper = "append";
+}), "another actor's URL is sent live and unaltered");
+mustFail("D151: another actor's signed URL redirects", "cases", [`${PEER("signed-media-redirect")}/expected.manager.protocol.json`], () => editJson(`${PEER("signed-media-redirect")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(peerStep(protocol, "signed-peer"), { ...peerStep(protocol, "signed-png"), id: "signed-peer" });
+}), "step signed-peer: answers a bare 404 with Cache-Control: no-store (peer)");
+mustFail("D151: another actor polls its run", "cases", [`${PEER("action-per-row-policy")}/request.json`], () => editJson(`${PEER("action-per-row-policy")}/request.json`, (request) => {
+  const own = request.steps.find((s) => s.id === "peer-channel-own");
+  Object.assign(own, { method: "GET", url: "/_xk/table/items/actions/runs/{{peerRun}}" });
+  delete own.body;
+  delete own.headers;
+}), "step peer-channel-own: a step as another actor does not poll");
+mustFail("D151: another actor starts a run without the ability", "cases", [`${PEER("action-per-row-policy")}/actor.json`], () => editJson(`${PEER("action-per-row-policy")}/actor.json`, (actors) => {
+  actors.peer.abilities = actors.peer.abilities.filter((a) => a !== "items.publish");
+}), "step peer-run: a step as another actor captures a run that actor may start");
+mustFail("D151: another actor's page shows entries it may not see", "cases", [`${PEER("detail-activity")}/expected.peer.schema.json`], () => editJson(`${PEER("detail-activity")}/expected.peer.schema.json`, (page) => {
+  page.blocks[0].items[0].text = "Phone changed";
+}), "step peer-page: a step as another actor loads a detail page in that actor's scope whose activity block shows that actor's newest");
+
+mustFail("D151: the other actor's own palette use answered empty", "cases", [`${PEER("palette-scope")}/request.json`, ...["admin", "manager", "readonly"].map((a) => `${PEER("palette-scope")}/expected.${a}.protocol.json`)], () => {
+  editJson(`${PEER("palette-scope")}/request.json`, (request) => {
+    request.steps.find((s) => s.id === "peer-bolt-next").url = "/_xk/palette?q=olt&module=items&cursor={{pc1}}";
+  });
+  for (const a of ["admin", "manager", "readonly"]) {
+    editJson(`${PEER("palette-scope")}/expected.${a}.protocol.json`, (protocol) => {
+      Object.assign(peerStep(protocol, "peer-bolt-next"), { body: { modules: [] }, ignore: undefined });
+    });
+  }
+}, "the palette case has no peer-own step for manager");
+mustFail("D151: a save refused for another actor's token on a record already written", "cases", [`${PEER("upload-token")}/request.json`], () => editJson(`${PEER("upload-token")}/request.json`, (request) => {
+  Object.assign(request.steps.find((s) => s.id === "save-peer-token"), { url: "/_xk/form/items.edit/1" });
+}), "record 1, saved with another actor's token, is one admin never wrote");
+mustFail("D151: a save refused for another actor's token that wrote", "cases", [`${PEER("upload-token")}/expected.admin.protocol.json`], () => editJson(`${PEER("upload-token")}/expected.admin.protocol.json`, (protocol) => {
+  protocol.effects.db.items.find((r) => r.id === 5).updated_at = "2026-12-04T12:00:00Z";
+}), "record 5, saved with another actor's token, is one admin never wrote");
+mustFail("D151: another actor on another team", "cases", [`${PEER("child-handle")}/actor.json`], () => editJson(`${PEER("child-handle")}/actor.json`, (actors) => {
+  actors.peer.attributes.team_id = 20;
+}), "peer shares the attributes of a running actor without the scope bypass");
+mustFail("D151: a step as another actor in a case that does not model it", "cases", ["fixtures/access/scoping/request.json", "fixtures/access/scoping/actor.json"], () => {
+  editJson("fixtures/access/scoping/actor.json", (actors) => {
+    actors.peer = { ...actors.manager, id: 9 };
+  });
+  editJson("fixtures/access/scoping/request.json", (request) => {
+    request.steps[0].as = "peer";
+  });
+}, "steps as another actor are only in the cases that model them");
+mustFail("D151: the child case without a save with another actor's handle", "cases", [`${PEER("child-handle")}/request.json`, ...["admin", "creator", "editor", "manager"].map((a) => `${PEER("child-handle")}/expected.${a}.protocol.json`)], () => {
+  editJson(`${PEER("child-handle")}/request.json`, (request) => {
+    request.steps = request.steps.filter((s) => s.id !== "child-save-peer");
+  });
+  for (const a of ["admin", "creator", "editor", "manager"]) {
+    editJson(`${PEER("child-handle")}/expected.${a}.protocol.json`, (protocol) => {
+      protocol.steps = protocol.steps.filter((s) => s.id !== "child-save-peer");
+    });
+  }
+}, "missing [\"422-save-peer\"]");
+mustFail("D151: the other actor's own use before the last refusal", "cases", [`${PEER("action-per-row-policy")}/request.json`, ...["admin", "manager", "readonly"].map((a) => `${PEER("action-per-row-policy")}/expected.${a}.protocol.json`)], () => {
+  const move = (steps) => {
+    const own = steps.splice(steps.findIndex((s) => s.id === "peer-channel-own"), 1)[0];
+    steps.splice(steps.findIndex((s) => s.id === "run-channel-peer"), 0, own);
+  };
+  editJson(`${PEER("action-per-row-policy")}/request.json`, (request) => move(request.steps));
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${PEER("action-per-row-policy")}/expected.${a}.protocol.json`, (protocol) => move(protocol.steps));
+}, "missing [\"peer-own\"]");
+mustFail("D151: another actor's value used before it is captured", "cases", [`${PEER("detail-activity")}/request.json`], () => editJson(`${PEER("detail-activity")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "bogus").url = "/_xk/detail/admin.items.show/1/activity/history?cursor={{peerHistory}}";
+}), "{{peerHistory}} is captured by the later step peer-page as another actor");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

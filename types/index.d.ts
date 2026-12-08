@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.12. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.13. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1113,7 +1113,7 @@ export type CaseProtocolStep = {
     kind: "text" | "png" | "svg-script" | "html";
   };
   /**
-   * D126: values this actor's answer issues, kept for later steps of the same actor (`{{name}}` in `case-request`): a JSON pointer into the body (`/token`), or `header:<Name>` (exactly one such header; a missing or repeated one fails the step). The value must exist and be a string or a safe integer; one used in a header must be visible ASCII. A missing value fails the step. A body pointer needs a pinned `body` or `bodyFile` (where it resolves to a string or safe integer listed in `ignore`) or a `schema`. The runner treats every captured value as a leak value in the actor's later answers.
+   * D126: values this actor's answer issues, kept for later steps of the same actor (`{{name}}` in `case-request`); the answer to an `as` step issues them to the other actor and keeps them for the running actor's later steps (D151): a JSON pointer into the body (`/token`), or `header:<Name>` (exactly one such header; a missing or repeated one fails the step). The value must exist and be a string or a safe integer; one used in a header must be visible ASCII. A missing value fails the step. A body pointer needs a pinned `body` or `bodyFile` (where it resolves to a string or safe integer listed in `ignore`) or a `schema`. The runner treats every captured value as a leak value in the running actor's later answers.
    */
   capture?: {
     [k: string]: string | undefined;
@@ -1162,6 +1162,7 @@ export type CaseRequestStep = {
    * Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step). Outside `subject: "auth"` only in cases with `media.signed` (D134).
    */
   at?: number;
+  as?: Name12;
   /**
    * Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2). D126: outside `subject: "auth"` the runner drops every cookie (persistent ones too), leaves the old server session alive (not logged out), and signs the same actor in again through its test adapter, so the next steps run in a new login session of the same actor (tests binding to the login session: upload tokens, handles, cursors). Captured values survive a restart.
    */
@@ -1189,6 +1190,10 @@ export type CaseRequestStep = {
   sameAs?: string;
   multipart?: CaseMultipart;
 };
+/**
+ * Column, field, filter or attribute name.
+ */
+export type Name12 = string;
 /**
  * What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key.
  */
@@ -1302,7 +1307,7 @@ export type SearchCase = CaseHead & {
   seed: RelativeFile;
   input: RelativeFile;
   actors?: RelativeFile;
-  actor?: Name12;
+  actor?: Name13;
   spec: SearchSpec1;
   /**
    * The table request URL with its search query.
@@ -1324,7 +1329,7 @@ export type RelativeFile = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name12 = string;
+export type Name13 = string;
 /**
  * Search declaration of a table or async select (§8.14). The built-in driver is plain SQL in the same SELECT as scope and filters, and the matching rules below (tokens, LIKE, escaping, case) are its rules; with `driver: "engine"` (D124) matching and rank are the engine's while term cleaning stays the server's; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
  */
@@ -14144,7 +14149,7 @@ export interface CaseRequest {
    */
   steps: [CaseRequestStep, ...CaseRequestStep[]];
   /**
-   * D126: fallback values of the placeholders `{{name}}` that steps use. A placeholder takes the value the same actor captured earlier (`case-protocol` step `capture`), else this fallback (a value that was never issued, so a refused step stays testable). Every placeholder a step uses and every captured name is declared here (`check:cases`). Substitution is one pass: inserted text is not scanned again.
+   * D126: fallback values of the placeholders `{{name}}` that steps use. A placeholder takes the value the same actor captured earlier (`case-protocol` step `capture`, including the captures of its `as` steps, D151), else this fallback (never for a name an `as` step captured) (a value that was never issued, so a refused step stays testable). Every placeholder a step uses and every captured name is declared here (`check:cases`). Substitution is one pass: inserted text is not scanned again.
    */
   vars?: {
     [k: string]: string | undefined;

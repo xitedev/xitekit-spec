@@ -60,6 +60,33 @@ const MIN_LEAK_DIGITS = 7;
 
 let failed = 0;
 let cases = 0;
+// D151: the actors of the case being checked, so a step `as` another actor is modelled with that actor.
+let caseActors = {};
+const stepActor = (step, actor) => (step.as ? caseActors[step.as] ?? {} : actor);
+// A value issued to another actor (`as`) carries that actor's name instead of a login-session number.
+const sessionOf = (step, session) => (step.as ? `as:${step.as}` : session);
+const otherActor = (issuedSession) => typeof issuedSession === "string";
+// D151: another actor's value refused to the running actor, then used by its owner after the last refusal.
+const peerOwnTracker = () => {
+  const refused = new Set();
+  const after = new Set();
+  return {
+    refuse: (name) => {
+      refused.add(name);
+      after.delete(name);
+    },
+    own: (name) => {
+      if (refused.has(name)) after.add(name);
+    },
+    ok: () => after.size > 0,
+  };
+};
+// D151: why a value issued in `issuedSession` does not bind to this step: undefined when it does, "peer" across actors, "session" across login sessions.
+const bindingCause = (issuedSession, step, session) => {
+  const current = sessionOf(step, session);
+  if (issuedSession === current) return undefined;
+  return otherActor(issuedSession) || otherActor(current) ? "peer" : "session";
+};
 function fail(where, message) {
   failed += 1;
   console.error(`${where}: ${message}`);
@@ -313,15 +340,18 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   if (!act) return;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
-  const visibleField = (field) => {
+  const visibleFor = (who) => (field) => {
     if (field === null || field === undefined) return true;
     const column = columns.get(field);
-    return Boolean(column) && has(column.see) && !(column.sensitive && !has(column.sensitive.unmask));
+    const may = (ability) => !ability || (who.abilities ?? []).includes(ability);
+    return Boolean(column) && may(column.see) && !(column.sensitive && !may(column.sensitive.unmask));
   };
+  const visibleField = visibleFor(actor);
   const db = new DatabaseSync(":memory:");
   db.exec(readText(join(dir, "seed.sql")));
   const raw = (key) => db.prepare(`SELECT * FROM "${act.table}" WHERE "${act.foreignKey}" = ? ORDER BY "at" DESC, "id" DESC`).all(key);
-  const entries = (key) => raw(key).filter((e) => visibleField(e.field)).map((e) => ({ at: e.at, text: e.text }));
+  const entries = (key, who = actor) => raw(key).filter((e) => visibleFor(who)(e.field)).map((e) => ({ at: e.at, text: e.text }));
+  const refusedPeer = peerOwnTracker();
   const pattern = (template) => new RegExp(`^${template.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("\\{key\\}", "([1-9][0-9]*)").replace("{key}", "([1-9][0-9]*)")}$`);
   const pageRe = pattern(detail.url);
   const activityRe = pattern(act.url);
@@ -340,6 +370,38 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
     if (!answer || step.method !== "GET") continue;
     const path = pathOf(step.url);
     const pageMatch = path.match(pageRe);
+    if (step.as) {
+      // D151: another actor loads the page to obtain its cursor, or continues its own list with it; entries follow that actor's fields.
+      const me = stepActor(step, actor);
+      if (pageMatch) {
+        const key = Number(pageMatch[1]);
+        const record = recordOf(db, input, me, key);
+        const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+        const index = (body?.blocks ?? []).findIndex((b) => b.id === act.id);
+        const pointer = `/blocks/${index}/cursor`;
+        const block = body?.blocks?.[index];
+        const want = entries(key, me).slice(0, act.pageSize);
+        if (!record.inScope || answer.status !== 200 || index === -1 || entries(key, me).length <= act.pageSize || typeof block.cursor !== "string" || canonical(block.items) !== canonical(want) || !(answer.ignore ?? []).includes(pointer)) {
+          fail(where, `step ${step.id}: a step as another actor loads a detail page in that actor's scope whose activity block shows that actor's newest ${act.pageSize} entries ${JSON.stringify(want)} and a cursor, ignored (D99, D151)`);
+          continue;
+        }
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: act.pageSize, session: sessionOf(step, session), entries: entries(key, me) });
+        continue;
+      }
+      const activityMatch = path.match(activityRe);
+      const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(new URLSearchParams(step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "").get("cursor") ?? "");
+      const issued = placeholder ? captured.get(placeholder[1]) : undefined;
+      if (!activityMatch || !sendsXitekit(step) || !issued || bindingCause(issued.session, step, session) || issued.key !== Number(activityMatch[1])) {
+        fail(where, `step ${step.id}: a step as another actor continues only that actor's own list with its own cursor (D151)`);
+        continue;
+      }
+      const next = issued.offset + act.pageSize;
+      const want = { items: issued.entries.slice(issued.offset, next), cursor: next < issued.entries.length ? answer.body?.cursor : null };
+      if (next < issued.entries.length) fail(where, `step ${step.id}: the other actor's own continuation reads to the end of its list (D151)`);
+      if (answer.status !== 200 || answer.schema !== "detail.schema.json#/$defs/activityPage" || canonical(answer.body) !== canonical(want) || (answer.ignore ?? []).length > 0) fail(where, `step ${step.id}: the other actor's own cursor answers 200 activityPage ${JSON.stringify(want)} (D99, D151)`);
+      else refusedPeer.own(placeholder[1]);
+      continue;
+    }
     if (pageMatch) {
       const key = Number(pageMatch[1]);
       const record = recordOf(db, input, actor, key);
@@ -401,7 +463,11 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
     const issued = placeholder ? captured.get(placeholder[1]) : undefined;
     let want = { items: [], cursor: null };
     let allowIgnore = [];
-    if (issued && issued.key === key && issued.session === session) {
+    if (issued && bindingCause(issued.session, step, session) === "peer") {
+      if (issued.key !== key || entries(key).length <= issued.offset) fail(where, `step ${step.id}: another actor's cursor is sent for its own record, which has entries for ${actorName} beyond the cursor's position, so the actor is the only cause (D151)`);
+      refusedPeer.refuse(placeholder[1]);
+      seen.add("other-actor");
+    } else if (issued && issued.key === key && issued.session === session) {
       const all = entries(key);
       const next = issued.offset + act.pageSize;
       want = { items: all.slice(issued.offset, next), cursor: next < all.length ? answer.body?.cursor : null };
@@ -424,9 +490,10 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
     if (answer.status !== 200 || answer.schema !== "detail.schema.json#/$defs/activityPage" || canonical(answer.body) !== canonical(want)) fail(where, `step ${step.id}: the activity page answers 200 activityPage ${JSON.stringify(want)} to ${actorName} (D99 items 3, 4: entries filtered like embedded ones; a cursor of another record or not issued ends the list)`);
   }
   db.close();
-  const need = ["continue", "end", "other-record", "not-issued", "other-session", ...(bypass ? ["400"] : ["404-scope", "400-outside"])];
+  if (refusedPeer.ok()) seen.add("peer-own");
+  const need = ["continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"])];
   const missing = need.filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the detail case pins every activity page outcome for ${actorName}; missing ${JSON.stringify(missing)} (D99; "other-record" needs another record with visible entries beyond the cursor's position, "400-outside" a call without X-Xitekit on a record outside the scope)`);
+  if (missing.length > 0) fail(where, `the detail case pins every activity page outcome for ${actorName}; missing ${JSON.stringify(missing)} (D99, D151; "other-actor" needs a cursor captured by another actor on a record in this actor's scope, "other-record" needs another record with visible entries beyond the cursor's position, "400-outside" a call without X-Xitekit on a record outside the scope)`);
 }
 
 /**
@@ -995,15 +1062,21 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
   const issued = new Map();
   const consumed = new Set();
   const seen = new Set();
+  // D151: tokens refused to the running actor as another actor's, and that actor's own use of them afterwards.
+  const refusedPeer = peerOwnTracker();
+  const peerRefusedKeys = new Set();
   let session = 0;
   for (const step of request.steps) {
     if (step.restart) session += 1;
     const answer = answers.get(step.id);
     if (!answer) continue;
     const path = pathOf(step.url);
+    const me = stepActor(step, actor);
+    const has = (ability) => !ability || (me.abilities ?? []).includes(ability);
+    const who = step.as ?? actorName;
     const expect = (ok, what, tag) => {
-      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D69, D128)`);
-      seen.add(tag);
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${who}, is ${answer.status} (D69, D128)`);
+      if (!step.as) seen.add(tag);
     };
     if (step.method === "POST" && path.startsWith(uploadPrefix)) {
       const name = decodeURIComponent(path.slice(uploadPrefix.length));
@@ -1038,7 +1111,7 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
       const captures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === "/token");
       expect(answer.status === 201 && answer.schema === "upload.schema.json" && canonical(answer.body) === canonical(want) && canonical(answer.ignore ?? []) === canonical(["/token"]) && cache(answer) === "no-store" && captures.length === 1, `201 ${JSON.stringify({ ...want, token: "…" })} with /token ignored and captured, and Cache-Control: no-store (D128)`, "upload-201");
       for (const [var_] of captures) {
-        issued.set(var_, { session, field: name });
+        issued.set(var_, { session: sessionOf(step, session), field: name });
         consumed.delete(var_);
       }
       continue;
@@ -1056,7 +1129,7 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
       continue;
     }
     const key = step.method === "PUT" ? decodeURIComponent(path.slice(savePrefix.length)) : undefined;
-    const record = key === undefined ? { inScope: true } : recordOf(db, input, actor, /^\d+$/.test(key) ? Number(key) : key);
+    const record = key === undefined ? { inScope: true } : recordOf(db, input, me, /^\d+$/.test(key) ? Number(key) : key);
     if (!record.inScope) continue;
     if (!has(form.save)) {
       expect(answer.status === 403 && bare(answer), `a bare 403 (no ${form.save})`, "save-403");
@@ -1069,21 +1142,38 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
     }
     const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(token);
     const var_ = whole?.[1];
-    const cause = !var_ || !issued.has(var_) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(token) ? "forged" : "malformed") : consumed.has(var_) ? "reused" : issued.get(var_).session !== session ? "session" : issued.get(var_).field !== field.name ? "field" : undefined;
+    const binding = var_ && issued.has(var_) ? bindingCause(issued.get(var_).session, step, session) : undefined;
+    const cause = !var_ || !issued.has(var_) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(token) ? "forged" : "malformed") : consumed.has(var_) ? "reused" : binding ?? (issued.get(var_).field !== field.name ? "field" : undefined);
+    if (binding === "peer" && (consumed.has(var_) || issued.get(var_).field !== field.name)) fail(where, `step ${step.id}: another actor's token is presented unused and for its own field, so the actor is the only cause (D151)`);
+    if (step.as && cause && cause !== "peer") fail(where, `step ${step.id}: a step as another actor uses only that actor's own live token (D151)`);
     if (!cause) {
       consumed.add(var_);
+      if (step.as) refusedPeer.own(var_);
       expect(saved, "200 (the first save attaches its token, D69 item 5)", "save-attached");
       continue;
     }
+    if (cause === "peer" && !step.as) {
+      refusedPeer.refuse(var_);
+      if (key !== undefined) peerRefusedKeys.add(key);
+    }
     const message = EN["form.validation.upload_invalid"];
     expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.ignore === undefined && canonical(answer.body) === canonical({ errors: { [field.name]: [message] } }), `422 {errors: {${field.name}: [form.validation.upload_invalid]}} (a ${cause} token, D69 item 8, D128)`, `save-422-${cause}`);
+  }
+  if (refusedPeer.ok()) seen.add("peer-own");
+  // D151: a save refused for another actor's token writes nothing: its record keeps the seed's lock in effects.db.
+  const lock = input.resource?.updatedAt;
+  for (const key of peerRefusedKeys) {
+    const seedRow = lock ? db.prepare(`SELECT * FROM "${input.resource.table}" WHERE "${input.resource.key}" = ?`).get(/^\d+$/.test(key) ? Number(key) : key) : undefined;
+    const row = (protocol.effects?.db?.[input.resource?.table] ?? []).find((r) => String(r[input.resource.key]) === key);
+    const wrote = request.steps.some((s) => !s.as && answers.get(s.id)?.status === 200 && pathOf(s.url) === `${savePrefix}${key}`);
+    if (!lock || !seedRow || wrote || row?.[lock] !== seedRow[lock]) fail(where, `record ${key}, saved with another actor's token, is one ${actorName} never wrote and effects.db pins its ${lock ?? "lock"} column at the seed's value, so the refused save is seen writing nothing (D151)`);
   }
   db.close();
   const need = ["upload-400", "upload-404"];
   const writer = files.some((f) => has(form.save) && has(f.see) && has(f.update));
   if (!has(form.save)) need.push("upload-403", "save-403");
   else if (!writer) need.push(...(files.some((f) => has(f.see)) ? ["upload-403"] : []), "save-ignored");
-  else need.push("upload-201", "upload-422-type", "save-attached", "save-422-reused", "save-422-forged", "save-422-malformed", "save-422-session");
+  else need.push("upload-201", "upload-422-type", "save-attached", "save-422-reused", "save-422-forged", "save-422-malformed", "save-422-session", ...(manifest?.id === "access/upload-token" ? ["save-422-peer", "peer-own"] : []));
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the upload case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D128)`);
 }
@@ -1216,6 +1306,8 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     const host = new URL(redirect.origin).hostname;
     const covers = (id) => (manifest.leaks ?? []).some((l) => l.actors.includes(actorName) && (!l.steps || l.steps.includes(id)) && l.values.includes(host));
     for (const answer of protocol.steps) {
+      // D151: an answer to another actor never reaches this one.
+      if (request.steps.find((s) => s.id === answer.id)?.as) continue;
       const target = answer.status === 302 && answer.temporaryLocation;
       if (target && covers(answer.id)) fail(where, `step ${answer.id}: the storage host ${host} is in this 302's Location, so no leak entry covers it for ${actorName} (D143)`);
       if (!target && !covers(answer.id)) fail(where, `step ${answer.id}: redirect mode declares the storage hostname ${host} (the bare hostname as a leak value) for ${actorName} on every step but its 302s: the storage URL never travels in a payload (D143)`);
@@ -1227,6 +1319,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   const db = new DatabaseSync(":memory:");
   db.exec(readText(join(dir, "seed.sql")));
   const rows = db.prepare(`SELECT * FROM "${media.table}" ORDER BY id`).all();
+  const refusedPeer = peerOwnTracker();
   const issued = new Map();
   const seen = new Set();
   let session = 0;
@@ -1234,14 +1327,18 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     if (step.restart) session += 1;
     const answer = answers.get(step.id);
     if (!answer) return;
+    const me = stepActor(step, actor);
+    const has = (ability) => !ability || (me.abilities ?? []).includes(ability);
+    const sees = has(field.see) && has(media.see);
     const expect = (ok, what, tag) => {
-      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D134)`);
-      seen.add(tag);
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${step.as ?? actorName}, is ${answer.status} (D134)`);
+      if (!step.as) seen.add(tag);
     };
     const path = pathOf(step.url);
+    if (step.as && path === form.endpoint && !(step.method === "GET" && answer.status === 200 && sees)) fail(where, `step ${step.id}: a step as another actor loads the form of an actor who sees ${field.name} (D151)`);
     if (step.method === "GET" && path === form.endpoint && answer.status === 200) {
       const key = step.url.includes("?") ? new URLSearchParams(step.url.slice(step.url.indexOf("?") + 1)).get("key") : null;
-      const record = key === null ? { inScope: false } : recordOf(db, input, actor, key);
+      const record = key === null ? { inScope: false } : recordOf(db, input, me, key);
       const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
       const at = (body?.fields ?? []).findIndex((f) => f.name === field.name);
       if (!sees) {
@@ -1256,7 +1353,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       expect(at !== -1 && canonical(got) === canonical(want) && (existing ?? []).every((m) => typeof m.url === "string") && urls.every((p) => (answer.ignore ?? []).includes(p)) && (want.length === 0 || noStore(answer)), `${field.name} existing ${JSON.stringify(want)} with every url ignored, and Cache-Control: no-store on an answer that carries signed URLs`, "url");
       for (const [name, from] of Object.entries(answer.capture ?? {})) {
         const j = urls.indexOf(from);
-        if (j !== -1) issued.set(name, { row: mine[j], session, time: times[index] });
+        if (j !== -1) issued.set(name, { row: mine[j], session: sessionOf(step, session), time: times[index] });
       }
       return;
     }
@@ -1267,7 +1364,17 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
     const refused = (cause) => expect(answer.status === 404 && bare && noStore(answer), `a bare 404 with Cache-Control: no-store (${cause})`, `404-${cause}`);
     if (!grant) return refused("unissued");
-    const live = grant.session === session && times[index] < grant.time + ttl;
+    const binding = bindingCause(grant.session, step, session);
+    if (step.as && (binding || step.tamper || step.queryFrom || step.anonymous || times[index] >= grant.time + ttl)) fail(where, `step ${step.id}: a step as another actor uses only that actor's own live URL, unaltered (D151)`);
+    if (binding === "peer") {
+      const owner = grant.row ? db.prepare(`SELECT * FROM "${input.resource.table}" WHERE "${input.resource.key}" = ?`).get(grant.row[media.foreignKey]) : undefined;
+      if (times[index] >= grant.time + ttl || step.tamper || step.queryFrom || step.anonymous || !owner || !recordOf(db, input, actor, owner[input.resource.key]).inScope) fail(where, `step ${step.id}: another actor's URL is sent live and unaltered, for media of a record ${actorName} may see, so the actor is the only cause (D151)`);
+      if (!sees) return refused("unissued");
+      refusedPeer.refuse(whole[1]);
+      return refused("peer");
+    }
+    if (step.as) refusedPeer.own(whole[1]);
+    const live = !binding && times[index] < grant.time + ttl;
     const changes = [step.tamper, step.queryFrom, step.anonymous].filter((v) => v !== undefined).length;
     if (changes > 1) fail(where, `step ${step.id}: one of tamper, queryFrom and anonymous per step, so the refusal has one cause (D134)`);
     const altered = step.tamper ? step.tamper : step.queryFrom ? "spliced" : step.anonymous ? "guest" : undefined;
@@ -1275,20 +1382,20 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       if (!live) fail(where, `step ${step.id}: a ${altered} step uses a URL that would be refused anyway (another login session or expired); the refusal must have one cause (D134)`);
       if (step.queryFrom) {
         const other = issued.get(step.queryFrom);
-        if (!other || other.row.id === grant.row.id || other.session !== session || times[index] >= other.time + ttl) fail(where, `step ${step.id}: queryFrom names a live URL of another media captured by ${actorName} in this login session (D134)`);
+        if (!other || other.row.id === grant.row.id || other.session !== session || otherActor(other.session) || times[index] >= other.time + ttl) fail(where, `step ${step.id}: queryFrom names a live URL of another media captured by ${actorName} in this login session (D134)`);
       }
       return refused(altered);
     }
-    if (grant.session !== session) {
+    if (binding) {
       if (times[index] >= grant.time + ttl) fail(where, `step ${step.id}: a URL of another login session that has also expired; the refusal must have one cause (D134)`);
       return refused("session");
     }
     if (times[index] >= grant.time + ttl) {
-      if (times[index] < grant.time + ttl + 60) seen.add("expired-near");
+      if (times[index] < grant.time + ttl + 60 && !step.as) seen.add("expired-near");
       return refused("expired");
     }
-    if (times[index] >= grant.time + ttl - 60) seen.add("late");
-    if (grant.time > times[0]) seen.add("issued-later");
+    if (times[index] >= grant.time + ttl - 60 && !step.as) seen.add("late");
+    if (grant.time > times[0] && !step.as) seen.add("issued-later");
     const row = grant.row;
     const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     const inline = INLINE_MEDIA.has(row.mime);
@@ -1308,7 +1415,8 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     expect(answer.status === 200 && answer.file?.kind === row.kind && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && headers["referrer-policy"] === "no-referrer" && disposition, `200 with the stored ${row.kind} file and the D130 headers plus Referrer-Policy: no-referrer${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}`, inline ? "200-inline" : "200-attachment");
   });
   db.close();
-  const need = sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later"] : ["no-url", "404-unissued"];
+  if (refusedPeer.ok()) seen.add("peer-own");
+  const need = [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own"] : [])] : ["no-url", "404-unissued"])];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after ttlMinutes, count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();
@@ -1355,6 +1463,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   db.close();
   const issued = new Map();
   const seen = new Set();
+  const refusedPeer = peerOwnTracker();
   let session = 0;
   for (const step of request.steps) {
     if (step.restart) session += 1;
@@ -1363,9 +1472,12 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     const path = pathOf(step.url);
     const query = new URLSearchParams(step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "");
     const handle = headerOf(step, "X-Xitekit-Parent");
+    const me = stepActor(step, actor);
+    const has = (ability) => !ability || (me.abilities ?? []).includes(ability);
+    const offered = has(form.save) && has(field.see) && has(field.update) && has(child.ability);
     const expect = (ok, what, tag) => {
-      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D73, D131)`);
-      seen.add(tag);
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${step.as ?? actorName}, is ${answer.status} (D73, D131)`);
+      if (!step.as) seen.add(tag);
     };
     const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
     const noStore = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1] === "no-store";
@@ -1376,7 +1488,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       const captures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === pointer);
       if (offered) {
         expect(ref?.form === child.form && typeof ref.parent === "string" && (answer.ignore ?? []).includes(pointer) && captures.length === 1, `a create ref to ${child.form} with its parent handle ignored and captured from ${pointer}`, "ref");
-        for (const [name] of captures) issued.set(name, session);
+        for (const [name] of captures) issued.set(name, sessionOf(step, session));
       } else {
         expect(ref === undefined || ref === null, `no create ref (the actor may not write ${field.name} or open ${child.form})`, "no-ref");
       }
@@ -1401,10 +1513,15 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(handle);
     const keyed = query.has("key");
     const sent = whole && !issued.has(whole[1]) ? request.vars?.[whole[1]] ?? "" : handle;
-    const cause = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : issued.get(whole[1]) !== session ? "session" : keyed ? "key" : undefined;
+    const binding = whole && issued.has(whole[1]) ? bindingCause(issued.get(whole[1]), step, session) : undefined;
+    const cause = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : binding ?? (keyed ? "key" : undefined);
+    if (binding === "peer" && keyed) fail(where, `step ${step.id}: another actor's handle is presented without key, so the actor is the only cause (D151)`);
+    if (step.as && cause && cause !== "peer") fail(where, `step ${step.id}: a step as another actor uses only that actor's own live handle (D151)`);
+    if (step.as && !cause) refusedPeer.own(whole[1]);
+    if (cause === "peer" && !step.as) refusedPeer.refuse(whole[1]);
     if (step.method === "POST") {
       if (cause) {
-        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle, D73 item 7)`, "422-save");
+        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle, D73 item 7)`, cause === "peer" ? "422-save-peer" : "422-save");
         continue;
       }
       const want = { model: { key: nextKey + [...seen].filter((t) => t === "200-save").length, label: step.body?.values?.[child.label] }, status: "created" };
@@ -1417,9 +1534,10 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     }
     expect(answer.status === 200 && answer.schema === "form.schema.json" && noStore, "200 with the child form and no-store (D73 item 5)", "200-load");
   }
+  if (refusedPeer.ok()) seen.add("peer-own");
   const need = ["400", "404-other-form", ...(offered ? ["ref"] : ["no-ref"])];
   if (!has(child.ability)) need.push("403");
-  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session");
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(manifest?.id === "access/child-handle" ? ["404-peer", "422-save-peer", "peer-own"] : []));
   else need.push("404-forged", "422-save");
   const rows = protocol.effects?.db?.[child.table];
   const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);
@@ -1453,11 +1571,15 @@ function lintRuns(where, input, request, actorName, actor, protocol, manifest) {
   let started = false;
   const progress = new Map();
   let current;
-  const runOf = (raw) => {
+  const refusedPeer = peerOwnTracker();
+  const runOf = (raw, step) => {
     const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(raw);
     current = whole?.[1];
     if (!whole || !issued.has(whole[1])) return "unknown";
-    return issued.get(whole[1]) === session ? "own" : "session";
+    const kind = bindingCause(issued.get(whole[1]), step, session) ?? "own";
+    if (kind === "peer" && !step.as) refusedPeer.refuse(whole[1]);
+    if (kind === "own" && step.as) refusedPeer.own(whole[1]);
+    return kind;
   };
   const cache = (answer) => Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
   for (const step of request.steps) {
@@ -1466,26 +1588,32 @@ function lintRuns(where, input, request, actorName, actor, protocol, manifest) {
     if (!answer) continue;
     const path = pathOf(step.url);
     const expect = (ok, what, tag) => {
-      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D74, D82, D132)`);
-      seen.add(tag);
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${step.as ?? actorName}, is ${answer.status} (D74, D82, D132)`);
+      if (!step.as) seen.add(tag);
     };
     const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+    const runsPrefix = `${endpoint}/actions/runs/`;
+    if (step.as) {
+      const runner = (input.table.commands ?? []).some((c) => c.scope === "bulk" && (stepActor(step, actor).abilities ?? []).includes(c.ability));
+      if (path.startsWith(runsPrefix)) fail(where, `step ${step.id}: a step as another actor does not poll: the progress depends on the running actor's earlier steps (D151)`);
+      if (Object.values(answer.capture ?? {}).includes("/runId") && (!runner || step.method !== "POST" || !path.startsWith(`${endpoint}/actions/`) || answer.schema !== "command.schema.json#/$defs/runStarted" || answer.status !== 200)) fail(where, `step ${step.id}: a step as another actor captures a run that actor may start, answered runStarted (D151)`);
+    }
     if (answer.schema === "command.schema.json#/$defs/runStarted" && answer.status === 200) {
-      started = true;
+      if (!step.as) started = true;
       for (const [name, from] of Object.entries(answer.capture ?? {})) {
         if (from !== "/runId") continue;
-        issued.set(name, session);
+        issued.set(name, sessionOf(step, session));
         progress.set(name, answer.body?.progress);
       }
       if (input.realtime && !Object.values(answer.capture ?? {}).includes("/runId")) fail(where, `step ${step.id}: a case with realtime captures the runId of every run it starts (D132)`);
       continue;
     }
-    const runsPrefix = `${endpoint}/actions/runs/`;
+    if (step.as && !(input.realtime && path === input.realtime.auth)) continue;
     if (step.method === "GET" && path.startsWith(runsPrefix)) {
-      const kind = runOf(decodeURIComponent(path.slice(runsPrefix.length)).replace(/%7B/gi, "{").replace(/%7D/gi, "}"));
+      const kind = runOf(decodeURIComponent(path.slice(runsPrefix.length)).replace(/%7B/gi, "{").replace(/%7D/gi, "}"), step);
       const finished = progress.get(current);
       if (kind === "own") expect(answer.status === 200 && answer.schema === "command.schema.json#/$defs/runProgress" && (!finished?.finished || canonical(answer.body) === canonical(finished)) && cache(answer) === "no-store", "200 with the run's progress and no-store (the run's own actor and login session)", "200-poll");
-      else expect(answer.status === 404 && bare, `a bare 404 (a run ${kind === "unknown" ? "never issued to this actor" : "of an earlier login session"})`, `404-poll-${kind}`);
+      else expect(answer.status === 404 && bare, `a bare 404 (a run ${kind === "unknown" ? "never issued to this actor" : kind === "peer" ? "of another actor" : "of an earlier login session"})`, `404-poll-${kind}`);
       continue;
     }
     if (input.realtime && step.method === "POST" && path === input.realtime.auth) {
@@ -1495,16 +1623,17 @@ function lintRuns(where, input, request, actorName, actor, protocol, manifest) {
         expect(answer.status === 403 && bare, "a bare 403 (not a run channel of this actor: another name, prefix or kind)", "403-channel-other");
         continue;
       }
-      const kind = runOf(channel.slice("private-xk.run.".length));
+      const kind = runOf(channel.slice("private-xk.run.".length), step);
       if (kind === "own") expect(answer.status === 200 && canonical(answer.ignore ?? []) === canonical(["/auth"]) && typeof answer.body?.auth === "string" && cache(answer) === "no-store", "200 {auth} with /auth ignored and no-store (the run's own actor and login session)", "200-channel");
-      else expect(answer.status === 403 && bare, `a bare 403 (a run ${kind === "unknown" ? "never issued to this actor" : "of an earlier login session"})`, `403-channel-${kind}`);
+      else expect(answer.status === 403 && bare, `a bare 403 (a run ${kind === "unknown" ? "never issued to this actor" : kind === "peer" ? "of another actor" : "of an earlier login session"})`, `403-channel-${kind}`);
     }
   }
+  if (refusedPeer.ok()) seen.add("peer-own");
   if (!required) return;
   const runner = (input.table.commands ?? []).some((c) => c.scope === "bulk" && (actor.abilities ?? []).includes(c.ability));
   if (runner && !started) fail(where, `${actorName} holds a bulk command's ability, so the case starts a run for them (D132)`);
   if (!seen.has("403-channel-other")) fail(where, `the run case pins a bare 403 for a channel name that is not a run channel for ${actorName}; missing ["403-channel-other"] (D132)`);
-  const need = started ? ["200-poll", "404-poll-unknown", "404-poll-session", "200-channel", "403-channel-unknown", "403-channel-session"] : ["404-poll-unknown", "403-channel-unknown"];
+  const need = [...(started ? ["200-poll", "404-poll-unknown", "404-poll-session", "200-channel", "403-channel-unknown", "403-channel-session"] : ["404-poll-unknown", "403-channel-unknown"]), "404-poll-peer", "403-channel-peer", ...(required ? ["peer-own"] : [])];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the run case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D132)`);
 }
@@ -2068,7 +2197,9 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
   if (manifest?.subject === "palette" && !pal) fail(where, "a palette case declares input.json palette (D105)");
   if (pal && manifest?.subject !== "palette") fail(where, "input.json palette belongs to subject \"palette\" (D105)");
   if (!pal) return;
-  const holds = (ability) => typeof ability === "string" && (actor.abilities ?? []).includes(ability);
+  // D151: a step as another actor is modelled with that actor's abilities and scope.
+  let who = actor;
+  const holds = (ability) => typeof ability === "string" && (who.abilities ?? []).includes(ability);
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
   const minLength = pal.minLength ?? 2;
@@ -2102,7 +2233,8 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       }
     }
     const all = db.prepare(`SELECT * FROM "${input.resource.table}"`).all().sort((a, b) => (a[key] < b[key] ? -1 : 1));
-    const inScope = new Set(scopedRows(db, input, actor).map((r) => r[key]));
+    const scopeOf = (someone) => new Set(scopedRows(db, input, someone).map((r) => r[key]));
+    let inScope = scopeOf(actor);
     const lower = (v) => String(v).replace(/[A-Z]/g, (c) => c.toLowerCase());
     const matching = (row, module, term, may) => module.search.filter(({ column, unmask }) => (!unmask || may(unmask)) && row[column] !== null && row[column] !== undefined && lower(row[column]).includes(lower(term)));
     const results = (module, term) => all.filter((row) => inScope.has(row[key]) && matching(row, module, term, holds).length > 0);
@@ -2118,7 +2250,7 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       const value = pointer.split("/").slice(1).reduce((v, k) => v?.[k], answer.body);
       if (typeof value !== "string" || !/^[A-Za-z0-9._~-]{1,512}$/.test(value)) fail(where, `step ${step.id}: the page has more results, so it carries an opaque cursor of 1 to 512 [A-Za-z0-9._~-] at ${pointer} (D79 item 3, D148)`);
       if (!(answer.ignore ?? []).includes(pointer)) fail(where, `step ${step.id}: the opaque cursor ${pointer} is ignored (D148)`);
-      for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, cursor);
+      for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { ...cursor, owner: step.as ?? null });
     };
     for (const module of pal.modules) {
       if (holds(module.see)) continue;
@@ -2128,7 +2260,11 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
         }
       }
     }
+    const refusedPeer = peerOwnTracker();
     for (const step of request.steps) {
+      who = stepActor(step, actor);
+      inScope = scopeOf(who);
+      const mark = step.as ? new Set() : seen;
       const path = pathOf(step.url);
       if (path !== "/_xk/palette") {
         fail(where, `step ${step.id}: a palette case has only GET /_xk/palette steps, not ${step.method} ${path} (D105)`);
@@ -2152,7 +2288,7 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       };
       if (!holds(pal.ability)) {
         expect(answer.status === 403 && bare(answer), `403 without a body (no ${pal.ability})`);
-        seen.add("403");
+        mark.add("403");
         continue;
       }
       const raw = params.get("q");
@@ -2161,7 +2297,7 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       let want = { modules: [] };
       let kind;
       const trimmed = raw !== null && raw !== q;
-      if (/[%_]/.test(q)) seen.add(q.includes("%") ? "wildcard-percent" : "wildcard-underscore");
+      if (/[%_]/.test(q)) mark.add(q.includes("%") ? "wildcard-percent" : "wildcard-underscore");
       const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}(.*)$/s.exec(params.get("cursor") ?? "");
       const issued = placeholder && params.has("module") ? captured.get(placeholder[1]) : undefined;
       const usable = raw !== null && !/[\x00-\x1f\x7f]/.test(q) && [...q].length >= minLength && [...q].length <= 200;
@@ -2175,6 +2311,13 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       } else if (placeholder && params.has("module") && !issued) {
         // A placeholder this actor never captured is sent as its never-issued fallback.
         kind = "cursor-uncaptured";
+      } else if (issued && issued.owner !== (step.as ?? null)) {
+        // D151: a cursor another actor captured, sent for its own module and q: only the actor binding refuses it.
+        const module = pal.modules.find((m) => m.id === params.get("module"));
+        if (step.as) fail(where, `step ${step.id}: a step as another actor uses only that actor's own cursor (D151)`);
+        if (module?.id !== issued.module || raw !== issued.raw || !holds(module.see) || results(module, q).length <= issued.offset) fail(where, `step ${step.id}: another actor's cursor is sent for its own module and q, with results for ${actorName} beyond its position, so the actor is the only cause (D151)`);
+        refusedPeer.refuse(placeholder[1]);
+        kind = "cursor-peer";
       } else if (issued) {
         const module = pal.modules.find((m) => m.id === params.get("module"));
         if (raw !== issued.raw && raw !== null && lower(q) === lower(issued.term)) fail(where, `step ${step.id}: q differs from the cursor's only in case or white space, which a case does not pin (D148)`);
@@ -2186,17 +2329,18 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
             page.cursor = answer.body?.modules?.[0]?.cursor;
             issue(step, answer, "/modules/0/cursor", { module: module.id, raw, term: q, offset: next }, allowIgnore);
           } else {
-            seen.add("cursor-last");
+            mark.add("cursor-last");
             const lastKey = rows.at(-1)?.[key];
             // A has-more flag computed before the scope would set a cursor here.
-            if (unseen(module, q).some((row) => !inScope.has(row[key]) && row[key] > lastKey)) seen.add("cursor-last-scoped");
+            if (unseen(module, q).some((row) => !inScope.has(row[key]) && row[key] > lastKey)) mark.add("cursor-last-scoped");
           }
-          if (issued.offset > 0 && next < rows.length) seen.add("cursor-middle");
+          if (issued.offset > 0 && next < rows.length) mark.add("cursor-middle");
           if (page.items.length > 0) want.modules.push(page);
+          if (step.as && page.items.length > 0) refusedPeer.own(placeholder[1]);
           // "Unscoped" here is every matching row, as a server that skips the scope would page them.
           const everyone = all.filter((row) => matching(row, module, q, holds).length > 0);
-          if (canonical(everyone.slice(issued.offset, next).map((r) => r[key])) !== canonical(rows.slice(issued.offset, next).map((r) => r[key]))) seen.add("cursor-rescoped");
-          if (unseen(module, q).some((row) => inScope.has(row[key]) && row[key] > (rows[issued.offset - 1]?.[key] ?? -Infinity) && !rows.includes(row))) seen.add("cursor-masked-skip");
+          if (canonical(everyone.slice(issued.offset, next).map((r) => r[key])) !== canonical(rows.slice(issued.offset, next).map((r) => r[key]))) mark.add("cursor-rescoped");
+          if (unseen(module, q).some((row) => inScope.has(row[key]) && row[key] > (rows[issued.offset - 1]?.[key] ?? -Infinity) && !rows.includes(row))) mark.add("cursor-masked-skip");
           kind = "cursor-next";
         } else if (module?.id === issued.module) {
           kind = issued.offset > pageSize ? "cursor-other-q-later" : "cursor-other-q";
@@ -2219,7 +2363,7 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
         kind = "control";
       } else if ([...q].length < minLength) {
         kind = "short";
-        if (trimmed && q !== "" && [...raw].length >= minLength) seen.add("trimmed-short");
+        if (trimmed && q !== "" && [...raw].length >= minLength) mark.add("trimmed-short");
       } else if ([...q].length > 200) {
         kind = "long";
       } else {
@@ -2236,18 +2380,18 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
             const pointer = `/modules/${want.modules.length}/cursor`;
             page.cursor = answer.body?.modules?.[want.modules.length]?.cursor;
             issue(step, answer, pointer, { module: module.id, raw, term: q, offset: pageSize }, allowIgnore);
-            seen.add("cursor-first");
+            mark.add("cursor-first");
           } else if (rows.length === pageSize && unseen(module, q).some((row) => !inScope.has(row[key]))) {
-            seen.add("first-full-scoped");
+            mark.add("first-full-scoped");
           }
           want.modules.push(page);
-          if (rows.some((row) => !unscoped.has(row[key]))) seen.add("bypass-hit");
-          if (rows.some((row) => matching(row, module, q, holds).every((c) => !lower(row[c.column]).startsWith(lower(q))))) seen.add("infix-hit");
-          if (rows.some((row) => matching(row, module, q, holds).every((c) => c.unmask))) seen.add("unmasked-hit");
-          if (Object.values(actors ?? {}).some((who) => !(who.abilities ?? []).includes(module.see) && (who.abilities ?? []).includes(pal.ability))) seen.add("gated-module-hit");
+          if (rows.some((row) => !unscoped.has(row[key]))) mark.add("bypass-hit");
+          if (rows.some((row) => matching(row, module, q, holds).every((c) => !lower(row[c.column]).startsWith(lower(q))))) mark.add("infix-hit");
+          if (rows.some((row) => matching(row, module, q, holds).every((c) => c.unmask))) mark.add("unmasked-hit");
+          if (manifest.actors.map((name) => actors?.[name] ?? {}).some((who) => !(who.abilities ?? []).includes(module.see) && (who.abilities ?? []).includes(pal.ability))) mark.add("gated-module-hit");
         }
         kind = want.modules.length > 0 ? "hit" : "miss";
-        if (kind === "hit" && trimmed) seen.add(/[^\x00-\x7f]/.test(raw) ? "trimmed-unicode-hit" : /[\x00-\x1f\x7f]/.test(raw) ? "trimmed-control-hit" : "trimmed-hit");
+        if (kind === "hit" && trimmed) mark.add(/[^\x00-\x7f]/.test(raw) ? "trimmed-unicode-hit" : /[\x00-\x1f\x7f]/.test(raw) ? "trimmed-control-hit" : "trimmed-hit");
         // Rows that match the term but are not reachable for this actor must never reach it.
         const everyone = () => true;
         for (const module of pal.modules) {
@@ -2255,16 +2399,16 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
             if (matching(row, module, q, everyone).length === 0) continue;
             if (holds(module.see) && inScope.has(row[key]) && matching(row, module, q, holds).length > 0) continue;
             outside = true;
-            if (!holds(module.see)) seen.add("hidden-module-match");
-            else if (matching(row, module, q, holds).length === 0) seen.add("masked-match");
-            else seen.add("outside-scope-match");
+            if (!holds(module.see)) mark.add("hidden-module-match");
+            else if (matching(row, module, q, holds).length === 0) mark.add("masked-match");
+            else mark.add("outside-scope-match");
             const title = String(row[module.titleColumn]);
-            if (shown.has(title)) continue;
+            if (shown.has(title) || step.as) continue;
             const declared = (manifest?.leaks ?? []).some((l) => (!l.actors || l.actors.includes(actorName)) && (!l.steps || l.steps.includes(step.id)) && (l.values ?? []).includes(title));
             if (!declared) fail(where, `step ${step.id}: ${title} matches the term but is not reachable for ${actorName}, so it is a declared leak (D105)`);
           }
         }
-        if (kind === "hit" && outside) seen.add("partial-hit");
+        if (kind === "hit" && outside) mark.add("partial-hit");
       }
       if ((answer.ignore ?? []).some((p) => !allowIgnore.includes(p))) fail(where, `step ${step.id}: a palette step compares the whole answer and ignores only the opaque cursors (D105, D148)`);
       for (const [name, source] of Object.entries(answer.capture ?? {})) if (!allowIgnore.includes(source)) fail(where, `step ${step.id}: capture ${name} names ${source}, which is no cursor of this answer (D148)`);
@@ -2272,14 +2416,16 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       const caches = Object.entries(answer.headers ?? {}).filter(([name]) => name.toLowerCase() === "cache-control");
       const cache = caches.length === 1 ? caches[0][1] : undefined;
       if (cache !== "no-store") fail(where, `step ${step.id}: the palette answer expects Cache-Control: no-store (D79 item 3, D105)`);
-      seen.add(kind);
+      mark.add(kind);
     }
+    if (refusedPeer.ok()) seen.add("peer-own");
   } finally {
     db.close();
   }
+  who = actor;
   if (required) {
     const need = holds(pal.ability)
-      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "trimmed-unicode-hit", "infix-hit", "wildcard-percent", "wildcard-underscore", "cursor-first", "cursor-next", "cursor-middle", "cursor-last", "cursor-other-q", "cursor-other-q-later", "cursor-module-later", "cursor-tampered"]
+      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "trimmed-unicode-hit", "infix-hit", "wildcard-percent", "wildcard-underscore", "cursor-first", "cursor-next", "cursor-middle", "cursor-last", "cursor-other-q", "cursor-other-q-later", "cursor-module-later", "cursor-tampered", "cursor-peer", "peer-own"]
       : ["403"];
     for (const k of need) if (!seen.has(k)) fail(where, `the palette case has no ${k} step for ${actorName} (D105)`);
     const caseSeen = paletteSeen.get(dir) ?? new Set();
@@ -4461,6 +4607,46 @@ function submittedPasswords(form, request) {
   return out;
 }
 
+/**
+ * D151: a step `as` another actor is sent by that actor in its own browser session; the running
+ * actor only reuses what it captures. The other actor is in actor.json but not among the case's
+ * actors, the case is not a sign-in case, the step carries none of the session or URL modifiers,
+ * and its answer is the same in every actor's protocol file.
+ */
+const PEER_CASES = ["access/upload-token", "access/child-handle", "access/action-per-row-policy", "access/signed-media", "access/signed-media-redirect", "access/detail-activity", "access/palette-scope"];
+function lintPeers(where, manifest, request, actors, perActor, input) {
+  const peers = request.steps.filter((s) => s.as);
+  if (peers.length === 0) return;
+  if (manifest.subject === "auth") fail(where, "steps as another actor are not in sign-in cases (D151)");
+  // Only these cases model what another actor obtains; elsewhere `as` would only hide an answer from the leak scan.
+  else if (!PEER_CASES.includes(manifest.id)) fail(where, `steps as another actor are only in the cases that model them: ${PEER_CASES.join(", ")} (D151)`);
+  for (const name of new Set(peers.map((s) => s.as))) {
+    const peer = actors[name];
+    if (!peer) continue;
+    const bypass = input.scope?.bypass;
+    const sameScope = manifest.actors.some((a) => !(actors[a]?.abilities ?? []).includes(bypass) && canonical(actors[a]?.attributes ?? {}) === canonical(peer.attributes ?? {}));
+    if ((bypass && (peer.abilities ?? []).includes(bypass)) || !sameScope) fail(where, `${name} shares the attributes of a running actor without the scope bypass, and lacks the bypass itself, so a refusal is never the scope's (D151)`);
+  }
+  for (const step of peers) {
+    if (!actors[step.as]) fail(where, `step ${step.id}: as ${step.as} is not defined in actor.json (D151)`);
+    if (manifest.actors.includes(step.as)) fail(where, `step ${step.id}: as ${step.as} names an actor the case runs; another actor is one the case does not run (D151)`);
+    const modifiers = ["restart", "at", "jarFrom", "tamper", "queryFrom", "anonymous", "factor", "sameAs"].filter((k) => step[k] !== undefined);
+    if (modifiers.length > 0) fail(where, `step ${step.id}: a step as another actor carries no ${modifiers.join(", ")} (D151)`);
+    const at = request.steps.indexOf(step);
+    const names = Object.keys([...perActor.values()][0]?.protocol.steps.find((s) => s.id === step.id)?.capture ?? {});
+    for (const earlier of request.steps.slice(0, at)) {
+      for (const text of textsOf(earlier)) for (const [, name] of text.matchAll(PLACEHOLDER)) if (names.includes(name)) fail(where, `step ${earlier.id}: {{${name}}} is captured by the later step ${step.id} as another actor, so no step uses it before (D151)`);
+    }
+    let first;
+    for (const [actor, { protocol }] of perActor) {
+      const answer = protocol.steps.find((s) => s.id === step.id);
+      if (!answer) continue;
+      first ??= canonical(answer);
+      if (canonical(answer) !== first) fail(`${where}/expected.${actor}.protocol.json`, `step ${step.id}: the answer to ${step.as} is the same in every actor's protocol file (D151)`);
+    }
+  }
+}
+
 function checkSeed(where, path) {
   const db = new DatabaseSync(":memory:");
   try {
@@ -4519,6 +4705,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     if (!existsSync(join(dir, name))) fail(where, `missing ${name}`);
   }
   const actors = load(join(dir, "actor.json")) ?? {};
+  caseActors = actors;
   const minDigits = Math.max(MIN_LEAK_DIGITS, maxKeep(load(join(dir, "input.json")) ?? {}) + 1);
   const request = load(join(dir, "request.json")) ?? { steps: [] };
   const requestIds = request.steps.map((s) => s.id);
@@ -4547,11 +4734,15 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       fail(`${where}/${protocolFile}`, `steps ${JSON.stringify(ids)} must match request.json ${JSON.stringify(requestIds)}`);
     }
     const files = new Map();
+    const peerFiles = new Map();
     for (const step of protocol.steps) {
       if (step.bodyFile) {
-        if (!step.bodyFile.startsWith(`expected.${actor}.`)) {
+        // D151: a step sent as another actor answers that actor, so its body file is that actor's.
+        const owner = request.steps.find((s) => s.id === step.id)?.as ?? actor;
+        if (!step.bodyFile.startsWith(`expected.${owner}.`)) {
           fail(`${where}/${protocolFile}`, `step ${step.id} uses another actor's file ${step.bodyFile}`);
         }
+        if (owner !== actor) peerFiles.set(step.bodyFile, load(join(dir, step.bodyFile)));
         referenced.add(step.bodyFile);
         if (!existsSync(join(dir, step.bodyFile))) fail(where, `step ${step.id} references missing ${step.bodyFile}`);
       }
@@ -4566,11 +4757,13 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
         fail(where, `${name} is not referenced by any step`);
       }
     }
+    for (const [name, value] of peerFiles) files.set(name, value);
     perActor.set(actor, { protocol, files });
   }
   for (const name of present) {
     if (!referenced.has(name)) fail(where, `${name} belongs to no listed actor or step`);
   }
+  lintPeers(where, manifest, request, actors, perActor, load(join(dir, "input.json")) ?? {});
 
   for (const [actor, { protocol, files }] of perActor) {
     const schemaFile = `expected.${actor}.schema.json`;
@@ -4632,9 +4825,12 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     }
 
     // effects describe server state, so only response bodies and body files are client-visible.
-    const visible = [...files].filter(([name]) => !name.endsWith(".protocol.json")).map(([, value]) => value);
+    // D151: answers to a step sent as another actor reach that actor, not this one.
+    const peerIds = new Set(request.steps.filter((s) => s.as).map((s) => s.id));
+    const own = protocol.steps.filter((s) => !peerIds.has(s.id));
+    const visible = [...files].filter(([name]) => name.startsWith(`expected.${actor}.`) && !name.endsWith(".protocol.json")).map(([, value]) => value);
     // A Location header is client-visible too (a 302/303 to `?token=…` would leak).
-    const haystack = [...visible, ...protocol.steps.map((s) => s.body ?? null), ...protocol.steps.map((s) => s.location ?? null)].flatMap((v) => strings(v));
+    const haystack = [...visible, ...own.map((s) => s.body ?? null), ...own.map((s) => s.location ?? null)].flatMap((v) => strings(v));
     // D20: a submitted password never comes back, in values, errors or anywhere else.
     for (const [stepId, name, value] of submittedPasswords((load(join(dir, "input.json")) ?? {}).form, request)) {
       const hit = haystack.find((s) => s.includes(value));
@@ -4657,7 +4853,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       if (!leak.actors.includes(actor)) continue;
       // A leak with `steps` covers only those steps' answers (D91: a guest step must not show the account).
       const scoped = leak.steps
-        ? protocol.steps.filter((s) => leak.steps.includes(s.id)).flatMap((s) => [s.body ?? null, s.location ?? null, s.bodyFile ? files.get(s.bodyFile) ?? null : null]).flatMap((v) => strings(v))
+        ? own.filter((s) => leak.steps.includes(s.id)).flatMap((s) => [s.body ?? null, s.location ?? null, s.bodyFile ? files.get(s.bodyFile) ?? null : null]).flatMap((v) => strings(v))
         : haystack;
       for (const value of leak.values) {
         const hit = findLeak(value, scoped, minDigits);

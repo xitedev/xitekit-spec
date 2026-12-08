@@ -122,3 +122,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D148 | Real palette cursors as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/palette-scope` | – |
 | D149 | Options search and record key as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/options-scope` | – |
 | D150 | Options dependency values as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/options-scope` | – |
+| D151 | Values obtained by another actor in the access cases (XIT-313, SEC-5) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | `fixtures/access/action-per-row-policy`, `fixtures/access/child-handle`, `fixtures/access/detail-activity`, `fixtures/access/palette-scope`, `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media`, `fixtures/access/upload-token` | 32 |

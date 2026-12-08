@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0-alpha.13] - 2026-12-08
+
+Values obtained by another actor in the access cases (XIT-313, SEC-5 part 1). Minor, additive (case-request step key `as`, `check:cases` rules, grown required cases).
+
+- **D151:** a request step `as` is sent by another actor of `actor.json` in a separate login session; its captures feed the running actor's placeholders (never replaced by the `vars` fallback). `check:cases` models it with that actor's abilities and requires the running actor's use of the value, where its own would be accepted, to be refused as for a value never issued; the other actor then uses it successfully. `access/upload-token`, `access/child-handle`, `access/action-per-row-policy`, `access/signed-media`, `access/signed-media-redirect`, `access/detail-activity` and `access/palette-scope` gain a peer on the same team. Removes the cross-actor **Case + DSL** row of the `docs/security.md` §9 table.
+
+### Behaviour to adopt
+
+- Runners (xitekit-rs): a separate signed-in session per running actor for `as` steps (never restarted, at the current case time), one placeholder store shared with the running actor (proved by the runner's own test), never the `vars` fallback for a name an `as` step captured, its answer skipped in the running actor's leak scan, `effects` after all steps; `as` validated as a closed key.
+- Backends (xitekit-rs): upload tokens, child-form handles, run ids, signed media URLs, activity and palette cursors bound to the actor (and login session) that obtained them, as D82, D99, D128, D131, D134 and D148 require; pass the grown cases.
+
 ## [0.8.0-alpha.12] - 2026-12-08
 
 Options dependency values (XIT-312, SEC-4 part 7). Minor, additive (case-input `source.filter`, `check:cases` rules, a grown required case).
