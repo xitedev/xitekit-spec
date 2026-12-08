@@ -166,7 +166,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `dashboard.widgets[].value.where` | array | – | – |
 | `dashboard.widgets[].value.where[].column` | `common.schema.json#/$defs/name` | – | – |
 | `dashboard.widgets[].value.where[].in` | array | minItems 1 | – |
-| `detail` | CaseDetail | – | D77, D99 detail page of `resource` with one activity block (XIT-251 a). The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99). |
+| `detail` | CaseDetail | – | D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99). |
 | `detail.activity` | object | – | – |
 | `detail.activity.foreignKey` | `common.schema.json#/$defs/name` | – | – |
 | `detail.activity.id` | `common.schema.json#/$defs/identifier` | – | – |
@@ -178,6 +178,14 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `detail.id` | `common.schema.json#/$defs/identifier` | – | – |
 | `detail.title` | `common.schema.json#/$defs/name` | – | Page title column of the resource. |
 | `detail.url` | string | pattern `^/[^?#]*\{key\}[^?#]*$` | – |
+| `detail.widgets` | array | minItems 1, maxItems 4 | D92, D144: lazy table widgets of the page that list rows of `resource` whose `foreignKey` column holds the page's record key, ordered by `table.reorder.column` (the rows of `table`, inside the actor's scope). `POST {endpoint}/reorder` with the record key in place of `{key}` is checked like a dashboard widget's (D136): `400` without `X-Xitekit` first, then `400` for a malformed body; a bare `404` when the record is outside the actor's scope or unknown, or when a named row belongs to another record, is outside the scope or unknown; a bare `403` without `see` or the reorder ability; else `204`, `up` and `down` moving among the record's rows inside the scope. |
+| `detail.widgets[].endpoint` | string | pattern `^/_xk/[^?#]*\{key\}[^?#]*$` | Widget table endpoint with `{key}` for the page's record. |
+| `detail.widgets[].features` | object | – | – |
+| `detail.widgets[].features.reorder` | const true | – | – |
+| `detail.widgets[].foreignKey` | `common.schema.json#/$defs/name` | – | Column of `resource` that holds the parent record's key. |
+| `detail.widgets[].id` | `common.schema.json#/$defs/identifier` | – | – |
+| `detail.widgets[].see` | Ability | – | Ability that shows the widget and allows calls to its endpoint. |
+| `detail.widgets[].title` | string | minLength 1 | – |
 | `engine` | CaseEngineIndex | – | D140: the search engine index of a table whose `search.driver` is `engine` (D124). The test adapter builds the index from `seed.sql` through the backend's own indexer, then writes for each `stale` row the document that indexer would produce for it, without touching the database, replacing the document with the same key or adding one. A stale row models an index that has not caught up: a key missing from the seed is a deleted row, other values a row that has changed since (other scope values: a row that moved between scopes). The backend must answer from SQL after a scoped engine query (D124 items 2 and 3). |
 | `engine.stale` | array | minItems 1, maxItems 20 | Rows as the index last saw them: exactly the columns of the resource table, by name, with a key of the seed's key type. |
 | `form` | CaseForm | – | – |

@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.5. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.6. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -920,6 +920,14 @@ export type Name6 = string;
  */
 export type Name7 = string;
 /**
+ * Ability that shows the widget and allows calls to its endpoint.
+ */
+export type Ability6 = string;
+/**
+ * Column, field, filter or attribute name.
+ */
+export type Name8 = string;
+/**
  * Sign-in flow with the TOTP two-factor challenge (D76) as a backend declares it, for `subject: "auth"` cases. `check:cases` replays the steps against this declaration, the actor's credentials (`actor.json` `password`, `twoFactor`) and the step times (`clock` plus `at`) and checks that every expected answer is the one D76 requires: the challenge opens only after a correct password and signs in only after a valid code; a code is valid for the steps `t-1`, `t` and `t+1` and only after the last accepted step, a recovery code once; a challenge dies after `lifetimeSeconds`, after `maxAttempts` failed codes, and when the credentials change (a password reset); the per-actor throttle refuses every second-factor check after `throttle.maxFailures` failures within `throttle.windowSeconds`, across challenges; a password reset and a remember-me cookie never sign the actor in; the `settings` actions are plain-JSON only, re-authenticated, refused with `403` when not offered now, and a session that must enroll is confined to them (D76 item 7). Storage and policy stay the backend's: a runner provisions the declared credentials through the backend's test adapter.
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -982,7 +990,7 @@ export type LocalHref8 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name8 = string;
+export type Name9 = string;
 /**
  * This interface was referenced by `CaseProtocol`'s JSON-Schema
  * via the `definition` "step".
@@ -1021,7 +1029,7 @@ export type CaseProtocolStep = {
      * D143: the exact path of the target: `/<media table>/<id>/<name>` of the media the signed URL names.
      */
     path: string;
-    expiresParam: Name9;
+    expiresParam: Name10;
     /**
      * D143: the longest lifetime accepted: the smaller of `media.signed.redirect.maxSeconds` and the seconds left of the D134 URL at the step's case time.
      */
@@ -1114,7 +1122,7 @@ export type LocalHref9 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name9 = string;
+export type Name10 = string;
 /**
  * This interface was referenced by `CaseRequest`'s JSON-Schema
  * via the `definition` "step".
@@ -1290,7 +1298,7 @@ export type SearchCase = CaseHead & {
   seed: RelativeFile;
   input: RelativeFile;
   actors?: RelativeFile;
-  actor?: Name10;
+  actor?: Name11;
   spec: SearchSpec1;
   /**
    * The table request URL with its search query.
@@ -1312,7 +1320,7 @@ export type RelativeFile = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name10 = string;
+export type Name11 = string;
 /**
  * Search declaration of a table or async select (§8.14). The built-in driver is plain SQL in the same SELECT as scope and filters, and the matching rules below (tokens, LIKE, escaping, case) are its rules; with `driver: "engine"` (D124) matching and rank are the engine's while term cleaning stays the server's; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
  */
@@ -5561,7 +5569,7 @@ export interface CaseMedia {
   };
 }
 /**
- * D77, D99 detail page of `resource` with one activity block (XIT-251 a). The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).
+ * D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "detail".
@@ -5571,7 +5579,7 @@ export interface CaseDetail {
   title: Name7;
   url: string;
   endpoint: string;
-  activity: {
+  activity?: {
     id: Identifier;
     title: string;
     table: Name;
@@ -5579,6 +5587,151 @@ export interface CaseDetail {
     pageSize: number;
     url: string;
   };
+  /**
+   * D92, D144: lazy table widgets of the page that list rows of `resource` whose `foreignKey` column holds the page's record key, ordered by `table.reorder.column` (the rows of `table`, inside the actor's scope). `POST {endpoint}/reorder` with the record key in place of `{key}` is checked like a dashboard widget's (D136): `400` without `X-Xitekit` first, then `400` for a malformed body; a bare `404` when the record is outside the actor's scope or unknown, or when a named row belongs to another record, is outside the scope or unknown; a bare `403` without `see` or the reorder ability; else `204`, `up` and `down` moving among the record's rows inside the scope.
+   *
+   * @minItems 1
+   * @maxItems 4
+   */
+  widgets?:
+    | [
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name8;
+          features: {
+            reorder: true;
+          };
+        },
+      ];
 }
 /**
  * The `auth.login` page and its endpoint. A successful login answers the redirect to `challenge.url` while the actor has two-factor (D76 item 2).
@@ -5671,7 +5824,7 @@ export interface CaseAuthCodes {
 export interface CaseNotifications {
   table: Name;
   key: Name;
-  owner: Name8;
+  owner: Name9;
   title: Name;
   message?: Name;
   url: Name;

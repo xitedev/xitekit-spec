@@ -63,7 +63,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D89 | Application version next to the brand | `schema/layout.schema.json` | – | – |
 | D90 | Stack, relations, counters, badge variants, click to filter, related tables | `schema/case-input.schema.json`, `schema/column.schema.json`, `schema/table-data.schema.json` | `fixtures/access/relation-counts` | 7 |
 | D91 | Case DSL for sign-in flows: the two-factor rules as access cases | `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/two-factor-challenge`, `fixtures/access/two-factor-remember-device` | 6 |
-| D92 | `features.reorder`: row reordering in lazy table widgets | `schema/dashboard.schema.json`, `schema/table.schema.json` | `fixtures/access/widget-reorder` | 1 |
+| D92 | `features.reorder`: row reordering in lazy table widgets | `schema/case-input.schema.json`, `schema/dashboard.schema.json`, `schema/table.schema.json` | `fixtures/access/widget-reorder` | 1 |
 | D93 | Page tables reorder only in the default order, with on-screen keys | `schema/table.schema.json` | – | 3 |
 | D94 | The record of `/resolve` and options requests | `schema/form.schema.json`, `schema/options.schema.json` | `fixtures/access/options-scope`, `fixtures/access/resolve-scope` | – |
 | D95 | Create forms opened from a detail page: `formRef.keyless` | `schema/case-input.schema.json`, `schema/common.schema.json`, `schema/dashboard.schema.json`, `schema/form.schema.json` | `fixtures/access/dashboard-widgets` | 4 |
@@ -107,7 +107,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D133 | Security headers and CORS in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/csp/strict` | 17 |
 | D134 | Signed media URLs (XIT-253, owner) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | `fixtures/access/signed-media` | 26 |
 | D135 | Session cookies, history clearing and secret answers in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/two-factor-challenge`, `fixtures/cookies/strict` | 14 |
-| D136 | Table widget reorder in the access cases (SEC-1) | – | `fixtures/access/dashboard-widgets`, `fixtures/access/widget-reorder` | 14 |
+| D136 | Table widget reorder in the access cases (SEC-1) | `schema/case-input.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/widget-reorder` | 14 |
 | D137 | Notifications channel authorization in the access cases (SEC-1) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 13 |
 | D138 | Two-factor remember-device in the access cases (SEC-1) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/two-factor-remember-device`, `fixtures/cookies/remember-device` | 16 |
 | D139 | The case DSL is frozen at version 1 (open question 15, P6.2) | `schema/case-input.schema.json`, `schema/case.schema.json` | `fixtures/case-actors/valid`, `fixtures/case-input/valid` | 8 |
@@ -115,3 +115,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D141 | `include=` scope in the access cases (XIT-301) | `schema/case-input.schema.json` | `fixtures/access/include-scope` | 11 |
 | D142 | Nested form fields in the access cases (XIT-302) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/form-nested-scope` | 29 |
 | D143 | Signed media URLs with a media library: stream or short redirect (XIT-311, owner) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 14 |
+| D144 | Detail page table widget reorder in the access cases (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/detail-widget-reorder` | 17 |

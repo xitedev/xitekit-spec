@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.6] - 2026-12-08
+
+Detail page table widget reorder (XIT-312, SEC-4 part 1). Minor, additive (case-input keys, `check:cases` rules, required case).
+
+- **D144:** case-input `detail.widgets` (a lazy table widget of rows whose `foreignKey` is the page's record; `detail.activity` now optional); `check:cases` replays `POST {endpoint}/reorder` with the record through the scope first, then only that record's rows, and `up`, `down` and edge moves among them. New required case `access/detail-widget-reorder`. Removes the first **Case** row of the `docs/security.md` §9 table.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): a detail page's widget reorder endpoint checks the record's scope first (`404`), then every named row inside that record and scope (`404` for the whole call), then `see` and the reorder ability (`403`); the test adapter declares the widget from `detail.widgets` and passes `access/detail-widget-reorder`.
+
 ## [0.8.0-alpha.5] - 2026-12-08
 
 Signed media URLs combined with a media library (XIT-311, owner). Minor, additive (case-input key, expected step key, `check:cases` rules, required case).

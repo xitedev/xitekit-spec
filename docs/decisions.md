@@ -2344,7 +2344,7 @@ D92 put the reorder calls of a lazy table widget on the widget table's own endpo
 1. **Checks.** `POST {widget.endpoint}/reorder` is checked like a page table's (D34, D52, D93): `400` without `X-Xitekit` first, then `400` for a body that breaks `reorderRequest` or repeats a key (by `String(key)`); a bare `404` when the table has no `sortableRows`, for every actor; every key through the actor's scope of the widget's rows, a bare `404` for the whole call when one is outside it or unknown, and nothing changes; then a bare `403` without the widget's `see` (the widget's endpoint is part of the widget, D17) or the reorder ability; else `204` with the order values the named rows held reassigned in the order sent, and `up`/`down` swapping with the neighbour inside the scope.
 2. **Cases.** Required case `access/widget-reorder` (`subject: "dashboard"`, a widget with `features.reorder` on a reorderable table) runs four actors (the bypass, one inside its scope, one without the ability, one with the ability but without the widget's `see`) through an own reorder, a `down` whose next row by position is another team's, a call naming another team's row, a call with an unknown key next to known ones, a duplicate key and a call without `X-Xitekit`. Every refused call names rows it would move, so a server that answers the refusal but applies the call anyway fails `effects.db`, which `check:cases` replays for every row. `access/dashboard-widgets` (whose table has no `sortableRows`) now posts to its widget table's reorder endpoint and expects `404` for every actor.
 
-**Not yet checked.** A widget on a detail page scoped to its record (D92 item 2), `up` and an edge move on a widget endpoint, and the renderer's default-order and on-screen-keys rule stay review items.
+**Not yet checked.** A widget on a detail page scoped to its record (D92 item 2), `up` and an edge move on a widget endpoint: done by D144. The renderer's default-order and on-screen-keys rule stays a review item.
 
 **Behaviour to adopt.** None beyond D92 and D34; servers pass the case with the widget table's endpoint routed to the same checks as the page table, plus the widget's `see`.
 
@@ -2457,6 +2457,18 @@ The 1.0 plan (P2.4) named the media library's temporary URLs (spatie/laravel-med
 **Not yet checked.** The storage's own answers (headers, refusal of an expired or stripped link, private objects, CORS, caches), its site and cookies, and the `img-src`/`media-src` entries, because the fake storage is not followed; the type and `Cache-Control` overrides (only the disposition is pinned); the 60-second clamp against a configured longer value; per-request issue and no reuse beyond what a moved clock shows; the scope and `see` re-check after a revocation, replay after sign-out, logging, and `HEAD` and `Range`, as in D134.
 
 **Behaviour to adopt.** Server packages issue D134 URLs and serve them by streaming through the media library, or by redirect as items 3 and 4 say, and pass `access/signed-media` and `access/signed-media-redirect` (the latter in redirect mode); runners check `temporaryLocation`; renderers change nothing.
+
+### D144. Detail page table widget reorder in the access cases (XIT-312, SEC-4)
+
+D92 item 2 said a detail page's widget scoped to its record uses a reorder endpoint scoped the same way, and D136 left that, `up` and edge moves review items. Additive: case-input `detail.widgets` (and `detail.activity` optional), `check:cases` rules and a required case; no wire change.
+
+1. **DSL.** `input.json` `detail.widgets[]` `{id, title, see?, endpoint, foreignKey, features: {reorder: true}}`: a lazy table widget of the detail page that lists the rows of `resource` whose `foreignKey` column holds the page's record key, ordered by `table.reorder.column`. `endpoint` holds `{key}`. A detail case declares `activity`, `widgets` or both; `foreignKey` must be a column of `resource`.
+2. **Checks.** `POST {endpoint}/reorder` with a record key is checked like D136, with the record first: `400` without `X-Xitekit`, then `400` for a malformed body; a bare `404` when the record is outside the actor's scope or unknown; a bare `404` for the whole call when a named row belongs to another record, is outside the scope or is unknown; a bare `403` without the widget's `see` or the reorder ability; else `204`. `up` and `down` swap with the neighbour among the record's rows inside the scope; at an edge nothing changes and the answer is still `204`.
+3. **Case.** Required case `access/detail-widget-reorder` (`subject: "detail"`, the four D136 actors, order values unique across the table) pins an own `order`, a `down` past another team's row, an `up`, edge moves at both ends, an `order` and a `down` naming a row of another record, another team's row inside the record, a record outside the scope named with rows the actor could otherwise move (so only the record check refuses it), an unknown record, an unknown key, a duplicate key and a call without `X-Xitekit`. Every refused `order` names rows it would move, and `effects.db` holds the final positions.
+
+**Not yet checked.** The renderer's default-order and on-screen-keys rule (accepted, `docs/security.md` §9).
+
+**Behaviour to adopt.** Servers route a detail widget's reorder endpoint to the D136 checks with the record's scope check first and the rows narrowed to that record.
 
 ## Still open
 

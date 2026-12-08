@@ -14,6 +14,7 @@ const REQUIRED_ACCESS_CASES = [
   "column-hidden",
   "dashboard-widgets",
   "detail-activity",
+  "detail-widget-reorder",
   "fill-ignores-masked",
   "filter-invalid-422",
   "generate-scope",
@@ -247,7 +248,9 @@ function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles) {
 function lintDetail(where, dir, input, request, actorName, actor, protocol, files) {
   const detail = input.detail;
   if (!detail) return fail(where, "a detail case declares input.json detail");
+  if (!detail.activity && !detail.widgets) return fail(where, "a detail case declares detail.activity or detail.widgets (D144)");
   const act = detail.activity;
+  if (!act) return;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
   const visibleField = (field) => {
@@ -2785,9 +2788,14 @@ function lintReorderAbsent(where, input, request, actorName, protocol) {
 const widgetReorderSeen = new Map();
 function lintWidgetReorder(where, dir, input, request, actorName, actor, protocol, manifest) {
   const table = input.table;
-  const widgets = (input.dashboard?.widgets ?? []).filter((w) => w.type === "table" && w.features?.reorder);
+  const dashboardWidgets = (input.dashboard?.widgets ?? []).filter((w) => w.type === "table" && w.features?.reorder);
+  // D144: a detail page's table widget lists the rows whose `foreignKey` is the page's record; its endpoint holds `{key}`.
+  const detailWidgets = (input.detail?.widgets ?? []).filter((w) => w.features?.reorder);
+  const widgets = [...dashboardWidgets, ...detailWidgets];
   const required = manifest?.id === "access/widget-reorder";
-  if (required && (manifest.subject !== "dashboard" || widgets.length !== 1 || !table?.reorder || !input.scope?.where?.length)) fail(where, "the widget reorder case has subject dashboard, one table widget with features.reorder, a reorderable table and a scope (D136)");
+  const requiredDetail = manifest?.id === "access/detail-widget-reorder";
+  if (required && (manifest.subject !== "dashboard" || dashboardWidgets.length !== 1 || !table?.reorder || !input.scope?.where?.length)) fail(where, "the widget reorder case has subject dashboard, one table widget with features.reorder, a reorderable table and a scope (D136)");
+  if (requiredDetail && (manifest.subject !== "detail" || detailWidgets.length !== 1 || dashboardWidgets.length !== 0 || !table?.reorder || !input.scope?.where?.length)) fail(where, "the detail widget reorder case has subject detail, one detail table widget with features.reorder, a reorderable table and a scope (D144)");
   if (widgets.length === 0 || !table?.reorder) return;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
@@ -2798,16 +2806,18 @@ function lintWidgetReorder(where, dir, input, request, actorName, actor, protoco
   const rows = db.prepare(`SELECT * FROM "${input.resource.table}"`).all();
   const ids = new Map(rows.map((r) => [String(r[key]), r[key]]));
   const positions = new Map(rows.map((r) => [String(r[key]), r[column]]));
+  const parents = new Map(rows.map((r) => [String(r[key]), r]));
   const visible = new Set(scopedRows(db, input, actor).map((r) => String(r[key])));
-  db.close();
-  /** D34: the order values the rows hold, sorted, reassigned in the order sent; up/down swap with the neighbour inside the scope. */
-  const apply = (body, state, names) => {
+  const endpointOf = (template) => new RegExp(`^${template.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&").replaceAll("\\{key\\}", "([^/]+)")}/reorder$`);
+  for (const w of detailWidgets) if (!rows.every((r) => w.foreignKey in r)) fail(where, `detail widget ${w.id}: foreignKey ${w.foreignKey} is not a column of ${input.resource.table} (D144)`);
+  /** D34: the order values the rows hold, sorted, reassigned in the order sent; up/down swap with the neighbour among `rowsOf`. */
+  const apply = (body, state, names, rowsOf) => {
     const next = new Map(state);
     if (body.op === "order") {
       const values = names.map((k) => next.get(k)).sort((a, b) => a - b);
       names.forEach((k, i) => next.set(k, values[i]));
     } else {
-      const sorted = [...visible].sort((a, b) => next.get(a) - next.get(b) || (ids.get(a) < ids.get(b) ? -1 : 1));
+      const sorted = [...rowsOf].sort((a, b) => next.get(a) - next.get(b) || (ids.get(a) < ids.get(b) ? -1 : 1));
       const at = sorted.indexOf(names[0]);
       const other = sorted[body.op === "up" ? at - 1 : at + 1];
       if (other !== undefined) {
@@ -2821,11 +2831,25 @@ function lintWidgetReorder(where, dir, input, request, actorName, actor, protoco
   const same = (a, b) => [...a].every(([k, v]) => b.get(k) === v);
   const seen = new Set();
   for (const step of request.steps) {
-    const widget = widgets.find((w) => step.method === "POST" && pathOf(step.url) === `${w.endpoint}/reorder`);
+    if (step.method !== "POST") continue;
+    let widget;
+    let record = null;
+    for (const w of dashboardWidgets) if (pathOf(step.url) === `${w.endpoint}/reorder`) widget = w;
+    for (const w of detailWidgets) {
+      const match = pathOf(step.url).match(endpointOf(w.endpoint));
+      if (match) {
+        widget = w;
+        try {
+          record = decodeURIComponent(match[1]);
+        } catch {
+          fail(where, `step ${step.id}: the record key in ${step.url} is not valid percent-encoding`);
+        }
+      }
+    }
     const answer = answers.get(step.id);
     if (!widget || !answer) continue;
     const expect = (ok, what, tag) => {
-      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D92, D136)`);
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D92, D136, D144)`);
       seen.add(tag);
     };
     if (!sendsXitekit(step)) {
@@ -2840,12 +2864,29 @@ function lintWidgetReorder(where, dir, input, request, actorName, actor, protoco
       continue;
     }
     const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
-    // A refused call in the required case names rows it would move, so a server that applies it anyway fails effects.db.
+    // A refused call in a required case names rows it would move, so a server that applies it anyway fails effects.db.
     const observable = () => {
       const known = names.filter((k) => positions.has(k));
-      if (required && body.op === "order" && known.length >= 2 && same(apply({ op: "order" }, positions, known), positions)) fail(where, `step ${step.id}: a refused call must name rows whose order it would change, so applying it anyway shows in effects.db (D136)`);
+      if ((required || requiredDetail) && body.op === "order" && known.length >= 2 && same(apply({ op: "order" }, positions, known, visible), positions)) fail(where, `step ${step.id}: a refused call must name rows whose order it would change, so applying it anyway shows in effects.db (D136, D144)`);
     };
-    if (names.some((k) => !visible.has(k))) {
+    let rowsOf = visible;
+    if (record !== null) {
+      // D144: the page's record through the actor's scope first; then only rows of that record.
+      if (!visible.has(record)) {
+        observable();
+        // Only a call whose rows the actor could move under that record proves the record check itself.
+        const forced = parents.has(record) && names.every((k) => visible.has(k) && String(parents.get(k)[widget.foreignKey]) === record);
+        expect(answer.status === 404 && bare, "a bare 404 for a record outside the scope or unknown, before the rows (D144)", !parents.has(record) ? "404-record-unknown" : forced ? "404-record-scope" : "404-record");
+        continue;
+      }
+      rowsOf = new Set([...visible].filter((k) => String(parents.get(k)[widget.foreignKey]) === record));
+      if (names.some((k) => visible.has(k) && !rowsOf.has(k))) {
+        observable();
+        expect(answer.status === 404 && bare, "a bare 404 for the whole call (a row of another record, D144)", body.op === "order" ? "404-record-row" : "404-record-row-move");
+        continue;
+      }
+    }
+    if (names.some((k) => !rowsOf.has(k))) {
       observable();
       expect(answer.status === 404 && bare, "a bare 404 for the whole call (a key outside the scope or unknown, D34)", names.some((k) => !positions.has(k)) ? "404-unknown" : "404-scope");
       continue;
@@ -2855,24 +2896,28 @@ function lintWidgetReorder(where, dir, input, request, actorName, actor, protoco
       expect(answer.status === 403 && bare, `a bare 403 (without ${!has(widget.see) ? widget.see : table.reorder.ability})`, !has(widget.see) ? "403-see" : "403-ability");
       continue;
     }
-    const next = apply(body, positions, names);
-    expect(answer.status === 204 && bare, "204 with the order values reassigned", same(next, positions) ? "204-unchanged" : body.op === "order" ? "204" : "204-swap");
+    const next = apply(body, positions, names, rowsOf);
+    const tag = body.op === "order" ? (same(next, positions) ? "204-unchanged" : "204") : same(next, positions) ? "204-edge" : body.op === "up" ? "204-up" : "204-swap"; // D136's dashboard case pins only down swaps as 204-swap.
+    expect(answer.status === 204 && bare, "204 with the order values reassigned", tag);
     for (const [k, v] of next) positions.set(k, v);
   }
+  db.close();
   const want = [...positions].map(([k, v]) => ({ [key]: ids.get(k), [column]: v })).sort((a, b) => (a[key] < b[key] ? -1 : 1));
-  if (required && canonical(protocol.effects?.db?.[input.resource.table] ?? null) !== canonical(want)) fail(where, `effects.db.${input.resource.table} for ${actorName} holds every row's ${column} after the last step: ${JSON.stringify(want)} (D34, D136)`);
-  if (!required) return;
+  if ((required || requiredDetail) && canonical(protocol.effects?.db?.[input.resource.table] ?? null) !== canonical(want)) fail(where, `effects.db.${input.resource.table} for ${actorName} holds every row's ${column} after the last step: ${JSON.stringify(want)} (D34, D136, D144)`);
+  if (!required && !requiredDetail) return;
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
   const allowed = has(table.reorder.ability) && widgets.every((w) => has(w.see));
-  const need = ["400", "400-body", "404-unknown", ...(bypass ? [] : ["404-scope"]), ...(allowed ? ["204", "204-swap"] : [widgets.every((w) => has(w.see)) ? "403-ability" : "403-see"])];
+  const own = required ? ["204", "204-swap"] : ["204", "204-swap", "204-up", "204-edge"];
+  const refusals = required ? [] : ["404-record-unknown", "404-record-row", "404-record-row-move"];
+  const need = ["400", "400-body", "404-unknown", ...refusals, ...(bypass ? [] : ["404-scope", ...(required ? [] : ["404-record-scope"])]), ...(allowed ? own : [widgets.every((w) => has(w.see)) ? "403-ability" : "403-see"])];
   const missing = need.filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the widget reorder case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D136)`);
+  if (missing.length > 0) fail(where, `the ${required ? "widget" : "detail widget"} reorder case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D136, D144)`);
   const caseSeen = widgetReorderSeen.get(dir) ?? new Set();
   widgetReorderSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (actorName === manifest.actors.at(-1)) {
-    const absent = ["204", "204-swap", "404-scope", "403-ability", "403-see"].filter((k) => !caseSeen.has(k));
-    if (absent.length > 0) fail(where, `the widget reorder case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D136)`);
+    const absent = [...own, "404-scope", ...(required ? [] : ["404-record-scope"]), "403-ability", "403-see"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the ${required ? "widget" : "detail widget"} reorder case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D136, D144)`);
   }
 }
 

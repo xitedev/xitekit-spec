@@ -1284,6 +1284,34 @@ mustFail("D136: the case loses its outsider", "cases", [`${WR}case.json`, `${WR}
 mustFail("D136: widget-reorder directory deleted", "cases", ["fixtures/access/widget-reorder"], () => {
   rmSync(at("fixtures/access/widget-reorder"), { recursive: true });
 }, "required access case is missing");
+// XIT-312: a detail page's table widget reorder (D144).
+const DWR = "fixtures/access/detail-widget-reorder/";
+const dwrStep = (actor, id, change) => editJson(`${DWR}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id), protocol));
+const dwrDrop = (id) => { for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json", "expected.outsider.protocol.json"]) editJson(`${DWR}${file}`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== id); }); };
+const dwrFiles = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json", "expected.outsider.protocol.json"].map((f) => `${DWR}${f}`);
+mustFail("D144: a detail widget reorder on a record outside the scope accepted", "cases", [`${DWR}expected.manager.protocol.json`], () => dwrStep("manager", "record-outside", (s) => { s.status = 204; }), "a bare 404 for a record outside the scope");
+mustFail("D144: an unknown record accepted", "cases", [`${DWR}expected.admin.protocol.json`], () => dwrStep("admin", "record-unknown", (s) => { s.status = 204; }), "a bare 404 for a record outside the scope");
+mustFail("D144: a row of another record reordered", "cases", [`${DWR}expected.admin.protocol.json`], () => dwrStep("admin", "other-record-row", (s) => { s.status = 204; }), "a row of another record");
+mustFail("D144: another team's row inside the record reordered", "cases", [`${DWR}expected.manager.protocol.json`], () => dwrStep("manager", "foreign-team-row", (s) => { s.status = 204; }), "a key outside the scope or unknown");
+mustFail("D144: the ability checked before the record", "cases", [`${DWR}expected.readonly.protocol.json`], () => dwrStep("readonly", "record-outside", (s) => { s.status = 403; }), "a bare 404 for a record outside the scope");
+mustFail("D144: up swaps with a row outside the scope", "cases", [`${DWR}expected.manager.protocol.json`], () => dwrStep("manager", "up-own", (s, protocol) => {
+  const rows = protocol.effects.db.items;
+  rows.find((r) => r.id === 14).position = 3;
+  rows.find((r) => r.id === 13).position = 2;
+}), "effects.db.items");
+mustFail("D144: the case drops its up move", "cases", dwrFiles, () => dwrDrop("up-own"), "204-up");
+mustFail("D144: the case drops its edge moves", "cases", dwrFiles, () => { dwrDrop("up-edge"); dwrDrop("down-edge"); }, "204-edge");
+mustFail("D144: the case drops its record outside the scope", "cases", dwrFiles, () => { dwrDrop("record-outside"); dwrDrop("record-unknown"); }, "404-record");
+mustFail("D144: the case drops its unknown record", "cases", dwrFiles, () => dwrDrop("record-unknown"), "404-record-unknown");
+mustFail("D144: the case drops its row of another record", "cases", dwrFiles, () => dwrDrop("other-record-row"), "404-record-row");
+mustFail("D144: a down move of another record's row accepted", "cases", [`${DWR}expected.manager.protocol.json`], () => dwrStep("manager", "other-record-move", (s) => { s.status = 204; }), "a row of another record");
+mustFail("D144: a record outside the scope named with rows the actor could not move anyway", "cases", [`${DWR}request.json`], () => editJson(`${DWR}request.json`, (request) => { request.steps.find((s) => s.id === "record-outside").body.keys = [32, 31]; }), "404-record-scope");
+mustFail("D144: a foreignKey that is not a column", "cases", [`${DWR}input.json`], () => editJson(`${DWR}input.json`, (input) => { input.detail.widgets[0].foreignKey = "menu_id"; }), "is not a column");
+mustFail("D144: a refused call that would move nothing", "cases", [`${DWR}request.json`], () => editJson(`${DWR}request.json`, (request) => { request.steps.find((s) => s.id === "other-record-row").body.keys = [11, 22]; }), "must name rows whose order it would change");
+mustFail("D144: the detail case loses its widget", "cases", [`${DWR}input.json`], () => editJson(`${DWR}input.json`, (input) => { delete input.detail.widgets; }), "one detail table widget");
+mustFail("D144: detail-widget-reorder directory deleted", "cases", ["fixtures/access/detail-widget-reorder"], () => {
+  rmSync(at("fixtures/access/detail-widget-reorder"), { recursive: true });
+}, "required access case is missing");
 // SEC-1 deferred: notifications channel (D137).
 const NC = "fixtures/access/notifications-scope/";
 const ncStep = (actor, id, change) => editJson(`${NC}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id)));
