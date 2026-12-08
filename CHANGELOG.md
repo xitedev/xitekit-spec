@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.31] - 2026-12-08
+
+Ukrainian catalog review (XIT-277). Patch, data update; no schema or payload change.
+
+- **`i18n/uk.json`** (owner-approved review): «Вибрати/Виберіть» instead of «Обрати/Оберіть», «Стовпці» instead of «Колонки», `auth.failed` «Неправильний email або пароль.», «Електронна пошта» in the `auth.*` field label and verification title, `ui.action.leave` «Залишити сторінку» (no longer the same word as sign-out; `ui.state.unsaved_changes` follows), `ui.dashboard.list_empty` «Тут поки нічого немає», download «Звантажити» (upload stays «Завантажити»). The ASCII apostrophe stays.
+
 ## [0.7.0-alpha.30] - 2026-12-08
 
 SEC-3 cases, part 3 (XIT-253). Minor (case schemas, vectors, fixture pins and steps; host-only `Path=/` session cookies are a new server rule).
