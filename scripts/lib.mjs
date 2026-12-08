@@ -1179,6 +1179,51 @@ export function maskShapeOk(mask, masked) {
  * enforce all of them. Directive names and keywords compare case-insensitively; the first
  * occurrence of a directive wins, as in browsers.
  */
+/**
+ * D135: problems of the `Set-Cookie` header lines of one answer under `setCookies: "strict"`.
+ * Each line is one cookie (never joined); attribute names compare case-insensitively and every
+ * occurrence counts. Every cookie, cleared ones included, has `Secure`, `SameSite` Lax or Strict,
+ * `Path=/` and no `Domain`, and `HttpOnly` unless its name is exactly `XSRF-TOKEN`. At least one
+ * cookie is a live session cookie: `HttpOnly`, not `XSRF-TOKEN`, a non-empty value (one pair of
+ * surrounding quotes stripped), not cleared: every `Max-Age` is a positive integer and every
+ * `Expires` an HTTP-date in GMT after `now` (the step's case time); anything unparseable clears.
+ */
+export function setCookiesStrictProblems(lines, now) {
+  const problems = [];
+  const list = Array.isArray(lines) ? lines : [];
+  if (list.length === 0) return ["no Set-Cookie"];
+  let live = false;
+  list.forEach((line, i) => {
+    const [pair, ...rest] = String(line).split(";");
+    const eq = pair.indexOf("=");
+    const name = eq === -1 ? "" : pair.slice(0, eq).trim();
+    const raw = eq === -1 ? "" : pair.slice(eq + 1).trim();
+    const value = raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
+    const where = `cookie ${i} (${name || "unnamed"})`;
+    if (name === "") problems.push(`${where}: no name`);
+    const attrs = rest.map((a) => {
+      const at = a.indexOf("=");
+      return at === -1 ? [a.trim().toLowerCase(), undefined] : [a.slice(0, at).trim().toLowerCase(), a.slice(at + 1).trim()];
+    });
+    const all = (key) => attrs.filter(([k]) => k === key);
+    if (all("secure").length === 0) problems.push(`${where}: no Secure`);
+    const httpOnly = all("httponly").length > 0;
+    if (!httpOnly && name !== "XSRF-TOKEN") problems.push(`${where}: no HttpOnly`);
+    const sameSite = all("samesite");
+    if (sameSite.length === 0 || sameSite.some(([, v]) => !["lax", "strict"].includes(String(v).toLowerCase()))) problems.push(`${where}: SameSite is not Lax or Strict`);
+    const path = all("path");
+    if (path.length === 0 || path.some(([, v]) => v !== "/")) problems.push(`${where}: Path is not /`);
+    if (all("domain").length > 0) problems.push(`${where}: has Domain`);
+    // Conservative: an occurrence that clears, or one that does not parse, makes the cookie cleared.
+    const maxAge = all("max-age").map(([, v]) => (/^-?\d+$/.test(String(v ?? "")) ? Number(v) : 0));
+    const expires = all("expires").map(([, v]) => (/ GMT$/.test(String(v ?? "")) ? Date.parse(v) : NaN));
+    const cleared = maxAge.some((v) => v <= 0) || expires.some((t) => !(t > Date.parse(now)));
+    if (httpOnly && name !== "XSRF-TOKEN" && value !== "" && !cleared) live = true;
+  });
+  if (!live) problems.push("no live session cookie (HttpOnly, not XSRF-TOKEN, a value, not cleared)");
+  return problems;
+}
+
 export function cspStrictProblems(value) {
   const policies = String(value ?? "").split(",").map((p) => p.trim()).filter(Boolean);
   if (policies.length === 0) return ["no policy"];

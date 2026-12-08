@@ -1253,6 +1253,42 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// XIT-253 part 3: session cookies, history clearing, secret answers (D135).
+const TFC = "fixtures/access/two-factor-challenge/";
+mustFail("D135: a sign-in without the session cookie pinned", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "code-accepted").setCookies;
+}), "sets the session cookie");
+mustFail("D135: a correct password without the session cookie pinned", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "login").setCookies;
+}), "a correct password sets");
+mustFail("D135: the first page after sign-in keeps the history", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {
+  delete protocol.steps.find((s) => s.id === "home-signed-in").bodyValues["/clearHistory"];
+}), "first page after a sign-in");
+mustFail("D135: a loose cookie rule", "schema", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "login").setCookies = "loose";
+}), "two-factor-challenge/expected.member.protocol.json");
+mustFail("D135: a created secret in a cacheable answer", "cases", ["fixtures/access/upload-token/expected.admin.protocol.json"], () => editJson("fixtures/access/upload-token/expected.admin.protocol.json", (protocol) => {
+  protocol.steps.find((s) => s.id === "save").body.secret = { label: "API key", value: "acme_live_0123456789" };
+}), "carries secret pins Cache-Control: no-store");
+mustFail("D135: the old cookies still signed in after sign-in", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {
+  const step = protocol.steps.find((s) => s.id === "home-old-jar");
+  delete step.location;
+  Object.assign(step, { status: 200, schema: "page.schema.json" });
+}), "session id changed at sign-in");
+mustFail("D135: the fixation check aimed at the password step that only opens the challenge", "cases", ["fixtures/access/two-factor-challenge/request.json"], () => editJson("fixtures/access/two-factor-challenge/request.json", (request) => {
+  request.steps.find((s) => s.id === "home-old-jar").jarFrom = "login";
+}), "while it is still signed in");
+mustFail("D135: no fixation check in the password case", "cases", ["fixtures/access/account-enumeration/request.json", "fixtures/access/account-enumeration/expected.member.protocol.json"], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) editJson(`fixtures/access/account-enumeration/${file}`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "home-old-jar"); });
+}, "jarFrom");
+mustFail("D135: no page after a password sign-in", "cases", ["fixtures/access/account-enumeration/request.json", "fixtures/access/account-enumeration/expected.member.protocol.json"], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) editJson(`fixtures/access/account-enumeration/${file}`, (doc) => { doc.steps = doc.steps.filter((s) => !["home-after-login", "home-old-jar"].includes(s.id)); });
+}, "the last sign-in has no page visit");
+mustFail("D135: a restart before the page after a sign-in", "cases", ["fixtures/access/two-factor-no-bypass/request.json", "fixtures/access/two-factor-no-bypass/expected.member.protocol.json"], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) editJson(`fixtures/access/two-factor-no-bypass/${file}`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "home-signed-in"); });
+}, "restart before a page visit");
+mustFail("D135: jarFrom outside auth", "cases", ["fixtures/access/media-access/request.json"], () => editJson("fixtures/access/media-access/request.json", (request) => { request.steps[1].jarFrom = "media-png"; }), "jarFrom belongs to subject");
+mustFail("D135: a cookie vector flipped", "vectors", ["fixtures/cookies/strict/case.json"], () => editJson("fixtures/cookies/strict/case.json", (c) => { c.vectors.find((v) => v.note === "only the CSRF cookie: no live session cookie").expected = true; }), "cookies/strict");
 // XIT-253 part 2: signed media URLs (D134).
 const SM = "fixtures/access/signed-media/";
 const smStep = (file, id, change) => editJson(`${SM}${file}`, (protocol) => change(protocol.steps.find((s) => s.id === id)));

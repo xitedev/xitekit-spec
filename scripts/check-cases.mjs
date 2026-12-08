@@ -1146,6 +1146,17 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   }
 }
 
+/** docs/security.md §5, D74, D135: an answer that hands over a created secret is never stored by a cache. */
+function lintSecretNoStore(where, actorName, protocol, files) {
+  for (const answer of protocol.steps) {
+    const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+    const carries = body?.secret !== undefined || (answer.has ?? []).some((p) => p === "/secret" || p.startsWith("/secret/")) || Object.keys(answer.bodyValues ?? {}).some((p) => p === "/secret" || p.startsWith("/secret/"));
+    if (!carries || typeof answer.schema !== "string" || !answer.schema.endsWith("saveResponse")) continue;
+    const cache = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
+    if (cache !== "no-store") fail(where, `step ${answer.id}: a save answer that carries secret pins Cache-Control: no-store, for ${actorName} (docs/security.md §5, D135)`);
+  }
+}
+
 const childSeen = new Map();
 /**
  * D73, D131: a parent handle is captured from the parent form's load exactly for actors who may
@@ -3007,6 +3018,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (manifest.subject === "auth") fail(where, "an auth case declares auth in input.json");
     if (manifest.session !== undefined) fail(where, `session belongs to subject "auth" cases (D91)`);
     for (const step of request.steps) {
+      if (step.jarFrom !== undefined) fail(where, `step ${step.id}: jarFrom belongs to subject "auth" cases (D135)`);
       if ((step.at !== undefined && !input?.media?.signed) || step.factor !== undefined) {
         fail(where, `step ${step.id}: at and factor belong to subject "auth" cases (D91), at also to signed media (D134)`);
       }
@@ -3064,11 +3076,19 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   const failures = [];
   const settingsPath = auth.settings ? (action) => `${auth.settings.endpoint}/${action}` : () => undefined;
   const openChallenge = (time, remember) => {
+    lastSignIn = null;
     challenge = { issued: time, failures: 0, credentials, remember };
     signedIn = false;
     pendingSetup = null;
   };
   let lastSuccess = -Infinity;
+  let actorChanged = false;
+  const jarChecks = new Set();
+  let lastSignIn = null;
+  const rotates = (step, answer, what) => {
+    if (actorChanged) fail(where, `step ${step.id}: the previous sign-in has no page visit after it; the case visits a page after every sign-in so clearHistory is pinned (D135)`);
+    if (answer.setCookies !== "strict") fail(where, `step ${step.id}: ${what} sets the session cookie, so the step pins setCookies: "strict" (D76 item 2, D135)`);
+  };
   const live = (step, time) => {
     if (challenge === null || challenge.credentials !== credentials || challenge.failures >= auth.maxAttempts) return false;
     if (time - challenge.issued === auth.lifetimeSeconds) ambiguous(step, `a challenge exactly ${auth.lifetimeSeconds} s old`);
@@ -3106,7 +3126,10 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const answer = answers.get(step.id);
     const time = times[i];
     if (step.restart) {
+      if (actorChanged) fail(where, `step ${step.id}: restart before a page visit after the sign-in; the case visits a page after every sign-in (D135)`);
+      lastSignIn = null;
       signedIn = rememberCookie;
+      actorChanged = signedIn;
       challenge = null;
       pendingSetup = null;
     }
@@ -3114,6 +3137,14 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const path = pathOf(step.url);
     const inertia = headerOf(step, "X-Inertia") === "true";
     const values = step.body?.values ?? {};
+    if (step.jarFrom !== undefined) {
+      if (!signedIn || lastSignIn?.id !== step.jarFrom) fail(where, `step ${step.id}: jarFrom names the sign-in step that signed the actor in, while it is still signed in on that session (D135)`);
+      if (step.method !== "GET" || !inertia || path !== auth.home) fail(where, `step ${step.id}: a jarFrom step is an Inertia visit of ${auth.home} (D135)`);
+      expect(step, redirectsTo(step, answer, auth.login.url), `the cookies from before the sign-in are signed out: the session id changed at sign-in, so the visit redirects to ${auth.login.url} (D76 item 2, D135)`);
+      if (lastSignIn) jarChecks.add(lastSignIn.kind);
+      return;
+    }
+    if (actorChanged && answer.document === true) fail(where, `step ${step.id}: the first page after a sign-in is pinned as an Inertia visit, not a full page load (D135)`);
     // D111: a phone code (code page, reset by code) is a first factor the server issued, never a TOTP.
     const phoneCode = phone && step.method === "POST" && [auth.code?.endpoint, auth.reset?.endpoint].includes(path.replace(/(.)\/+$/, "$1"));
     if (phoneCode && step.factor !== undefined) fail(where, `step ${step.id}: a phone code is not a second factor; it carries no \`factor\` (D111)`);
@@ -3132,12 +3163,15 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         expect(step, inertia ? redirectsTo(step, answer, auth.login.url) : answer.status === 422, `a wrong password answers ${inertia ? `303 to ${auth.login.url}` : "422"}, never the challenge (D20, D76)`);
         return;
       }
+      rotates(step, answer, "a correct password");
       if (enrolled) {
         openChallenge(time, values.remember === true);
         const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.challenge.url;
         expect(step, ok, `a correct password of an actor with two-factor opens the challenge: ${inertia ? `303 to ${auth.challenge.url}` : `200 ${AUTH_RESPONSE} with redirect ${auth.challenge.url}`}, whether or not the actor is throttled (D76 item 2)`);
       } else {
         signedIn = true;
+        actorChanged = true;
+        lastSignIn = { id: step.id, kind: "password" };
         rememberCookie = values.remember === true;
         const target = inertia ? answer.location : answer.body?.redirect;
         expect(step, (inertia ? answer.status === 303 : answer.status === 200) && target !== auth.challenge.url && target !== auth.login.url, "a correct password of an actor without two-factor signs in");
@@ -3178,8 +3212,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         return;
       }
       if (verify(step, field, time)) {
+        rotates(step, answer, "a valid code");
         lastSuccess = time;
         signedIn = true;
+        actorChanged = true;
+        lastSignIn = { id: step.id, kind: "code" };
         rememberCookie = challenge.remember;
         challenge = null;
         expect(step, inertia ? redirectsTo(step, answer, auth.home) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.home, `a valid code signs in: ${inertia ? `303 to ${auth.home}` : `200 with redirect ${auth.home}`} (D76 item 2)`);
@@ -3197,6 +3234,8 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         expect(step, inertia ? redirectsTo(step, answer, auth.reset.url) : answer.status === 422, "a refused password reset answers like a failed form (D20)");
         return;
       }
+      if (actorChanged) fail(where, `step ${step.id}: a password reset before a page visit after the sign-in; the case visits a page after every sign-in (D135)`);
+      lastSignIn = null;
       password = values.password;
       resetToken = undefined;
       credentials += 1;
@@ -3267,6 +3306,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         expect(step, redirectsTo(step, answer, auth.settings?.url), `the actor must enroll: every page but the two-factor settings redirects to ${auth.settings?.url} (D76 item 7)`);
       } else {
         expect(step, answer.status === 200, "a signed-in visit is answered 200");
+        if (actorChanged) {
+          actorChanged = false;
+          const values = answer.bodyValues ?? {};
+          expect(step, values["/clearHistory"] === true && values["/encryptHistory"] === true, 'the first page after a sign-in pins bodyValues {"/clearHistory": true, "/encryptHistory": true} (docs/security.md §7, D135)');
+        }
       }
       return;
     }
@@ -3274,6 +3318,9 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       expect(step, answer.status === 403, "the actor must enroll: every other authenticated call answers 403 (D76 item 7; sign-out and the locale switch are listed in auth.exempt)");
     }
   });
+  if (actorChanged) fail(where, `the last sign-in has no page visit after it; the case visits a page after every sign-in so clearHistory is pinned (D135)`);
+  const jarNeed = { "access/two-factor-challenge": ["code", "a valid code"], "access/account-enumeration": ["password", "a correct password"] }[manifest.id];
+  if (jarNeed && !jarChecks.has(jarNeed[0])) fail(where, `the case sends the cookies from before ${jarNeed[1]} sign-in (jarFrom) and expects the sign-in redirect, so a session id that never changes fails (D135)`);
 }
 
 /** Non-empty password values a form case submits, as [step id, field name, value]. */
@@ -3427,6 +3474,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
+    lintSecretNoStore(`${where}/expected.${actor}.protocol.json`, actor, protocol, files);
     lintSecurityHeaders(`${where}/expected.${actor}.protocol.json`, request, actor, protocol, manifest);
     lintSaveLock(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintRuns(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);

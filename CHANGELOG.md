@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.30] - 2026-12-08
+
+SEC-3 cases, part 3 (XIT-253). Minor (case schemas, vectors, fixture pins and steps; host-only `Path=/` session cookies are a new server rule).
+
+- **D135:** expected step `setCookies: "strict"` (per `Set-Cookie` line: `Secure`, `SameSite=Lax|Strict`, `Path=/`, no `Domain`, `HttpOnly` except `XSRF-TOKEN`, and one live session cookie; vectors `fixtures/cookies/strict`, case kind `cookieStrict`) and request step `jarFrom` (the cookies from before a sign-in must be signed out). The `auth` cases pin both at sign-in, visit a page after every sign-in and pin `clearHistory` and `encryptHistory` there; `check:cases` requires `no-store` on a save answer that carries a created secret. New rules: the session cookie is host-only with `Path=/`.
+
 ## [0.7.0-alpha.29] - 2026-12-07
 
 SEC-3 cases, part 2 (XIT-253). Minor, additive (case schemas, required case).
