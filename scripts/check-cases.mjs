@@ -2260,15 +2260,17 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
       if (!holds(actor, badge.see) && !declared.has(badge.id)) fail(where, `menu entry ${badge.id}, which ${actorName} may not see, is not a declared leak for ${actorName} (D104)`);
     }
     const byKeyDesc = (a, b) => (a[n.key] === b[n.key] ? 0 : a[n.key] < b[n.key] ? 1 : -1);
-    const page = () => {
+    // D156: pages of `perPage` rows (without it, page 1 holds every row and a case keeps 20 or fewer per actor).
+    const perPage = n.perPage ?? 20;
+    const page = (number = 1) => {
       const rows = rowsNow().filter(mine).sort((a, b) => (a[n.createdAt] !== b[n.createdAt] ? (a[n.createdAt] < b[n.createdAt] ? 1 : -1) : byKeyDesc(a, b)));
-      if (rows.length > 20) fail(where, `a notifications case keeps 20 or fewer rows per actor`);
-      const items = rows.map((row) => {
+      if (rows.length > (n.perPage === undefined ? 20 : 100)) fail(where, `a notifications case keeps 20 or fewer rows per actor (100 with perPage, D156)`);
+      const items = rows.slice((number - 1) * perPage, number * perPage).map((row) => {
         const item = { createdAt: row[n.createdAt], id: String(row[n.key]), read: row[n.readAt] !== null, title: row[n.title], url: row[n.url] };
         if (n.message && row[n.message] !== null) item.message = row[n.message];
         return item;
       });
-      const body = { hasMore: false, items, unreadCount: rows.filter((row) => row[n.readAt] === null).length };
+      const body = { hasMore: rows.length > number * perPage, items, unreadCount: rows.filter((row) => row[n.readAt] === null).length };
       if (n.badges) {
         body.menuBadges = {};
         for (const badge of n.badges.filter((b) => holds(actor, b.see))) {
@@ -2303,13 +2305,37 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
         return;
       }
       if (step.body !== undefined) fail(where, `step ${step.id}: a notifications step sends no body`);
+      const query = step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : undefined;
+      const listing = step.method === "GET" && path === "/_xk/notifications";
+      // D156: one raw page parameter of at most 4 characters; a repeated page, percent-escapes and longer values are not modelled.
+      if (step.url.includes("#") || (query !== undefined && (!listing || !/^page=[^&=%+]{0,4}$/.test(query)))) fail(where, `step ${step.id}: a notifications step carries no fragment, and only a list step one page parameter of at most 4 characters without % or + (D104, D156)`);
+      if (query !== undefined && n.perPage === undefined) fail(where, `step ${step.id}: a page parameter needs notifications.perPage (D156)`);
+      const readStep = step.method === "POST" && /^\/_xk\/notifications\/[^/]+\/read$/.test(path);
+      if (step.sameAs !== undefined && !readStep) fail(where, `step ${step.id}: sameAs in a notifications case is only on a read of an unknown id (D156)`);
       if (answer.status === 400 && step.headers && headerOf(step, "X-Xitekit") !== "1" && headerOf(step, "X-Inertia") === undefined) return;
-      if (/[?#]/.test(step.url)) fail(where, `step ${step.id}: a notifications step carries no query or fragment (page 1 holds every row)`);
       if (answer.ignore !== undefined) fail(where, `step ${step.id}: a notifications step compares the whole answer, no ignore (D104)`);
       const expect = (ok, what) => {
         if (!ok) fail(where, `step ${step.id}: ${step.method} ${path} must answer ${what} for ${actorName}, not ${answer.status}${answer.body !== undefined || answer.schema !== undefined || answer.bodyFile !== undefined ? " with this body" : ""} (D104)`);
       };
-      if (step.method === "GET" && path === "/_xk/notifications") {
+      if (listing && query !== undefined) {
+        // D156: page is a canonical decimal from 1; anything else is a bare 400.
+        const value = query.slice("page=".length);
+        if (!/^[1-9][0-9]{0,3}$/.test(value)) {
+          expect(answer.status === 400 && bare(answer), `400 without a body (page ${JSON.stringify(value)} is no page number, D156)`);
+          seen.add(value === "0" ? "page-zero" : /^0[0-9]+$/.test(value) ? "page-padded" : /^[0-9]*$/.test(value) ? "page-empty" : "page-text");
+          return;
+        }
+        const number = Number(value);
+        const want = page(number);
+        expect(answer.status === 200 && answer.schema === "notifications.schema.json" && answer.bodyFile === undefined && canonical(answer.body) === canonical(want), `200 ${JSON.stringify(want)} (page ${number}, D156)`);
+        const cache = Object.entries(answer.headers ?? {}).find(([name]) => name.toLowerCase() === "cache-control")?.[1];
+        if (cache !== "no-store") fail(where, `step ${step.id}: the notifications answer expects Cache-Control: no-store (D75 item 4, D104)`);
+        if (number > 1) seen.add(want.items.length > 0 ? "page-later" : "page-beyond");
+        if (number > 1 && want.items.length === perPage && !want.hasMore) seen.add("page-full-last");
+        lastList = index;
+        return;
+      }
+      if (listing) {
         const want = page();
         expect(answer.status === 200 && answer.schema === "notifications.schema.json" && answer.bodyFile === undefined && canonical(answer.body) === canonical(want), `200 ${JSON.stringify(want)}`);
         const cache = Object.entries(answer.headers ?? {}).find(([name]) => name.toLowerCase() === "cache-control")?.[1];
@@ -2342,6 +2368,21 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
         expect(answer.status === 404 && bare(answer), "404 without a body (not the actor's notification)");
         if (row && row[n.readAt] === null) seen.add("read-other");
         else if (!row) seen.add("read-unknown");
+        // D156: the unknown id is the twin of another actor's id; the runner compares the two answers.
+        if (step.sameAs !== undefined) {
+          const twin = request.steps.find((s) => s.id === step.sameAs);
+          const twinMatch = twin && twin.method === "POST" ? /^\/_xk\/notifications\/([^/]+)\/read$/.exec(pathOf(twin.url)) : null;
+          let twinId;
+          try {
+            twinId = twinMatch ? decodeURIComponent(twinMatch[1]) : undefined;
+          } catch {
+            twinId = undefined;
+          }
+          const twinRow = twinId === undefined ? undefined : all.find((r) => String(r[n.key]) === twinId);
+          const taken = request.steps.some((s) => s !== step && s.sameAs === step.sameAs);
+          if (row || taken || !twinRow || mine(twinRow) || request.steps.indexOf(twin) >= index || answers.get(twin.id)?.status !== 404) fail(where, `step ${step.id}: sameAs in a notifications case names an earlier read of another actor's notification, and this step reads an unknown id (D156)`);
+          else seen.add("read-twin");
+        }
       }
     });
     // Read calls are checked where a runner sees them: the row state after the last step.
@@ -2358,7 +2399,8 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
     db.close();
   }
   if (required) {
-    for (const k of ["list", "read-own", "read-other", "read-unknown", "read-all"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} step for ${actorName} (D104)`);
+    for (const k of ["list", "read-own", "read-other", "read-unknown", "read-all", "read-twin", "page-later", "page-beyond", "page-full-last", "page-zero", "page-padded", "page-text"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} step for ${actorName} (D104, D156)`);
+    if (!n.perPage) fail(where, "the notifications case declares perPage (D156)");
     if (!input.realtime?.notifications) fail(where, "the notifications case declares realtime.notifications (D137)");
     else for (const k of ["channel-own", "channel-actor", "channel-id", "channel-kind", "channel-other"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} subscription step for ${actorName} (D137)`);
     if (lastList < lastWrite) fail(where, "the notifications case lists again after its last read call (D104)");
@@ -4047,7 +4089,7 @@ function guestWide(leak, request, protocol) {
 function lintEnumeration(where, dir, manifest, input, request, actorName, actor, protocol) {
   const required = manifest?.id === "access/account-enumeration";
   const twins = request.steps.filter((step) => step.sameAs !== undefined);
-  if (twins.length > 0 && manifest.subject !== "auth") fail(where, "sameAs belongs to subject \"auth\" cases (D106)");
+  if (twins.length > 0 && manifest.subject !== "auth" && manifest.subject !== "notifications") fail(where, "sameAs belongs to subject \"auth\" and \"notifications\" cases (D106, D156)");
   if (protocol.effects?.sms !== undefined && input.auth?.identifier !== "phone") fail(where, "effects.sms belongs to phone cases (auth.identifier phone, D111)");
   if (manifest.subject !== "auth") return;
   const auth = input.auth ?? {};

@@ -469,7 +469,7 @@ const nsDrop = (...ids) => () => {
 };
 const NS_LIST = "GET /_xk/notifications must answer 200";
 nsGate("manager lists the admin's notification", "manager", "list", (st) => { st.body.items.push({ createdAt: "2026-12-04T10:00:00Z", id: "n1", read: false, title: "Export ready", url: "/exports/7" }); }, NS_LIST);
-nsGate("manager's unread count includes another actor's rows", "manager", "list", (st) => { st.body.unreadCount = 3; }, NS_LIST);
+nsGate("manager's unread count includes another actor's rows", "manager", "list", (st) => { st.body.unreadCount += 1; }, NS_LIST);
 nsGate("oldest first", "manager", "list", (st) => { st.body.items.reverse(); }, NS_LIST);
 nsGate("manager gets a badge it may not see", "manager", "list", (st) => { st.body.menuBadges["internal-review"] = { text: "1" }; }, NS_LIST);
 nsGate("badge counted outside the scope", "manager", "list", (st) => { st.body.menuBadges["items-draft"] = { text: "3" }; }, NS_LIST);
@@ -491,14 +491,14 @@ mustFail("notifications-scope: another actor's title not a declared leak", "case
 mustFail("notifications-scope: hidden menu entry not a declared leak", "cases", [`${NS}/case.json`],
   () => editJson(`${NS}/case.json`, (c) => { c.leaks.pop(); }), "menu entry internal-review, which manager may not see, is not a declared leak");
 mustFail("notifications-scope: query on a list step", "cases", [`${NS}/request.json`],
-  () => editJson(`${NS}/request.json`, (r) => { r.steps[0].url += "?page=1"; }), "a notifications step carries no query or fragment");
+  () => editJson(`${NS}/request.json`, (r) => { r.steps[0].url += "?page=1&x=1"; }), "only a list step one page parameter");
 mustFail("notifications-scope: unknown notifications call", "cases", NS_ALL, () => {
   editJson(`${NS}/request.json`, (r) => { r.steps.push({ id: "delete", method: "DELETE", url: "/_xk/notifications/n1" }); });
   for (const a of ["admin", "manager"]) editJson(`${NS}/expected.${a}.protocol.json`, (p) => { p.steps.push({ id: "delete", status: 204 }); });
 }, "DELETE /_xk/notifications/n1 is no notifications call the oracle knows");
 mustFail("notifications-scope: no unknown id", "cases", NS_ALL, nsDrop("read-unknown"), "no read-unknown step for admin");
 mustFail("notifications-scope: no read-all", "cases", NS_ALL, nsDrop("read-all"), "no read-all step for admin");
-mustFail("notifications-scope: no list after the last read", "cases", NS_ALL, nsDrop("list-after-read-all"), "lists again after its last read call");
+mustFail("notifications-scope: no list after the last read", "cases", NS_ALL, nsDrop("list-after-read-all", "list-page-2-after-read-all"), "lists again after its last read call");
 mustFail("notifications-scope: badges removed", "cases", [`${NS}/input.json`], () => editJson(`${NS}/input.json`, (i) => { delete i.notifications.badges; }), "has subject notifications and declares notifications with badges and a scope");
 mustFail("notifications-scope: every badge visible to every actor", "cases", [`${NS}/input.json`, `${NS}/case.json`, `${NS}/expected.admin.protocol.json`], () => {
   editJson(`${NS}/input.json`, (i) => { i.notifications.badges.pop(); });
@@ -518,7 +518,7 @@ mustFail("notifications-scope: no list", "cases", NS_ALL, nsDrop("list", "list-a
 mustFail("notifications-scope: no own unread row marked", "cases", NS_ALL, nsDrop("read-n1", "read-n3"), "no read-own step for admin");
 mustFail("notifications-scope: no other actor's row", "cases", NS_ALL, nsDrop("read-n3", "read-n5"), "no read-other step for admin");
 mustFail("notifications-scope: last list replaced by a refused one", "cases", NS_ALL, () => {
-  nsDrop("list-after-read-all")();
+  nsDrop("list-after-read-all", "list-page-2-after-read-all")();
   editJson(`${NS}/request.json`, (r) => { r.steps.push({ headers: { Accept: "application/json" }, id: "late-list", method: "GET", url: "/_xk/notifications" }); });
   for (const a of ["admin", "manager"]) editJson(`${NS}/expected.${a}.protocol.json`, (p) => { p.steps.push({ id: "late-list", status: 400 }); });
 }, "lists again after its last read call");
@@ -720,7 +720,7 @@ mustFail("account-enumeration: sameAs on another endpoint", "cases", AE_BOTH, ()
   editJson(AE_REQ, (r) => { r.steps.push({ body: { values: { email: "member@example.com" } }, id: "reg-known", method: "POST", url: "/_xk/auth/verify" }, { body: { values: { email: "nobody99@example.net" } }, id: "reg-unknown", method: "POST", sameAs: "reg-known", url: "/_xk/auth/verify" }); });
   editJson(AE_EXP, (p) => { p.steps.push({ id: "reg-known", status: 200 }, { id: "reg-unknown", status: 200 }); });
 }, "sameAs is for submits of login, forgot, register and reset");
-mustFail("account-enumeration: sameAs outside an auth case", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps[1].sameAs = r.steps[0].id; }), "sameAs belongs to subject \"auth\" cases");
+mustFail("account-enumeration: sameAs outside an auth case", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps[1].sameAs = r.steps[0].id; }), "sameAs belongs to subject");
 mustFail("account-enumeration: account name not a leak", "cases", [`${AE}/case.json`], () => editJson(`${AE}/case.json`, (c) => { c.leaks = []; }), "declares the account name Member User a leak");
 mustFail("account-enumeration: no forgot page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.forgot; }), "declares auth forgot, register and reset");
 mustFail("account-enumeration: no reset page declared", "cases", [`${AE}/input.json`], () => editJson(`${AE}/input.json`, (i) => { delete i.auth.reset; }), "declares auth forgot, register and reset");
@@ -1764,6 +1764,73 @@ mustFail("D154: a pending cap of zero", "schema", [`${UC}input.json`], () => edi
 mustFail("D154: a readonly list field refuses a save", "cases", [`${UC}expected.manager.protocol.json`], () => editJson(`${UC}expected.manager.protocol.json`, (protocol) => {
   Object.assign(ucStep(protocol, "save-gallery"), { status: 422, schema: "validation-error.schema.json", body: { errors: { gallery: ["x"] } } });
 }), "value ignored");
+// D156: notifications pages and one 404 in access/notifications-scope.
+const NP = "fixtures/access/notifications-scope/";
+const npFiles = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json"].map((f) => `${NP}${f}`);
+const npStep = (doc, id) => doc.steps.find((s) => s.id === id);
+mustFail("D156: another actor's row on a later page", "cases", [`${NP}expected.admin.protocol.json`], () => editJson(`${NP}expected.admin.protocol.json`, (protocol) => {
+  npStep(protocol, "list-page-2").body.items.push({ createdAt: "2026-12-02T08:00:00Z", id: "n7", read: false, title: "Stock low", url: "/items/2" });
+}), "(page 2, D156)");
+mustFail("D156: a first page without hasMore", "cases", [`${NP}expected.admin.protocol.json`], () => editJson(`${NP}expected.admin.protocol.json`, (protocol) => {
+  npStep(protocol, "list").body.hasMore = false;
+}), "must answer 200");
+mustFail("D156: a page past the end with rows", "cases", [`${NP}expected.manager.protocol.json`], () => editJson(`${NP}expected.manager.protocol.json`, (protocol) => {
+  npStep(protocol, "list-page-3").body.items = npStep(protocol, "list-page-2").body.items;
+}), "(page 3, D156)");
+mustFail("D156: a malformed page answered as page 1", "cases", [`${NP}expected.admin.protocol.json`], () => editJson(`${NP}expected.admin.protocol.json`, (protocol) => {
+  const first = npStep(protocol, "list");
+  Object.assign(npStep(protocol, "list-page-padded"), { status: 200, schema: first.schema, body: first.body, headers: first.headers });
+}), "is no page number");
+mustFail("D156: the twin names the actor's own row", "cases", [`${NP}request.json`], () => editJson(`${NP}request.json`, (request) => {
+  npStep(request, "read-unknown").sameAs = "read-n1";
+}), "sameAs in a notifications case");
+mustFail("D156: the case without a twin", "cases", [`${NP}request.json`], () => editJson(`${NP}request.json`, (request) => {
+  delete npStep(request, "read-unknown").sameAs;
+}), "no read-twin step");
+mustFail("D156: the case without perPage", "cases", [`${NP}input.json`], () => editJson(`${NP}input.json`, (input) => {
+  delete input.notifications.perPage;
+}), "declares perPage");
+mustFail("D156: the case without a page past the end", "cases", npFiles, () => {
+  for (const file of npFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "list-page-3");
+  });
+}, "no page-beyond step");
+mustFail("D156: the case without a zero page", "cases", npFiles, () => {
+  for (const file of npFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "list-page-zero");
+  });
+}, "no page-zero step");
+mustFail("D156: the case without a zero-padded page", "cases", npFiles, () => {
+  for (const file of npFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "list-page-padded");
+  });
+}, "no page-padded step");
+mustFail("D156: a page parameter on a read call", "cases", [`${NP}request.json`], () => editJson(`${NP}request.json`, (request) => {
+  npStep(request, "read-n1").url = "/_xk/notifications/n1/read?page=2";
+}), "only a list step one page parameter");
+mustFail("D156: sameAs in a table case", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
+  request.steps[1].sameAs = request.steps[0].id;
+}), "sameAs belongs to subject");
+mustFail("D156: a twin naming a later step", "cases", [`${NP}request.json`], () => editJson(`${NP}request.json`, (request) => {
+  npStep(request, "read-unknown").sameAs = "read-all";
+}), "names an earlier read");
+mustFail("D156: a wrong hasMore on a full last page", "cases", [`${NP}expected.admin.protocol.json`], () => editJson(`${NP}expected.admin.protocol.json`, (protocol) => {
+  npStep(protocol, "list-page-2").body.hasMore = true;
+}), "(page 2, D156)");
+mustFail("D156: the case without a later page", "cases", npFiles, () => {
+  for (const file of npFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => !s.id.startsWith("list-page-2"));
+  });
+}, "no page-later step");
+mustFail("D156: sameAs on a list step", "cases", [`${NP}request.json`], () => editJson(`${NP}request.json`, (request) => {
+  npStep(request, "list-page-3").sameAs = "list";
+}), "only on a read of an unknown id");
+mustFail("D156: a percent-encoded page", "cases", [`${NP}request.json`], () => editJson(`${NP}request.json`, (request) => {
+  npStep(request, "list-page-2").url = "/_xk/notifications?page=%32";
+}), "without % or +");
+mustFail("D156: a page size of zero", "schema", [`${NP}input.json`], () => editJson(`${NP}input.json`, (input) => {
+  input.notifications.perPage = 0;
+}), "notifications-scope/input.json");
 // P6.2: the case DSL is frozen and closed (D139).
 mustFail("D139: request steps accept unknown keys", "schema", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-request/invalid/unknown-step-key.json");
 mustFail("D139: expected steps accept unknown keys", "schema", ["schema/case-protocol.schema.json"], () => editJson("schema/case-protocol.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-protocol/invalid/unknown-step-key.json");

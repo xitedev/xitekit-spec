@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.18] - 2026-12-08
+
+Notifications pages (XIT-312, SEC-4 part 10). Minor, additive (case-input `notifications.perPage`, `sameAs` in notifications cases, `check:cases` rules, a grown required case).
+
+- **D156:** `?page=N` is a decimal from 1 without leading zeros; page `N` holds the actor's rows of that page with `hasMore`, a page past the end is empty, anything else a bare `400`. A read of an unknown id may be the `sameAs` twin of a read of another actor's id, and the runner compares both answers (status, headers, body bytes). `access/notifications-scope` pages by 2. Removes the notifications **Case** row of `docs/security.md` §9.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): page the inbox as above with a configurable page size and answer every refused read with the same bytes; the test adapter configures `perPage: 2` for `access/notifications-scope`; the runner compares `sameAs` twins of notifications cases (status, headers except `Date` and `Set-Cookie`, body bytes).
+
 ## [0.8.0-alpha.17] - 2026-12-08
 
 Two-factor setup with the server-generated secret (XIT-313, SEC-5 part 3). Minor, additive (request `factor.uri`, `check:cases` rules, a new required case).
@@ -10,6 +20,7 @@ Two-factor setup with the server-generated secret (XIT-313, SEC-5 part 3). Minor
 
 - Runners (xitekit-rs): replace the `TOTP` marker of a `factor` with `uri` by the RFC 6238 code of the captured URI's secret (algorithm, digits, 30-second steps) at the step time; fail the step when the name was never captured, the URI's secret differs from `/setup/secret` or is not base32, or the URI names a period other than 30 or an unknown algorithm.
 - Backends (xitekit-rs): count wrong confirm codes toward the per-actor throttle and the setup's own cap, end a pending setup at the next sign-in and after its lifetime, accept only the live pending setup's codes on `confirm` and only the confirmed secret's at the challenge, store the confirm's time step as the last accepted one, change nothing on a refused `enable` or `disable`, revoke remembered devices on `confirm` and `disable`; pass `access/two-factor-setup`.
+
 
 ## [0.8.0-alpha.16] - 2026-12-08
 
