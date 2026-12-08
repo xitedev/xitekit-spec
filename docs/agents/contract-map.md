@@ -91,7 +91,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D117 | Updates of CLDR, ICU, libphonenumber and ISO 4217 data (XIT-244) | – | – | 2 |
 | D118 | Release path (XIT-245) | – | – | – |
 | D119 | List and progress widgets (XIT-219) | `schema/dashboard.schema.json`, `schema/detail.schema.json` | – | 4 |
-| D120 | Relation loading and `include=` (XIT-220) | `schema/table-data.schema.json`, `schema/table.schema.json` | – | 2 |
+| D120 | Relation loading and `include=` (XIT-220) | `schema/case-input.schema.json`, `schema/table-data.schema.json`, `schema/table.schema.json` | `fixtures/access/include-scope` | 2 |
 | D121 | Field groups and nested-field rules (XIT-254) | `schema/command.schema.json`, `schema/field.schema.json` | – | 4 |
 | D122 | Repeater (XIT-254) | `schema/command.schema.json`, `schema/field.schema.json` | – | 2 |
 | D123 | Wizard forms (XIT-254) | `schema/form.schema.json` | – | 2 |
@@ -112,3 +112,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D138 | Two-factor remember-device in the access cases (SEC-1) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/two-factor-remember-device`, `fixtures/cookies/remember-device` | 16 |
 | D139 | The case DSL is frozen at version 1 (open question 15, P6.2) | `schema/case-input.schema.json`, `schema/case.schema.json` | `fixtures/case-actors/valid`, `fixtures/case-input/valid` | 8 |
 | D140 | External search engine scope in the access cases (XIT-300) | `schema/case-input.schema.json` | `fixtures/access/search-engine-scope` | 13 |
+| D141 | `include=` scope in the access cases (XIT-301) | `schema/case-input.schema.json` | `fixtures/access/include-scope` | 11 |

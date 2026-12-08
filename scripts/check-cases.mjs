@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk } from "./lib.mjs";
+import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk, applyMask } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
@@ -19,6 +19,7 @@ const REQUIRED_ACCESS_CASES = [
   "generate-scope",
   "form-readonly",
   "hidden-not-saved",
+  "include-scope",
   "locked-selection",
   "masked-sort-blocked",
   "media-access",
@@ -2187,6 +2188,142 @@ function lintSearchEngine(where, dir, input, request, actorName, actor, protocol
   }
 }
 
+/**
+ * include= cases (D120, D141): for every plain-JSON `GET` of the table with `include`, the oracle
+ * reads the last `include` parameter, trims names, drops blanks and duplicates, tries the first
+ * ten distinct names against the actor's `includes` (`unknown` otherwise) and reports every further
+ * name `not_allowed`; `included` holds, for every applied name and every row, the related rows
+ * inside the relation's own scope ordered by key (at most 100), with hidden columns absent and
+ * masked cells masked.
+ */
+function lintIncludes(where, dir, input, request, actorName, actor, protocol, files, manifest, actors) {
+  const table = input.table;
+  if (!table?.includes) return;
+  const relations = input.resource?.relations ?? {};
+  const broken = table.includes.filter((inc) => relations[inc.name]?.kind !== "has_many");
+  for (const inc of broken) fail(where, `include ${inc.name} must name a has_many relation of resource.relations (D141)`);
+  if (broken.length > 0) return;
+  const holds = (who, ability) => !ability || (who.abilities ?? []).includes(ability);
+  const offered = (who) => table.includes.filter((inc) => holds(who, inc.see)).map((inc) => inc.name);
+  const schema = files.get(`expected.${actorName}.schema.json`);
+  if (schema && JSON.stringify(schema.includes ?? []) !== JSON.stringify(offered(actor))) {
+    fail(where, `expected.${actorName}.schema.json: includes must be ${offered(actor).length ? JSON.stringify(offered(actor)) : "absent"} (the relations the actor may see, in declared order; D120 item 2)`);
+  }
+  const byKey = (a, b) => {
+    const [x, y] = [a.id, b.id];
+    if (typeof x !== typeof y) return typeof x === "number" ? -1 : 1;
+    return typeof x === "number" ? x - y : x < y ? -1 : x > y ? 1 : 0;
+  };
+  const db = new DatabaseSync(":memory:");
+  const related = new Map();
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    for (const inc of table.includes) {
+      const relation = relations[inc.name];
+      related.set(inc.name, (who) => scopedRows(db, { resource: { table: relation.table }, scope: relation.scope }, who));
+    }
+    const cache = new Map();
+    for (const inc of table.includes) if (related.has(inc.name)) cache.set(inc.name, related.get(inc.name)(actor));
+    const cellsOf = (inc, row) => {
+      const cells = {};
+      for (const column of inc.columns) {
+        if (!holds(actor, column.see)) continue;
+        const value = row[column.source ?? column.name] ?? null;
+        const unmasked = !column.sensitive || holds(actor, column.sensitive.unmask);
+        if (value === null) cells[column.name] = { v: null };
+        else if (!unmasked) cells[column.name] = { masked: true, v: applyMask(column.sensitive.mask, value) };
+        else if (column.format === "phone") {
+          const parsed = parsePhoneNumberFromString(String(value));
+          if (!parsed) {
+            fail(where, `related ${column.name} ${value} is not a phone number`);
+            continue;
+          }
+          cells[column.name] = { format: "phone", formatted: parsed.formatInternational(), v: { country: parsed.country ?? null, number: parsed.number } };
+        } else cells[column.name] = { v: value };
+      }
+      return cells;
+    };
+    const urls = [table.url, table.endpoint].filter(Boolean);
+    const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+    const kinds = new Set();
+    for (const step of request.steps ?? []) {
+      const [path, query = ""] = step.url.split("?");
+      if (step.method !== "GET" || !urls.includes(path)) continue;
+      const values = [...new URLSearchParams(query)].filter(([k]) => k === "include").map(([, v]) => v);
+      if (values.length === 0) continue;
+      const header = (name) => Object.entries(step.headers ?? {}).find(([h]) => h.toLowerCase() === name)?.[1];
+      const plainJson = !step.headers || (header("x-inertia") === undefined && header("x-xitekit") === "1");
+      const mine = plainJson ? offered(actor) : [];
+      if (mine.length === 0) kinds.add("not-read");
+      if (values.length > 1) kinds.add("repeated");
+      const names = [];
+      for (const raw of values.at(-1).split(",")) {
+        const name = raw.trim();
+        if (raw !== name || name === "") kinds.add("cleaned");
+        if (name && names.includes(name)) kinds.add("cleaned");
+        if (name && !names.includes(name)) names.push(name);
+      }
+      if (mine.length === 0) names.length = 0;
+      const applied = [];
+      const ignored = [];
+      names.forEach((name, i) => {
+        const valued = /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && name.length <= 128 ? { value: name } : {};
+        if (!valued.value) kinds.add("unnamed");
+        if (i >= 10) {
+          ignored.push({ param: "include", reason: "not_allowed", ...valued });
+          if (mine.includes(name)) kinds.add("eleventh");
+        } else if (mine.includes(name)) applied.push(name);
+        else {
+          ignored.push({ param: "include", reason: "unknown", ...valued });
+          if (table.includes.some((inc) => inc.name === name) && names.some((other) => !table.includes.some((inc) => inc.name === other))) kinds.add("not-offered");
+        }
+      });
+      const answer = answers.get(step.id);
+      const body = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
+      if (answer?.status !== 200 || !body?.rows) {
+        fail(where, `step ${step.id}: an include step answers 200 with rows for ${actorName} (D141)`);
+        continue;
+      }
+      const gotIgnored = (body.meta?.ignored ?? []).filter((e) => e.param === "include");
+      if (JSON.stringify(gotIgnored) !== JSON.stringify(ignored)) fail(where, `step ${step.id}: ${actorName} must get the include entries ${JSON.stringify(ignored)} in meta.ignored (D120 item 5)`);
+      const expected = {};
+      for (const name of applied) {
+        const inc = table.includes.find((i) => i.name === name);
+        const relation = relations[name];
+        const all = scopedRows(db, { resource: { table: relation.table } }, actor);
+        expected[name] = {};
+        for (const row of body.rows) {
+          const mineRows = (cache.get(name) ?? []).filter((r) => String(r[relation.foreignKey]) === String(row.key)).sort(byKey);
+          if (all.filter((r) => String(r[relation.foreignKey]) === String(row.key)).length > mineRows.length) kinds.add("scope");
+          expected[name][String(row.key)] = mineRows.slice(0, 100).map((r) => ({ key: r.id, cells: cellsOf(inc, r) }));
+          for (const column of inc.columns) {
+            if (!holds(actor, column.see)) kinds.add("hidden");
+            else if (column.sensitive && !holds(actor, column.sensitive.unmask) && mineRows.some((r) => r[column.source ?? column.name] !== null)) kinds.add("masked");
+          }
+        }
+      }
+      const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+      if (applied.length === 0 ? body.included !== undefined : canon(body.included) !== canon(expected)) {
+        fail(where, `step ${step.id}: ${actorName} must get included ${applied.length === 0 ? "absent" : canon(expected)} (related rows in their own scope, by key, hidden columns absent, masked cells masked; D120 items 3-4)`);
+      }
+    }
+    if (REQUIRED_ACCESS_CASES.includes(manifest.id?.replace(/^access\//, ""))) {
+      const key = `${where.split("/expected.")[0]}`;
+      const seen = includeKinds.get(key) ?? new Set();
+      for (const kind of kinds) seen.add(kind);
+      includeKinds.set(key, seen);
+      if (actorName === manifest.actors.at(-1)) {
+        for (const kind of ["scope", "hidden", "masked", "not-offered", "not-read", "unnamed", "cleaned", "repeated", "eleventh"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141)`);
+        }
+      }
+    }
+  } finally {
+    db.close();
+  }
+}
+const includeKinds = new Map();
+
 function lintOptions(where, dir, input, request, actorName, actor, protocol, manifest) {
   const form = input.form;
   if (!form) return;
@@ -3828,6 +3965,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintSearchEngine(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
+    lintIncludes(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintReorderAbsent(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);

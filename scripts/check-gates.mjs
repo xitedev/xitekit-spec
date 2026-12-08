@@ -1333,6 +1333,20 @@ mustFail("agents: a new decision without a regenerated map", "agents", ["docs/de
 mustFail("agents: the map edited by hand", "agents", ["docs/agents/contract-map.md"], () => editText("docs/agents/contract-map.md", (t) => t.replace("| D35 |", "| D35 (edited) |")), "contract-map.md is stale");
 mustFail("agents: AGENTS.md names a missing path", "agents", ["AGENTS.md"], () => editText("AGENTS.md", (t) => `${t}\nSee \`docs/agents/missing.md\`.\n`), "which does not exist");
 mustFail("agents: llms.txt links a missing file", "agents", ["llms.txt"], () => editText("llms.txt", (t) => `${t}- [gone](docs/gone.md): removed\n`), "llms.txt links docs/gone.md");
+// XIT-301: related records asked for with include= pass their own scope, visibility and masks (D141).
+const IS = "fixtures/access/include-scope/";
+mustFail("D141: a related row outside its own scope", "cases", [`${IS}expected.manager.include.rows.json`], () => editJson(`${IS}expected.manager.include.rows.json`, (b) => { b.included.items["10"].push({ cells: { id: { v: 2 }, name: { v: "Beta Gadget" }, phone: { masked: true, v: "•••• •• 0143" } }, key: 2 }); }), "manager must get included");
+mustFail("D141: a related cell left unmasked", "cases", [`${IS}expected.manager.include.rows.json`], () => editJson(`${IS}expected.manager.include.rows.json`, (b) => { b.included.items["10"][0].cells.phone = { v: "+380501234567" }; }), "manager must get included");
+mustFail("D141: a hidden related column sent", "cases", [`${IS}expected.manager.repeat.rows.json`], () => editJson(`${IS}expected.manager.repeat.rows.json`, (b) => { b.included.items["10"][0].cells.internal_code = { v: "AC-001" }; }), "manager must get included");
+mustFail("D141: include read for an actor without includes", "cases", [`${IS}expected.readonly.include.rows.json`], () => editJson(`${IS}expected.readonly.include.rows.json`, (b) => { b.meta.ignored = [{ param: "include", reason: "unknown", value: "items" }]; }), "readonly must get the include entries []");
+mustFail("D141: a relation the actor may not see applied", "cases", [`${IS}expected.manager.repeat.rows.json`], () => editJson(`${IS}expected.manager.repeat.rows.json`, (b) => { b.meta.ignored.shift(); b.included.audited_items = { 10: [], 20: [], 30: [] }; }), "manager must get the include entries");
+mustFail("D141: includes advertised to an actor who may see no relation", "cases", [`${IS}expected.readonly.schema.json`], () => editJson(`${IS}expected.readonly.schema.json`, (t) => { t.includes = ["items"]; }), "includes must be absent");
+mustFail("D141: an invalid name echoed as value", "cases", [`${IS}expected.admin.repeat.rows.json`], () => editJson(`${IS}expected.admin.repeat.rows.json`, (b) => { b.meta.ignored.at(-1).value = "a"; }), "admin must get the include entries");
+mustFail("D141: an eleventh name applied", "cases", [`${IS}expected.admin.eleventh.rows.json`], () => editJson(`${IS}expected.admin.eleventh.rows.json`, (b) => { b.meta.ignored.pop(); }), "admin must get the include entries");
+mustFail("D141: include on a to-one relation", "cases", [`${IS}input.json`], () => editJson(`${IS}input.json`, (i) => { i.resource.relations.items.kind = "belongs_to"; }), "must name a has_many relation");
+mustFail("D141: the required case pins no repeated parameter", "cases", [`${IS}request.json`], () => editJson(`${IS}request.json`, (r) => { r.steps[1].url = "/teams?include=items"; }), "pins repeated");
+mustFail("D141: the required case is missing", "cases", [`${IS}case.json`], () => rmSync(at(`${IS}case.json`)), "include-scope");
+
 // XIT-300: an external search engine never widens what SQL shows (D140).
 const SE = "fixtures/access/search-engine-scope/";
 const addRow = (file, row) => editJson(file, (rows) => { rows.rows.push(row); rows.meta.total += 1; });

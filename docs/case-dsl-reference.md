@@ -332,6 +332,32 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.filters[].title` | string | – | Filter title; defaults to the title of the column with the same name. |
 | `table.filters[].type` | "text" \\| "number" \\| "boolean" \\| "select" \\| "async_select" \\| "date" \\| "date_range" \\| "number_range" | – | – |
 | `table.id` | `common.schema.json#/$defs/identifier` | – | – |
+| `table.includes` | array | minItems 1, maxItems 10 | D120, D141: the relations a plain-JSON client may ask for with `include=`, in the order the table declares them (at most 10). `name` is a key of `resource.relations` (`has_many` only: the oracle covers lists); `see` is the ability an actor needs for the relation to be in its `includes`; `columns` are the related resource's columns, with the same `see` and `sensitive` rules as table columns. Related rows pass the relation's own `scope`. |
+| `table.includes[].columns` | array | minItems 1 | – |
+| `table.includes[].columns[].colors` | object | – | `badge`: color token per raw value. |
+| `table.includes[].columns[].count` | boolean | – | `relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope. |
+| `table.includes[].columns[].currency` | `common.schema.json#/$defs/name` | – | `format: money`: column holding the currency code. |
+| `table.includes[].columns[].filterable` | boolean | – | – |
+| `table.includes[].columns[].format` | `column.schema.json#/$defs/format` | – | – |
+| `table.includes[].columns[].labels` | object | – | `badge`: display text per raw value. |
+| `table.includes[].columns[].link` | object | – | D90 item 4 related-table link of a counter: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. The target is a page table of the related resource with one scalar filter `filter` on the relation's `foreignKey` and no filter with a `default`; list filters and the blank defaulted filters of D90 item 4 stay review-only. |
+| `table.includes[].columns[].link.filter` | `common.schema.json#/$defs/name` | – | – |
+| `table.includes[].columns[].link.page` | `common.schema.json#/$defs/endpoint` | – | – |
+| `table.includes[].columns[].link.see` | Ability | – | – |
+| `table.includes[].columns[].name` | `common.schema.json#/$defs/name` | – | – |
+| `table.includes[].columns[].relation` | `common.schema.json#/$defs/name` | – | `relation` column: the name of a `resource.relations` entry it reads. |
+| `table.includes[].columns[].searchable` | boolean | – | – |
+| `table.includes[].columns[].see` | Ability | – | Ability required to see the column; without it the column is absent everywhere. |
+| `table.includes[].columns[].sensitive` | CaseSensitive | – | Sensitive value: masked with `mask` unless the actor holds `unmask`; `reveal` allows `POST reveal` for masked actors. |
+| `table.includes[].columns[].sensitive.mask` | `common.schema.json#/$defs/mask` | – | – |
+| `table.includes[].columns[].sensitive.reveal` | Ability | – | – |
+| `table.includes[].columns[].sensitive.unmask` | Ability | – | – |
+| `table.includes[].columns[].sortable` | boolean | – | – |
+| `table.includes[].columns[].source` | `common.schema.json#/$defs/path` | – | Database column or relation path; defaults to `name`. |
+| `table.includes[].columns[].title` | string | – | – |
+| `table.includes[].columns[].type` | "text" \\| "badge" \\| "relation" \\| "media" \\| "link" \\| "stack" \\| "actions" \\| "checkbox" \\| "drag_handle" \\| "component" | – | – |
+| `table.includes[].name` | `common.schema.json#/$defs/name` | – | – |
+| `table.includes[].see` | Ability | – | – |
 | `table.perPage` | integer | minimum 1 | – |
 | `table.perPageOptions` | `table.schema.json#/$defs/pagination/properties/perPageOptions` | – | Page sizes the table offers (`pagination.perPageOptions`). A `perPage` outside them (and other than `perPage`) falls back to `perPage` and is reported in `meta.ignored` as `not_allowed`; without them any `perPage` is ignored as `disabled` (D42). |
 | `table.reorder` | object | – | Row reordering (`drag_handle`, moveUp, moveDown): the integer `column` that holds the order and the `ability` checked on every reorder call. Calls are authorized per model and scope (§8.3.2). |

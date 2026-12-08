@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.0-alpha.3] - 2026-12-08
+
+`include=` access case (XIT-301) and the `uk` review recorded. Minor, additive (case-input key, `check:cases` oracle, required case).
+
+- **D141:** `input.json` `table.includes` (relations with `see` and related columns); `check:cases` recomputes `included` and the `include` entries of `meta.ignored` per actor (D120 items 2 to 5). New required case `access/include-scope`.
+- **Q21** closed: the owner reviewed the `uk` catalog and accepted all 14 questions (XIT-277).
+- **D140 fixture fix** (reported by xitekit-rs): in `access/search-engine-scope` an unmasked phone cell has the phone shape of every other case (`{format: "phone", formatted, v: {country, number}}`), not a bare string; the `include-scope` oracle builds related phone cells the same way.
+
+### Behaviour to adopt
+
+- Backends that offer `includes` (xitekit-rs): pass `access/include-scope` (D141).
+
 ## [0.8.0-alpha.2] - 2026-12-08
 
 Search engine access case (XIT-300, roadmap P4.4). Minor, additive (case-input key, `check:cases` oracle, required case).

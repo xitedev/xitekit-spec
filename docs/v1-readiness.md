@@ -19,12 +19,10 @@ These decide what "1.x is compatible" means; the rest of the list depends on the
 
 ## 2. Open questions
 
-From "Still open" in `docs/decisions.md` (resolved ones are not listed). Q15 is the case DSL (`input.json`), Q20 is `include=`, Q21 the native review of the dictionaries.
+From "Still open" in `docs/decisions.md` (resolved ones are not listed). Q15 (the case DSL, D139), Q20 (`include=`, D120 with the access case of D141) and Q21 (the `uk` review, owner 2026-12-08) are closed.
 
 | Item | Topic | Proposed resolution | Kind | Who |
 | --- | --- | --- | --- | --- |
-| Q20 | `include=` (embed relations in table data on request) | Done, D120: the server eager-loads what declared columns need; `include=` is an optional allow-listed extra for plain-JSON clients. | Access case `access/include-scope` (P2) | spec |
-| Q21 | Native review of `uk` (D129 removed `ka` and `ru`), the `uk` apostrophe, and the keys added since | A human review by native speakers before 1.0; `check:i18n` already enforces key and placeholder parity. | Review | **owner** (reviewers) |
 | 6 | More widget types (lists, progress) | Not in 1.0: `component` blocks (D77) and charts (D78) cover the known cases; new types stay additive. | Decide "not in 1.0" | owner (confirm) |
 | 27 | Other second factors (WebAuthn and passkeys, passwordless enrollment, SMS / email / messenger, push) | Product scope. Proposal: passkeys in 1.x, no SMS; 1.0 ships TOTP and recovery codes. Note that passkeys relax D76 (a `profile.twofactor` form without a password or `code` field is invalid today, `twoFactorResponse` is "exactly one of", the challenge refuses "both or neither"), so they are additive only for renderers pinned on that version. | Scope | **owner** |
 | — | Sign-in through external identity providers (OAuth, "Socialite"-style) | No key carries an external sign-in today: `links` (D21) has only `forgot` and `register`, and D76 only says an IdP sign-in "is application policy and is audited". Proposal: optional `providers` `[{id, label, icon, href}]` on `auth.login`, `href` a `localHref` (the application's own redirect endpoint, which sets `state` and PKCE; never the IdP's authorize URL) rendered as a plain link (D21), `icon` from the built-in set only (no remote image, CSP), sent only to pinned renderers; state, PKCE, account linking and audit stay the application's. The owner decides which providers, account linking, admin vs. client panel, and whether an IdP sign-in may skip the xitekit two-factor challenge. Additive, so it does not block 1.0 on the wire. | Scope | **owner** |
@@ -94,7 +92,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 4. ~~The breaking batch of §3~~: owner 2026-12-07, yes, as one `0.7.0-alpha.0` release before 1.0.
 5. Open question 27: owner 2026-12-07, TOTP and recovery codes in 1.0, passkeys in 1.x (phone codes are a first factor only, D109). Still open: external identity providers, including whether an IdP sign-in may skip the two-factor challenge.
 6. ~~Confirm the proposals for Q20 and open questions 1, 4, 5 and 6.~~ Owner 2026-12-07: open question 4 = `full` and `partial` masks, no `email` mask; Q20, 1 and 6 go into 1.0 (`include=`, non-geographic numbers, list and progress widgets); 5 decided by D110 in the spec (the owner may revisit).
-7. Q21: who reviews `uk` (`ru` and `ka` removed by D129).
+7. ~~Q21~~: owner 2026-12-08 reviewed the `uk` catalog and accepted all 14 questions (XIT-277); `ru` and `ka` were removed by D129.
 8. ~~Un-defer xitekit-php~~: owner 2026-12-07, xitekit-php is not part of the 1.0 gate; it conforms to 1.x later and its gaps are additive (a rejected-JSON gap waits for 2.0). CI before the tag stays in §5.
 9. ~~Open question 32~~: decided by D107 (a sign-up never signs in).
 

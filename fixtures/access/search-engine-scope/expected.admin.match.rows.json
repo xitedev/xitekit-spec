@@ -26,7 +26,12 @@
           "v": "Alpha Widget"
         },
         "phone": {
-          "v": "+380501234567"
+          "format": "phone",
+          "formatted": "+380 50 123 4567",
+          "v": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
         }
       },
       "key": 1
