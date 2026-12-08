@@ -10,11 +10,13 @@ import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames
 const REQUIRED_ACCESS_CASES = [
   "account-enumeration",
   "action-per-row-policy",
+  "child-depth",
   "child-handle",
   "column-hidden",
   "created-secret",
   "dashboard-widgets",
   "detail-activity",
+  "detail-blocks",
   "detail-widget-reorder",
   "fill-ignores-masked",
   "filter-invalid-422",
@@ -27,6 +29,7 @@ const REQUIRED_ACCESS_CASES = [
   "locked-selection",
   "masked-sort-blocked",
   "media-access",
+  "media-cells",
   "notifications-scope",
   "options-scope",
   "owner-form-calls",
@@ -354,7 +357,7 @@ function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles, ma
 function lintDetail(where, dir, input, request, actorName, actor, protocol, files, manifest, actors) {
   const detail = input.detail;
   if (!detail) return fail(where, "a detail case declares input.json detail");
-  if (!detail.activity && !detail.widgets) return fail(where, "a detail case declares detail.activity or detail.widgets (D144)");
+  if (!detail.activity && !detail.widgets && !detail.blocks) return fail(where, "a detail case declares detail.activity, detail.widgets or detail.blocks (D144, D165)");
   const act = detail.activity;
   if (!act) {
     if (detail.activities || detail.ability || detail.cursorMinutes) fail(where, "detail.activities, detail.ability and detail.cursorMinutes come with detail.activity (D157, D161)");
@@ -684,6 +687,18 @@ function scopedRows(db, input, actor, conditions = []) {
  * table never reuses the full-page table id (D17); lazy widget steps answer 400 when the runner
  * sends no `X-Xitekit: 1` (D24), 403 without `see`, and otherwise 200 with a table that passes the table lint.
  */
+/** D78 item 8, D167: the columns a lazy figure is derived from. */
+const widgetColumns = (widget) => [widget.groupBy?.column, ...(widget.value?.where ?? []).map((c) => c.column), widget.value?.column].filter(Boolean);
+/** D78 item 8, D167: a widget is shown only with its `see` and every column it reads visible and unmasked. */
+function widgetVisible(widget, who, input) {
+  const may = (ability) => !ability || (who.abilities ?? []).includes(ability);
+  const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
+  return may(widget.see) && widgetColumns(widget).every((name) => {
+    const column = columns.get(name);
+    return !column || (may(column.see) && !(column.sensitive && !may(column.sensitive.unmask)));
+  });
+}
+
 const ownerCallAbility = new Map();
 function lintDashboard(where, dir, input, request, actorName, actor, schema, protocol, manifest) {
   const dashboard = input.dashboard;
@@ -695,12 +710,12 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
     fail(where, `expected.${actorName}.schema.json must be a dashboard`);
     return;
   }
-  const visible = (widget) => !widget.see || (actor.abilities ?? []).includes(widget.see);
+  const visible = (widget) => widgetVisible(widget, actor, input);
   const declared = new Map(dashboard.widgets.map((w) => [w.id, w]));
   const received = new Map(schema.widgets.map((w) => [w.id, w]));
   for (const widget of dashboard.widgets) {
     if (!visible(widget) && received.has(widget.id)) {
-      fail(where, `widget ${widget.id} needs ${widget.see}, which ${actorName} lacks, but is present`);
+      fail(where, `widget ${widget.id} needs ${widget.see ?? "its columns unmasked"}, which ${actorName} lacks, but is present: a widget derived from values the actor would see masked or not at all is absent (D78 item 8, D167)`);
     } else if (visible(widget) && !received.has(widget.id)) {
       fail(where, `widget ${widget.id} is visible to ${actorName} but missing`);
     }
@@ -884,15 +899,17 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
 function lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, rowsIn, ended = new Set()) {
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const received = new Map(schema.widgets.map((w) => [w.id, w]));
-  const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
   const changes = new Set();
   for (const widget of dashboard.widgets.filter((w) => (w.type === "stat" && w.url) || w.type === "chart")) {
     if (widget.value && widget.value.fn !== "count") fail(where, `widget ${widget.id}: the lazy oracle models count stats only`);
-    for (const name of [widget.groupBy?.column, ...(widget.value?.where ?? []).map((c) => c.column)].filter(Boolean)) {
-      const column = columns.get(name);
-      if (column?.see || column?.sensitive) fail(where, `widget ${widget.id}: figures over ${name}, a column hidden or masked for some actors, are not modelled; D78 item 8 makes such a widget absent`);
-    }
-    const visibleTo = (who) => !widget.see || (who.abilities ?? []).includes(widget.see);
+    const visibleTo = (who) => widgetVisible(widget, who, input);
+    // D110 item 3, D167 item 2: a refresh reaches the server, and per-actor figures at a shared URL are never cached.
+    const cacheOk = (answer) => {
+      const value = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
+      if (typeof value !== "string") return false;
+      const directives = value.toLowerCase().split(",").map((d) => d.trim());
+      return directives.includes("no-store") && !directives.includes("public") && !directives.some((d) => d.startsWith("s-maxage") || d.startsWith("max-age"));
+    };
     const sent = received.get(widget.id);
     if (sent) {
       const want = widget.type === "stat"
@@ -935,6 +952,7 @@ function lintLazyFigures(where, input, dashboard, request, actorName, actor, sch
       }
       const want = figures(me);
       if (answer.status !== 200 || answer.schema !== schemaRef || answer.ignore !== undefined || canonical(answer.body) !== canonical(want)) fail(where, `step ${step.id}: widget ${widget.id} answers 200 ${JSON.stringify(want)} inside ${actorName}'s ${accessChanged(step) ? "current " : ""}scope on every load (D78 item 8, D110 item 3, D153)`);
+      if (widget.refreshMs && !cacheOk(answer)) fail(where, `step ${step.id}: widget ${widget.id} refreshes every ${widget.refreshMs} ms, so its per-actor answer at a shared URL pins Cache-Control: no-store, with no max-age, public or s-maxage (D110 item 3, D167 item 2)`);
     }
     if (widget.refreshMs && loads < 2) fail(where, `widget ${widget.id}: a refreshing widget is loaded at least twice (first load and a refresh) by ${actorName} (D78 item 7, D110)`);
     if (loads === 0) fail(where, `widget ${widget.id}: a JSON GET of its URL pins the figures or the 403 for ${actorName}`);
@@ -1577,11 +1595,12 @@ const MEDIA_CSP = "sandbox; default-src 'none'";
 function lintMedia(where, dir, input, request, actorName, actor, protocol, manifest) {
   const media = input.media;
   if (manifest?.id === "access/media-access" && (manifest.subject !== "media" || !media || !input.scope?.where?.length)) fail(where, "the media case has subject media and declares media and a scope (D130)");
-  if (media && !media.signed && manifest?.subject !== "media") fail(where, "input.json media belongs to subject \"media\" (D130)");
+  const mediaPayload = (manifest?.subject === "table" && (input.table?.columns ?? []).some((c) => c.type === "media")) || (manifest?.subject === "detail" && (input.detail?.blocks ?? []).some((b) => b.type === "media"));
+  if (media && !media.signed && manifest?.subject !== "media" && !mediaPayload) fail(where, "input.json media belongs to subject \"media\", or to a table case with a media column or a detail case with a media block (D130, D165)");
   for (const answer of protocol.steps) {
     if (answer.file && (answer.status !== 200 || answer.body !== undefined || answer.bodyFile !== undefined || answer.schema !== undefined)) fail(where, `step ${answer.id}: file is only on a 200 step without body, bodyFile or schema (D130)`);
   }
-  if (!media || media.signed) return;
+  if (!media || media.signed || mediaPayload) return;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const [head, tail] = media.url.split("{id}");
@@ -1596,7 +1615,7 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   for (const step of request.steps) {
     const path = pathOf(step.url);
     const answer = answers.get(step.id);
-    if (!answer || step.method !== "GET" || !path.startsWith(head)) continue;
+    if (!answer || !["GET", "HEAD"].includes(step.method) || !path.startsWith(head)) continue;
     let id = "";
     try {
       if (path.endsWith(tail)) id = decodeURIComponent(path.slice(head.length, path.length - tail.length));
@@ -1615,28 +1634,202 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
       seen.add(tag);
     };
     const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
-    if (!row || !record.inScope || !has(media.see)) {
-      expect(answer.status === 404 && bare, "a bare 404 (unknown, outside the scope or without see: one answer)", !row ? "404-unknown" : !record.inScope ? "404-scope" : "404-see");
+    // D164: HEAD runs the same checks and sends the same headers without the file; a Range never skips a check.
+    const headOnly = step.method === "HEAD";
+    const ranged = headerOf(step, "Range") !== undefined;
+    if (headOnly && ranged) fail(where, `step ${step.id}: HEAD or Range, not both, so each method is seen on its own (D164)`);
+    if (step.anonymous && row && record.inScope && has(media.see)) {
+      expect(answer.status === 404 && bare, "a bare 404 without a session, as for an unknown id (D164)", "404-anonymous");
       continue;
     }
+    if (!row || !record.inScope || !has(media.see)) {
+      if (step.anonymous) {
+        // D164: without a session the refusal has two causes, so it pins none of the signed-in outcomes.
+        if (answer.status !== 404 || !bare) fail(where, `step ${step.id}: media ${id} answers a bare 404 without a session to ${actorName}, is ${answer.status} (D164)`);
+        continue;
+      }
+      // A HEAD or Range refusal pins its own method, never stands in for the GET outcome.
+      const cause = !row ? "unknown" : !record.inScope ? "scope" : "see";
+      expect(answer.status === 404 && bare, "a bare 404 (unknown, outside the scope or without see: one answer)", headOnly ? (row ? `head-404-${cause}` : "head-404") : ranged ? "range-404" : `404-${cause}`);
+      continue;
+    }
+    if (ranged) fail(where, `step ${step.id}: a Range step names an id refused to ${actorName}; a served range (200 or 206) stays a review item (D164)`);
     const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     const inline = INLINE_MEDIA.has(row.mime);
     const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
-    expect(answer.status === 200 && answer.file?.kind === row.kind && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && disposition, `200 with the stored ${row.kind} file, Content-Type ${row.mime}, nosniff, no-store, Content-Security-Policy: ${MEDIA_CSP}, Cross-Origin-Resource-Policy: same-origin, no Access-Control-Allow-Origin${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}`, inline ? "200-inline" : "200-attachment");
+    if (headOnly) seen.add("head-200");
+    expect(answer.status === 200 && (headOnly ? bare : answer.file?.kind === row.kind) && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && disposition, `200 with the stored ${row.kind} file, Content-Type ${row.mime}, nosniff, no-store, Content-Security-Policy: ${MEDIA_CSP}, Cross-Origin-Resource-Policy: same-origin, no Access-Control-Allow-Origin${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}${headOnly ? ", and no body (HEAD, D164)" : ""}`, headOnly ? "head-200" : inline ? "200-inline" : "200-attachment");
   }
   db.close();
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
-  const need = ["404-unknown"];
+  const need = ["404-unknown", ...(manifest?.id === "access/media-access" ? ["head-404", "range-404"] : [])];
   if (!has(media.see)) need.push("404-see");
-  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope"]));
+  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope"]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous"] : []));
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D130)`);
   const caseSeen = mediaSeen.get(dir) ?? new Set();
   mediaSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/media-access" && actorName === manifest.actors.at(-1)) {
-    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment"].filter((k) => !caseSeen.has(k));
-    if (absent.length > 0) fail(where, `the media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D130)`);
+    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment", "head-404-scope"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D130, D164)`);
+  }
+}
+
+/** D165: the media rows of one record as a media cell or block lists them. */
+function mediaItems(db, media, key) {
+  return db.prepare(`SELECT * FROM "${media.table}" WHERE "${media.foreignKey}" = ? ORDER BY id`).all(key).map((r) => ({ id: r.id, mime: r.mime, name: r.name, url: media.url.replace("{id}", String(r.id)) }));
+}
+
+const mediaCellsSeen = new Map();
+/**
+ * D165: a media column lists exactly the row's own media, each pointing at the checked endpoint,
+ * and only to an actor holding both the column's `see` and `media.see`; otherwise the column is
+ * absent from the table and its cells.
+ */
+function lintMediaCells(where, dir, input, actorName, actor, schema, rowsFiles, manifest) {
+  const columns = (input.table?.columns ?? []).filter((c) => c.type === "media");
+  if (manifest?.id === "access/media-cells" && (manifest.subject !== "table" || columns.length === 0 || !input.media || input.media.signed || !input.scope?.where?.length)) fail(where, "the media cells case has subject table, a media column, unsigned media and a scope (D165)");
+  if (columns.length === 0) return;
+  const media = input.media;
+  if (!media || media.signed) return fail(where, "a media column reads unsigned input.json media (D165)");
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const seen = new Set();
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  for (const column of columns) {
+    const visible = has(column.see) && has(media.see);
+    const listed = (schema?.columns ?? []).some((c) => c.name === column.name);
+    if (listed !== visible) fail(where, `column ${column.name}: a media column is in the table exactly for actors holding its see and media.see; ${actorName} ${visible ? "holds both" : "lacks one"} (D165)`);
+    // D165: either ability alone is not enough, so each absence is pinned with the other ability held.
+    if (!visible && has(media.see)) seen.add("absent-column-see");
+    if (!visible && has(column.see)) seen.add("absent-media-see");
+    for (const [file, data] of rowsFiles) {
+      for (const row of data.rows ?? []) {
+        const cell = row.cells?.[column.name];
+        if (!visible) {
+          if (cell !== undefined) fail(`${where} + ${file}`, `row ${row.key}: no ${column.name} cell for ${actorName}, who lacks its see or media.see (D165)`);
+          continue;
+        }
+        const want = mediaItems(db, media, row.key);
+        if (!(want.length === 0 && cell === undefined) && canonical(cell) !== canonical({ media: want })) fail(`${where} + ${file}`, `row ${row.key}: the ${column.name} cell is ${JSON.stringify({ media: want })}: the row's own media in id order, each with the endpoint URL (D165)`);
+        seen.add(want.length > 0 ? "cells" : "cells-empty");
+      }
+    }
+  }
+  db.close();
+  const caseSeen = mediaCellsSeen.get(dir) ?? new Set();
+  mediaCellsSeen.set(dir, caseSeen);
+  for (const tag of seen) caseSeen.add(tag);
+  if (manifest?.id === "access/media-cells" && actorName === manifest.actors.at(-1)) {
+    const absent = ["cells", "cells-empty", "absent-column-see", "absent-media-see"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the media cells case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165)`);
+  }
+}
+
+const detailBlocksSeen = new Map();
+/**
+ * D77 items 2 and 6, D165: fields, media and component blocks carry only what the actor may see;
+ * a block without its `see`, or left empty, is absent, and the page holds no undeclared block.
+ */
+function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol, files, manifest) {
+  const detail = input.detail;
+  const declared = detail?.blocks;
+  if (manifest?.id === "access/detail-blocks" && (manifest.subject !== "detail" || !declared || !input.scope?.where?.length || !declared.some((b) => b.type === "media") || !declared.some((b) => b.type === "component"))) fail(where, "the detail blocks case has subject detail, a scope, and declares fields, media and component blocks (D165)");
+  if (!declared) return;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
+  const reserved = new Set([detail.activity?.id, ...(detail.activities ?? []).map((b) => b.id), ...(detail.widgets ?? []).map((w) => w.id)].filter(Boolean));
+  if (new Set(declared.map((b) => b.id)).size !== declared.length || declared.some((b) => reserved.has(b.id))) fail(where, "detail.blocks ids are unique and differ from activity blocks and widgets (D165)");
+  let usable = true;
+  for (const block of declared) {
+    const names = block.type === "fields" ? block.fields ?? [] : block.type === "component" ? Object.values(block.props ?? {}) : [];
+    for (const name of names) {
+      const column = columns.get(name);
+      if (!column || column.type !== "text" || column.format !== undefined || column.source !== undefined) {
+        fail(where, `block ${block.id}: ${name} is a text column of table without format or source (D165)`);
+        usable = false;
+      }
+    }
+    if (block.type === "media" && (!input.media || input.media.signed)) {
+      fail(where, `block ${block.id}: a media block reads unsigned input.json media (D165)`);
+      usable = false;
+    }
+  }
+  if (!usable) return;
+  const sees = (name) => has(columns.get(name)?.see);
+  const masked = (name) => Boolean(columns.get(name)?.sensitive) && !has(columns.get(name).sensitive.unmask);
+  const pageRe = new RegExp(`^${detail.url.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("\\{key\\}", "([1-9][0-9]*)").replace("{key}", "([1-9][0-9]*)")}$`);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
+  const seen = new Set();
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    const match = pathOf(step.url).match(pageRe);
+    if (!answer || !match || step.method !== "GET" || step.as || step.becomes) continue;
+    const key = Number(match[1]);
+    const record = recordOf(db, input, actor, key);
+    if (!record.inScope) {
+      if (answer.status !== 404) fail(where, `step ${step.id}: a detail page outside ${actorName}'s scope answers 404, is ${answer.status} (D165)`);
+      if (record.row) seen.add("404-scope");
+      continue;
+    }
+    const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+    if (answer.status !== 200 || !body) {
+      fail(where, `step ${step.id}: the detail page of record ${key} answers 200 with the page to ${actorName} (D165)`);
+      continue;
+    }
+    const want = [];
+    for (const block of declared) {
+      const base = { id: block.id, type: block.type, ...(block.title ? { title: block.title } : {}) };
+      if (!has(block.see)) {
+        seen.add("absent-see");
+        continue;
+      }
+      if (block.type === "fields") {
+        const items = block.fields.filter(sees).map((name) => {
+          const column = columns.get(name);
+          const raw = record.row[name] ?? null;
+          // An empty value is {v: null}, masked or not (D113).
+          const hide = masked(name) && raw !== null;
+          if (hide) seen.add("fields-masked");
+          return { label: column.title ?? name, name, value: hide ? { masked: true, v: applyMask(column.sensitive.mask, raw) } : { v: raw } };
+        });
+        if (items.length < block.fields.length) seen.add(items.length === 0 ? "fields-empty" : "fields-hidden-item");
+        if (items.length > 0) want.push({ ...base, items });
+        continue;
+      }
+      if (block.type === "media") {
+        if (!has(input.media.see)) {
+          seen.add("media-absent-see");
+          continue;
+        }
+        const items = mediaItems(db, input.media, key);
+        seen.add(items.length > 0 ? "media" : "media-empty");
+        if (items.length > 0) want.push({ ...base, items });
+        continue;
+      }
+      const props = Object.fromEntries(Object.entries(block.props).filter(([, name]) => sees(name) && !masked(name)).map(([prop, name]) => [prop, record.row[name] ?? null]));
+      if (Object.keys(props).length < Object.keys(block.props).length) seen.add("component-filtered");
+      seen.add("component");
+      want.push({ ...base, component: block.component, props });
+    }
+    const got = (body.blocks ?? []).filter((b) => !reserved.has(b.id)).map(({ span, description, ...rest }) => (rest.type === "fields" ? { ...rest, columns: undefined, items: rest.items?.map(({ span: s, ...item }) => item) } : rest));
+    if (canonical(got) !== canonical(want)) fail(where, `step ${step.id}: the detail blocks for ${actorName} are ${JSON.stringify(want)} (span, description and a fields block's columns aside): a block without its see, or empty, is absent, items and props only for columns ${actorName} may see, masked ones masked, and no undeclared block (D77 item 6, D165)`);
+  }
+  db.close();
+  const need = ["component"];
+  if (!bypass) need.push("404-scope");
+  const missing = need.filter((k) => !seen.has(k));
+  if (manifest?.id === "access/detail-blocks" && missing.length > 0) fail(where, `the detail blocks case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D165)`);
+  const caseSeen = detailBlocksSeen.get(dir) ?? new Set();
+  detailBlocksSeen.set(dir, caseSeen);
+  for (const tag of seen) caseSeen.add(tag);
+  if (manifest?.id === "access/detail-blocks" && actorName === manifest.actors.at(-1)) {
+    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165)`);
   }
 }
 
@@ -1654,7 +1847,10 @@ const SIGNED_ALTERED = ["values", "truncate", "append", "repeat"];
 function lintSignedMedia(where, dir, input, request, actorName, actor, protocol, files, manifest) {
   const vars = request.vars ?? {};
   for (const step of request.steps) {
-    if ((step.tamper || step.queryFrom || step.anonymous) && !/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url)) fail(where, `step ${step.id}: tamper, queryFrom and anonymous are only on a step whose url is one placeholder (D134)`);
+    const unsignedMedia = manifest?.subject === "media" && input.media && !input.media.signed;
+    if ((step.tamper || step.queryFrom || (step.anonymous && !unsignedMedia)) && !/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url)) fail(where, `step ${step.id}: tamper, queryFrom and anonymous are only on a step whose url is one placeholder (D134), anonymous also on a media step of subject media (D164)`);
+    if (step.method === "HEAD" && !(unsignedMedia && pathOf(step.url).startsWith(input.media.url.split("{id}")[0])) && !(input.media?.signed && /^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url))) fail(where, `step ${step.id}: HEAD is only on media steps: the media endpoint of a subject media case or a signed URL placeholder (D164)`);
+    if (!["GET", "HEAD"].includes(step.method) && (step.anonymous || step.tamper || step.queryFrom)) fail(where, `step ${step.id}: tamper, queryFrom and anonymous are on GET or HEAD media steps (D134, D164)`);
     if (step.queryFrom && !Object.hasOwn(vars, step.queryFrom)) fail(where, `step ${step.id}: queryFrom ${step.queryFrom} is not declared in vars (D134)`);
   }
   const media = input.media;
@@ -1665,7 +1861,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     if (answer.temporaryLocation && !media?.signed?.redirect) fail(where, `step ${answer.id}: temporaryLocation belongs to redirect mode (media.signed.redirect, D143)`);
   }
   if (!media?.signed) {
-    if (request.steps.some((s) => s.tamper || s.queryFrom || s.anonymous)) fail(where, "tamper, queryFrom and anonymous belong to cases with media.signed (D134)");
+    if (request.steps.some((s) => s.tamper || s.queryFrom || (s.anonymous && !(manifest?.subject === "media" && media)))) fail(where, "tamper, queryFrom and anonymous belong to cases with media.signed (D134); anonymous also to subject media (D164)");
     return;
   }
   const form = input.form;
@@ -1721,6 +1917,8 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       const at = (body?.fields ?? []).findIndex((f) => f.name === field.name);
       if (!sees) {
         expect(at === -1, `no ${field.name} field and no media URL (without see)`, "no-url");
+        // D164: the field's see and the media's see are two abilities; either one alone gives no URL.
+        if (!step.as && has(media.see) !== has(field.see)) seen.add(has(media.see) ? "no-url-field-see" : "no-url-media-see");
         return;
       }
       const mine = rows.filter((r) => record.inScope && String(r[media.foreignKey]) === String(record.row?.[input.resource.key]));
@@ -1736,14 +1934,29 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       return;
     }
     const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(step.url);
-    if (!whole || step.method !== "GET") return;
+    if (!whole || !["GET", "HEAD"].includes(step.method)) return;
     if (sendsXitekit(step)) fail(where, `step ${step.id}: a media step sets headers without X-Xitekit, as an <img> or a download link does (D130)`);
     const grant = issued.get(whole[1]);
     const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
-    const refused = (cause) => expect(answer.status === 404 && bare && noStore(answer), `a bare 404 with Cache-Control: no-store (${cause})`, `404-${cause}`);
+    // D164: HEAD and Range run every check of the signed URL; HEAD answers the same headers without the file.
+    const headOnly = step.method === "HEAD";
+    const ranged = headerOf(step, "Range") !== undefined;
+    if (headOnly && ranged) fail(where, `step ${step.id}: HEAD or Range, not both, so each method is seen on its own (D164)`);
+    if (step.as && (headOnly || ranged)) fail(where, `step ${step.id}: HEAD and Range steps are the actor's own (D164)`);
+    const refused = (cause) => {
+      if (headOnly && !step.as) seen.add("head-404").add(`head-404-${cause}`);
+      // D164: a Range is pinned on a URL that was altered, so the range path is seen to verify the signature.
+      if (ranged && !step.as && [...SIGNED_ALTERED, "spliced", "guest"].includes(cause)) seen.add("range-404");
+      return expect(answer.status === 404 && bare && noStore(answer), `a bare 404 with Cache-Control: no-store (${cause})`, `404-${cause}`);
+    };
     if (!grant) {
       if (accessChanged(step) && [...issued.values()].some((g) => !otherActor(g.session))) fail(where, `step ${step.id}: after an access change ${actorName}, who was issued URLs, presents one of them, so the change is the only cause (D153)`);
       return refused("unissued");
+    }
+    if (step.jarFrom !== undefined) {
+      // D162: the cookies of the login session that signed out; the URL is that session's own, live and unaltered.
+      if (grant.session !== session || otherActor(grant.session) || times[index] >= grant.time + ttl || step.tamper || step.queryFrom || step.anonymous || step.as) fail(where, `step ${step.id}: a URL sent with the signed-out session's cookies was issued in that login session, is live and unaltered, so the sign-out is the only cause (D162)`);
+      return refused("signed-out");
     }
     const binding = bindingCause(grant.session, step, session);
     if (accessChanged(step) && (binding || times[index] >= grant.time + ttl || step.tamper || step.queryFrom || step.anonymous)) fail(where, `step ${step.id}: after an access change a URL is sent live, unaltered and in its own login session, so the change is the only cause (D153)`);
@@ -1782,16 +1995,22 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       const reach = recordOf(db, input, me, grant.row[media.foreignKey]).inScope;
       if (!sees && !reach) fail(where, `step ${step.id}: after an access change the actor lacks the media's see and the record's scope at once; each cause alone (D153)`);
       if (!sees || !reach) revokedUrls.add(whole[1]);
+      if (!sees && has(field.see)) seen.add("404-revoked-media-see");
       if (!sees) return refused("revoked-see");
       if (!reach) return refused("revoked-scope");
       // D153: the profile differs from the running actor's own access, so the adapter really wrote a change.
       if (canonical([me.roles, me.abilities, me.attributes]) === canonical([actor.roles, actor.abilities, actor.attributes])) fail(where, `step ${step.id}: a profile served after an access change differs from ${actorName}'s own roles, abilities or attributes (D153)`);
       seen.add(revokedUrls.has(whole[1]) ? "200-restored" : "200-after-change");
     }
-    if (times[index] >= grant.time + ttl - 60 && !step.as) seen.add("late");
-    if (grant.time > times[0] && !step.as) seen.add("issued-later");
+    if (ranged) fail(where, `step ${step.id}: a Range step presents a URL that is refused; a served range stays a review item (D164)`);
+    if (headOnly) {
+      if (accessChanged(step)) fail(where, `step ${step.id}: a HEAD step is sent before any access change (D164)`);
+    } else {
+      if (times[index] >= grant.time + ttl - 60 && !step.as) seen.add("late");
+      if (grant.time > times[0] && !step.as) seen.add("issued-later");
+    }
     const row = grant.row;
-    served.add(whole[1]);
+    if (!headOnly) served.add(whole[1]);
     const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     const inline = INLINE_MEDIA.has(row.mime);
     const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
@@ -1804,21 +2023,23 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
         origin: redirect.origin,
         path: `/${media.table}/${row.id}/${row.name}`,
       };
-      expect(answer.status === 302 && bare && canonical(answer.temporaryLocation) === canonical(want) && headers["cache-control"] === "no-store" && headers["referrer-policy"] === "no-referrer" && headers["access-control-allow-origin"] === null, `302 to the temporary storage URL of media ${row.id} (temporaryLocation ${JSON.stringify(want)}: the lifetime is the smaller of maxSeconds and what is left of the signed URL) with no body, Cache-Control: no-store, Referrer-Policy: no-referrer and no Access-Control-Allow-Origin (D143)`, inline ? "302-inline" : "302-attachment");
+      if (headOnly) seen.add("head-ok");
+      expect(answer.status === 302 && bare && canonical(answer.temporaryLocation) === canonical(want) && headers["cache-control"] === "no-store" && headers["referrer-policy"] === "no-referrer" && headers["access-control-allow-origin"] === null, `302 to the temporary storage URL of media ${row.id} (temporaryLocation ${JSON.stringify(want)}: the lifetime is the smaller of maxSeconds and what is left of the signed URL) with no body, Cache-Control: no-store, Referrer-Policy: no-referrer and no Access-Control-Allow-Origin (D143)`, headOnly ? "head-ok" : inline ? "302-inline" : "302-attachment");
       return;
     }
-    expect(answer.status === 200 && answer.file?.kind === row.kind && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && headers["referrer-policy"] === "no-referrer" && disposition, `200 with the stored ${row.kind} file and the D130 headers plus Referrer-Policy: no-referrer${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}`, inline ? "200-inline" : "200-attachment");
+    if (headOnly) seen.add("head-ok");
+    expect(answer.status === 200 && (headOnly ? bare : answer.file?.kind === row.kind) && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && headers["referrer-policy"] === "no-referrer" && disposition, `200 with the stored ${row.kind} file and the D130 headers plus Referrer-Policy: no-referrer${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}${headOnly ? ", and no body (HEAD, D164)" : ""}`, headOnly ? "head-ok" : inline ? "200-inline" : "200-attachment");
   });
   db.close();
   if (refusedPeer.ok()) seen.add("peer-own");
-  const need = [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored"] : [])] : ["no-url", "404-unissued"])];
+  const need = [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out"] : [])] : ["no-url", "404-unissued"])];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after ttlMinutes, count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();
   signedSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) && actorName === manifest.actors.at(-1)) {
-    const absent = [media.signed.redirect ? "302-inline" : "200-inline", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "no-url", "404-unissued"].filter((k) => !caseSeen.has(k));
+    const absent = [media.signed.redirect ? "302-inline" : "200-inline", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "no-url", "404-unissued", "head-ok", "head-404", "head-404-guest", "head-404-session", "range-404", "no-url-field-see", "no-url-media-see", "404-revoked-media-see"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the signed media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D134)`);
   }
 }
@@ -1922,6 +2143,68 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
   }
 }
 
+/**
+ * D162: `signOut` declares the host's sign-out route. A sign-out step is an Inertia POST of it in the
+ * actor's session, answered 303 to `redirect` with `Clear-Site-Data` naming "cache". Until the next
+ * `restart`, only steps with the signed-out session's cookies (`jarFrom` naming the sign-out) and
+ * Inertia visits of `redirect` as a guest follow: the former are refused (never 2xx), the latter
+ * carry clearHistory.
+ */
+const CLEAR_SITE_CACHE = '^("[a-z*]+"\\s*,\\s*)*"cache"(\\s*,\\s*"[a-z*]+")*$';
+const SIGN_OUT_CASES = ["access/signed-media", "access/signed-media-redirect", "access/notifications-scope", "access/security-headers"];
+function lintSignOut(where, input, request, actorName, protocol, manifest) {
+  const so = input.signOut;
+  const required = SIGN_OUT_CASES.includes(manifest?.id);
+  if (required && !so) fail(where, `the required case ${manifest.id} declares signOut (D162)`);
+  if (!so) return;
+  if (manifest.subject === "auth") fail(where, "signOut belongs to cases outside subject auth, whose sign-in the test adapter does (D162)");
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const headerValue = (map, name) => Object.entries(map ?? {}).find(([h]) => h.toLowerCase() === name.toLowerCase())?.[1];
+  const seen = new Set();
+  let out = null;
+  let after = null;
+  const close = () => {
+    if (out && !(after.jar && after.page)) fail(where, `after the sign-out step ${out} come a step with its cookies (jarFrom) and an Inertia visit of ${so.redirect}, before the next restart (D162)`);
+  };
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    const path = pathOf(step.url);
+    if (step.restart) {
+      close();
+      out = null;
+    }
+    if (step.method === "POST" && path === so.endpoint) {
+      if (out) fail(where, `step ${step.id}: one sign-out per login session (D162)`);
+      if (step.url !== so.endpoint || headerOf(step, "X-Inertia") !== "true" || step.as || step.jarFrom !== undefined || step.anonymous || step.becomes) fail(where, `step ${step.id}: a sign-out step is an Inertia POST of ${so.endpoint} itself in the actor's own session (D162)`);
+      if (answer && !(answer.status === 303 && answer.location === so.redirect && headerValue(answer.headersLike, "Clear-Site-Data") === CLEAR_SITE_CACHE)) fail(where, `step ${step.id}: sign-out answers 303 to ${so.redirect} with Clear-Site-Data naming "cache" (headersLike ${CLEAR_SITE_CACHE}) for ${actorName} (docs/security.md §6, D162)`);
+      seen.add("sign-out");
+      out = step.id;
+      after = { jar: false, page: false };
+      continue;
+    }
+    if (step.jarFrom !== undefined) {
+      if (!out || step.jarFrom !== out || step.as || step.anonymous || step.becomes) {
+        fail(where, `step ${step.id}: outside auth cases jarFrom names the sign-out step of the current login session, in the actor's own steps (D162)`);
+        continue;
+      }
+      if (answer && answer.status >= 200 && answer.status < 300) fail(where, `step ${step.id}: a call with the signed-out session's cookies is refused, never ${answer.status}, for ${actorName} (D162)`);
+      after.jar = true;
+      seen.add("jar");
+      continue;
+    }
+    if (!out) continue;
+    if (step.method === "GET" && step.url === so.redirect && headerOf(step, "X-Inertia") === "true" && !step.as && !step.becomes) {
+      if (answer && !(answer.status === 200 && answer.schema === "page.schema.json" && answer.bodyValues?.["/clearHistory"] === true)) fail(where, `step ${step.id}: the page after sign-out answers 200 with clearHistory true to the signed-out visitor (D135, D162)`);
+      after.page = true;
+      seen.add("page");
+      continue;
+    }
+    fail(where, `step ${step.id}: after a sign-out only steps with its cookies (jarFrom) and Inertia visits of ${so.redirect} come before the next restart (D162)`);
+  }
+  close();
+  if (required) for (const k of ["sign-out", "jar", "page"]) if (!seen.has(k)) fail(where, `the required case ${manifest.id} signs ${actorName} out and pins what follows; missing ${k} (D162)`);
+}
+
 let secretVarNames = new Set();
 const childSeen = new Map();
 /**
@@ -1941,6 +2224,10 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const index = form.fields.indexOf(field);
   const pointer = `/fields/${index}/create/parent`;
+  const editPointer = `/fields/${index}/edit/parent`;
+  if (child.nested && (child.endpoint !== form.endpoint || child.form !== form.id)) fail(where, "a nested child form is the parent form itself: same form id and endpoint (D166)");
+  if (!child.nested && child.endpoint === form.endpoint) fail(where, "a child form at the parent's endpoint declares nested (D166)");
+  const CHILD_OPS = { resolve: ["POST", undefined, "form.schema.json#/$defs/resolveResponse", 200], validate: ["POST", undefined, "form.schema.json#/$defs/validateResponse", 200], ...(child.options ? { options: ["GET", child.options, "options.schema.json", 200] } : {}), ...(child.generate ? { generate: ["POST", child.generate, "form.schema.json#/$defs/generateResponse", 200] } : {}), ...(child.upload ? { upload: ["POST", child.upload, "upload.schema.json", 201] } : {}) };
   const db = new DatabaseSync(":memory:");
   db.exec(readText(join(dir, "seed.sql")));
   const nextKey = (db.prepare(`SELECT MAX(id) AS id FROM "${child.table}"`).get().id ?? 0) + 1;
@@ -1967,16 +2254,33 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
     const noStore = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1] === "no-store";
     if (handle === undefined) {
+      if (child.sibling && path === child.sibling && step.method === "GET") {
+        // D166: the sibling child form works standalone, so its refusal of a handle below is the handle's.
+        expect(has(child.ability) ? answer.status === 200 && answer.schema === "form.schema.json" : answer.status === 403 && bare, has(child.ability) ? "200 with the sibling form, standalone (D166)" : `a bare 403 (no ${child.ability}, D166)`, "sibling-200");
+        continue;
+      }
       if (step.method !== "GET" || path !== form.endpoint || answer.status !== 200) continue;
       const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
-      const ref = body?.fields?.find((f) => f.name === field.name)?.create;
+      const refs = body?.fields?.find((f) => f.name === field.name);
+      const ref = refs?.create;
       const captures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === pointer);
+      const key = query.get("key");
       if (offered) {
         expect(ref?.form === child.form && typeof ref.parent === "string" && (answer.ignore ?? []).includes(pointer) && captures.length === 1, `a create ref to ${child.form} with its parent handle ignored and captured from ${pointer}`, "ref");
-        const key = query.get("key");
-        for (const [name] of captures) issued.set(name, { session: sessionOf(step, session), key });
+        for (const [name] of captures) issued.set(name, { session: sessionOf(step, session), key, ref: "create", depth: 1 });
       } else {
         expect(ref === undefined || ref === null, `no create ref (the actor may not write ${field.name} or open ${child.form})`, "no-ref");
+      }
+      if (child.edit && key !== null) {
+        // D166: an edit ref beside the create ref, with a handle of its own.
+        const edit = refs?.edit;
+        const editCaptures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === editPointer);
+        if (offered) {
+          expect(edit?.form === child.form && typeof edit.parent === "string" && edit.parent !== ref?.parent && (answer.ignore ?? []).includes(editPointer) && editCaptures.length <= 1, `an edit ref to ${child.form} with its own parent handle ignored (and captured at most once) from ${editPointer} (D166)`, "edit-ref");
+          for (const [name] of editCaptures) issued.set(name, { session: sessionOf(step, session), key, ref: "edit", depth: 1 });
+        } else {
+          expect(edit === undefined || edit === null, `no edit ref (D166)`, "no-edit-ref");
+        }
       }
       continue;
     }
@@ -1984,12 +2288,25 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       expect(answer.status === 400, "400 first (D24)", "400");
       continue;
     }
-    if (path.startsWith(`${child.endpoint}/`) || !["GET", "POST"].includes(step.method)) {
-      fail(where, `step ${step.id}: only the child load and save are modelled with X-Xitekit-Parent (D131)`);
+    const rest = path.startsWith(`${child.endpoint}/`) ? path.slice(child.endpoint.length + 1) : undefined;
+    const op = rest === undefined ? undefined : rest.split("/")[0];
+    if (rest !== undefined) {
+      const spec = Object.hasOwn(CHILD_OPS, op) ? CHILD_OPS[op] : undefined;
+      const name = rest.split("/")[1];
+      if (!spec || step.method !== spec[0] || (spec[1] === undefined ? name !== undefined : name !== spec[1] || rest.split("/").length !== 2) || query.size > 0) {
+        fail(where, `step ${step.id}: a child call with X-Xitekit-Parent is GET options/{child.options}, POST resolve, validate, generate/{child.generate} or upload/{child.upload} under ${child.endpoint}, without a query (D131, D166)`);
+        continue;
+      }
+    } else if (!["GET", "POST"].includes(step.method)) {
+      fail(where, `step ${step.id}: only the child load, save and calls are modelled with X-Xitekit-Parent (D131, D166)`);
       continue;
     }
-    if (path !== child.endpoint) {
-      expect(answer.status === 404 && bare && noStore, "a bare 404 with no-store (a handle presented to another form, D73 item 4)", "404-other-form");
+    if (rest === undefined && path !== child.endpoint) {
+      if (child.sibling && path === child.sibling && !has(child.ability)) {
+        expect(answer.status === 403 && bare, `a bare 403 (no ${child.ability}, D166)`, "403");
+        continue;
+      }
+      expect(answer.status === 404 && bare && noStore, "a bare 404 with no-store (a handle presented to another form, D73 item 4)", child.sibling && path === child.sibling ? "404-sibling" : "404-other-form");
       continue;
     }
     if (!has(child.ability)) {
@@ -1997,10 +2314,13 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       continue;
     }
     const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(handle);
-    const keyed = query.has("key");
+    const keyed = rest === undefined && query.has("key");
     const sent = whole && !issued.has(whole[1]) ? request.vars?.[whole[1]] ?? "" : handle;
     const binding = whole && issued.has(whole[1]) ? bindingCause(issued.get(whole[1]).session, step, session) : undefined;
-    const early = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : binding ?? (keyed ? "key" : undefined);
+    const kind = whole && issued.get(whole[1])?.ref;
+    // D166: an edit handle loads with key and never saves a create; a create handle never loads with key.
+    const misuse = rest !== undefined ? undefined : kind === "edit" ? (step.method === "POST" ? "edit-save" : keyed ? undefined : "edit-no-key") : keyed ? "key" : undefined;
+    const early = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : binding ?? misuse;
     // D73 item 7, D153: the parent record is reached again with the access the actor has now.
     const parentKey = whole && issued.get(whole[1])?.key;
     const ownIssued = () => [...issued.values()].some((h) => !otherActor(h.session));
@@ -2019,13 +2339,23 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     if (step.as && cause && cause !== "peer") fail(where, `step ${step.id}: a step as another actor uses only that actor's own live handle (D151)`);
     if (step.as && !cause) refusedPeer.own(whole[1]);
     if (cause === "peer" && !step.as) refusedPeer.refuse(whole[1]);
+    if (rest !== undefined) {
+      const [, , schema, status] = CHILD_OPS[op];
+      if (cause) {
+        expect(answer.status === 404 && bare && noStore, `a bare 404 with no-store (a ${cause} handle on ${op}: one answer for every cause, D73 item 7, D166)`, `404-op:${op}`);
+        if (!step.as) seen.add(`404-op:${op}:${cause}`);
+      }
+      else expect(answer.status === status && answer.schema === schema && noStore, `${status} (${schema}) with no-store, as for a standalone form (D166)`, `op:${op}`);
+      continue;
+    }
     if (step.method === "POST") {
       if (cause) {
-        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle, D73 item 7)`, cause === "peer" || cause?.startsWith("revoked") ? `422-save-${cause}` : "422-save");
+        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle, D73 item 7)`, cause === "peer" || cause === "edit-save" || cause?.startsWith("revoked") ? `422-save-${cause}` : "422-save");
         continue;
       }
       const want = { model: { key: nextKey + [...seen].filter((t) => t === "200-save").length, label: step.body?.values?.[child.label] }, status: "created" };
       expect(answer.status === 200 && answer.schema === "form.schema.json#/$defs/saveResponse" && canonical(answer.body) === canonical(want) && noStore, `200 ${JSON.stringify(want)} with no-store (D73 item 8)`, "200-save");
+      if (!step.as && issued.get(whole[1]).depth === 3) seen.add("200-save-depth-3");
       continue;
     }
     if (cause) {
@@ -2037,13 +2367,33 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       if (canonical([me.roles, me.abilities, me.attributes]) === canonical([actor.roles, actor.abilities, actor.attributes])) fail(where, `step ${step.id}: a profile served after an access change differs from ${actorName}'s own roles, abilities or attributes (D153)`);
       seen.add(revokedHandles.has(whole[1]) ? "200-restored" : "200-after-change");
     }
-    expect(answer.status === 200 && answer.schema === "form.schema.json" && noStore, "200 with the child form and no-store (D73 item 5)", "200-load");
+    expect(answer.status === 200 && answer.schema === "form.schema.json" && noStore, "200 with the child form and no-store (D73 item 5)", kind === "edit" ? "200-edit-load" : "200-load");
+    if (child.nested && !step.as) {
+      // D73 item 2, D166: a nested child carries the field's create ref one level deeper, and none at depth 3.
+      const depth = issued.get(whole[1]).depth;
+      const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+      const ref = body?.fields?.find((f) => f.name === field.name)?.create;
+      const captures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === pointer);
+      if (depth < 3) {
+        expect(ref?.form === child.form && typeof ref.parent === "string" && (answer.ignore ?? []).includes(pointer) && captures.length === 1, `the child form at depth ${depth} with a create ref and a fresh handle one level deeper, ignored and captured from ${pointer} (D73 item 2, D166)`, `depth-${depth + 1}`);
+        for (const [name] of captures) {
+          if (issued.has(name)) fail(where, `step ${step.id}: the handle one level deeper is captured under a new name, not ${name} again, so each level presents its own (D166)`);
+          issued.set(name, { session: sessionOf(step, session), key: null, ref: "create", depth: depth + 1 });
+        }
+      } else {
+        expect((ref === undefined || ref === null) && captures.length === 0 && !(answer.ignore ?? []).includes(pointer), "the child form at depth 3 without a create ref (D73 item 2, D166)", "depth-limit");
+      }
+    }
   }
   if (refusedPeer.ok()) seen.add("peer-own");
-  const need = ["400", "404-other-form", ...(offered ? ["ref"] : ["no-ref"])];
-  if (!has(child.ability)) need.push("403");
-  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(manifest?.id === "access/child-handle" ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored"] : []));
-  else need.push("404-forged", "422-save");
+  const ops = ["resolve", "validate", ...["options", "generate", "upload"].filter((o) => child[o])];
+  const required = manifest?.id === "access/child-handle";
+  const need = child.nested ? [...(offered ? ["ref", "depth-2", "depth-3", "depth-limit", "200-save-depth-3"] : ["no-ref"]), ...(has(child.ability) ? [] : ["403"])] : ["400", "404-other-form", ...(offered ? ["ref"] : ["no-ref"])];
+  if (child.nested) {
+    // D166: the depth case pins only the chain of handles.
+  } else if (!has(child.ability)) need.push("403");
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `404-op:${o}:forged`]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save"] : []), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
+  else need.push("404-forged", "422-save", ...(required ? ops.map((o) => `404-op:${o}:forged`) : []));
   const rows = protocol.effects?.db?.[child.table];
   const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);
   const wantRows = saves.map((s, i) => ({ id: nextKey + i, [child.label]: s.body?.values?.[child.label] }));
@@ -2054,6 +2404,8 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const caseSeen = childSeen.get(dir) ?? new Set();
   childSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
+  if (manifest?.id === "access/child-handle" && (!child.edit || !child.sibling || !child.options || !child.generate || !child.upload)) fail(where, "the required case access/child-handle declares child options, generate, upload, edit and sibling (D166)");
+  if (manifest?.id === "access/child-depth" && !child.nested) fail(where, "the required case access/child-depth declares a nested child (D166)");
   if (manifest?.id === "access/child-handle" && actorName === manifest.actors.at(-1)) {
     const absent = ["ref", "no-ref", "403", "200-save", "404-forged"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the child case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D131)`);
@@ -2153,6 +2505,7 @@ const NO_GRANT = ["Access-Control-Allow-Origin", "Access-Control-Allow-Credentia
 const NO_PREFLIGHT = [...NO_GRANT, "Access-Control-Allow-Headers", "Access-Control-Allow-Methods"];
 const PREFLIGHT_STATUSES = [200, 204, 400, 403, 404, 405];
 const FOREIGN_ORIGINS = ["https://evil.example", "null"];
+const FOREIGN_POST_STATUSES = [200, 403];
 /**
  * D133: `headersLike` rules compile, avoid lookaround and backreferences, and never repeat a pinned
  * header; `statusIn` belongs to `OPTIONS` steps, `document` to page `GET`s. In the required case
@@ -2174,7 +2527,9 @@ function lintSecurityHeaders(where, request, actorName, protocol, manifest) {
       if (Object.hasOwn(lower(answer.headers), name.toLowerCase())) fail(where, `step ${answer.id}: ${name} is in headers and headersLike (D133)`);
     }
     if (answer.csp && Object.hasOwn(lower({ ...answer.headers, ...answer.headersLike }), "content-security-policy")) fail(where, `step ${answer.id}: csp and a pinned Content-Security-Policy together (D133)`);
-    if (answer.statusIn && steps.get(answer.id)?.method !== "OPTIONS") fail(where, `step ${answer.id}: statusIn is only on OPTIONS steps (D133)`);
+    const origin = headerOf(steps.get(answer.id) ?? {}, "Origin");
+    const foreignPost = manifest?.id === "access/security-headers" && steps.get(answer.id)?.method === "POST" && FOREIGN_ORIGINS.includes(origin);
+    if (answer.statusIn && steps.get(answer.id)?.method !== "OPTIONS" && !(foreignPost && canonical(answer.statusIn) === canonical(FOREIGN_POST_STATUSES) && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined)) fail(where, `step ${answer.id}: statusIn is only on OPTIONS steps (D133) and, as ${JSON.stringify(FOREIGN_POST_STATUSES)} without a body, on a POST from a foreign origin in access/security-headers (D163)`);
     if (answer.document && steps.get(answer.id)?.method !== "GET") fail(where, `step ${answer.id}: document is only on GET steps (D133)`);
   }
   if (manifest?.id !== "access/security-headers") return;
@@ -2194,18 +2549,24 @@ function lintSecurityHeaders(where, request, actorName, protocol, manifest) {
       continue;
     }
     const inertia = headerOf(step, "X-Inertia") === "true";
-    const page = inertia || answer.document === true;
+    // D163: an HTML document of any status renders the shell, so it carries the strict CSP; redirects and JSON do not.
+    const page = answer.document === true || (inertia && answer.status === 200);
     const bad = Object.entries(SECURITY_RULES).filter(([h, r]) => like[h.toLowerCase()] !== r).map(([h]) => h);
     if (pinned["x-content-type-options"] !== "nosniff") bad.push("X-Content-Type-Options: nosniff");
     if (!NO_GRANT.every((h) => pinned[h.toLowerCase()] === null)) bad.push(`${NO_GRANT.join(" and ")} absent`);
     if (page && answer.csp !== "strict") bad.push("csp: strict");
-    if (inertia && answer.bodyValues?.["/encryptHistory"] !== true) bad.push("bodyValues /encryptHistory true");
-    if (inertia && !FOREIGN_ORIGINS.includes(headerOf(step, "Origin"))) bad.push("a foreign Origin on the request, so the absent grant means something");
+    if (page && inertia && answer.bodyValues?.["/encryptHistory"] !== true) bad.push("bodyValues /encryptHistory true");
+    if (inertia && step.method === "GET" && !FOREIGN_ORIGINS.includes(headerOf(step, "Origin"))) bad.push("a foreign Origin on the request, so the absent grant means something");
     if (bad.length > 0) fail(where, `step ${answer.id}: the security headers case pins ${bad.join(", ")} for ${actorName} exactly as docs/security.md §6 and §7 say (D133)`);
-    seen.add(answer.document ? "document" : inertia ? "page" : answer.status === 400 ? "json-400" : "json");
+    // D163: every status and kind carries the headers: redirects, errors, the signed-out session and a foreign Origin.
+    const xk = pathOf(step.url).startsWith("/_xk/") && sendsXitekit(step) && !step.anonymous;
+    const tag = answer.document ? (seen.has("document") ? "document-again" : "document") : step.jarFrom !== undefined ? (xk ? "json-signed-out" : "other") : answer.status >= 300 && answer.status < 400 ? "redirect" : inertia ? "page" : FOREIGN_ORIGINS.includes(headerOf(step, "Origin")) && step.method === "POST" ? (xk ? "json-foreign-origin" : "other") : answer.status === 400 ? "json-400" : answer.status === 404 ? (xk ? "json-404" : "other") : "json";
+    if (tag === "json-foreign-origin" && canonical(answer.statusIn ?? []) !== canonical(FOREIGN_POST_STATUSES)) fail(where, `step ${answer.id}: a credentialed POST from a foreign origin pins statusIn ${JSON.stringify(FOREIGN_POST_STATUSES)} and no body: the server may refuse it (D163)`);
+    if (tag === "json-signed-out" && answer.status !== 401) fail(where, `step ${answer.id}: a plain-JSON call with the signed-out session's cookies answers 401 (D163)`);
+    seen.add(tag);
   }
-  const missing = ["page", "document", "json", "json-400", "preflight-xk", "preflight-page", "preflight-null"].filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the security headers case pins every answer kind for ${actorName}; missing ${JSON.stringify(missing)} (D133)`);
+  const missing = ["page", "document", "document-again", "json", "json-400", "json-404", "json-foreign-origin", "redirect", "json-signed-out", "preflight-xk", "preflight-page", "preflight-null"].filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the security headers case pins every answer kind for ${actorName}; missing ${JSON.stringify(missing)} (D133, D163)`);
 }
 
 function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
@@ -2552,6 +2913,8 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
         lintNotificationChannel(where, step, answers.get(step.id), input, actorName, actor, actors, manifest, seen);
         return;
       }
+      // D162: the sign-out and the page after it are checked by lintSignOut and change no notification.
+      if (input.signOut && (path === input.signOut.endpoint || path === input.signOut.redirect)) return;
       if (path !== "/_xk/notifications" && !path.startsWith("/_xk/notifications/")) {
         // The oracle replays only notifications calls; any other step could change what badges count.
         fail(where, `step ${step.id}: a notifications case has only notifications steps, not ${step.method} ${path} (D104)`);
@@ -2662,7 +3025,7 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
     for (const k of ["list", "read-own", "read-other", "read-unknown", "read-all", "read-twin", "page-later", "page-beyond", "page-full-last", "page-zero", "page-padded", "page-text"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} step for ${actorName} (D104, D156)`);
     if (!n.perPage) fail(where, "the notifications case declares perPage (D156)");
     if (!input.realtime?.notifications) fail(where, "the notifications case declares realtime.notifications (D137)");
-    else for (const k of ["channel-own", "channel-actor", "channel-id", "channel-kind", "channel-other"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} subscription step for ${actorName} (D137)`);
+    else for (const k of ["channel-own", "channel-actor", "channel-id", "channel-kind", "channel-other", "channel-signed-out", "channel-signed-out-other"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} subscription step for ${actorName} (D137)`);
     if (lastList < lastWrite) fail(where, "the notifications case lists again after its last read call (D104)");
     if (actorName === manifest.actors.at(-1)) lintBadgeCoverage(where, dir, input, manifest, actors);
   }
@@ -2685,7 +3048,7 @@ function lintNotificationChannel(where, step, answer, input, actorName, actor, a
     fail(where, `step ${step.id}: a subscription step sends exactly {socket_id, channel_name} (D137)`);
     return;
   }
-  if (step.restart || step.jarFrom) fail(where, `step ${step.id}: a subscription step keeps the actor's session (D137)`);
+  if (step.restart) fail(where, `step ${step.id}: a subscription step keeps the actor's session (D137)`);
   if (!answer) return;
   const [head, tail] = template.split("{id}");
   const nameOf = (who) => `${head}${String(who.id)}${tail}`;
@@ -2697,6 +3060,11 @@ function lintNotificationChannel(where, step, answer, input, actorName, actor, a
     seen.add(tag);
   };
   if (step.anonymous || answer.statusIn) fail(where, `step ${step.id}: a subscription step is sent in the actor's session and pins one status (D137)`);
+  if (step.jarFrom !== undefined) {
+    // D162: the signed-out session's cookies on the actor's own channel.
+    expect(answer.status === 403 && bare && cache === "no-store", "a bare 403 with no-store (the signed-out session's cookies)", channel === nameOf(actor) ? "channel-signed-out" : "channel-signed-out-other");
+    return;
+  }
   if (channel === nameOf(actor)) {
     expect(answer.status === 200 && canonical(answer.ignore ?? []) === canonical(["/auth"]) && typeof answer.body?.auth === "string" && Object.keys(answer.body).length === 1 && cache === "no-store", "200 {auth} with /auth ignored and no-store (the actor's own channel)", "channel-own");
     return;
@@ -2705,7 +3073,7 @@ function lintNotificationChannel(where, step, answer, input, actorName, actor, a
   const id = channel.startsWith(head) && channel.endsWith(tail) && channel.length > head.length + tail.length ? channel.slice(head.length, channel.length - tail.length) : undefined;
   const kind = owner ? "channel-actor" : !channel.startsWith("private-") ? "channel-kind" : id !== undefined && !id.includes(".") ? "channel-id" : "channel-other";
   const what = { "channel-actor": `the channel of ${owner}`, "channel-kind": "a presence or public form", "channel-id": "another id or id form", "channel-other": "another name or a suffix" }[kind];
-  expect(answer.status === 403 && bare, `a bare 403 (${what})`, kind);
+  expect(answer.status === 403 && bare && cache === "no-store", `a bare 403 with no-store (${what})`, kind);
 }
 
 /** The required notifications case must make the badge rules observable (D104). */
@@ -4884,7 +5252,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (protocol.effects?.mail !== undefined) fail(where, "effects.mail is predicted only in a case that declares auth.register.linkMinutes (D158)");
     if (manifest.session !== undefined) fail(where, `session belongs to subject "auth" cases (D91)`);
     for (const step of request.steps) {
-      if (step.jarFrom !== undefined) fail(where, `step ${step.id}: jarFrom belongs to subject "auth" cases (D135)`);
+      if (step.jarFrom !== undefined && !input?.signOut) fail(where, `step ${step.id}: jarFrom belongs to subject "auth" cases (D135) and to cases with signOut (D162)`);
       if ((step.at !== undefined && !input?.media?.signed && !input?.detail?.cursorMinutes && !input?.palette?.cursorMinutes && !input?.idleSession) || step.factor !== undefined) {
         fail(where, `step ${step.id}: at and factor belong to subject "auth" cases (D91), at also to signed media (D134) and to cases with a cursor or idle lifetime (D161)`);
       }
@@ -5586,8 +5954,8 @@ function lintPeers(where, manifest, request, actors, perActor, input) {
 // D153: the cases whose oracle models a change of the running actor's access, and the steps it models after one.
 const BECOMES_CASES = {
   "access/dashboard-widgets": (step, input) => step.method === "GET" && (input.dashboard?.widgets ?? []).some((w) => ((w.type === "stat" && w.url) || w.type === "chart") && pathOf(step.url) === w.url),
-  "access/signed-media": (step) => step.method === "GET" && /^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url),
-  "access/signed-media-redirect": (step) => step.method === "GET" && /^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url),
+  "access/signed-media": (step, input) => step.method === "GET" && (/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url) || pathOf(step.url) === input.form?.endpoint),
+  "access/signed-media-redirect": (step, input) => step.method === "GET" && (/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url) || pathOf(step.url) === input.form?.endpoint),
   "access/search-engine-scope": (step, input) => step.method === "GET" && [input.table?.url, input.table?.endpoint].filter(Boolean).includes(pathOf(step.url)) && new URLSearchParams(step.url.split("?")[1] ?? "").has("search"),
   "access/child-handle": (step, input) => headerOf(step, "X-Xitekit-Parent") !== undefined && pathOf(step.url) === (input.form?.fields ?? []).find((f) => f.child)?.child.endpoint,
 };
@@ -5769,8 +6137,11 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintGenerate(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
+    lintMediaCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
+    if (manifest.subject === "detail") lintDetailBlocks(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSecretNoStore(`${where}/expected.${actor}.protocol.json`, actor, protocol, files);
+    lintSignOut(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol, manifest);
     lintCreatedSecret(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
     lintSecurityHeaders(`${where}/expected.${actor}.protocol.json`, request, actor, protocol, manifest);
     lintSaveLock(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);

@@ -1999,6 +1999,60 @@ mustFail("D160: a secret captured where the form declares none", "cases", [`${CS
     manifest.id = "access/created-secret-copy";
   });
 }, "captured only in a case whose form declares secret");
+const SOM = "fixtures/access/signed-media/";
+const SON = "fixtures/access/notifications-scope/";
+const soStep = (doc, id) => doc.steps.find((s) => s.id === id);
+mustFail("D162: a signed URL served with the signed-out session's cookies", "cases", [`${SOM}expected.manager.protocol.json`], () => editJson(`${SOM}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(soStep(protocol, "signed-out"), soStep(protocol, "signed-png"), { id: "signed-out" });
+}), "the signed-out session's cookies is refused");
+mustFail("D162: a sign-out without Clear-Site-Data", "cases", [`${SOM}expected.manager.protocol.json`], () => editJson(`${SOM}expected.manager.protocol.json`, (protocol) => {
+  delete soStep(protocol, "sign-out").headersLike;
+}), "Clear-Site-Data naming \"cache\"");
+mustFail("D162: a sign-out answered 200", "cases", [`${SOM}expected.manager.protocol.json`], () => editJson(`${SOM}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(soStep(protocol, "sign-out"), { status: 200 });
+  delete soStep(protocol, "sign-out").location;
+}), "sign-out answers 303 to /login");
+mustFail("D162: the page after sign-out without clearHistory", "cases", [`${SOM}expected.manager.protocol.json`], () => editJson(`${SOM}expected.manager.protocol.json`, (protocol) => {
+  soStep(protocol, "login-page").bodyValues = { "/clearHistory": false };
+}), "with clearHistory true");
+mustFail("D162: an ordinary step after sign-out", "cases", [`${SOM}request.json`], () => editJson(`${SOM}request.json`, (request) => {
+  delete soStep(request, "signed-out").jarFrom;
+}), "after a sign-out only steps with its cookies");
+mustFail("D162: the case without a step with the signed-out cookies", "cases", [`${SOM}request.json`, `${SOM}expected.manager.protocol.json`, `${SOM}expected.readonly.protocol.json`], () => {
+  for (const file of [`${SOM}request.json`, `${SOM}expected.manager.protocol.json`, `${SOM}expected.readonly.protocol.json`]) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "signed-out");
+    if (doc.vars) delete doc.vars.out;
+  });
+  editJson(`${SOM}expected.manager.protocol.json`, (protocol) => {
+    delete soStep(protocol, "open-out").capture;
+  });
+  editJson(`${SOM}expected.readonly.protocol.json`, (protocol) => {
+    delete soStep(protocol, "open-out").capture;
+  });
+}, "come a step with its cookies (jarFrom)");
+mustFail("D162: jarFrom naming another step", "cases", [`${SOM}request.json`], () => editJson(`${SOM}request.json`, (request) => {
+  soStep(request, "signed-out").jarFrom = "open-out";
+}), "jarFrom names the sign-out step");
+mustFail("D162: an expired URL with the signed-out cookies", "cases", [`${SOM}request.json`], () => editJson(`${SOM}request.json`, (request) => {
+  soStep(request, "signed-out").url = "{{late}}";
+}), "so the sign-out is the only cause");
+mustFail("D162: the required case without signOut", "cases", [`${SOM}input.json`], () => editJson(`${SOM}input.json`, (input) => {
+  delete input.signOut;
+}), "declares signOut");
+mustFail("D162: a channel authorized with the signed-out cookies", "cases", [`${SON}expected.admin.protocol.json`], () => editJson(`${SON}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(soStep(protocol, "channel-out-admin"), { body: { auth: "x" }, ignore: ["/auth"], status: 200 });
+}), "the signed-out session's cookies");
+mustFail("D162: a refused channel without no-store", "cases", [`${SON}expected.manager.protocol.json`], () => editJson(`${SON}expected.manager.protocol.json`, (protocol) => {
+  delete soStep(protocol, "channel-admin").headers;
+}), "a bare 403 with no-store");
+mustFail("D162: the notifications case without its channel after sign-out", "cases", [`${SON}request.json`, `${SON}expected.admin.protocol.json`, `${SON}expected.manager.protocol.json`], () => {
+  for (const file of [`${SON}request.json`, `${SON}expected.admin.protocol.json`, `${SON}expected.manager.protocol.json`]) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => !s.id.startsWith("channel-out-"));
+  });
+}, "come a step with its cookies (jarFrom)");
+mustFail("D162: signOut with a query", "schema", [`${SON}input.json`], () => editJson(`${SON}input.json`, (input) => {
+  input.signOut.endpoint = "/logout?all=1";
+}), "notifications-scope/input.json");
 // P6.2: the case DSL is frozen and closed (D139).
 mustFail("D139: request steps accept unknown keys", "schema", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-request/invalid/unknown-step-key.json");
 mustFail("D139: expected steps accept unknown keys", "schema", ["schema/case-protocol.schema.json"], () => editJson("schema/case-protocol.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-protocol/invalid/unknown-step-key.json");
@@ -2153,6 +2207,59 @@ mustFail("D133: the page preflight dropped", "cases", [`${SH}request.json`, `${S
 mustFail("D133: security-headers directory deleted", "cases", ["fixtures/access/security-headers"], () => {
   rmSync(at("fixtures/access/security-headers"), { recursive: true });
 }, "required access case is missing");
+// XIT-312: headers on redirects, errors, a signed-out session and a foreign Origin (D163).
+const SHP = (actor) => `${SH}expected.${actor}.protocol.json`;
+const SH_ALL = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"].map((f) => `${SH}${f}`);
+const shDrop = (id) => () => {
+  for (const file of SH_ALL) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== id);
+  });
+};
+mustFail("D163: the sign-out redirect without nosniff", "cases", [SHP("admin")], () => editJson(SHP("admin"), (protocol) => {
+  delete soStep(protocol, "sign-out").headers["X-Content-Type-Options"];
+}), "X-Content-Type-Options: nosniff");
+mustFail("D163: the sign-out redirect without the no-store rule", "cases", [SHP("manager")], () => editJson(SHP("manager"), (protocol) => {
+  delete soStep(protocol, "sign-out").headersLike["Cache-Control"];
+}), "Cache-Control");
+mustFail("D163: the signed-out session's call answered 403", "cases", [SHP("readonly")], () => editJson(SHP("readonly"), (protocol) => {
+  soStep(protocol, "json-signed-out").status = 403;
+}), "answers 401");
+mustFail("D163: the signed-out session's call grants a foreign origin", "cases", [SHP("admin")], () => editJson(SHP("admin"), (protocol) => {
+  delete soStep(protocol, "json-signed-out").headers["Access-Control-Allow-Credentials"];
+}), "Access-Control-Allow-Origin and Access-Control-Allow-Credentials absent");
+mustFail("D163: the foreign-origin POST pinned to 200", "cases", [SHP("manager")], () => editJson(SHP("manager"), (protocol) => {
+  const step = soStep(protocol, "json-foreign-origin");
+  delete step.statusIn;
+  step.status = 200;
+}), "pins statusIn [200,403]");
+mustFail("D163: the foreign-origin POST with a body", "cases", [SHP("admin")], () => editJson(SHP("admin"), (protocol) => {
+  soStep(protocol, "json-foreign-origin").body = { count: 6, showSelected: false };
+}), "without a body, on a POST from a foreign origin");
+mustFail("D163: the foreign-origin POST with a wider statusIn", "cases", [SHP("readonly")], () => editJson(SHP("readonly"), (protocol) => {
+  soStep(protocol, "json-foreign-origin").statusIn = [200, 204, 403];
+}), "only on OPTIONS steps");
+mustFail("D163: the foreign-origin POST granted", "cases", [SHP("admin")], () => editJson(SHP("admin"), (protocol) => {
+  soStep(protocol, "json-foreign-origin").headers["Access-Control-Allow-Origin"] = "https://evil.example";
+}), "Access-Control-Allow-Origin and Access-Control-Allow-Credentials absent");
+mustFail("D163: the 404 without the security headers", "cases", [SHP("manager")], () => editJson(SHP("manager"), (protocol) => {
+  delete soStep(protocol, "json-unknown").headersLike["Referrer-Policy"];
+}), "Referrer-Policy");
+mustFail("D163: the page after sign-out without the strict CSP", "cases", [SHP("admin")], () => editJson(SHP("admin"), (protocol) => {
+  delete soStep(protocol, "login-page").csp;
+}), "csp: strict");
+mustFail("D163: the page after sign-out without encryptHistory", "cases", [SHP("readonly")], () => editJson(SHP("readonly"), (protocol) => {
+  soStep(protocol, "login-page").bodyValues = { "/clearHistory": true };
+}), "/encryptHistory true");
+mustFail("D163: the page after sign-out asked without a foreign Origin", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  delete soStep(request, "login-page").headers.Origin;
+}), "a foreign Origin on the request");
+mustFail("D163: the second full page load dropped", "cases", SH_ALL, shDrop("document-again"), "document-again");
+mustFail("D163: the unknown endpoint dropped", "cases", SH_ALL, shDrop("json-unknown"), "json-404");
+mustFail("D163: the foreign-origin POST dropped", "cases", SH_ALL, shDrop("json-foreign-origin"), "json-foreign-origin");
+mustFail("D163: the signed-out call dropped", "cases", SH_ALL, shDrop("json-signed-out"), "come a step with its cookies (jarFrom)");
+mustFail("D163: the security headers case without signOut", "cases", [`${SH}input.json`], () => editJson(`${SH}input.json`, (input) => {
+  delete input.signOut;
+}), "declares signOut");
 // XIT-264 follow-up: saves send their lock (D67).
 mustFail("D67: an update without its lock answers 200", "cases", ["fixtures/access/hidden-not-saved/request.json"], () => editJson("fixtures/access/hidden-not-saved/request.json", (request) => {
   delete request.steps.find((s) => s.id === "save-hidden").body.updatedAt;
@@ -2319,6 +2426,282 @@ mustFail("D130: media-access directory deleted", "cases", ["fixtures/access/medi
   rmSync(at("fixtures/access/media-access"), { recursive: true });
 }, "required access case is missing");
 mustFail("D130: a media url under /_xk/", "schema", [`${MA}input.json`], () => editJson(`${MA}input.json`, (input) => { input.media.url = "/_xk/media/{id}"; }), "media-access/input.json");
+// XIT-312: HEAD, Range and no session on media, and the two see abilities apart (D164).
+const maStep = (doc, id) => doc.steps.find((s) => s.id === id);
+const MA_ALL = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"].map((f) => `${MA}${f}`);
+const maDrop = (id) => () => {
+  for (const file of MA_ALL) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== id);
+  });
+};
+mustFail("D164: a HEAD answer with the file", "cases", [`${MA}expected.manager.protocol.json`], () => editJson(`${MA}expected.manager.protocol.json`, (protocol) => {
+  maStep(protocol, "head-png").file = { kind: "png" };
+}), "and no body (HEAD, D164)");
+mustFail("D164: a HEAD answer without nosniff", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  delete maStep(protocol, "head-png").headers["X-Content-Type-Options"];
+}), "and no body (HEAD, D164)");
+mustFail("D164: a HEAD of an unknown id answered 200", "cases", [`${MA}expected.readonly.protocol.json`], () => editJson(`${MA}expected.readonly.protocol.json`, (protocol) => {
+  maStep(protocol, "head-unknown").status = 200;
+}), "a bare 404 (unknown");
+mustFail("D164: the media case without a HEAD that serves", "cases", MA_ALL, maDrop("head-png"), "head-200");
+mustFail("D164: the media case without a refused HEAD", "cases", MA_ALL, maDrop("head-unknown"), "head-404");
+mustFail("D164: a media step without cookies served", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(maStep(protocol, "anonymous-png"), maStep(protocol, "media-png"), { id: "anonymous-png" });
+}), "a bare 404 without a session");
+mustFail("D164: the media case without a step without cookies", "cases", MA_ALL, maDrop("anonymous-png"), "404-anonymous");
+mustFail("D164: a Range step on a served id", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => {
+  maStep(request, "range-unknown").url = "/media/1";
+}), "a Range step names an id refused");
+mustFail("D164: the media case without a ranged refusal", "cases", MA_ALL, maDrop("range-unknown"), "range-404");
+mustFail("D164: HEAD and Range together", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => {
+  maStep(request, "head-unknown").headers.Range = "bytes=0-3";
+}), "HEAD or Range, not both");
+mustFail("D164: HEAD on a page", "cases", ["fixtures/access/security-headers/request.json"], () => editJson("fixtures/access/security-headers/request.json", (request) => {
+  maStep(request, "document-again").method = "HEAD";
+}), "HEAD is only on media steps");
+mustFail("D164: a signed HEAD with the file", "cases", [`${SM}expected.manager.protocol.json`], () => editJson(`${SM}expected.manager.protocol.json`, (protocol) => {
+  maStep(protocol, "head-png").file = { kind: "png" };
+}), "and no body (HEAD, D164)");
+mustFail("D164: the signed case without a HEAD", "cases", [`${SM}request.json`, `${SM}expected.manager.protocol.json`, `${SM}expected.readonly.protocol.json`], () => {
+  for (const file of [`${SM}request.json`, `${SM}expected.manager.protocol.json`, `${SM}expected.readonly.protocol.json`]) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "head-png");
+  });
+}, "head-ok");
+mustFail("D164: a signed Range on a live URL", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => {
+  delete maStep(request, "range-truncate").tamper;
+}), "a Range step presents a URL that is refused");
+mustFail("D164: the redirect case without a ranged refusal", "cases", [`${SR}request.json`, `${SR}expected.manager.protocol.json`, `${SR}expected.readonly.protocol.json`, `${SR}case.json`], () => {
+  for (const file of [`${SR}request.json`, `${SR}expected.manager.protocol.json`, `${SR}expected.readonly.protocol.json`]) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "range-truncate");
+  });
+  editJson(`${SR}case.json`, (manifest) => {
+    manifest.leaks[0].steps = manifest.leaks[0].steps.filter((s) => s !== "range-truncate");
+  });
+}, "range-404");
+mustFail("D164: the field's see and the media's see given together", "cases", [`${SM}actor.json`], () => editJson(`${SM}actor.json`, (actors) => {
+  actors.readonly.abilities = actors.readonly.abilities.filter((a) => a !== "items.media.view");
+}), "no-url-field-see");
+mustFail("D164: a revocation that also takes the field's see", "cases", [`${SM}actor.json`], () => editJson(`${SM}actor.json`, (actors) => {
+  actors.stripped.abilities = actors.stripped.abilities.filter((a) => a !== "items.gallery.view");
+}), "404-revoked-media-see");
+// XIT-312: detail blocks other than activity, media cells (D165).
+const DB = "fixtures/access/detail-blocks/";
+const MC = "fixtures/access/media-cells/";
+const dbBlock = (page, id) => page.blocks.find((b) => b.id === id);
+mustFail("D165: a fields block lists a hidden column", "cases", [`${DB}expected.manager.schema.json`], () => editJson(`${DB}expected.manager.schema.json`, (page) => {
+  dbBlock(page, "facts").items.push({ label: "Internal code", name: "internal_code", value: { v: "AC-001" } });
+}), "the detail blocks for manager are");
+mustFail("D165: a masked value sent raw in a fields block", "cases", [`${DB}expected.readonly.schema.json`], () => editJson(`${DB}expected.readonly.schema.json`, (page) => {
+  dbBlock(page, "facts").items.find((i) => i.name === "phone").value = { v: "+380501234567" };
+}), "the detail blocks for readonly are");
+mustFail("D165: a component prop carries a masked value", "cases", [`${DB}expected.manager.schema.json`], () => editJson(`${DB}expected.manager.schema.json`, (page) => {
+  dbBlock(page, "card").props.phone = "+380501234567";
+}), "the detail blocks for manager are");
+mustFail("D165: a component prop carries a hidden column", "cases", [`${DB}expected.readonly.schema.json`], () => editJson(`${DB}expected.readonly.schema.json`, (page) => {
+  dbBlock(page, "card").props.code = "AC-001";
+}), "the detail blocks for readonly are");
+mustFail("D165: a media block for an actor without media.see", "cases", [`${DB}expected.readonly.schema.json`], () => editJson(`${DB}expected.readonly.schema.json`, (page) => {
+  page.blocks.splice(2, 0, { id: "files", items: [{ id: 1, mime: "image/png", name: "photo.png", url: "/media/1" }], title: "Files", type: "media" });
+}), "the detail blocks for readonly are");
+mustFail("D165: a media block lists another record's file", "cases", [`${DB}expected.manager.schema.json`], () => editJson(`${DB}expected.manager.schema.json`, (page) => {
+  dbBlock(page, "files").items.push({ id: 2, mime: "image/png", name: "gamma.png", url: "/media/2" });
+}), "the detail blocks for manager are");
+mustFail("D165: an empty media block kept", "cases", [`${DB}expected.manager.five.schema.json`], () => editJson(`${DB}expected.manager.five.schema.json`, (page) => {
+  page.blocks.splice(2, 0, { id: "files", items: [], title: "Files", type: "media" });
+}), "the detail blocks for manager are");
+mustFail("D165: a block without its see", "cases", [`${DB}expected.manager.schema.json`], () => editJson(`${DB}expected.manager.schema.json`, (page) => {
+  page.blocks.push({ id: "audit", items: [{ label: "Name", name: "name", value: { v: "Alpha Widget" } }], title: "Audit", type: "fields" });
+}), "the detail blocks for manager are");
+mustFail("D165: an undeclared block", "cases", [`${DB}expected.admin.schema.json`], () => editJson(`${DB}expected.admin.schema.json`, (page) => {
+  page.blocks.push({ component: "Debug", id: "debug", props: {}, type: "component" });
+}), "the detail blocks for admin are");
+mustFail("D165: a detail page outside the scope answered", "cases", [`${DB}expected.manager.protocol.json`], () => editJson(`${DB}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(protocol.steps.find((s) => s.id === "page-outside"), { status: 200 });
+}), "outside manager's scope answers 404");
+mustFail("D165: a block over a formatted column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => {
+  input.table.columns.find((c) => c.name === "status").format = "id";
+}), "is a text column of table");
+mustFail("D165: the detail blocks case without a record lacking media", "cases", [`${DB}request.json`, `${DB}expected.admin.protocol.json`, `${DB}expected.manager.protocol.json`, `${DB}expected.readonly.protocol.json`], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${DB}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "page-five");
+  });
+  for (const actor of ["admin", "manager", "readonly"]) rmSync(at(`${DB}expected.${actor}.five.schema.json`));
+}, "media-empty");
+mustFail("D165: detail-blocks directory deleted", "cases", ["fixtures/access/detail-blocks"], () => {
+  rmSync(at("fixtures/access/detail-blocks"), { recursive: true });
+}, "required access case is missing");
+mustFail("D165: a media column for an actor without media.see", "cases", [`${MC}expected.viewer.schema.json`], () => editJson(`${MC}expected.viewer.schema.json`, (schema) => {
+  schema.columns.push({ name: "photos", title: "Photos", type: "media" });
+}), "a media column is in the table exactly");
+mustFail("D165: a media cell for an actor without the column's see", "cases", [`${MC}expected.readonly.rows.json`], () => editJson(`${MC}expected.readonly.rows.json`, (data) => {
+  data.rows[0].cells.photos = { media: [{ id: 1, mime: "image/png", name: "photo.png", url: "/media/1" }] };
+}), "no photos cell for readonly");
+mustFail("D165: a media cell with another row's file", "cases", [`${MC}expected.manager.rows.json`], () => editJson(`${MC}expected.manager.rows.json`, (data) => {
+  data.rows[0].cells.photos.media.push({ id: 2, mime: "image/png", name: "gamma.png", url: "/media/2" });
+}), "the photos cell is");
+mustFail("D165: a media cell URL off the endpoint", "cases", [`${MC}expected.admin.rows.json`], () => editJson(`${MC}expected.admin.rows.json`, (data) => {
+  data.rows[0].cells.photos.media[0].url = "/storage/photo.png";
+}), "the photos cell is");
+mustFail("D165: both abilities given to every actor", "cases", [`${MC}actor.json`], () => editJson(`${MC}actor.json`, (actors) => {
+  actors.readonly.abilities.push("items.photos.view");
+}), "a media column is in the table exactly");
+mustFail("D165: media-cells directory deleted", "cases", ["fixtures/access/media-cells"], () => {
+  rmSync(at("fixtures/access/media-cells"), { recursive: true });
+}, "required access case is missing");
+// XIT-312: child calls, edit handles, sibling forms and the depth limit (D166).
+const CD = "fixtures/access/child-depth/";
+const chStep = (doc, id) => doc.steps.find((s) => s.id === id);
+mustFail("D166: a child call served with a forged handle", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(chStep(protocol, "child-options-forged"), chStep(protocol, "child-options"), { id: "child-options-forged" });
+}), "a forged handle on options");
+mustFail("D166: a refused upload without no-store", "cases", [`${CH}expected.manager.protocol.json`], () => editJson(`${CH}expected.manager.protocol.json`, (protocol) => {
+  delete chStep(protocol, "child-upload-forged").headers;
+}), "a forged handle on upload");
+mustFail("D166: a live child call refused", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  const step = chStep(protocol, "child-validate");
+  delete step.body;
+  delete step.schema;
+  step.status = 404;
+}), "as for a standalone form");
+mustFail("D166: the case without a refused generate", "cases", [`${CH}request.json`, `${CH}expected.admin.protocol.json`, `${CH}expected.manager.protocol.json`, `${CH}expected.creator.protocol.json`, `${CH}expected.editor.protocol.json`], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.creator.protocol.json", "expected.editor.protocol.json"]) editJson(`${CH}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "child-generate-forged");
+  });
+}, "404-op:generate");
+mustFail("D166: a child call to an undeclared field", "cases", [`${CH}request.json`], () => editJson(`${CH}request.json`, (request) => {
+  chStep(request, "child-generate").url = "/_xk/form/teams.create/generate/name";
+}), "a child call with X-Xitekit-Parent is GET options");
+mustFail("D166: an edit handle loading without key", "cases", [`${CH}expected.manager.protocol.json`], () => editJson(`${CH}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(chStep(protocol, "child-edit-no-key"), chStep(protocol, "child-edit-load"), { id: "child-edit-no-key" });
+}), "a edit-no-key handle");
+mustFail("D166: an edit handle saving a create", "cases", [`${CH}expected.admin.protocol.json`], () => editJson(`${CH}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(chStep(protocol, "child-save-edit"), { body: { model: { key: 31, label: "Team Edit" }, status: "created" }, schema: "form.schema.json#/$defs/saveResponse", status: 200 });
+  delete chStep(protocol, "child-save-edit").ignore;
+}), "a edit-save handle");
+mustFail("D166: the edit ref sharing the create handle", "cases", [`${CH}expected.admin.schema.json`], () => editJson(`${CH}expected.admin.schema.json`, (form) => {
+  form.fields[1].edit.parent = form.fields[1].create.parent;
+}), "with its own parent handle");
+mustFail("D166: an edit ref for an actor who may not write the field", "cases", [`${CH}expected.creator.schema.json`], () => editJson(`${CH}expected.creator.schema.json`, (form) => {
+  form.fields[1].edit = { form: "teams.create", mode: "modal", parent: "eeeeeeeeeeeeeeeeeeeeee" };
+}), "no edit ref");
+mustFail("D166: a sibling form served with the handle", "cases", [`${CH}expected.manager.protocol.json`], () => editJson(`${CH}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(chStep(protocol, "sibling-handle"), chStep(protocol, "sibling-load"), { id: "sibling-handle" });
+}), "a handle presented to another form");
+mustFail("D166: the case without the sibling's standalone load", "cases", [`${CH}request.json`, ...["admin", "manager", "creator", "editor"].map((a) => `${CH}expected.${a}.protocol.json`), ...["admin", "manager", "creator"].map((a) => `${CH}expected.${a}.sibling.schema.json`)], () => {
+  for (const file of ["request.json", ...["admin", "manager", "creator", "editor"].map((a) => `expected.${a}.protocol.json`)]) editJson(`${CH}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "sibling-load");
+  });
+  for (const a of ["admin", "manager", "creator"]) rmSync(at(`${CH}expected.${a}.sibling.schema.json`));
+}, "sibling-200");
+mustFail("D166: the required child case without edit", "cases", [`${CH}input.json`], () => editJson(`${CH}input.json`, (input) => {
+  delete input.form.fields[1].child.edit;
+}), "declares child options, generate, upload, edit and sibling");
+mustFail("D166: a ref at depth 3", "cases", [`${CD}expected.admin.limit.schema.json`], () => editJson(`${CD}expected.admin.limit.schema.json`, (form) => {
+  form.fields[1].create = { form: "categories.create", mode: "modal", parent: "pppppppppppppppppppppp" };
+}), "at depth 3 without a create ref");
+mustFail("D166: no ref at depth 2", "cases", [`${CD}expected.admin.protocol.json`], () => editJson(`${CD}expected.admin.protocol.json`, (protocol) => {
+  chStep(protocol, "depth-1").bodyFile = "expected.admin.limit.schema.json";
+}), "at depth 1 with a create ref");
+mustFail("D166: a nested child at another endpoint", "cases", [`${CD}input.json`], () => editJson(`${CD}input.json`, (input) => {
+  input.form.fields[1].child.endpoint = "/_xk/form/categories.other";
+}), "the parent form itself");
+mustFail("D166: child-depth directory deleted", "cases", ["fixtures/access/child-depth"], () => {
+  rmSync(at("fixtures/access/child-depth"), { recursive: true });
+}, "required access case is missing");
+// XIT-312: lazy figures over hidden or masked columns, and max-age below refreshMs (D167).
+const DWF = "fixtures/access/dashboard-widgets/";
+const dwStep = (doc, id) => doc.steps.find((s) => s.id === id);
+mustFail("D167: a chart over a masked column on the page", "cases", [`${DWF}expected.readonly.schema.json`], () => editJson(`${DWF}expected.readonly.schema.json`, (page) => {
+  page.widgets.push({ chart: "bar", id: "items-by-currency", span: 8, title: "Items by currency", type: "chart", url: "/_xk/dashboard/admin.dashboard/widgets/items-by-currency" });
+}), "derived from values the actor would see masked or not at all is absent");
+mustFail("D167: a chart over a masked column answered", "cases", [`${DWF}expected.readonly.protocol.json`], () => editJson(`${DWF}expected.readonly.protocol.json`, (protocol) => {
+  Object.assign(dwStep(protocol, "currency"), { body: { labels: ["USD", "EUR", "JPY"], series: [{ key: "items", label: "Items", values: [2, 0, 1] }] }, schema: "dashboard.schema.json#/$defs/chartWidgetResponse", status: 200 });
+}), "answers a bare 403 to readonly");
+mustFail("D167: a stat over a hidden column answered", "cases", [`${DWF}expected.readonly.protocol.json`], () => editJson(`${DWF}expected.readonly.protocol.json`, (protocol) => {
+  Object.assign(dwStep(protocol, "coded"), { body: { value: 2 }, schema: "dashboard.schema.json#/$defs/statWidgetResponse", status: 200 });
+}), "answers a bare 403 to readonly");
+mustFail("D167: the masked column unmasked for no one", "cases", [`${DWF}actor.json`], () => editJson(`${DWF}actor.json`, (actors) => {
+  actors.manager.abilities = actors.manager.abilities.filter((a) => a !== "items.cost.unmask");
+}), "derived from values the actor would see masked or not at all is absent");
+mustFail("D167: a refreshing stat cached as long as its refresh", "cases", [`${DWF}expected.manager.protocol.json`], () => editJson(`${DWF}expected.manager.protocol.json`, (protocol) => {
+  dwStep(protocol, "stat-refresh").headers["Cache-Control"] = "private, max-age=60";
+}), "pins Cache-Control: no-store, with no max-age");
+mustFail("D167: a refreshing chart cached publicly", "cases", [`${DWF}expected.admin.protocol.json`], () => editJson(`${DWF}expected.admin.protocol.json`, (protocol) => {
+  dwStep(protocol, "chart").headers["Cache-Control"] = "public, max-age=5";
+}), "pins Cache-Control: no-store, with no max-age");
+mustFail("D167: a refreshing chart with s-maxage", "cases", [`${DWF}expected.manager.protocol.json`], () => editJson(`${DWF}expected.manager.protocol.json`, (protocol) => {
+  dwStep(protocol, "chart-refresh").headers["Cache-Control"] = "private, max-age=5, s-maxage=600";
+}), "pins Cache-Control: no-store, with no max-age");
+mustFail("D167: a refreshing stat without Cache-Control", "cases", [`${DWF}expected.readonly.protocol.json`], () => editJson(`${DWF}expected.readonly.protocol.json`, (protocol) => {
+  delete dwStep(protocol, "stat").headers;
+}), "refreshes every 60000 ms");
+mustFail("D167: a refreshing stat with max-age and no private", "cases", [`${DWF}expected.admin.protocol.json`], () => editJson(`${DWF}expected.admin.protocol.json`, (protocol) => {
+  dwStep(protocol, "stat-moved").headers["Cache-Control"] = "max-age=5";
+}), "refreshes every 60000 ms");
+mustFail("D167: a refreshing stat cached privately", "cases", [`${DWF}expected.manager.protocol.json`], () => editJson(`${DWF}expected.manager.protocol.json`, (protocol) => {
+  dwStep(protocol, "stat").headers["Cache-Control"] = "private, max-age=15";
+}), "pins Cache-Control: no-store, with no max-age");
+// XIT-312: review round over D162-D167 (Sonnet correctness, Fable security).
+mustFail("D164: the media case without a refused HEAD of a stored id", "cases", MA_ALL, maDrop("head-other-team"), "head-404-scope");
+mustFail("D164: a refused HEAD of a stored id answered", "cases", [`${MA}expected.manager.protocol.json`], () => editJson(`${MA}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(maStep(protocol, "head-other-team"), maStep(protocol, "head-png"), { id: "head-other-team" });
+}), "media 2 answers a bare 404");
+mustFail("D164: a cookieless step on a refused id served", "cases", [`${MA}expected.readonly.protocol.json`], () => editJson(`${MA}expected.readonly.protocol.json`, (protocol) => {
+  maStep(protocol, "anonymous-png").status = 200;
+}), "a bare 404 without a session to readonly");
+const SIGNED_ALL = (dir) => ["request.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"].map((f) => `${dir}${f}`);
+const signedDrop = (dir, id) => () => {
+  for (const file of SIGNED_ALL(dir)) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== id);
+  });
+};
+mustFail("D164: the signed case without a cookieless HEAD", "cases", SIGNED_ALL(SM), signedDrop(SM, "head-guest"), "head-404-guest");
+mustFail("D164: the signed case without a HEAD in a new login session", "cases", SIGNED_ALL(SM), signedDrop(SM, "head-new-session"), "head-404-session");
+mustFail("D164: a cookieless signed HEAD served", "cases", [`${SM}expected.manager.protocol.json`], () => editJson(`${SM}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(maStep(protocol, "head-guest"), maStep(protocol, "head-png"), { id: "head-guest" });
+}), "a bare 404 with Cache-Control: no-store (guest)");
+mustFail("D164: the signed case without a load lacking media.see", "cases", SIGNED_ALL(SM), signedDrop(SM, "open-stripped"), "no-url-media-see");
+mustFail("D164: a load lacking media.see lists the media", "cases", [`${SM}expected.manager.stripped.schema.json`], () => editJson(`${SM}expected.manager.stripped.schema.json`, (form) => {
+  form.fields.push({ existing: [{ id: 1, mime: "image/png", name: "photo.png", url: "/media/signed" }], label: "Photos", name: "gallery", type: "media_gallery" });
+}), "no gallery field and no media URL");
+mustFail("D164: a signed Range refused only as unissued", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => {
+  const step = maStep(request, "range-truncate");
+  delete step.tamper;
+  step.url = "{{unknown}}";
+}), "range-404");
+mustFail("D165: a media column hidden by both abilities at once", "cases", [`${MC}actor.json`], () => editJson(`${MC}actor.json`, (actors) => {
+  actors.viewer.abilities = actors.viewer.abilities.filter((a) => a !== "items.photos.view");
+}), "absent-media-see");
+mustFail("D165: a block over an undeclared column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => {
+  input.detail.blocks.find((b) => b.type === "fields").fields.push("missing_column");
+}), "missing_column is a text column of table");
+mustFail("D166: a child call refused only for a peer handle", "cases", [`${CH}request.json`], () => editJson(`${CH}request.json`, (request) => {
+  const forged = chStep(request, "child-options-forged");
+  forged.headers["X-Xitekit-Parent"] = "forged!";
+}), "404-op:options:forged");
+mustFail("D166: the depth case saving at depth 1", "cases", [`${CD}request.json`], () => editJson(`${CD}request.json`, (request) => {
+  chStep(request, "save-depth-3").headers["X-Xitekit-Parent"] = "{{depth1}}";
+}), "200-save-depth-3");
+mustFail("D166: one capture name at every depth", "cases", [`${CD}expected.admin.protocol.json`], () => editJson(`${CD}expected.admin.protocol.json`, (protocol) => {
+  chStep(protocol, "depth-1").capture = { depth1: "/fields/1/create/parent" };
+}), "captured under a new name");
+mustFail("D163: the signed-out call off the /_xk/ endpoints", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  soStep(request, "json-signed-out").headers = { Accept: "application/json" };
+}), "json-signed-out");
+mustFail("D163: the foreign-origin POST without X-Xitekit", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  delete soStep(request, "json-foreign-origin").headers["X-Xitekit"];
+}), "json-foreign-origin");
+mustFail("D163: an error document without the strict CSP", "cases", [SHP("admin")], () => editJson(SHP("admin"), (protocol) => {
+  const step = soStep(protocol, "document-again");
+  step.status = 404;
+  delete step.csp;
+}), "csp: strict");
+const NS_OUT = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json"].map((f) => `fixtures/access/notifications-scope/${f}`);
+mustFail("D162: the notifications case without the other channel after sign-out", "cases", NS_OUT, () => {
+  for (const file of NS_OUT) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "channel-out-manager");
+  });
+}, "channel-signed-out-other");
 // XIT-252 part 2: upload tokens (D69, D128).
 const UT = "fixtures/access/upload-token/";
 mustFail("D128: a reused upload token attaches again", "cases", [`${UT}expected.admin.protocol.json`], () => editJson(`${UT}expected.admin.protocol.json`, (protocol) => {

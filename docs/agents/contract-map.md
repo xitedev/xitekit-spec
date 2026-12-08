@@ -84,7 +84,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D110 | Live refresh of lazy stats (open question 5) | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/dashboard.schema.json` | – | 6 |
 | D111 | Phone accounts as a required access case (XIT-210, part 2) | `schema/case-actors.schema.json`, `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/phone-enumeration` | – |
 | D112 | The breaking batch before 1.0 (XIT-216) | `schema/field.schema.json` | – | 8 |
-| D113 | `full` and `partial` masks (XIT-217, open question 4) | `schema/case.schema.json`, `schema/common.schema.json` | `fixtures/mask/apply/case.json` | 8 |
+| D113 | `full` and `partial` masks (XIT-217, open question 4) | `schema/case-input.schema.json`, `schema/case.schema.json`, `schema/common.schema.json` | `fixtures/mask/apply/case.json` | 8 |
 | D114 | Non-geographic numbers with `country: null` (XIT-218, open question 1) | `schema/case.schema.json`, `schema/field.schema.json`, `schema/phone.schema.json` | `fixtures/phone/parse/case.json` | 9 |
 | D115 | Compatibility in 1.x: renderers ignore unknown keys (XIT-242) | – | – | 8 |
 | D116 | "Behaviour to adopt" after 1.0 (XIT-243) | `schema/case.schema.json` | – | 6 |
@@ -133,3 +133,9 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D159 | Fresh per-request headers in the notifications twin comparison | `schema/case-request.schema.json` | – | – |
 | D160 | A created secret as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/created-secret` | 23 |
 | D161 | Cursor and idle-session lifetimes in the access cases (XIT-313, SEC-5) | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/common.schema.json` | `fixtures/access/detail-activity`, `fixtures/access/idle-session`, `fixtures/access/palette-scope` | 39 |
+| D162 | Sign-out in the access cases (XIT-312, SEC-4, 1.0 set) | `schema/case-input.schema.json`, `schema/case-request.schema.json` | `fixtures/access/notifications-scope`, `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 14 |
+| D163 | Headers on every answer kind (XIT-312, SEC-4, 1.0 set) | `schema/case-protocol.schema.json` | `fixtures/access/security-headers` | 20 |
+| D164 | Media methods, no session, and the two `see` abilities (XIT-312, SEC-4, 1.0 set) | `schema/case-request.schema.json` | `fixtures/access/media-access`, `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 26 |
+| D165 | Detail blocks and media payloads in the access cases (XIT-312, SEC-4, 1.0 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks`, `fixtures/access/media-cells` | 21 |
+| D166 | Child-form handles on every call, edit handles, sibling forms and the depth limit (XIT-312, SEC-4, 1.0 set) | `schema/case-input.schema.json` | `fixtures/access/child-depth`, `fixtures/access/child-handle` | 19 |
+| D167 | Lazy figures over hidden or masked values, and `no-store` on refreshing figures (XIT-312, SEC-4, 1.0 set) | – | `fixtures/access/dashboard-widgets`, `fixtures/access/idle-session` | 10 |

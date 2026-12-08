@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.0-alpha.24] - 2026-12-08
+
+The frozen 1.0 set of `docs/security.md` §9 (XIT-312, SEC-4 parts 14 to 19). Minor, additive (case DSL: `case-input` `signOut`, `detail.blocks`, `formField.child` `options`/`generate`/`upload`/`edit`/`sibling`/`nested`, `media` in table and detail cases; `case-request` method `HEAD`, `jarFrom` and `anonymous` widened; `case-protocol` `statusIn` on one step kind; `check:cases` rules; required cases grown and four new ones).
+
+- **D162:** sign-out in the access cases: `signOut {endpoint, redirect}`, a `303` with `Clear-Site-Data` naming `"cache"`, the signed-out session's cookies refused for a signed media URL and the notifications channel, and the next page with `clearHistory`.
+- **D163:** the §6 headers on every answer kind of `access/security-headers`: the sign-out redirect, an unknown endpoint's `404`, the signed-out session's `401`, a credentialed `POST` from a foreign `Origin` (`200` or `403`, no grant), a second full page load with a fresh CSP nonce, and the page after sign-out. `Vary: Origin` is Accepted.
+- **D164:** media `HEAD` (same checks and headers, no body), `Range` never skipping a check, the media endpoint without cookies answering the bare `404`, and the field's `see` apart from `media.see` in the signed media cases.
+- **D165:** detail blocks other than activity (fields, media, component; absent blocks; filtered props) and media cells; new required cases `access/detail-blocks` and `access/media-cells`.
+- **D166:** the parent handle on the child's options, resolve, validate, generate and upload calls, an `edit` handle with its own refusals, a sibling child form refusing the handle, and the depth limit; new required case `access/child-depth`.
+- **D167:** a lazy widget reading a column the actor may not see or gets masked is absent and answers `403`; refreshing figures carry `no-store` (per-actor figures at a shared URL; narrows D110 item 3).
+- **D160 amended:** the runner checks containment of a captured secret only for values of 4 characters or more; equality always (a long secret may contain a short key).
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): the server duties of D162 to D167 (each decision's "Behaviour to adopt"); the test adapter declares `signOut`, serves the new cases' forms, media rows, detail blocks, child forms (`teams.create` with `region`, `slug` and `logo`, `regions.create`, the nested `categories.create`) and widgets.
+- Runners (xitekit-rs): send `HEAD`, `jarFrom` and `anonymous` steps as the schemas say, and compare the two document nonces of `access/security-headers` (D163 item 3). Apply the D160 item 3 containment rule (from 4 characters) and drop the local divergence.
+
 ## [0.8.0-alpha.23] - 2026-12-08
 
 Cursor and idle-session lifetimes (XIT-313, SEC-5 part 5). Minor, additive (case-input `detail.cursorMinutes`, `palette.cursorMinutes`, `idleSession`; `at` in those cases; a `401` body rule; `check:cases` rules; a new required case and two grown ones).
