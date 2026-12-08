@@ -2356,7 +2356,7 @@ D82 item 4 authorizes the notifications channel only for its own actor and login
 2. **Checks.** A step `POST <realtime.auth>` (exactly that path, in the actor's session, one status) sends exactly `{socket_id, channel_name}`. The actor's own name answers `200 {auth}` (`/auth` ignored) with `no-store`; a bare `403` answers each of: another actor's name, another id or id form (unknown, an existing non-actor, a longer id, zero-padded, trailing space), a `presence-` or public form or another case, and a suffix. `check:cases` requires every kind for every actor.
 3. **Cases.** The required case `access/notifications-scope` declares `realtime` and subscribes, for each actor, to its own channel, the other actor's channel and ten refused names.
 
-**Not yet checked.** That `settings.channel` in the shared props equals the declared name; the login-session binding (with a key-derived name, a new login session of the same actor gets the same channel, so the binding comes down to a live signed-in session on the auth endpoint and ending subscriptions on sign-out); a subscription without cookies (the cookieless `POST` meets the CSRF check first, and `419` is not in the DSL yet); the event payload (`{}`) on the socket; a malformed `socket_id`, the shape of `auth` and form-encoded bodies (as for D132); `no-store` on the `403`.
+**Not yet checked.** That `settings.channel` in the shared props equals the declared name; the login-session binding (with a key-derived name, a new login session of the same actor gets the same channel, so the binding comes down to a live signed-in session on the auth endpoint and ending subscriptions on sign-out); a subscription without cookies (the cookieless `POST` meets the CSRF check first, and `419` is not in the DSL yet); the event payload (`{}`) on the socket; a malformed `socket_id`, the shape of `auth` and form-encoded bodies (as for D132); `no-store` on the `403`. A wire `settings.channel` in the run namespace (`private-xk.run.…`): renderers refuse it, but the wire pattern still accepts it, because rejecting it would reject JSON that validates today (open question 33, XIT-296).
 
 **Behaviour to adopt.** A backend authorizes the notifications channel only when the id in the name is exactly the signed-in actor's key as a string (Laravel `Broadcast::channel('xk.notifications.{id}', fn ($user, $id) => (string) $user->getKey() === $id)`, never a loose `==` or integer cast), with `no-store` on the answer.
 
@@ -2447,3 +2447,7 @@ New in 0.6.0-alpha.14:
 New in 0.6.0-alpha.27:
 
 32. ~~Enumeration-safe registration~~ (D106 item 2). Resolved by D107 (owner): a sign-up never signs in and finishes through the emailed link; register pairs are part of `access/account-enumeration`.
+
+New in 0.7.0-alpha.35:
+
+33. **Notifications channel outside the run namespace** (D137, XIT-296). `notifications.schema.json#/$defs/settings` `channel` matches `^private-[a-z0-9_.-]+$`, so a server may still send `private-xk.run.…`, the namespace of D132 run channels. Case inputs already exclude it, and renderers refuse it. Tightening the wire pattern to `^private-(?!xk\.run\.)[a-z0-9_.-]+$` rejects JSON that validates today, so it waits for the next breaking batch, or for the owner to accept it as a correction (D117).
