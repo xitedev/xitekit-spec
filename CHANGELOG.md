@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.21] - 2026-12-08
+
+Fresh headers in twin comparisons (XIT-312, SEC-4 follow-up of D156). Minor, additive (runner rule; a `case-request` description).
+
+- **D159:** in a notifications twin comparison the runner accepts different `X-Request-Id` and `X-Trace-Id` values only when both are fresh and of one shape (same length and skeleton, `[A-Za-z0-9._:-]`, at most 128), reads CSP and CSP Report-Only nonces of the same length as `'nonce'`, compares every other header line by line, and names the per-request headers that keep failing a pair.
+
+### Behaviour to adopt
+
+- Runners (xitekit-rs): compare notifications twins as D159 items 1 to 3 (with their own tests for the listed cases) and drop the local divergence; the test adapter turns off the per-request headers of item 4.
+
 ## [0.8.0-alpha.20] - 2026-12-08
 
 Recorded mail and the sign-up link (XIT-313, SEC-5 part 4). Minor, additive (case-protocol `effects.mail`, case-input `auth.register.linkMinutes`, `check:cases` rules, a new required case).
