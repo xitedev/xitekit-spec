@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0-alpha.15] - 2026-12-08
+
+A change of the running actor's access in the access cases (XIT-313, SEC-5 part 2). Minor, additive (case-request step key `becomes`, `check:cases` rules, grown required cases).
+
+- **D153:** a request step `becomes` gives the running actor another profile's roles, abilities and attributes before the step, keeping its id and login session. `check:cases` models the rest of the run with the new access: lazy widgets answer the new scope's figures or `403`; a signed media URL and a child-form handle that worked are served again to a profile that keeps the access and answer the `404` (the child save `422`) once the media's `see`, the parent form's abilities or the record's scope is gone, each alone; an engine search no longer finds a row that left the scope, nor a row the current scope excludes behind a stale document. `access/dashboard-widgets`, `access/signed-media`, `access/signed-media-redirect`, `access/child-handle` and `access/search-engine-scope` gain such steps. Narrows the re-check **Case + DSL** row of `docs/security.md` §9 to a value masked while indexed; remember-device binding and revocations get rows of their own.
+
+### Behaviour to adopt
+
+- Runners (xitekit-rs): apply `becomes` before the step through the test adapter by the application's own path for a change of roles, abilities or attributes, writing the user store only (never sessions, signed-URL or handle stores or figure caches); keep the running actor's id, login session, cookies and CSRF token, proved by the runner's own test; for the rest of the run, afresh for each running actor; `becomes` validated as a closed key.
+- Backends (xitekit-rs): re-check ability and scope on every lazy widget load, signed media request (after the signature), child-form call (the parent record reached again) and engine search; never cache an authorization decision in the session, a URL, a handle or a figure cache that survives an access change; pass the grown cases.
+
 ## [0.8.0-alpha.14] - 2026-12-08
 
 Engine-backed options (XIT-312, SEC-4 part 8). Minor, additive (case-input `source.engine`, `check:cases` rules, a grown required case).

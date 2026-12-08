@@ -1718,11 +1718,19 @@ mustFail("D134: a tampered step on an expired URL", "cases", [`${SM}request.json
 }, "would be refused anyway");
 mustFail("D134: a splice with the same media", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-spliced").queryFrom = "png"; }), "live URL of another media");
 mustFail("D134: media.field without signed", "schema", ["fixtures/access/media-access/input.json"], () => editJson("fixtures/access/media-access/input.json", (input) => { input.media.field = "photo"; }), "media-access/input.json");
-mustFail("D134: late and expired steps on a URL issued at the start", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => {
-  delete request.steps.find((s) => s.id === "reopen").at;
-  request.steps.find((s) => s.id === "signed-late").at = 270;
-  request.steps.find((s) => s.id === "signed-expired").at = 301;
-}), "issued-later");
+mustFail("D134: late and expired steps on a URL issued at the start", "cases", [`${SM}request.json`, `${SM}expected.manager.protocol.json`, `${SM}expected.readonly.protocol.json`], () => {
+  // The D153 steps reissue a URL after the clock moved; without them only reopen could.
+  const d152 = ["open-change", "signed-kept", "signed-still", "signed-moved", "signed-stripped", "signed-restored"];
+  editJson(`${SM}request.json`, (request) => {
+    request.steps = request.steps.filter((s) => !d152.includes(s.id));
+    delete request.steps.find((s) => s.id === "reopen").at;
+    request.steps.find((s) => s.id === "signed-late").at = 270;
+    request.steps.find((s) => s.id === "signed-expired").at = 301;
+  });
+  for (const a of ["manager", "readonly"]) editJson(`${SM}expected.${a}.protocol.json`, (protocol) => {
+    protocol.steps = protocol.steps.filter((s) => !d152.includes(s.id));
+  });
+}, "issued-later");
 mustFail("D134: two alterations on one step", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-guest").tamper = "append"; }), "one of tamper, queryFrom and anonymous");
 mustFail("D134: signed-media directory deleted", "cases", ["fixtures/access/signed-media"], () => {
   rmSync(at("fixtures/access/signed-media"), { recursive: true });
@@ -3052,11 +3060,12 @@ mustFail("D40 case: a widget action sent as an Inertia visit", "cases", [`${DW}/
 const widgetJsonAction = (answer) => {
   const endpoint = readJson(`${DW}/input.json`).dashboard.widgets.find((w) => w.type === "table").endpoint;
   editJson(`${DW}/request.json`, (request) => {
-    request.steps.push({ body: { rowKey: 1 }, headers: { Accept: "application/json", "X-Xitekit": "1" }, id: "widget-action", method: "POST", url: `${endpoint}/buttons/publish` });
+    // Before the D153 access change, after which only lazy loads are modelled.
+    request.steps.splice(request.steps.findIndex((s) => s.id === "chart-moved"), 0, { body: { rowKey: 1 }, headers: { Accept: "application/json", "X-Xitekit": "1" }, id: "widget-action", method: "POST", url: `${endpoint}/buttons/publish` });
   });
   for (const actor of ["admin", "manager", "readonly"]) {
     editJson(`${DW}/expected.${actor}.protocol.json`, (protocol) => {
-      protocol.steps.push({ id: "widget-action", ...answer });
+      protocol.steps.splice(protocol.steps.findIndex((s) => s.id === "chart-moved"), 0, { id: "widget-action", ...answer });
     });
   }
 };
@@ -3556,6 +3565,133 @@ mustFail("D151: the other actor's own use before the last refusal", "cases", [`$
 mustFail("D151: another actor's value used before it is captured", "cases", [`${PEER("detail-activity")}/request.json`], () => editJson(`${PEER("detail-activity")}/request.json`, (request) => {
   request.steps.find((s) => s.id === "bogus").url = "/_xk/detail/admin.items.show/1/activity/history?cursor={{peerHistory}}";
 }), "{{peerHistory}} is captured by the later step peer-page as another actor");
+
+// D153: after `becomes` the running actor's access changes, and the re-checked endpoints answer the new access.
+const BEC = (name) => `fixtures/access/${name}`;
+const becStep = (protocol, id) => protocol.steps.find((s) => s.id === id);
+const dropSteps = (name, actorsOf, ids) => () => {
+  editJson(`${BEC(name)}/request.json`, (request) => {
+    request.steps = request.steps.filter((s) => !ids.includes(s.id));
+  });
+  for (const a of actorsOf) editJson(`${BEC(name)}/expected.${a}.protocol.json`, (protocol) => {
+    protocol.steps = protocol.steps.filter((s) => !ids.includes(s.id));
+  });
+};
+const signedFiles = (name) => [`${BEC(name)}/request.json`, ...["manager", "readonly"].map((a) => `${BEC(name)}/expected.${a}.protocol.json`)];
+mustFail("D153: a signed URL serves after the media's see is gone", "cases", [`${BEC("signed-media")}/expected.manager.protocol.json`], () => editJson(`${BEC("signed-media")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "signed-stripped"), { ...becStep(protocol, "signed-kept"), id: "signed-stripped" });
+}), "step signed-stripped: answers a bare 404 with Cache-Control: no-store (revoked-see)");
+mustFail("D153: a signed URL serves after the record left the scope", "cases", [`${BEC("signed-media")}/expected.manager.protocol.json`], () => editJson(`${BEC("signed-media")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "signed-moved"), { ...becStep(protocol, "signed-kept"), id: "signed-moved" });
+}), "step signed-moved: answers a bare 404 with Cache-Control: no-store (revoked-scope)");
+mustFail("D153: a redirect after the record left the scope", "cases", [`${BEC("signed-media-redirect")}/expected.manager.protocol.json`], () => editJson(`${BEC("signed-media-redirect")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "signed-moved"), { ...becStep(protocol, "signed-kept"), id: "signed-moved" });
+}), "step signed-moved: answers a bare 404 with Cache-Control: no-store (revoked-scope)");
+mustFail("D153: the signed case without access changes", "cases", signedFiles("signed-media"), dropSteps("signed-media", ["manager", "readonly"], ["signed-still", "signed-moved", "signed-stripped", "signed-restored"]), "missing [\"404-revoked-see\",\"404-revoked-scope\",\"200-after-change\",\"200-restored\"]");
+mustFail("D153: a signed URL refused after a change was never served before it", "cases", signedFiles("signed-media"), dropSteps("signed-media", ["manager", "readonly"], ["signed-kept"]), "step signed-still: a URL sent after an access change must have been served to manager, unaltered, before the change");
+mustFail("D153: a tampered signed URL after a change", "cases", [`${BEC("signed-media")}/request.json`], () => editJson(`${BEC("signed-media")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-stripped").tamper = "values";
+}), "step signed-stripped: after an access change a URL is sent live, unaltered and in its own login session");
+mustFail("D153: a clock move after a change", "cases", [`${BEC("signed-media")}/request.json`], () => editJson(`${BEC("signed-media")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-stripped").at = 400;
+}), "step signed-stripped: a step that changes the access carries no at");
+mustFail("D153: a child handle loads after the parent left the scope", "cases", [`${BEC("child-handle")}/expected.manager.protocol.json`], () => editJson(`${BEC("child-handle")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "child-load-moved"), { ...becStep(protocol, "child-load-again"), id: "child-load-moved" });
+}), "step child-load-moved: answers a bare 404 with no-store (a revoked-scope handle");
+mustFail("D153: a child save after the parent left the scope", "cases", [`${BEC("child-handle")}/expected.admin.protocol.json`], () => editJson(`${BEC("child-handle")}/expected.admin.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "child-save-moved"), { body: { model: { key: 99, label: "Team Fifty" }, status: "created" }, headers: { "Cache-Control": "no-store" }, ignore: undefined, schema: "form.schema.json#/$defs/saveResponse", status: 200 });
+}), "step child-save-moved: answers 422 (validation-error.schema.json");
+mustFail("D153: the child case without an access change", "cases", [`${BEC("child-handle")}/request.json`, ...["admin", "creator", "editor", "manager"].map((a) => `${BEC("child-handle")}/expected.${a}.protocol.json`)], dropSteps("child-handle", ["admin", "creator", "editor", "manager"], ["child-load-kept", "child-load-demoted", "child-save-demoted", "child-load-moved", "child-save-moved", "child-load-restored"]), "missing [\"404-revoked-scope\",\"404-revoked-form\",\"422-save-revoked-scope\",\"422-save-revoked-form\",\"200-after-change\",\"200-restored\"]");
+mustFail("D153: a handle with key after a change", "cases", [`${BEC("child-handle")}/request.json`], () => editJson(`${BEC("child-handle")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "child-load-moved").url = "/_xk/form/teams.create?key=10";
+}), "step child-load-moved: after an access change a handle is sent live, without key and in its own login session");
+mustFail("D153: a lazy chart answers after its see is gone", "cases", [`${BEC("dashboard-widgets")}/expected.manager.protocol.json`], () => editJson(`${BEC("dashboard-widgets")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "chart-blind"), { ...becStep(protocol, "chart-moved"), id: "chart-blind" });
+}), "step chart-blind: widget items-by-status answers a bare 403 to manager, who lacks items.update since the access change");
+mustFail("D153: a lazy chart keeps the old scope's figures", "cases", [`${BEC("dashboard-widgets")}/expected.manager.protocol.json`], () => editJson(`${BEC("dashboard-widgets")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "chart-moved"), { ...becStep(protocol, "chart"), id: "chart-moved" });
+}), "step chart-moved: widget items-by-status answers 200");
+mustFail("D153: the dashboard case without a revocation", "cases", [`${BEC("dashboard-widgets")}/request.json`, ...["admin", "manager", "readonly"].map((a) => `${BEC("dashboard-widgets")}/expected.${a}.protocol.json`)], dropSteps("dashboard-widgets", ["admin", "manager", "readonly"], ["chart-moved", "stat-moved", "chart-blind", "stat-blind"]), "answers 403 once its see is gone (D110 item 3, D153)");
+mustFail("D153: a page step after an access change", "cases", [`${BEC("dashboard-widgets")}/request.json`], () => editJson(`${BEC("dashboard-widgets")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "unknown-form").becomes = "moved";
+}), "step unknown-form: after an access change access/dashboard-widgets models only the re-checked calls");
+mustFail("D153: an engine search keeps a row that left the scope", "cases", [`${BEC("search-engine-scope")}/expected.manager.protocol.json`], () => editJson(`${BEC("search-engine-scope")}/expected.manager.protocol.json`, (protocol) => {
+  becStep(protocol, "match-moved").bodyFile = "expected.manager.match.rows.json";
+}), "step match-moved: manager must get exactly the keys []");
+mustFail("D153: a signed URL refused while the access holds", "cases", [`${BEC("signed-media")}/expected.manager.protocol.json`], () => editJson(`${BEC("signed-media")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "signed-still"), { ...becStep(protocol, "signed-moved"), id: "signed-still" });
+}), "step signed-still: answers 200 with the stored png file");
+mustFail("D153: a redirect refused while the access holds", "cases", [`${BEC("signed-media-redirect")}/expected.manager.protocol.json`], () => editJson(`${BEC("signed-media-redirect")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "signed-still"), { ...becStep(protocol, "signed-moved"), id: "signed-still" });
+}), "step signed-still: answers 302 to the temporary storage URL");
+mustFail("D153: the redirect case without access changes", "cases", signedFiles("signed-media-redirect"), dropSteps("signed-media-redirect", ["manager", "readonly"], ["signed-still", "signed-moved", "signed-stripped", "signed-restored"]), "missing [\"404-revoked-see\",\"404-revoked-scope\",\"200-after-change\",\"200-restored\"]");
+mustFail("D153: a stripped profile also outside the scope", "cases", [`${BEC("signed-media")}/actor.json`], () => editJson(`${BEC("signed-media")}/actor.json`, (actors) => {
+  actors.stripped.attributes.team_id = 20;
+}), "step signed-stripped: after an access change the actor lacks the media's see and the record's scope at once");
+mustFail("D153: another actor's URL after a change", "cases", [`${BEC("signed-media")}/request.json`], () => editJson(`${BEC("signed-media")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-moved").url = "{{peerPng}}";
+}), "step signed-moved: after an access change a URL is sent live, unaltered and in its own login session");
+mustFail("D153: a never-issued URL after a change for an actor who was issued URLs", "cases", [`${BEC("signed-media")}/request.json`], () => editJson(`${BEC("signed-media")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-moved").url = "{{unknown}}";
+}), "step signed-moved: after an access change manager, who was issued URLs, presents one of them");
+mustFail("D153: an anonymous step that changes the access", "cases", [`${BEC("signed-media")}/request.json`], () => editJson(`${BEC("signed-media")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-moved").anonymous = true;
+}), "step signed-moved: a step that changes the access carries no anonymous");
+mustFail("D153: a child handle loads after the parent form's abilities are gone", "cases", [`${BEC("child-handle")}/expected.manager.protocol.json`], () => editJson(`${BEC("child-handle")}/expected.manager.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "child-load-demoted"), { ...becStep(protocol, "child-load-again"), id: "child-load-demoted" });
+}), "step child-load-demoted: answers a bare 404 with no-store (a revoked-form handle");
+mustFail("D153: a child handle refused while the access holds", "cases", [`${BEC("child-handle")}/expected.admin.protocol.json`], () => editJson(`${BEC("child-handle")}/expected.admin.protocol.json`, (protocol) => {
+  Object.assign(becStep(protocol, "child-load-kept"), { ...becStep(protocol, "child-load-moved"), id: "child-load-kept" });
+}), "step child-load-kept: answers 200 with the child form and no-store");
+mustFail("D153: a demoted profile also outside the scope", "cases", [`${BEC("child-handle")}/actor.json`], () => editJson(`${BEC("child-handle")}/actor.json`, (actors) => {
+  actors.demoted.attributes.team_id = 20;
+}), "step child-load-demoted: after an access change the actor lost the parent form's abilities and the record's scope at once");
+mustFail("D153: a child handle after a change never loaded before it", "cases", [`${BEC("child-handle")}/request.json`, ...["admin", "creator", "editor", "manager"].map((a) => `${BEC("child-handle")}/expected.${a}.protocol.json`)], dropSteps("child-handle", ["admin", "creator", "editor", "manager"], ["child-load-again"]), "step child-load-kept: a handle sent after an access change must have loaded the child for admin before the change");
+mustFail("D153: a lazy stat keeps the old scope's figure", "cases", [`${BEC("dashboard-widgets")}/expected.readonly.protocol.json`], () => editJson(`${BEC("dashboard-widgets")}/expected.readonly.protocol.json`, (protocol) => {
+  becStep(protocol, "stat-moved").body.value = 1;
+}), "step stat-moved: widget open-items answers 200 {\"value\":2}");
+mustFail("D153: no lazy stat re-scoped for an actor without the bypass", "cases", [`${BEC("dashboard-widgets")}/seed.sql`, ...["admin", "manager", "readonly"].map((a) => `${BEC("dashboard-widgets")}/expected.${a}.protocol.json`)], () => {
+  editText(`${BEC("dashboard-widgets")}/seed.sql`, (sql) => sql.replace("(7, 20, 'Theta Rig', 'draft'", "(7, 20, 'Theta Rig', 'published'"));
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${BEC("dashboard-widgets")}/expected.${a}.protocol.json`, (protocol) => {
+    becStep(protocol, "stat-moved").body.value = 1;
+    becStep(protocol, "chart-moved").body.series[0].values = [1, 1, 1];
+    if (a === "admin") for (const id of ["stat", "stat-refresh"]) becStep(protocol, id).body.value = 3;
+    if (a === "admin") for (const id of ["chart", "chart-refresh"]) becStep(protocol, id).body.series[0].values = [3, 2, 2];
+  });
+}, "not shown for [\"open-items\"");
+mustFail("D153: the engine case without the stale document in the new scope", "cases", [`${BEC("search-engine-scope")}/request.json`, ...["admin", "manager", "readonly"].map((a) => `${BEC("search-engine-scope")}/expected.${a}.protocol.json`)], dropSteps("search-engine-scope", ["admin", "manager", "readonly"], ["stale-moved"]), "meets a stale document inside the new scope whose row the current scope excludes");
+mustFail("D153: the engine case without a row that left the scope", "cases", [`${BEC("search-engine-scope")}/request.json`, ...["admin", "manager", "readonly"].map((a) => `${BEC("search-engine-scope")}/expected.${a}.protocol.json`)], () => {
+  dropSteps("search-engine-scope", ["admin", "manager", "readonly"], ["match-moved"])();
+  editJson(`${BEC("search-engine-scope")}/request.json`, (request) => {
+    request.steps.find((s) => s.id === "stale-moved").becomes = "moved";
+  });
+}, "no longer finds a row its earlier access found with the same term");
+mustFail("D153: a signed URL not served again once the access is restored", "cases", signedFiles("signed-media"), dropSteps("signed-media", ["manager", "readonly"], ["signed-restored"]), "missing [\"200-restored\"]");
+mustFail("D153: a child handle not loaded again once the access is restored", "cases", [`${BEC("child-handle")}/request.json`, ...["admin", "creator", "editor", "manager"].map((a) => `${BEC("child-handle")}/expected.${a}.protocol.json`)], dropSteps("child-handle", ["admin", "creator", "editor", "manager"], ["child-load-restored"]), "missing [\"200-restored\"]");
+mustFail("D153: a positive control with the running actor's own access", "cases", [`${BEC("signed-media")}/actor.json`], () => editJson(`${BEC("signed-media")}/actor.json`, (actors) => {
+  actors.kept.roles = ["manager"];
+}), "step signed-still: a profile served after an access change differs from manager's own roles, abilities or attributes");
+mustFail("D153: a second access change in the engine case", "cases", [`${BEC("search-engine-scope")}/request.json`], () => editJson(`${BEC("search-engine-scope")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "stale-moved").becomes = "moved";
+}), "step stale-moved: the engine oracle compares with the actor's own access");
+mustFail("D153: becomes in a case that does not model it", "cases", [`${BEC("scoping")}/request.json`], () => editJson(`${BEC("scoping")}/request.json`, (request) => {
+  request.steps.at(-1).becomes = "manager";
+}), "becomes is only in the cases that model it");
+mustFail("D153: becomes in a sign-in case", "cases", [`${BEC("account-enumeration")}/request.json`], () => editJson(`${BEC("account-enumeration")}/request.json`, (request) => {
+  request.steps.at(-1).becomes = "admin";
+}), "becomes is not in sign-in cases");
+mustFail("D153: becomes names an actor the case runs", "cases", [`${BEC("signed-media")}/request.json`], () => editJson(`${BEC("signed-media")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-moved").becomes = "readonly";
+}), "becomes readonly names an actor the case runs or sends steps as");
+mustFail("D153: becomes names a missing actor", "cases", [`${BEC("signed-media")}/request.json`], () => editJson(`${BEC("signed-media")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-moved").becomes = "ghost";
+}), "becomes ghost is not defined in actor.json");
+mustFail("D153: becomes on a step as another actor", "cases", [`${BEC("child-handle")}/request.json`], () => editJson(`${BEC("child-handle")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "peer-open").becomes = "moved";
+}), "step peer-open: a step as another actor does not change the running actor's access");
+mustFail("D153: a new login session after an access change", "cases", [`${BEC("child-handle")}/request.json`], () => editJson(`${BEC("child-handle")}/request.json`, (request) => {
+  request.steps.find((s) => s.id === "child-save-moved").restart = true;
+}), "step child-save-moved: no restart after an access change");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

@@ -62,7 +62,22 @@ let failed = 0;
 let cases = 0;
 // D151: the actors of the case being checked, so a step `as` another actor is modelled with that actor.
 let caseActors = {};
-const stepActor = (step, actor) => (step.as ? caseActors[step.as] ?? {} : actor);
+// D153: the running actor's access from a step `becomes` on, by step id (empty before the first one).
+let runAccess = new Map();
+const stepActor = (step, actor) => (step.as ? caseActors[step.as] ?? {} : runAccess.get(step.id) ?? actor);
+const accessChanged = (step) => !step.as && runAccess.has(step.id);
+const accessByStep = (request, actor) => {
+  const out = new Map();
+  let current;
+  for (const step of request.steps) {
+    if (step.becomes && !step.as) {
+      const target = caseActors[step.becomes] ?? {};
+      current = { ...actor, roles: target.roles ?? [], abilities: target.abilities ?? [], attributes: target.attributes ?? {} };
+    }
+    if (current && !step.as) out.set(step.id, current);
+  }
+  return out;
+};
 // A value issued to another actor (`as`) carries that actor's name instead of a login-session number.
 const sessionOf = (step, session) => (step.as ? `as:${step.as}` : session);
 const otherActor = (issuedSession) => typeof issuedSession === "string";
@@ -727,7 +742,18 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
         }
       }
     }
-    lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, (conditions) => scopedRows(db, input, actor, conditions));
+    const changes = lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, (conditions, who) => scopedRows(db, input, who, conditions));
+    if (manifest?.id === "access/dashboard-widgets") {
+      // D153: every actor loses a lazy widget it got figures of; every lazy widget answers other figures from a new scope to an actor without the bypass.
+      if (!changes.has("403-revoked")) fail(where, `after an access change a lazy widget ${actorName} got figures of answers 403 once its see is gone (D110 item 3, D153)`);
+      const caseSeen = lazySeen.get(dir) ?? new Set();
+      lazySeen.set(dir, caseSeen);
+      const bypass = input.scope?.bypass && (actor.abilities ?? []).includes(input.scope.bypass);
+      for (const tag of changes) if (!bypass || !tag.startsWith("rescoped:")) caseSeen.add(tag);
+      const lazy = dashboard.widgets.filter((w) => (w.type === "stat" && w.url) || w.type === "chart").map((w) => w.id);
+      const flat = lazy.filter((id) => !caseSeen.has(`rescoped:${id}`));
+      if (actorName === manifest.actors.at(-1) && flat.length > 0) fail(where, `after an access change each lazy widget answers other figures from the new scope to an actor without the scope bypass; not shown for ${JSON.stringify(flat)} (D110 item 3, D153)`);
+    }
   } catch (error) {
     fail(where, `cannot evaluate stats: ${error.message}`);
   } finally {
@@ -761,20 +787,21 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
 /**
  * D56, D78, D110 (XIT-251 b): lazy stats and charts. The page carries the widget without figures;
  * every JSON GET of its URL (a repeated load stands for a refresh) answers figures inside the
- * actor's scope, 403 to an actor without `see` and 400 without X-Xitekit. A re-check after the
- * actor loses access between loads is not modelled (no state change between steps).
+ * actor's scope, 403 to an actor without `see` and 400 without X-Xitekit. After a `becomes` step
+ * every load answers the access the actor has then (D153).
  */
 function lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, rowsIn) {
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const received = new Map(schema.widgets.map((w) => [w.id, w]));
   const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
+  const changes = new Set();
   for (const widget of dashboard.widgets.filter((w) => (w.type === "stat" && w.url) || w.type === "chart")) {
     if (widget.value && widget.value.fn !== "count") fail(where, `widget ${widget.id}: the lazy oracle models count stats only`);
     for (const name of [widget.groupBy?.column, ...(widget.value?.where ?? []).map((c) => c.column)].filter(Boolean)) {
       const column = columns.get(name);
       if (column?.see || column?.sensitive) fail(where, `widget ${widget.id}: figures over ${name}, a column hidden or masked for some actors, are not modelled; D78 item 8 makes such a widget absent`);
     }
-    const visible = !widget.see || (actor.abilities ?? []).includes(widget.see);
+    const visibleTo = (who) => !widget.see || (who.abilities ?? []).includes(widget.see);
     const sent = received.get(widget.id);
     if (sent) {
       const want = widget.type === "stat"
@@ -782,36 +809,47 @@ function lintLazyFigures(where, input, dashboard, request, actorName, actor, sch
         : { chart: widget.chart, id: widget.id, title: widget.title, type: "chart", url: widget.url, ...(widget.span ? { span: widget.span } : {}), ...(widget.refreshMs ? { refreshMs: widget.refreshMs } : {}) };
       if (canonical(sent) !== canonical(want)) fail(where, `widget ${widget.id}: the page sends ${JSON.stringify(want)}, no figures (D56, D78)`);
     }
-    const figures = () => {
-      if (widget.type === "stat") return { value: rowsIn(widget.value.where).length };
-      const values = widget.groupBy.values.map((v) => rowsIn([{ column: widget.groupBy.column, in: [v] }]).length);
+    const figures = (who) => {
+      if (widget.type === "stat") return { value: rowsIn(widget.value.where, who).length };
+      const values = widget.groupBy.values.map((v) => rowsIn([{ column: widget.groupBy.column, in: [v] }], who).length);
       return { labels: widget.groupBy.values, series: [{ key: widget.series.key, label: widget.series.label, values }] };
     };
     const schemaRef = widget.type === "stat" ? "dashboard.schema.json#/$defs/statWidgetResponse" : "dashboard.schema.json#/$defs/chartWidgetResponse";
     let loads = 0;
     let bare = false;
+    // D153: what this actor last got before each access change, so a later load shows the re-check.
+    let before;
+    let changedFrom;
     for (const step of request.steps) {
+      if (step.becomes) changedFrom = before;
       if (step.method !== "GET" || pathOf(step.url) !== widget.url) continue;
       const answer = answers.get(step.id);
       if (!answer) continue;
+      const me = stepActor(step, actor);
+      const visible = visibleTo(me);
       if (step.url.includes("?")) fail(where, `step ${step.id}: a lazy widget load carries no query (D56)`);
       if (!sendsXitekit(step)) {
         bare = true;
         if (answer.status !== 400) fail(where, `step ${step.id}: widget ${widget.id} without X-Xitekit answers 400 first, is ${answer.status} (D24)`);
         continue;
       }
-      loads += 1;
+      // A refresh is pinned under one access; loads after a change are the D153 re-check.
+      if (!accessChanged(step)) loads += 1;
+      const now = visible ? canonical(figures(me)) : "403";
+      if (accessChanged(step) && changedFrom !== undefined && now !== changedFrom) changes.add(now === "403" ? "403-revoked" : changedFrom === "403" ? "granted" : `rescoped:${widget.id}`);
+      before = now;
       if (!visible) {
-        if (answer.status !== 403 || answer.body !== undefined) fail(where, `step ${step.id}: widget ${widget.id} answers a bare 403 to ${actorName}, who lacks ${widget.see}, on every request (D78 item 8)`);
+        if (answer.status !== 403 || answer.body !== undefined) fail(where, `step ${step.id}: widget ${widget.id} answers a bare 403 to ${actorName}, who lacks ${widget.see}${accessChanged(step) ? " since the access change" : ""}, on every request (D78 item 8, D153)`);
         continue;
       }
-      const want = figures();
-      if (answer.status !== 200 || answer.schema !== schemaRef || answer.ignore !== undefined || canonical(answer.body) !== canonical(want)) fail(where, `step ${step.id}: widget ${widget.id} answers 200 ${JSON.stringify(want)} inside ${actorName}'s scope on every load (D78 item 8, D110 item 3)`);
+      const want = figures(me);
+      if (answer.status !== 200 || answer.schema !== schemaRef || answer.ignore !== undefined || canonical(answer.body) !== canonical(want)) fail(where, `step ${step.id}: widget ${widget.id} answers 200 ${JSON.stringify(want)} inside ${actorName}'s ${accessChanged(step) ? "current " : ""}scope on every load (D78 item 8, D110 item 3, D153)`);
     }
     if (widget.refreshMs && loads < 2) fail(where, `widget ${widget.id}: a refreshing widget is loaded at least twice (first load and a refresh) by ${actorName} (D78 item 7, D110)`);
     if (loads === 0) fail(where, `widget ${widget.id}: a JSON GET of its URL pins the figures or the 403 for ${actorName}`);
     if (!bare) fail(where, `widget ${widget.id}: a GET without X-Xitekit pins the 400 (D24)`);
   }
+  return changes;
 }
 
 /** Header value of a request step, by case-insensitive name. */
@@ -1266,6 +1304,7 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
 }
 
 const signedSeen = new Map();
+const lazySeen = new Map();
 const SIGNED_ALTERED = ["values", "truncate", "append", "repeat"];
 /**
  * D134: with `media.signed` the form load lists the record's media in `media.field` `existing`,
@@ -1321,6 +1360,8 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   const rows = db.prepare(`SELECT * FROM "${media.table}" ORDER BY id`).all();
   const refusedPeer = peerOwnTracker();
   const issued = new Map();
+  const served = new Set();
+  const revokedUrls = new Set();
   const seen = new Set();
   let session = 0;
   request.steps.forEach((step, index) => {
@@ -1363,8 +1404,12 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     const grant = issued.get(whole[1]);
     const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
     const refused = (cause) => expect(answer.status === 404 && bare && noStore(answer), `a bare 404 with Cache-Control: no-store (${cause})`, `404-${cause}`);
-    if (!grant) return refused("unissued");
+    if (!grant) {
+      if (accessChanged(step) && [...issued.values()].some((g) => !otherActor(g.session))) fail(where, `step ${step.id}: after an access change ${actorName}, who was issued URLs, presents one of them, so the change is the only cause (D153)`);
+      return refused("unissued");
+    }
     const binding = bindingCause(grant.session, step, session);
+    if (accessChanged(step) && (binding || times[index] >= grant.time + ttl || step.tamper || step.queryFrom || step.anonymous)) fail(where, `step ${step.id}: after an access change a URL is sent live, unaltered and in its own login session, so the change is the only cause (D153)`);
     if (step.as && (binding || step.tamper || step.queryFrom || step.anonymous || times[index] >= grant.time + ttl)) fail(where, `step ${step.id}: a step as another actor uses only that actor's own live URL, unaltered (D151)`);
     if (binding === "peer") {
       const owner = grant.row ? db.prepare(`SELECT * FROM "${input.resource.table}" WHERE "${input.resource.key}" = ?`).get(grant.row[media.foreignKey]) : undefined;
@@ -1394,9 +1439,22 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       if (times[index] < grant.time + ttl + 60 && !step.as) seen.add("expired-near");
       return refused("expired");
     }
+    if (accessChanged(step)) {
+      // D153: the media endpoint re-checks see and the record's scope for the access the actor has now.
+      if (!served.has(whole[1])) fail(where, `step ${step.id}: a URL sent after an access change must have been served to ${actorName}, unaltered, before the change (D153)`);
+      const reach = recordOf(db, input, me, grant.row[media.foreignKey]).inScope;
+      if (!sees && !reach) fail(where, `step ${step.id}: after an access change the actor lacks the media's see and the record's scope at once; each cause alone (D153)`);
+      if (!sees || !reach) revokedUrls.add(whole[1]);
+      if (!sees) return refused("revoked-see");
+      if (!reach) return refused("revoked-scope");
+      // D153: the profile differs from the running actor's own access, so the adapter really wrote a change.
+      if (canonical([me.roles, me.abilities, me.attributes]) === canonical([actor.roles, actor.abilities, actor.attributes])) fail(where, `step ${step.id}: a profile served after an access change differs from ${actorName}'s own roles, abilities or attributes (D153)`);
+      seen.add(revokedUrls.has(whole[1]) ? "200-restored" : "200-after-change");
+    }
     if (times[index] >= grant.time + ttl - 60 && !step.as) seen.add("late");
     if (grant.time > times[0] && !step.as) seen.add("issued-later");
     const row = grant.row;
+    served.add(whole[1]);
     const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     const inline = INLINE_MEDIA.has(row.mime);
     const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
@@ -1416,7 +1474,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   });
   db.close();
   if (refusedPeer.ok()) seen.add("peer-own");
-  const need = [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own"] : [])] : ["no-url", "404-unissued"])];
+  const need = [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored"] : [])] : ["no-url", "404-unissued"])];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after ttlMinutes, count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();
@@ -1460,8 +1518,9 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const db = new DatabaseSync(":memory:");
   db.exec(readText(join(dir, "seed.sql")));
   const nextKey = (db.prepare(`SELECT MAX(id) AS id FROM "${child.table}"`).get().id ?? 0) + 1;
-  db.close();
   const issued = new Map();
+  const served = new Set();
+  const revokedHandles = new Set();
   const seen = new Set();
   const refusedPeer = peerOwnTracker();
   let session = 0;
@@ -1488,7 +1547,8 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       const captures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === pointer);
       if (offered) {
         expect(ref?.form === child.form && typeof ref.parent === "string" && (answer.ignore ?? []).includes(pointer) && captures.length === 1, `a create ref to ${child.form} with its parent handle ignored and captured from ${pointer}`, "ref");
-        for (const [name] of captures) issued.set(name, sessionOf(step, session));
+        const key = query.get("key");
+        for (const [name] of captures) issued.set(name, { session: sessionOf(step, session), key });
       } else {
         expect(ref === undefined || ref === null, `no create ref (the actor may not write ${field.name} or open ${child.form})`, "no-ref");
       }
@@ -1513,15 +1573,29 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(handle);
     const keyed = query.has("key");
     const sent = whole && !issued.has(whole[1]) ? request.vars?.[whole[1]] ?? "" : handle;
-    const binding = whole && issued.has(whole[1]) ? bindingCause(issued.get(whole[1]), step, session) : undefined;
-    const cause = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : binding ?? (keyed ? "key" : undefined);
+    const binding = whole && issued.has(whole[1]) ? bindingCause(issued.get(whole[1]).session, step, session) : undefined;
+    const early = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : binding ?? (keyed ? "key" : undefined);
+    // D73 item 7, D153: the parent record is reached again with the access the actor has now.
+    const parentKey = whole && issued.get(whole[1])?.key;
+    const ownIssued = () => [...issued.values()].some((h) => !otherActor(h.session));
+    if (accessChanged(step) && !early && (parentKey === null || parentKey === undefined)) fail(where, `step ${step.id}: after an access change only a handle of a keyed parent load is modelled (D153)`);
+    // D73 item 5: the parent form's own abilities are asked again too.
+    const formLost = !(has(form.save) && has(field.see) && has(field.update));
+    const scopeLost = Boolean(parentKey) && !recordOf(db, input, me, parentKey).inScope;
+    if (accessChanged(step) && early && early !== "forged" && early !== "malformed") fail(where, `step ${step.id}: after an access change a handle is sent live, without key and in its own login session, so the change is the only cause (D153)`);
+    if (accessChanged(step) && ownIssued() && (early === "forged" || early === "malformed")) fail(where, `step ${step.id}: after an access change ${actorName}, who was issued handles, presents one of them, so the change is the only cause (D153)`);
+    if (!early && accessChanged(step) && formLost && scopeLost) fail(where, `step ${step.id}: after an access change the actor lost the parent form's abilities and the record's scope at once; each cause alone (D153)`);
+    const revoked = !early && accessChanged(step) ? (scopeLost ? "revoked-scope" : formLost ? "revoked-form" : undefined) : undefined;
+    if (accessChanged(step) && !early && !served.has(whole[1])) fail(where, `step ${step.id}: a handle sent after an access change must have loaded the child for ${actorName} before the change (D153)`);
+    const cause = early ?? revoked;
+    if (revoked) revokedHandles.add(whole[1]);
     if (binding === "peer" && keyed) fail(where, `step ${step.id}: another actor's handle is presented without key, so the actor is the only cause (D151)`);
     if (step.as && cause && cause !== "peer") fail(where, `step ${step.id}: a step as another actor uses only that actor's own live handle (D151)`);
     if (step.as && !cause) refusedPeer.own(whole[1]);
     if (cause === "peer" && !step.as) refusedPeer.refuse(whole[1]);
     if (step.method === "POST") {
       if (cause) {
-        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle, D73 item 7)`, cause === "peer" ? "422-save-peer" : "422-save");
+        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle, D73 item 7)`, cause === "peer" || cause?.startsWith("revoked") ? `422-save-${cause}` : "422-save");
         continue;
       }
       const want = { model: { key: nextKey + [...seen].filter((t) => t === "200-save").length, label: step.body?.values?.[child.label] }, status: "created" };
@@ -1532,19 +1606,25 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       expect(answer.status === 404 && bare && noStore, `a bare 404 with no-store (a ${cause} handle: one answer for every cause, D73 item 7)`, `404-${cause}`);
       continue;
     }
+    served.add(whole[1]);
+    if (accessChanged(step) && !step.as) {
+      if (canonical([me.roles, me.abilities, me.attributes]) === canonical([actor.roles, actor.abilities, actor.attributes])) fail(where, `step ${step.id}: a profile served after an access change differs from ${actorName}'s own roles, abilities or attributes (D153)`);
+      seen.add(revokedHandles.has(whole[1]) ? "200-restored" : "200-after-change");
+    }
     expect(answer.status === 200 && answer.schema === "form.schema.json" && noStore, "200 with the child form and no-store (D73 item 5)", "200-load");
   }
   if (refusedPeer.ok()) seen.add("peer-own");
   const need = ["400", "404-other-form", ...(offered ? ["ref"] : ["no-ref"])];
   if (!has(child.ability)) need.push("403");
-  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(manifest?.id === "access/child-handle" ? ["404-peer", "422-save-peer", "peer-own"] : []));
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(manifest?.id === "access/child-handle" ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored"] : []));
   else need.push("404-forged", "422-save");
   const rows = protocol.effects?.db?.[child.table];
   const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);
   const wantRows = saves.map((s, i) => ({ id: nextKey + i, [child.label]: s.body?.values?.[child.label] }));
   if (canonical(rows ?? []) !== canonical(wantRows)) fail(where, `effects.db.${child.table} for ${actorName} lists exactly the rows the child saves created, ${JSON.stringify(wantRows)} (D131)`);
+  db.close();
   const missing = need.filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the child case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D131)`);
+  if (missing.length > 0) fail(where, `the child case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D131, D153)`);
   const caseSeen = childSeen.get(dir) ?? new Set();
   childSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
@@ -2527,6 +2607,9 @@ function lintSearchEngine(where, dir, input, request, actorName, actor, protocol
   const engineSteps = (request.steps ?? []).filter((step) => step.method === "GET" && urls.includes(step.url.split("?")[0]) && new URLSearchParams(step.url.split("?")[1] ?? "").has("search"));
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const indexWords = [...new Set([...docs.values()].flatMap((doc) => indexed.flatMap((name) => words(doc[name]))))];
+  let leftScope = false;
+  let staleCurrent = false;
+  const termsBefore = new Set();
   for (const step of engineSteps) {
     const params = new URLSearchParams(step.url.split("?")[1]);
     const names = [...params.keys()];
@@ -2540,7 +2623,12 @@ function lintSearchEngine(where, dir, input, request, actorName, actor, protocol
     if (near) fail(where, `step ${step.id}: term ${term} is within 2 edits of the indexed word ${near}, so a typo-tolerant engine may find more rows (D140)`);
     const answer = answers.get(step.id);
     const body = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
-    const { keys } = evaluate(actor, term);
+    const { keys } = evaluate(stepActor(step, actor), term);
+    // D153: a row the actor's earlier access found is not found once the actor has left its scope.
+    if (!accessChanged(step)) termsBefore.add(term);
+    else if (termsBefore.has(term) && evaluate(actor, term).keys.some((k) => !keys.includes(k))) leftScope = true;
+    // D124 item 3: a stale document that matches the new scope's engine filter but whose row the current scope excludes.
+    if (accessChanged(step) && evaluate(stepActor(step, actor), term).kinds.has("stale-scope")) staleCurrent = true;
     if (answer?.status !== 200 || !body?.rows) {
       fail(where, `step ${step.id}: an engine search answers 200 with rows for ${actorName} (D140)`);
       continue;
@@ -2551,6 +2639,8 @@ function lintSearchEngine(where, dir, input, request, actorName, actor, protocol
     }
     if (body.meta?.search?.term !== params.get("search").trim()) fail(where, `step ${step.id}: meta.search.term must be the trimmed term`);
   }
+  if (manifest?.id === "access/search-engine-scope" && !leftScope) fail(where, `after an access change an engine search of ${actorName} no longer finds a row its earlier access found with the same term (re-checked by SQL with the current scope, D124 item 3, D153)`);
+  if (manifest?.id === "access/search-engine-scope" && !staleCurrent) fail(where, `after an access change an engine search of ${actorName} meets a stale document inside the new scope whose row the current scope excludes, so only the SQL re-check with the current scope drops it (D124 item 3, D153)`);
   // Values only a stale index holds must never reach anyone (D124 item 3).
   const declared = new Set((manifest.leaks ?? []).filter((l) => !l.actors || l.actors.includes(actorName)).filter((l) => !l.steps).flatMap((l) => l.values ?? []));
   for (const stale of input.engine?.stale ?? []) {
@@ -4687,6 +4777,41 @@ function lintPeers(where, manifest, request, actors, perActor, input) {
   }
 }
 
+// D153: the cases whose oracle models a change of the running actor's access, and the steps it models after one.
+const BECOMES_CASES = {
+  "access/dashboard-widgets": (step, input) => step.method === "GET" && (input.dashboard?.widgets ?? []).some((w) => ((w.type === "stat" && w.url) || w.type === "chart") && pathOf(step.url) === w.url),
+  "access/signed-media": (step) => step.method === "GET" && /^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url),
+  "access/signed-media-redirect": (step) => step.method === "GET" && /^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url),
+  "access/search-engine-scope": (step, input) => step.method === "GET" && [input.table?.url, input.table?.endpoint].filter(Boolean).includes(pathOf(step.url)) && new URLSearchParams(step.url.split("?")[1] ?? "").has("search"),
+  "access/child-handle": (step, input) => headerOf(step, "X-Xitekit-Parent") !== undefined && pathOf(step.url) === (input.form?.fields ?? []).find((f) => f.child)?.child.endpoint,
+};
+function lintBecomes(where, manifest, request, actors, input) {
+  const first = request.steps.findIndex((s) => s.becomes);
+  if (first === -1) return;
+  if (manifest.subject === "auth") fail(where, "becomes is not in sign-in cases (D153)");
+  const modelled = Object.hasOwn(BECOMES_CASES, manifest.id) ? BECOMES_CASES[manifest.id] : undefined;
+  // Elsewhere the oracle reads the running actor's access once, so a step after a change would be checked against the old access.
+  if (!modelled) {
+    fail(where, `becomes is only in the cases that model it: ${Object.keys(BECOMES_CASES).join(", ")} (D153)`);
+    return;
+  }
+  const peers = new Set(request.steps.filter((s) => s.as).map((s) => s.as));
+  for (const step of request.steps.filter((s) => s.becomes)) {
+    if (step.as) fail(where, `step ${step.id}: a step as another actor does not change the running actor's access (D153)`);
+    if (!actors[step.becomes]) fail(where, `step ${step.id}: becomes ${step.becomes} is not defined in actor.json (D153)`);
+    if (manifest.actors.includes(step.becomes) || peers.has(step.becomes)) fail(where, `step ${step.id}: becomes ${step.becomes} names an actor the case runs or sends steps as; the access it lends is a profile of its own (D153)`);
+    if (manifest.id === "access/search-engine-scope" && step !== request.steps[first]) fail(where, `step ${step.id}: the engine oracle compares with the actor's own access, so ${manifest.id} changes the access once (D153)`);
+    const modifiers = ["restart", "at", "jarFrom", "tamper", "queryFrom", "anonymous", "factor", "sameAs"].filter((k) => step[k] !== undefined);
+    if (modifiers.length > 0) fail(where, `step ${step.id}: a step that changes the access carries no ${modifiers.join(", ")}, so the change is the only cause (D153)`);
+  }
+  for (const step of request.steps.slice(first)) {
+    if (step.as) fail(where, `step ${step.id}: no step as another actor after an access change (D153)`);
+    else if (!modelled(step, input)) fail(where, `step ${step.id}: after an access change ${manifest.id} models only the re-checked calls, not this one (D153)`);
+    const modifiers = ["restart", "at", "jarFrom"].filter((k) => step[k] !== undefined);
+    if (modifiers.length > 0) fail(where, `step ${step.id}: no ${modifiers.join(", ")} after an access change, so a refusal has one cause (D153)`);
+  }
+}
+
 function checkSeed(where, path) {
   const db = new DatabaseSync(":memory:");
   try {
@@ -4746,6 +4871,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   }
   const actors = load(join(dir, "actor.json")) ?? {};
   caseActors = actors;
+  runAccess = new Map();
   const minDigits = Math.max(MIN_LEAK_DIGITS, maxKeep(load(join(dir, "input.json")) ?? {}) + 1);
   const request = load(join(dir, "request.json")) ?? { steps: [] };
   const requestIds = request.steps.map((s) => s.id);
@@ -4805,7 +4931,10 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   }
   lintPeers(where, manifest, request, actors, perActor, load(join(dir, "input.json")) ?? {});
 
+  lintBecomes(where, manifest, request, actors, load(join(dir, "input.json")) ?? {});
+
   for (const [actor, { protocol, files }] of perActor) {
+    runAccess = accessByStep(request, actors[actor] ?? {});
     const schemaFile = `expected.${actor}.schema.json`;
     const schema = files.get(schemaFile);
     const rowsFiles = [...files].filter(([name]) => name.endsWith(".rows.json"));

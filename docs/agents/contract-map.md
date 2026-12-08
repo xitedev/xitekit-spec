@@ -44,7 +44,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D70 | The record of a live validation | `schema/form.schema.json` | `fixtures/access/validate-scope` | – |
 | D71 | Translatable values of every field type | `schema/field.schema.json` | – | – |
 | D72 | Widget state in the page URL | `schema/case.schema.json`, `schema/dashboard.schema.json`, `schema/detail.schema.json`, `schema/table.schema.json` | `fixtures/widget-query/namespace/case.json` | 2 |
-| D73 | Child forms, the `parent` handle and the unsaved-changes guard | `schema/case-input.schema.json`, `schema/common.schema.json`, `schema/form.schema.json` | `fixtures/access/child-handle` | – |
+| D73 | Child forms, the `parent` handle and the unsaved-changes guard | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/common.schema.json`, `schema/form.schema.json` | `fixtures/access/child-handle` | – |
 | D74 | Security model chapter, a secret shown once, serialized widget queries | `schema/auth.schema.json`, `schema/case.schema.json`, `schema/filter.schema.json`, `schema/form.schema.json` | – | 1 |
 | D75 | Menu badge counts through the notifications poll | `schema/case-input.schema.json`, `schema/notifications.schema.json` | – | – |
 | D76 | TOTP two-factor: the sign-in challenge, recovery codes and the profile settings | `schema/auth.schema.json`, `schema/case-actors.schema.json`, `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json`, `schema/form.schema.json` | – | 39 |
@@ -81,7 +81,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D107 | Enumeration-safe registration: a sign-up never signs in (open question 32) | `schema/case-input.schema.json`, `schema/case-request.schema.json` | `fixtures/access/account-enumeration` | – |
 | D108 | Chart value axis: a fitted baseline for lines and scatter, tick precision | `schema/dashboard.schema.json` | – | 9 |
 | D109 | Phone as the account identifier: sign-up, sign-in by one-time code, reset (XIT-210, part 1) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/field.schema.json`, `schema/form.schema.json` | `fixtures/access/phone-enumeration` | 12 |
-| D110 | Live refresh of lazy stats (open question 5) | `schema/case-input.schema.json`, `schema/dashboard.schema.json` | – | 6 |
+| D110 | Live refresh of lazy stats (open question 5) | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/dashboard.schema.json` | – | 6 |
 | D111 | Phone accounts as a required access case (XIT-210, part 2) | `schema/case-actors.schema.json`, `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/phone-enumeration` | – |
 | D112 | The breaking batch before 1.0 (XIT-216) | `schema/field.schema.json` | – | 8 |
 | D113 | `full` and `partial` masks (XIT-217, open question 4) | `schema/case.schema.json`, `schema/common.schema.json` | `fixtures/mask/apply/case.json` | 8 |
@@ -95,7 +95,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D121 | Field groups and nested-field rules (XIT-254) | `schema/case-input.schema.json`, `schema/command.schema.json`, `schema/field.schema.json` | – | 4 |
 | D122 | Repeater (XIT-254) | `schema/case-input.schema.json`, `schema/command.schema.json`, `schema/field.schema.json` | – | 2 |
 | D123 | Wizard forms (XIT-254) | `schema/form.schema.json` | `fixtures/access/form-nested-scope` | 2 |
-| D124 | External search engines (XIT-255) | `schema/case-input.schema.json`, `schema/case.schema.json`, `schema/search.schema.json` | `fixtures/access/search-engine-scope` | – |
+| D124 | External search engines (XIT-255) | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json`, `schema/search.schema.json` | `fixtures/access/search-engine-scope` | – |
 | D125 | Document head metadata (XIT-227) | `schema/case.schema.json`, `schema/shared-props.schema.json` | `fixtures/head/title/case.json` | 11 |
 | D126 | Case DSL for the security cases (XIT-250) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | – | 5 |
 | D127 | Error page props (XIT-266) | `schema/page.schema.json` | – | – |
@@ -124,3 +124,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D150 | Options dependency values as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/options-scope` | – |
 | D151 | Values obtained by another actor in the access cases (XIT-313, SEC-5) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | `fixtures/access/action-per-row-policy`, `fixtures/access/child-handle`, `fixtures/access/detail-activity`, `fixtures/access/palette-scope`, `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media`, `fixtures/access/upload-token` | 32 |
 | D152 | Engine-backed options as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/search-engine-scope` | 14 |
+| D153 | A change of the running actor's access in the access cases (XIT-313, SEC-5) | `schema/case-request.schema.json` | `fixtures/access/child-handle`, `fixtures/access/dashboard-widgets`, `fixtures/access/search-engine-scope`, `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 41 |
