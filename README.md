@@ -33,6 +33,7 @@ Related repositories:
 - `docs/ci.md` — the local `check:all` run and the manual CI workflow
 - `docs/proposals/` — drafts that are not part of the contract
 - `scripts/` — the checks below; `tests/` — inputs those checks must accept or reject
+- `AGENTS.md`, `llms.txt`, `docs/agents/` — instructions, an index and how-tos for coding agents (`npm run check:agents` keeps them current)
 - `SECURITY.md`, `CONTRIBUTING.md` — vulnerability reports and contribution rules
 - `SPEC_VERSION` — current contract version
 - `CHANGELOG.md`
@@ -61,6 +62,7 @@ npm run check
 | `check:licenses` | dependency licences in `package-lock.json` are on the allowlist |
 | `check:scrub` | no private names in the tree (`scripts/check-scrub.sh`) |
 | `check:links` | relative Markdown links and backticked repository paths in the top-level Markdown files and all Markdown under `docs/` exist (`scripts/check-links.mjs`) |
+| `check:agents` | `docs/agents/contract-map.md` matches `npm run gen:agents`, every decision from D35 has a row, and the paths named in `AGENTS.md` and `llms.txt` exist (`scripts/gen-agents.mjs`) |
 | `check:all` | everything above with `XK_STRICT_DATA=1`, plus the `LICENSE` checksum and gitleaks when installed: the local mirror of CI (`docs/ci.md`; CI runs only when started by hand) |
 
 `npm run gen:types` regenerates `types/`; `npm run fix:canonical` rewrites fixtures into canonical form.

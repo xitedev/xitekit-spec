@@ -1,0 +1,36 @@
+# xitekit-spec
+
+> Language-neutral contract of xitekit, a toolkit for server-driven admin and client-cabinet UIs (tables, forms, dashboards, detail pages, auth). It holds JSON Schemas, conformance fixtures and access cases, shared dictionaries, and the decisions behind them. There is no runtime code. Status: alpha, pre-1.0.
+
+## Start here
+
+- [AGENTS.md](AGENTS.md): repository map, commands, rules and traps for coding agents
+- [README.md](README.md): overview, layout and checks
+- [docs/agents/contract-map.md](docs/agents/contract-map.md): decision → schemas → fixtures → gates
+- [docs/agents/commands.md](docs/agents/commands.md): every check and what its failures mean
+- [docs/agents/security-checklist.md](docs/agents/security-checklist.md): what to verify before every commit
+
+## Contract
+
+- [docs/decisions.md](docs/decisions.md): numbered decisions (D14+) and the open questions
+- [docs/security.md](docs/security.md): the security model, machine-checked and review-only items
+- [docs/fixtures.md](docs/fixtures.md): fixture layout and the case DSL
+- [docs/dashboard.md](docs/dashboard.md): the Xitekit page, dashboards, widgets, auth layout
+- [docs/detail.md](docs/detail.md): detail pages and blocks
+- [docs/columns.md](docs/columns.md): column primitives
+- [docs/versioning.md](docs/versioning.md): semver rules
+- [docs/canonical-json.md](docs/canonical-json.md): byte-stable JSON for fixtures
+- [schema/](schema/): JSON Schema 2020-12 files
+- [types/index.d.ts](types/index.d.ts): generated TypeScript types
+
+## How-to
+
+- [docs/agents/howto-add-field.md](docs/agents/howto-add-field.md): add a form field type
+- [docs/agents/howto-add-filter.md](docs/agents/howto-add-filter.md): add a table filter type
+- [docs/agents/howto-add-widget.md](docs/agents/howto-add-widget.md): add a dashboard widget type
+
+## Plans
+
+- [docs/backlog.md](docs/backlog.md): planned work as task briefs
+- [docs/v1-readiness.md](docs/v1-readiness.md): what 1.0 still needs
+- [CHANGELOG.md](CHANGELOG.md): release notes

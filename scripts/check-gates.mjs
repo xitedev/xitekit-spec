@@ -12,6 +12,7 @@ const GATES = {
   canonical: "scripts/check-canonical.mjs",
   cases: "scripts/check-cases.mjs",
   vectors: "scripts/check-vectors.mjs",
+  agents: ["scripts/gen-agents.mjs", "--check"],
 };
 
 const work = mkdtempSync(join(tmpdir(), "xitekit-gates-"));
@@ -31,6 +32,7 @@ symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
 const at = (path) => join(work, path);
 const readJson = (path) => JSON.parse(readFileSync(at(path), "utf8"));
 const writeJson = (path, value) => writeFileSync(at(path), `${JSON.stringify(value, null, 2)}\n`);
+const editText = (path, edit) => writeFileSync(at(path), edit(readFileSync(at(path), "utf8")));
 const editJson = (path, edit) => {
   const value = readJson(path);
   edit(value);
@@ -45,7 +47,7 @@ function restore(paths) {
 }
 
 function runGate(gate, env = {}) {
-  const result = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", GATES[gate]], {
+  const result = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", ...[GATES[gate]].flat()], {
     cwd: work,
     encoding: "utf8",
     env: { ...process.env, XK_STRICT_DATA: "", ...env },
@@ -1326,6 +1328,11 @@ mustFail("D138: the device cookie counted as the session cookie", "vectors", ["f
 mustFail("D138: two-factor-remember-device directory deleted", "cases", ["fixtures/access/two-factor-remember-device"], () => {
   rmSync(at("fixtures/access/two-factor-remember-device"), { recursive: true });
 }, "required access case is missing");
+// P5.1: agent docs stay current (check:agents).
+mustFail("agents: a new decision without a regenerated map", "agents", ["docs/decisions.md"], () => editText("docs/decisions.md", (t) => t.replace("## Still open\n", "### D999. A decision nobody mapped\n\nText.\n\n## Still open\n")), "contract-map.md is stale");
+mustFail("agents: the map edited by hand", "agents", ["docs/agents/contract-map.md"], () => editText("docs/agents/contract-map.md", (t) => t.replace("| D35 |", "| D35 (edited) |")), "contract-map.md is stale");
+mustFail("agents: AGENTS.md names a missing path", "agents", ["AGENTS.md"], () => editText("AGENTS.md", (t) => `${t}\nSee \`docs/agents/missing.md\`.\n`), "which does not exist");
+mustFail("agents: llms.txt links a missing file", "agents", ["llms.txt"], () => editText("llms.txt", (t) => `${t}- [gone](docs/gone.md): removed\n`), "llms.txt links docs/gone.md");
 // XIT-253 part 3: session cookies, history clearing, secret answers (D135).
 const TFC = "fixtures/access/two-factor-challenge/";
 mustFail("D135: a sign-in without the session cookie pinned", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {

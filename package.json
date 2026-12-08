@@ -19,8 +19,10 @@
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:scrub": "sh scripts/check-scrub.sh",
     "check:links": "node scripts/check-links.mjs",
+    "check:agents": "node scripts/gen-agents.mjs --check",
     "check:all": "sh scripts/check-all.sh",
     "gen:types": "node scripts/gen-types.mjs",
+    "gen:agents": "node scripts/gen-agents.mjs",
     "fix:canonical": "node scripts/check-canonical.mjs --write"
   },
   "engines": {
