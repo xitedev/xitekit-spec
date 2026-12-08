@@ -476,7 +476,7 @@ psGate("forged cursor answers results", "admin", "forged-cursor", (st) => { st.b
 psGate("forged cursor refused with 422", "admin", "forged-cursor", { status: 422, schema: "validation-error.schema.json", body: { errors: { cursor: ["Invalid cursor."] } }, headers: undefined }, PS_ANSWER);
 psGate("readonly searches", "readonly", "alpha", { status: 200, schema: "shared-props.schema.json#/$defs/paletteResponse", body: { modules: [] }, headers: { "Cache-Control": "no-store" } }, "must answer 403 without a body (no palette.use)");
 psGate("no no-store", "manager", "alpha", (st) => { delete st.headers; }, "expects Cache-Control: no-store");
-psGate("ignore on a palette step", "manager", "alpha", { ignore: ["/modules"] }, "a palette step compares the whole answer, no ignore");
+psGate("ignore on a palette step", "manager", "alpha", { ignore: ["/modules"] }, "a palette step compares the whole answer and ignores only the opaque cursors");
 mustFail("palette-scope: out-of-scope title not a declared leak", "cases", [`${PS}/case.json`],
   () => editJson(`${PS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Gamma Tool"); }), "Gamma Tool matches the term but is not reachable for manager");
 mustFail("palette-scope: hidden module not a declared leak", "cases", [`${PS}/case.json`],
@@ -498,19 +498,19 @@ mustFail("palette-scope: a step outside the palette", "cases", PS_ALL, () => {
   for (const a of ["admin", "manager", "readonly"]) editJson(`${PS}/expected.${a}.protocol.json`, (p) => { p.steps.push({ id: "visit", status: 200 }); });
 }, "a palette case has only GET /_xk/palette steps");
 for (const [ids, outcome] of [
-  [["gamma", "partial"], "no outside-scope-match step for any actor"],
-  [["phone"], "no masked-match step for any actor"],
-  [["internal"], "no hidden-module-match step for any actor"],
+  [["gamma", "partial", "bolt", "pin", "seven"], "no outside-scope-match step for any actor"],
+  [["phone", "pin"], "no masked-match step for any actor"],
+  [["internal", "bolt"], "no hidden-module-match step for any actor"],
   [["nothing", "wildcard", "underscore", "gamma", "phone", "internal"], "no miss step for admin"],
   [["short", "blank", "trim-short"], "no short step for admin"],
   [["padded"], "no trimmed-hit step for manager"],
   [["tab"], "no trimmed-control-hit step for manager"],
   [["unicode-padded"], "no trimmed-unicode-hit step for manager"],
   [["trim-short"], "no trimmed-short step for admin"],
-  [["infix", "partial"], "no infix-hit step for manager"],
+  [["infix", "partial", "pin", "seven"], "no infix-hit step for manager"],
   [["wildcard"], "no wildcard-percent step for admin"],
   [["underscore"], "no wildcard-underscore step for manager"],
-  [["partial"], "no partial-hit step for any actor"],
+  [["partial", "bolt", "pin", "seven"], "no partial-hit step for any actor"],
   [["forged-cursor"], "no paging-forged step for manager"],
   [["module-only"], "no paging-module-only step for admin"],
   [["cursor-only"], "no paging-cursor-only step for manager"],
@@ -519,7 +519,7 @@ for (const [ids, outcome] of [
   [["long"], "no long step for manager"],
   [["control"], "no control step for manager"],
   [["no-term"], "no no-term step for manager"],
-  [["alpha", "gamma", "phone", "internal", "padded", "tab", "unicode-padded", "infix", "partial"], "no hit step for admin"],
+  [["alpha", "gamma", "phone", "internal", "padded", "tab", "unicode-padded", "infix", "partial", "bolt", "pin", "seven"], "no hit step for admin"],
 ]) mustFail(`palette-scope: ${outcome}`, "cases", PS_ALL, psDrop(...ids), outcome);
 mustFail("palette-scope: subject table", "cases", [`${PS}/case.json`], () => editJson(`${PS}/case.json`, (c) => { c.subject = "table"; }), "input.json palette belongs to subject \"palette\"");
 mustFail("palette-scope: the bypass moved to an actor who may not search", "cases", [`${PS}/actor.json`], () => editJson(`${PS}/actor.json`, (a) => { a.admin.abilities = a.admin.abilities.filter((x) => x !== "items.view_any"); a.readonly.abilities.push("items.view_any"); }), "no bypass-hit step for any actor");
@@ -536,6 +536,49 @@ mustFail("palette-scope: non-ASCII term", "cases", [`${PS}/request.json`], () =>
 mustFail("palette-scope directory deleted", "cases", [PS], () => {
   rmSync(at(PS), { recursive: true });
 }, "required access case is missing");
+// D148: real palette cursors: next page re-scoped, bound to module and q, end of list, ignored cursors.
+const PS_BOLT = (k, title) => ({ action: { url: `/items/${k}` }, id: String(k), subtitle: "draft", title });
+psGate("cursor page widened past the scope", "manager", "bolt-next", (st) => { st.body.modules[0].items = [PS_BOLT(9, "Bolt Nine"), PS_BOLT(10, "Bolt Ten")]; }, PS_ANSWER);
+psGate("cursor page repeats the first page", "admin", "bolt-next", (st) => { st.body.modules[0].items = [PS_BOLT(7, "Bolt Seven"), PS_BOLT(8, "Bolt Eight")]; }, PS_ANSWER);
+psGate("cursor for another q answers results", "manager", "bolt-other-q", (st) => { st.body.modules = [{ id: "items", items: [PS_BOLT(11, "Bolt Eleven")], title: "Items" }]; }, PS_ANSWER);
+psGate("cursor for another module answers results", "admin", "bolt-other-module", (st) => { st.body.modules = [{ id: "internal-codes", items: [{ action: { url: "/items/9/internal" }, id: "9", title: "Bolt Nine" }], title: "Internal codes" }]; }, PS_ANSWER);
+psGate("cursor on a hidden module answers results", "manager", "bolt-other-module", (st) => { st.body.modules = [{ id: "internal-codes", items: [{ action: { url: "/items/9/internal" }, id: "9", title: "Bolt Nine" }], title: "Internal codes" }]; }, PS_ANSWER);
+psGate("cursor on the last page", "manager", "bolt-page3", (st) => { st.body.modules[0].cursor = "more"; }, PS_ANSWER);
+psGate("first page without its cursor", "manager", "bolt", (st) => { delete st.body.modules[0].cursor; }, "carries an opaque cursor of 1 to 512");
+psGate("first page cursor not ignored", "admin", "bolt", (st) => { st.ignore = ["/modules/0/cursor"]; }, "the opaque cursor /modules/1/cursor is ignored");
+psGate("first page holds every result", "manager", "bolt", (st) => { st.body.modules[0].items.push(PS_BOLT(11, "Bolt Eleven")); }, PS_ANSWER);
+psGate("cursor ignored on a page without more", "admin", "alpha", { ignore: ["/modules/0/cursor"] }, "ignores only the opaque cursors");
+psGate("tampered cursor answers the next page", "manager", "bolt-tampered", (st) => { st.body.modules = [{ id: "items", items: [PS_BOLT(11, "Bolt Eleven"), PS_BOLT(12, "Bolt Twelve")], title: "Items" }]; }, PS_ANSWER);
+psGate("later cursor accepted with another q", "admin", "bolt-other-q-later", (st) => { st.body.modules = [{ id: "items", items: [PS_BOLT(11, "Bolt Eleven"), PS_BOLT(12, "Bolt Twelve")], title: "Items" }]; }, PS_ANSWER);
+psGate("last page with a has-more cursor from unscoped rows", "manager", "bolt-page3", (st) => { st.body.modules[0].cursor = "more"; st.ignore = ["/modules/0/cursor"]; }, "ignores only the opaque cursors");
+psGate("page past the first matches a masked phone", "manager", "pin-next", (st) => { st.body.modules[0].items.push({ action: { url: "/items/18" }, id: "18", subtitle: "draft", title: "Nut Eighteen" }); }, PS_ANSWER);
+psGate("full scoped first page with a cursor", "manager", "seven", (st) => { st.body.modules[0].cursor = "more"; }, PS_ANSWER);
+psGate("cursor outside its charset", "admin", "bolt", (st) => { st.body.modules[0].cursor = "Bolt Ten"; }, "an opaque cursor of 1 to 512");
+psGate("capture of no cursor", "admin", "alpha", { capture: { c1: "/modules/0/id" } }, "which is no cursor of this answer");
+psGate("cursor page answers nothing", "manager", "bolt-next", (st) => { st.body.modules = []; delete st.ignore; delete st.capture; }, PS_ANSWER);
+mustFail("palette-scope: a hidden internal code not a declared leak", "cases", [`${PS}/case.json`], () => editJson(`${PS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Bolt Fourteen"); }), "Bolt Fourteen matches the term but is not reachable for manager");
+mustFail("palette-scope: other module with another q", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "bolt-other-module").url = "/_xk/palette?q=olt&module=internal-codes&cursor={{c1}}"; }), "a cursor sent for another module keeps its q");
+mustFail("palette-scope: blank other q", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "bolt-other-q").url = "/_xk/palette?q=o&module=items&cursor={{c1}}"; }), "only with a usable term");
+mustFail("palette-scope: tampered cursor of another q", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "bolt-tampered").url = "/_xk/palette?q=olt&module=items&cursor={{c1}}x"; }), "a tampered cursor keeps its module and q");
+mustFail("palette-scope: page size dropped (50)", "cases", [`${PS}/input.json`], () => editJson(`${PS}/input.json`, (i) => { delete i.palette.pageSize; }), PS_ANSWER);
+mustFail("palette-scope: restart in a palette case", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "bolt-next").restart = true; }), "so a palette case does not restart");
+mustFail("palette-scope: cursor q differs only in case", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "bolt-other-q").url = "/_xk/palette?q=BOLT&module=items&cursor={{c1}}"; }), "q differs from the cursor's only in case or white space");
+mustFail("palette-scope: other q without results past the cursor", "cases", [`${PS}/request.json`], () => editJson(`${PS}/request.json`, (r) => { r.steps.find((x) => x.id === "bolt-other-q").url = "/_xk/palette?q=eleven&module=items&cursor={{c1}}"; }), "tests the binding only with a usable term that has results beyond the cursor's position");
+for (const [ids, outcome] of [
+  [["bolt", "pin"], "no cursor-first step for manager"],
+  [["bolt-next", "pin-next"], "no cursor-next step for manager"],
+  [["bolt-next"], "no cursor-middle step for manager"],
+  [["bolt-other-q-later"], "no cursor-other-q-later step for manager"],
+  [["bolt-module-later"], "no cursor-module-later step for admin"],
+  [["bolt-tampered"], "no cursor-tampered step for admin"],
+  [["bolt-page3", "pin-next"], "no cursor-last-scoped step for any actor"],
+  [["pin-next"], "no cursor-masked-skip step for any actor"],
+  [["seven", "partial"], "no first-full-scoped step for any actor"],
+  [["bolt-last"], "no cursor-last step for admin"],
+  [["bolt-other-q", "bolt-other-q-after"], "no cursor-other-q step for admin"],
+  [["bolt-other-module"], "no cursor-other-module step for any actor"],
+  [["bolt-next", "bolt-page3", "pin-next"], "no cursor-rescoped step for any actor"],
+]) mustFail(`palette-scope: ${outcome}`, "cases", PS_ALL, psDrop(...ids), outcome);
 
 // D106: login, forgot and reset answer a known and an unknown account alike.
 const AE = "fixtures/access/account-enumeration";

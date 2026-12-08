@@ -2072,8 +2072,11 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
   const minLength = pal.minLength ?? 2;
+  const pageSize = pal.pageSize ?? 50;
   const key = input.resource.key;
   const seen = new Set();
+  // D148: cursors this actor captured, by name: the module, the raw q and the offset of the next page.
+  const captured = new Map();
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(readText(join(dir, "seed.sql")));
@@ -2102,6 +2105,21 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
     const inScope = new Set(scopedRows(db, input, actor).map((r) => r[key]));
     const lower = (v) => String(v).replace(/[A-Z]/g, (c) => c.toLowerCase());
     const matching = (row, module, term, may) => module.search.filter(({ column, unmask }) => (!unmask || may(unmask)) && row[column] !== null && row[column] !== undefined && lower(row[column]).includes(lower(term)));
+    const results = (module, term) => all.filter((row) => inScope.has(row[key]) && matching(row, module, term, holds).length > 0);
+    const itemOf = (step, module, row) => {
+      if (row[module.titleColumn] === null) fail(where, `step ${step.id}: row ${row[key]} has a NULL ${module.titleColumn}`);
+      const item = { action: { url: module.url.replaceAll("{key}", encodeURIComponent(String(row[key]))) }, id: String(row[key]), title: String(row[module.titleColumn]) };
+      if (module.subtitleColumn && row[module.subtitleColumn] !== null) item.subtitle = String(row[module.subtitleColumn]);
+      return item;
+    };
+    // D148: a page with more results carries its opaque cursor, ignored; a capture keeps it for a later page.
+    const issue = (step, answer, pointer, cursor, allowIgnore) => {
+      allowIgnore.push(pointer);
+      const value = pointer.split("/").slice(1).reduce((v, k) => v?.[k], answer.body);
+      if (typeof value !== "string" || !/^[A-Za-z0-9._~-]{1,512}$/.test(value)) fail(where, `step ${step.id}: the page has more results, so it carries an opaque cursor of 1 to 512 [A-Za-z0-9._~-] at ${pointer} (D79 item 3, D148)`);
+      if (!(answer.ignore ?? []).includes(pointer)) fail(where, `step ${step.id}: the opaque cursor ${pointer} is ignored (D148)`);
+      for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, cursor);
+    };
     for (const module of pal.modules) {
       if (holds(module.see)) continue;
       for (const value of [module.id, module.title]) {
@@ -2120,8 +2138,9 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       if (!answer) continue;
       if (step.method !== "GET" || step.body !== undefined) fail(where, `step ${step.id}: a palette step is a GET without a body`);
       if (headerOf(step, "X-Inertia") !== undefined) fail(where, `step ${step.id}: a palette step is plain JSON, no X-Inertia (D79 item 2)`);
+      if (step.restart) fail(where, `step ${step.id}: a palette cursor is bound to the actor, not the login session (D79 item 5), so a palette case does not restart (D148)`);
       if (answer.status === 400 && step.headers && headerOf(step, "X-Xitekit") !== "1") continue;
-      if (answer.ignore !== undefined) fail(where, `step ${step.id}: a palette step compares the whole answer, no ignore (D105)`);
+      const allowIgnore = [];
       const query = step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "";
       if (step.url.includes("#") || query.includes("+")) fail(where, `step ${step.id}: a palette step carries no fragment and no raw + (values are encodeURIComponent-encoded, D79 item 2)`);
       const names = query === "" ? [] : query.split("&").map((pair) => pair.split("=")[0]);
@@ -2143,7 +2162,55 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       let kind;
       const trimmed = raw !== null && raw !== q;
       if (/[%_]/.test(q)) seen.add(q.includes("%") ? "wildcard-percent" : "wildcard-underscore");
-      if (params.has("module") || params.has("cursor")) {
+      const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}(.*)$/s.exec(params.get("cursor") ?? "");
+      const issued = placeholder && params.has("module") ? captured.get(placeholder[1]) : undefined;
+      const usable = raw !== null && !/[\x00-\x1f\x7f]/.test(q) && [...q].length >= minLength && [...q].length <= 200;
+      const unseen = (module, term) => all.filter((row) => matching(row, module, term, () => true).length > 0);
+      if (issued && placeholder[2] !== "") {
+        // A captured cursor with a character appended: an unsigned offset or keyset parser accepts it.
+        kind = "cursor-tampered";
+        if (params.get("module") !== issued.module || raw !== issued.raw) fail(where, `step ${step.id}: a tampered cursor keeps its module and q, so only the tampering refuses it (D148)`);
+      } else if (placeholder && placeholder[2] !== "") {
+        fail(where, `step ${step.id}: a tampered cursor appends to a cursor ${actorName} captured earlier (D148)`);
+      } else if (placeholder && params.has("module") && !issued) {
+        // A placeholder this actor never captured is sent as its never-issued fallback.
+        kind = "cursor-uncaptured";
+      } else if (issued) {
+        const module = pal.modules.find((m) => m.id === params.get("module"));
+        if (raw !== issued.raw && raw !== null && lower(q) === lower(issued.term)) fail(where, `step ${step.id}: q differs from the cursor's only in case or white space, which a case does not pin (D148)`);
+        if (module?.id === issued.module && raw === issued.raw) {
+          const rows = results(module, q);
+          const next = issued.offset + pageSize;
+          const page = { id: module.id, items: rows.slice(issued.offset, next).map((row) => itemOf(step, module, row)), title: module.title };
+          if (next < rows.length) {
+            page.cursor = answer.body?.modules?.[0]?.cursor;
+            issue(step, answer, "/modules/0/cursor", { module: module.id, raw, term: q, offset: next }, allowIgnore);
+          } else {
+            seen.add("cursor-last");
+            const lastKey = rows.at(-1)?.[key];
+            // A has-more flag computed before the scope would set a cursor here.
+            if (unseen(module, q).some((row) => !inScope.has(row[key]) && row[key] > lastKey)) seen.add("cursor-last-scoped");
+          }
+          if (issued.offset > 0 && next < rows.length) seen.add("cursor-middle");
+          if (page.items.length > 0) want.modules.push(page);
+          // "Unscoped" here is every matching row, as a server that skips the scope would page them.
+          const everyone = all.filter((row) => matching(row, module, q, holds).length > 0);
+          if (canonical(everyone.slice(issued.offset, next).map((r) => r[key])) !== canonical(rows.slice(issued.offset, next).map((r) => r[key]))) seen.add("cursor-rescoped");
+          if (unseen(module, q).some((row) => inScope.has(row[key]) && row[key] > (rows[issued.offset - 1]?.[key] ?? -Infinity) && !rows.includes(row))) seen.add("cursor-masked-skip");
+          kind = "cursor-next";
+        } else if (module?.id === issued.module) {
+          kind = issued.offset > pageSize ? "cursor-other-q-later" : "cursor-other-q";
+          if (!usable || results(module, q).length <= issued.offset) fail(where, `step ${step.id}: a cursor sent with another q tests the binding only with a usable term that has results beyond the cursor's position (D148)`);
+        } else if (raw !== issued.raw) {
+          fail(where, `step ${step.id}: a cursor sent for another module keeps its q, so only the module binding refuses it (D148)`);
+        } else if (module && holds(module.see)) {
+          kind = issued.offset > pageSize ? "cursor-module-later" : "cursor-other-module";
+          if (results(module, q).length <= issued.offset) fail(where, `step ${step.id}: a cursor sent for another module tests the binding only when that module has results beyond the cursor's position (D148)`);
+        } else {
+          kind = !module ? "cursor-unknown-module" : issued.offset > pageSize ? "cursor-module-later" : "cursor-hidden-module";
+          if (module && unseen(module, q).length <= issued.offset) fail(where, `step ${step.id}: a cursor sent for a hidden module tests the binding only when that module has rows beyond the cursor's position (D148)`);
+        }
+      } else if (params.has("module") || params.has("cursor")) {
         const module = pal.modules.find((m) => m.id === params.get("module"));
         kind = !params.has("cursor") ? "paging-module-only" : !params.has("module") ? "paging-cursor-only" : !module ? "paging-unknown" : holds(module.see) ? "paging-forged" : "paging-hidden-module";
       } else if (raw === null) {
@@ -2160,20 +2227,20 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
         const unscoped = new Set(scopedRows(db, { ...input, scope: { where: input.scope?.where ?? [] } }, actor).map((r) => r[key]));
         let outside = false;
         for (const module of pal.modules.filter((m) => holds(m.see))) {
-          const rows = all.filter((row) => inScope.has(row[key]) && matching(row, module, q, holds).length > 0);
-          if (rows.length > 50) fail(where, `step ${step.id}: a palette case keeps 50 or fewer results per module`);
+          const rows = results(module, q);
           if (rows.length === 0) continue;
-          want.modules.push({
-            id: module.id,
-            items: rows.map((row) => {
-              if (row[module.titleColumn] === null) fail(where, `step ${step.id}: row ${row[key]} has a NULL ${module.titleColumn}`);
-              shown.add(String(row[module.titleColumn]));
-              const item = { action: { url: module.url.replaceAll("{key}", encodeURIComponent(String(row[key]))) }, id: String(row[key]), title: String(row[module.titleColumn]) };
-              if (module.subtitleColumn && row[module.subtitleColumn] !== null) item.subtitle = String(row[module.subtitleColumn]);
-              return item;
-            }),
-            title: module.title,
-          });
+          // A title the actor reaches on a later page is no leak on this one.
+          for (const row of rows) shown.add(String(row[module.titleColumn]));
+          const page = { id: module.id, items: rows.slice(0, pageSize).map((row) => itemOf(step, module, row)), title: module.title };
+          if (rows.length > pageSize) {
+            const pointer = `/modules/${want.modules.length}/cursor`;
+            page.cursor = answer.body?.modules?.[want.modules.length]?.cursor;
+            issue(step, answer, pointer, { module: module.id, raw, term: q, offset: pageSize }, allowIgnore);
+            seen.add("cursor-first");
+          } else if (rows.length === pageSize && unseen(module, q).some((row) => !inScope.has(row[key]))) {
+            seen.add("first-full-scoped");
+          }
+          want.modules.push(page);
           if (rows.some((row) => !unscoped.has(row[key]))) seen.add("bypass-hit");
           if (rows.some((row) => matching(row, module, q, holds).every((c) => !lower(row[c.column]).startsWith(lower(q))))) seen.add("infix-hit");
           if (rows.some((row) => matching(row, module, q, holds).every((c) => c.unmask))) seen.add("unmasked-hit");
@@ -2199,6 +2266,8 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
         }
         if (kind === "hit" && outside) seen.add("partial-hit");
       }
+      if ((answer.ignore ?? []).some((p) => !allowIgnore.includes(p))) fail(where, `step ${step.id}: a palette step compares the whole answer and ignores only the opaque cursors (D105, D148)`);
+      for (const [name, source] of Object.entries(answer.capture ?? {})) if (!allowIgnore.includes(source)) fail(where, `step ${step.id}: capture ${name} names ${source}, which is no cursor of this answer (D148)`);
       expect(answer.status === 200 && answer.schema === "shared-props.schema.json#/$defs/paletteResponse" && answer.bodyFile === undefined && canonical(answer.body) === canonical(want), `200 ${JSON.stringify(want)}`);
       const caches = Object.entries(answer.headers ?? {}).filter(([name]) => name.toLowerCase() === "cache-control");
       const cache = caches.length === 1 ? caches[0][1] : undefined;
@@ -2210,14 +2279,14 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
   }
   if (required) {
     const need = holds(pal.ability)
-      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "trimmed-unicode-hit", "infix-hit", "wildcard-percent", "wildcard-underscore"]
+      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "trimmed-unicode-hit", "infix-hit", "wildcard-percent", "wildcard-underscore", "cursor-first", "cursor-next", "cursor-middle", "cursor-last", "cursor-other-q", "cursor-other-q-later", "cursor-module-later", "cursor-tampered"]
       : ["403"];
     for (const k of need) if (!seen.has(k)) fail(where, `the palette case has no ${k} step for ${actorName} (D105)`);
     const caseSeen = paletteSeen.get(dir) ?? new Set();
     paletteSeen.set(dir, caseSeen);
     for (const k of seen) caseSeen.add(k);
     if (actorName === manifest.actors.at(-1)) {
-      for (const k of ["outside-scope-match", "masked-match", "hidden-module-match", "403", "bypass-hit", "unmasked-hit", "gated-module-hit", "paging-hidden-module", "partial-hit"]) {
+      for (const k of ["outside-scope-match", "masked-match", "hidden-module-match", "403", "bypass-hit", "unmasked-hit", "gated-module-hit", "paging-hidden-module", "partial-hit", "cursor-other-module", "cursor-hidden-module", "cursor-rescoped", "cursor-last-scoped", "cursor-masked-skip", "first-full-scoped"]) {
         if (!caseSeen.has(k)) fail(where, `the palette case has no ${k} step for any actor (D105)`);
       }
     }

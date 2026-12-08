@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.10] - 2026-12-08
+
+Real palette cursors (XIT-312, SEC-4 part 5). Minor, additive (case-input `palette.pageSize`, `check:cases` rules, a grown required case).
+
+- **D148:** case-input `palette.pageSize`; `check:cases` pages each palette module by `pageSize` with an ignored, capturable cursor, answers a captured cursor for the same module and `q` with the next page, re-scoped and masked again, and `{modules: []}` for another `q`, another or hidden module, tampered and never-issued cursors, first-page and later cursors alike. `access/palette-scope` pins it with `pageSize: 2` and thirteen new rows. Removes the "Palette cursors (D105)" **Case** row of `docs/security.md` §9; another actor's cursor joins the cross-actor **Case + DSL** row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): palette cursors bound to actor, module and `q` (opaque; MACed or encrypted keyset or offset, never a hidden value in clear), every page re-scoped and masked again, has-more computed inside the scope; a cursor for another `q` or module, or a module the actor may not see, answers `{modules: []}`; the test adapter configures the declared `pageSize`.
+
 ## [0.8.0-alpha.9] - 2026-12-08
 
 Owner re-check on every call of an owner-scoped form (XIT-312, SEC-4 part 4). Minor, additive (case-input `owner.store`, `check:cases` rules, required case).

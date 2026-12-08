@@ -119,3 +119,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D145 | Relation lists and single relations in the access cases (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/relation-counts` | 19 |
 | D146 | Generator `422` and uniqueness suffix in the access cases (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/generate-scope` | 14 |
 | D147 | Owner re-check on every call of an owner-scoped form (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/owner-form-calls` | 8 |
+| D148 | Real palette cursors as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/palette-scope` | – |
