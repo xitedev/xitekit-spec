@@ -2376,6 +2376,27 @@ D76 item 5 lets an app remember a device after the challenge, with cookie attrib
 
 **Behaviour to adopt.** None beyond D76 item 5; servers pass with a persistent `Secure; HttpOnly; SameSite=Lax; Path=/` cookie of at most the configured days, set only after a TOTP code, checked only after the password, and refused by the server once revoked or expired.
 
+### D139. The case DSL is frozen at version 1 (open question 15, P6.2)
+
+The case DSL grew one key at a time from D91 to D138 and was called a draft, so no runner could say what it had to support, and nothing proved that every key was documented or used. The SEC work has added what the cases need, so the DSL is frozen now. Additive: descriptions, fixtures, docs and checks; no case changes meaning.
+
+1. **Version.** The DSL version is the `$v` of `case.json` and `input.json`, `1` for the whole 1.x line. Request, protocol and actor files follow their `case.json`. No separate `dslVersion` key: `$v` already is one, required and constant, and it follows D98 (it changes only with a major version that changes the DSL).
+2. **Freeze.** The freeze binds from 1.0.0; before it, pre-releases follow the pre-release rules of `docs/versioning.md`. Every fixed-key object of the case schemas stays closed (maps keyed by names, such as `vars` or `headers`, take any name), and a runner fails a case file with an unknown key (unlike payload consumers, D115), since an ignored key could hide a missing check. New keys, step options, expected-step checks and case kinds are Minor, with a decision, fixtures, a gate and a "Behaviour to adopt" line. Changing or removing a key, or requiring an optional one, is Breaking. A required case that starts to use a new key follows D116.
+3. **Reference.** `docs/case-dsl-reference.md` lists every key of every case file with its type, limits and description, generated from the schemas by `npm run gen:agents`. `check:agents` fails when it is stale, when a key is used by no valid fixture of its file kind (matched by name), and when a key of `request.json` or `expected.<actor>.protocol.json`, the files a runner acts on, has no description. The new valid fixtures under `fixtures/case-input/valid/` and `fixtures/case-actors/valid/` cover the keys the access cases did not use. One invalid fixture per case file has an unknown key.
+4. **Runner profile.** `docs/case-dsl.md` defines what a package must support to claim it **runs the cases**:
+   - the test adapter: seed, actors, frozen clock, fakes, synthetic files, signer;
+   - every request option and every expected-step check;
+   - effects and leak scanning.
+
+   A case or actor the runner cannot run fails; it is never skipped, for any reason. The runner validates every case file against its schema and aligns the steps by id first. Vector cases run in the package's unit tests where it has the codec, and a runner that claims the cases also runs the `cspStrict`, `cookieStrict` and `cookieRememberDevice` vectors. D53 stays: a package without a case runner conforms by behaviour and may not claim that it runs the cases.
+5. **Precedence.** The schema descriptions of the case files, `docs/fixtures.md` and the decisions are normative; `docs/case-dsl.md` is an index and a summary, and where it is shorter they apply.
+
+**Security.** Freezing with closed objects keeps a runner from silently passing a security case whose checks it does not understand. The runner profile names the cookie, leak and effects checks every runner must perform.
+
+**Not yet checked.** That a package's runner implements the profile (each package states it, and its own tests prove it). Descriptions of `input.json`, `actor.json` and vector keys (many keys there are named after the payload keys they declare, and `docs/fixtures.md` describes them); key coverage is by name, so it does not prove every enum value or every shape of a key is used, nor follow references into payload schemas. The `419` status and cross-actor capture stay outside version 1 (D126); adding them later is Minor.
+
+**Behaviour to adopt.** Runners fail on unknown case keys and on unsupported cases instead of skipping them, and state the spec version they run.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

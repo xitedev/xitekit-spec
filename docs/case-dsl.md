@@ -1,0 +1,104 @@
+# Case DSL: version, freeze and runner profile
+
+The case DSL is the format of the conformance cases under `fixtures/` (D126, D139). A backend's test runner reads it to drive real requests and compare the answers. `check:cases` reads the same files to prove that every expected answer is the one the decisions require.
+
+- `docs/case-dsl-reference.md` lists every key of every case file, generated from the schemas.
+- `docs/fixtures.md` explains the layout and the oracle behind each kind of case.
+
+**Precedence.** This page is an index. The schema descriptions of the case files, `docs/fixtures.md` and the decisions they cite are normative. Where this summary is shorter or seems to differ, they apply.
+
+## Files
+
+| File | Schema | Holds |
+| --- | --- | --- |
+| `case.json` | `schema/case.schema.json` | the manifest: `id`, `kind`, `subject`, actors, `clock`, `session`, `leaks`, `since`; for vector kinds, the vectors |
+| `input.json` | `schema/case-input.schema.json` | what the backend declares: resource and scope, table, form, dashboard, detail, auth, notifications, palette, media, realtime |
+| `actor.json` | `schema/case-actors.schema.json` | the actors: id, abilities, roles, attributes, credentials and two-factor material |
+| `seed.sql` | — | the synthetic rows; `check:cases` runs them on SQLite, so keep them portable SQL |
+| `request.json` | `schema/case-request.schema.json` | the ordered steps one actor sends, and `vars` |
+| `expected.<actor>.protocol.json` | `schema/case-protocol.schema.json` | the expected answer to every step, and `effects` |
+| `expected.<actor>.schema.json`, `*.rows.json` | the payload schemas | whole expected payloads that a step names by `bodyFile` |
+
+## Version and freeze
+
+The DSL version is the `$v` of `case.json` and `input.json`, which is `1`. Request, protocol and actor files carry no `$v` of their own; they follow their `case.json`. `$v` stays `1` through every 1.x release and changes only with a major version that changes the DSL (D98).
+
+From 1.0.0 the DSL is frozen at version 1 for the whole 1.x line. Before 1.0.0 the same rules guide changes, and a pre-release may still break them under the pre-release rules of `docs/versioning.md`:
+
+- **Closed objects.** Every fixed-key object in the case schemas is closed (objects keyed by names, such as `vars`, `headers` or `effects.db`, take any name). A runner MUST fail a case file with an unknown key instead of ignoring it, because an ignored request or expectation key would let a case pass without checking anything. This is unlike payload consumers, which ignore unknown keys (D115). The `unknown-*` fixtures under `fixtures/case*/invalid/` are the negative control: a runner MUST refuse them.
+- **New keys.** A new key, request step option, expected-step check or case kind is a Minor change to the DSL. It comes with a decision, the reference regenerated, valid and invalid fixtures, a gate, and a "Behaviour to adopt" line when runners must support it. When a required case starts to use it, that case change follows D116 below.
+- **Breaking changes.** Changing the meaning of a key, removing one, or making an optional key required is Breaking (`docs/versioning.md`).
+- **Fixture changes.** Fixture expectation changes follow `docs/versioning.md` and D116: a required case that adds a new requirement is Breaking; one that checks an existing rule is Minor.
+
+## Runner profile
+
+A package may claim that it **runs the cases** only if its runner supports everything below for every case under `fixtures/access/` and every actor each case lists, and never skips a case or an actor for any reason: what it cannot run fails. Vector cases (`kind` other than `scenario`) are run by the package's own unit tests against its codecs, where the package has that codec; a runner that claims the cases runs the `cookieStrict`, `cookieRememberDevice` and `cspStrict` vectors too, because the scenario checks use those functions. A package without a case runner states its conformance by behaviour (D53) and may not claim that it runs the cases or conforms to a 1.N version by them.
+
+Before running, the runner validates every case file against its schema (closed objects included) and checks that the steps of each `expected.<actor>.protocol.json` align one to one, by `id`, with `request.json`.
+
+### Test adapter (the backend side)
+
+- **Seed.** Load `seed.sql` into a fresh database per case and actor, and map `input.json` onto the backend's declarations:
+  - resource, scope, table, form, dashboard, detail, auth, notifications, palette, media, realtime;
+  - throttles and the remember-device lifetime.
+
+  A backend that cannot express a declaration fails the case.
+- **Actors.** Provision each actor from `actor.json`:
+  - abilities, roles and attributes;
+  - password and reset token;
+  - two-factor secret, recovery codes and last step;
+  - phone.
+
+  `session: "guest"` starts signed out; otherwise the adapter signs the actor in before the first step.
+- **Clock.** Freeze the server clock at `clock`. A step with `at` moves it to `clock + at` seconds. Nothing else moves it.
+- **Transport.** Present every request as HTTPS, and report `Set-Cookie` as the list of lines the application sent, never joined (D135). An `OPTIONS` step gets the application's real answer, not a framework default.
+- **Fakes.** Fake outgoing mail and SMS: record what is sent instead of sending it, and compare it with `effects.sms` where a case lists it (D111). In phone cases, never generate an all-zero code, and lift the per-session and per-client caps while keeping the per-number limits (D111).
+- **Limits.** In a case with `sameAs` steps, lift the D26 submit limits for the case, as D106 defines; a run that cannot lift them fails.
+- **Synthetic files.** Store media rows as the synthetic file of their `kind` (D126, D130).
+- **Signing.** Sign media URLs with the server's own signer, and verify them with the server's own verifier (D134).
+
+### Requests
+
+The request rules are in `schema/case-request.schema.json` and `docs/fixtures.md` ("Placeholders, multipart and preflight steps" and the header rules after it). In short:
+
+- **Order and session.** Send the steps of `request.json` in order, one actor at a time, in one browser-like session with a cookie jar.
+- **Default headers.** For a step without `headers` the runner sends the session cookie plus:
+  - on a `/_xk/` URL, `Accept: application/json` and `X-Xitekit: 1` (D24);
+  - on a `GET` of the case's `table.url`, the plain-JSON table call with the same two headers;
+  - on a `GET` of any other page URL, an Inertia visit with `X-Inertia: true` and `X-Inertia-Version` (D30, D48).
+
+  With `headers`, it sends exactly those headers plus the session cookie (and `X-Inertia-Version` on an Inertia `GET`). An `OPTIONS` step sends only its `headers`, with no cookie and no CSRF token.
+- **CSRF and content type.** Every other step gets the body's `Content-Type` and the session's CSRF token.
+- **Placeholders.** Substitute `{{name}}` in one pass from earlier `capture` values of the same actor, else from `vars`; a value inside a URL is inserted with `encodeURIComponent`, a URL that is exactly one placeholder is inserted raw and must be a `localHref` outside `/_xk/`, and a body string that is exactly one placeholder keeps the captured JSON type.
+- **Bodies.** Send `body` as JSON. Build `multipart` bodies with the synthetic files of `kind`, in order, sending the declared `filename` and `mime` as written.
+- **`restart`.** End the browser session:
+  - outside `auth`, drop every cookie, leave the old server session alive and sign the same actor in again through the test adapter; captured values survive it (D126);
+  - in `auth` cases, drop only cookies without `Expires` or `Max-Age` and keep persistent ones (D91).
+- **`jarFrom`.** Send the step with the cookies the jar held just before the named sign-in step, discard the answer's `Set-Cookie`, and fail the step if that snapshot holds no cookie (D135).
+- **`tamper`, `queryFrom`, `anonymous`.** Follow the schema descriptions exactly (D134). A `tamper` step sends one request per alteration, and every one gets the expected answer. `anonymous` sends no cookie for that step only.
+- **Remember-device.** In a case with `auth.rememberDevice`, keep the last issued device cookie until the case ends, ignoring its expiry and every line that clears it (D138).
+- **`factor` and `sameAs`.** `factor` is read only by `check:cases`; the runner sends the body as written. A `sameAs` step is also compared by the runner: its answer must equal its twin's as D106 defines.
+
+### Expected answers
+
+The comparison rules are in `schema/case-protocol.schema.json` and `docs/fixtures.md`. In short:
+
+- **Status and location.** Compare `status`, or `statusIn` for `OPTIONS` steps, and `location`. In an `auth` case a `GET` step that expects 302 accepts 302 or 303, and a step with `schema: "auth.schema.json#/$defs/response"` compares only `/redirect` (D91).
+- **Bodiless steps.** A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 are empty; 400, 403 and 404 are empty or exactly `{message}`; a 429 is exactly `{message}`.
+- **Headers.**
+  - Compare `headers` case-insensitively by name and exactly by value; `null` means the header is absent.
+  - `headersLike` holds a regular expression matched case-insensitively against the whole value, repeated headers joined with `, `; a missing header fails.
+  - Apply `csp: "strict"` with `cspStrictProblems`.
+- **Cookies.** Run `setCookies: "strict"` and `rememberDevice` with `setCookiesStrictProblems` and `rememberDeviceProblems` over the raw `Set-Cookie` lines, at the step's case time (D135, D138).
+- **Bodies.**
+  - Validate a body against `schema` and compare it with `body` or `bodyFile` as canonical JSON, byte for byte, after removing the `ignore` pointers. Every `ignore` pointer must exist in the answer.
+  - On a schema-only `200` page step, `has` asks only that the pointers exist, and `bodyValues` compares the values at its pointers.
+  - `document` accepts an HTML page without comparing it.
+  - `file` requires the served bytes to equal, byte for byte, the synthetic file of that `kind` (D130).
+- **Captures.** Keep `capture` values for later steps. A capture fails the step when its value is missing; a `header:` capture needs exactly one such header.
+- **Effects.** After the last step, compare `effects.db` (the listed rows and columns), `effects.audit` (the complete list of entries, in order) and `effects.sms` (the complete list of messages). An absent `effects` key asserts nothing.
+- **Leaks.** Scan everything the actor receives, on every step: bodies (error bodies included, and JSON after decoding), `location` and other headers, and every request of a `tamper` step. The values are the case `leaks` that apply to that actor and step, plus the automatic ones: every captured value in later answers (D126); in form cases every non-empty password value the actor submitted; in `auth` cases the actor's own password, reset token, two-factor secret, recovery codes and every submitted `totp` or `recovery` code (D91). A value matches as a substring and, when it has 7 or more digits, also on its digits alone. Any hit fails the case.
+
+### Reporting
+
+A runner reports each case per actor as passed or failed, with the first failing step. It also states the spec version it runs.

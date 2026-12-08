@@ -61,7 +61,7 @@ The case fixtures, `case-protocol/invalid/too-many-requests-with-location.json` 
 
 #### DSL (`input.json`)
 
-The DSL is a draft. It only describes what the access cases need:
+The DSL is frozen at `$v: 1` (D139): every key is listed in `docs/case-dsl-reference.md`, and the freeze rules and the runner profile are in `docs/case-dsl.md`. It describes what the access cases need:
 
 - `resource`: table, key, label column, optimistic-lock column, relations. A relation may declare the related resource's own `scope` (D90).
 - `detail` (D77 item 6, D99, `subject: "detail"`): page `id`, `title` column, `url` and `endpoint` with `{key}`, and one `activity` block (`id`, `title`, entries `table` with `foreignKey`, `pageSize`, older-page `url`); the page step compares the detail payload (`props.schema`, D16) with `expected.<actor>.schema.json`, as for dashboards. Entries whose `field` names a `table` column the actor does not get or gets masked are absent; `check:cases` requires the page's newest entries with the cursor ignored and captured, the next page for that cursor, `{items: [], cursor: null}` for a forged or another record's cursor, the same cursor ending the list after a `restart`, `no-store` on every activity answer, a bare `404` outside the scope and `400` without `X-Xitekit` also on a record outside the scope; for actors without the bypass a hidden entry must fall among the embedded entries and among the next page's.

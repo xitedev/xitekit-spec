@@ -1333,6 +1333,15 @@ mustFail("agents: a new decision without a regenerated map", "agents", ["docs/de
 mustFail("agents: the map edited by hand", "agents", ["docs/agents/contract-map.md"], () => editText("docs/agents/contract-map.md", (t) => t.replace("| D35 |", "| D35 (edited) |")), "contract-map.md is stale");
 mustFail("agents: AGENTS.md names a missing path", "agents", ["AGENTS.md"], () => editText("AGENTS.md", (t) => `${t}\nSee \`docs/agents/missing.md\`.\n`), "which does not exist");
 mustFail("agents: llms.txt links a missing file", "agents", ["llms.txt"], () => editText("llms.txt", (t) => `${t}- [gone](docs/gone.md): removed\n`), "llms.txt links docs/gone.md");
+// P6.2: the case DSL is frozen and closed (D139).
+mustFail("D139: request steps accept unknown keys", "schema", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-request/invalid/unknown-step-key.json");
+mustFail("D139: expected steps accept unknown keys", "schema", ["schema/case-protocol.schema.json"], () => editJson("schema/case-protocol.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-protocol/invalid/unknown-step-key.json");
+mustFail("D139: input.json accepts unknown keys", "schema", ["schema/case-input.schema.json"], () => editJson("schema/case-input.schema.json", (schema) => { delete schema.additionalProperties; }), "case-input/invalid/unknown-key.json");
+mustFail("D139: actors accept unknown keys", "schema", ["schema/case-actors.schema.json"], () => editJson("schema/case-actors.schema.json", (schema) => { delete schema.$defs.actor.additionalProperties; }), "case-actors/invalid/unknown-actor-key.json");
+mustFail("D139: case.json accepts unknown keys", "schema", ["schema/case.schema.json"], () => editJson("schema/case.schema.json", (schema) => { delete schema.$defs.scenario.unevaluatedProperties; }), "case/invalid/unknown-scenario-key.json");
+mustFail("D139: a runner-facing key without a description", "agents", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.properties.method.description; }), "key steps[].method has no description");
+mustFail("D139: a DSL key no valid fixture uses", "agents", ["fixtures/case-input/valid/palette-min-length.json"], () => rmSync(at("fixtures/case-input/valid/palette-min-length.json")), "key minLength is used by no valid fixture");
+mustFail("D139: the DSL reference left stale", "agents", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { schema.$defs.step.properties.restart.description += " Changed."; }), "case-dsl-reference.md is stale");
 // XIT-253 part 3: session cookies, history clearing, secret answers (D135).
 const TFC = "fixtures/access/two-factor-challenge/";
 mustFail("D135: a sign-in without the session cookie pinned", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {

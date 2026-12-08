@@ -23,7 +23,6 @@ From "Still open" in `docs/decisions.md` (resolved ones are not listed). Q15 is 
 
 | Item | Topic | Proposed resolution | Kind | Who |
 | --- | --- | --- | --- | --- |
-| Q15 | The case DSL is a draft | Freeze it after the SEC work below has added what it needs (plain-JSON steps with bodies, multipart, `X-Xitekit-Parent`, `subject: "detail"`, chart answers, a server-generated factor). Then document every key and the subset a runner must support to claim it runs the cases; D53 stays (a package without a case reader conforms by behaviour). | Additive | spec |
 | Q20 | `include=` (embed relations in table data on request) | Done, D120: the server eager-loads what declared columns need; `include=` is an optional allow-listed extra for plain-JSON clients. | Access case `access/include-scope` (P2) | spec |
 | Q21 | Native review of `uk` (D129 removed `ka` and `ru`), the `uk` apostrophe, and the keys added since | A human review by native speakers before 1.0; `check:i18n` already enforces key and placeholder parity. | Review | **owner** (reviewers) |
 | 6 | More widget types (lists, progress) | Not in 1.0: `component` blocks (D77) and charts (D78) cover the known cases; new types stay additive. | Decide "not in 1.0" | owner (confirm) |
@@ -121,4 +120,4 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-247 | Roadmap P1.4 | `SECURITY.md`, `CONTRIBUTING.md`, README status, link check (done) |
 | XIT-227 | Owner ask (2026-12-07) | Document head metadata: title, description, theme colour, robots, Open Graph on guest pages (done, D125) |
 | after owner word | Scoped features | Open question 27 (passkeys in 1.x, owner 2026-12-07); external identity providers |
-| last | Q15 freeze | After the SEC DSL work |
+| done | Q15 freeze | D139 (`0.7.0-alpha.35`): `$v: 1`, `docs/case-dsl.md` (freeze rules, runner profile), `docs/case-dsl-reference.md` |

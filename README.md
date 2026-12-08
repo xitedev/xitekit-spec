@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: alpha, pre-1.0 (`SPEC_VERSION` is `0.8.0-alpha.0`). The specification may still change; `docs/v1-readiness.md` lists what 1.0 still needs. See `CONTRIBUTING.md` and `SECURITY.md`.
+Status: alpha, pre-1.0 (`SPEC_VERSION` is `0.8.0-alpha.1`). The specification may still change; `docs/v1-readiness.md` lists what 1.0 still needs. See `CONTRIBUTING.md` and `SECURITY.md`.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
@@ -21,6 +21,7 @@ Related repositories:
 - `i18n/<locale>.json` — shared dictionaries (en, uk; D129)
 - `types/index.d.ts` — TypeScript types generated from `schema/`
 - `docs/fixtures.md` — fixture layout and conventions for expected output
+- `docs/case-dsl.md`, `docs/case-dsl-reference.md` — the case DSL: version, freeze rules, the runner profile a package must support to claim it runs the cases, and every key (generated)
 - `docs/columns.md` — column primitives and the legacy presets they replace
 - `docs/dashboard.md` — the Xitekit page, dashboard pages (stat, table and chart widgets, stat value types, lazy stats, tables and charts, live chart refresh, lazy widget transport) and the `auth` layout
 - `docs/detail.md` — detail pages (`kind: "detail"`): one record, its sections of values, commands and related widgets, or typed blocks with a header status and key facts (D77)

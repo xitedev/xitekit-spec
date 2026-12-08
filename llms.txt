@@ -15,6 +15,8 @@
 - [docs/decisions.md](docs/decisions.md): numbered decisions (D14+) and the open questions
 - [docs/security.md](docs/security.md): the security model, machine-checked and review-only items
 - [docs/fixtures.md](docs/fixtures.md): fixture layout and the case DSL
+- [docs/case-dsl.md](docs/case-dsl.md): case DSL version, freeze rules and runner profile
+- [docs/case-dsl-reference.md](docs/case-dsl-reference.md): every case DSL key (generated)
 - [docs/dashboard.md](docs/dashboard.md): the Xitekit page, dashboards, widgets, auth layout
 - [docs/detail.md](docs/detail.md): detail pages and blocks
 - [docs/columns.md](docs/columns.md): column primitives
