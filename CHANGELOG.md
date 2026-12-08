@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.5] - 2026-12-08
+
+Signed media URLs combined with a media library (XIT-311, owner). Minor, additive (case-input key, expected step key, `check:cases` rules, required case).
+
+- **D143:** the app always issues the D134 session-bound URL; after the checks the server streams the file through its media library (default) or answers `302` to the library's temporary storage URL for that file (at most 60 seconds and never past the signed URL's expiry, `no-store`, `Referrer-Policy: no-referrer`, attachment override signed in for non-raster types, a private store on another site). The storage URL never appears in a payload; refusals stay one bare `404`. `input.json` `media.signed.redirect {origin, expiresParam, dispositionParam, maxSeconds}`, expected step `temporaryLocation` (origin, path, expiry, disposition, no forwarded grant). New required case `access/signed-media-redirect`.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs, through the media library port): serve D134 URLs by stream or by redirect as D143 item 3 says; the test adapter backs the redirect case with a fake storage issuing temporary URLs through the production code path; the runner checks `temporaryLocation` (D143).
+
 ## [0.8.0-alpha.4] - 2026-12-08
 
 Nested form fields access case (XIT-302). Minor, additive (case-input keys, `check:cases` oracle, required case).

@@ -55,7 +55,7 @@ Before running, the runner validates every case file against its schema (closed 
 - **Fakes.** Fake outgoing mail and SMS: record what is sent instead of sending it, and compare it with `effects.sms` where a case lists it (D111). In phone cases, never generate an all-zero code, and lift the per-session and per-client caps while keeping the per-number limits (D111).
 - **Limits.** In a case with `sameAs` steps, lift the D26 submit limits for the case, as D106 defines; a run that cannot lift them fails.
 - **Synthetic files.** Store media rows as the synthetic file of their `kind` (D126, D130).
-- **Signing.** Sign media URLs with the server's own signer, and verify them with the server's own verifier (D134).
+- **Signing.** Sign media URLs with the server's own signer, and verify them with the server's own verifier (D134). With `media.signed.redirect`, back the media table with a fake storage on `origin` whose temporary URL for a media row is `<origin>/<media table>/<id>/<name>` with the expiry in `expiresParam` as Unix seconds and the disposition override in `dispositionParam`, and issue them through the production code path (the media library's temporary URL, D143).
 
 ### Requests
 
@@ -95,6 +95,7 @@ The comparison rules are in `schema/case-protocol.schema.json` and `docs/fixture
   - On a schema-only `200` page step, `has` asks only that the pointers exist, and `bodyValues` compares the values at its pointers.
   - `document` accepts an HTML page without comparing it.
   - `file` requires the served bytes to equal, byte for byte, the synthetic file of that `kind` (D130).
+  - `temporaryLocation` parses the `Location` of a `302` as an absolute URL without userinfo or fragment and requires its origin to be `origin`, its path to be `path`, `expiresParam` exactly once as Unix seconds after the step's case time and at most `maxSeconds` after it, `dispositionParam` exactly once equal to `disposition` when given and absent otherwise, and no value of the request's own query in it; the runner does not follow it (D143).
 - **Captures.** Keep `capture` values for later steps. A capture fails the step when its value is missing; a `header:` capture needs exactly one such header.
 - **Effects.** After the last step, compare `effects.db` (the listed rows and columns; a column that `input.json` declares as a `repeater` is compared as parsed JSON, D142), `effects.audit` (the complete list of entries, in order) and `effects.sms` (the complete list of messages). An absent `effects` key asserts nothing.
 - **Leaks.** Scan everything the actor receives, on every step: bodies (error bodies included, and JSON after decoding), `location` and other headers, and every request of a `tamper` step. The values are the case `leaks` that apply to that actor and step, plus the automatic ones: every captured value in later answers (D126); in form cases every non-empty password value the actor submitted; in `auth` cases the actor's own password, reset token, two-factor secret, recovery codes and every submitted `totp` or `recovery` code (D91). A value matches as a substring and, when it has 7 or more digits, also on its digits alone. Any hit fails the case.

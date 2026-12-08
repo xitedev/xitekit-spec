@@ -105,7 +105,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D131 | Child-form handles in the access cases (XIT-252) | `schema/case-input.schema.json` | `fixtures/access/child-handle` | 17 |
 | D132 | Run polls and run channels in the access cases (XIT-252) | `schema/case-input.schema.json`, `schema/notifications.schema.json` | `fixtures/access/action-per-row-policy` | 12 |
 | D133 | Security headers and CORS in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/csp/strict` | 17 |
-| D134 | Signed media URLs (XIT-253, owner) | `schema/case-input.schema.json`, `schema/case-request.schema.json` | `fixtures/access/signed-media` | 26 |
+| D134 | Signed media URLs (XIT-253, owner) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | `fixtures/access/signed-media` | 26 |
 | D135 | Session cookies, history clearing and secret answers in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/two-factor-challenge`, `fixtures/cookies/strict` | 14 |
 | D136 | Table widget reorder in the access cases (SEC-1) | – | `fixtures/access/dashboard-widgets`, `fixtures/access/widget-reorder` | 14 |
 | D137 | Notifications channel authorization in the access cases (SEC-1) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 13 |
@@ -114,3 +114,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D140 | External search engine scope in the access cases (XIT-300) | `schema/case-input.schema.json` | `fixtures/access/search-engine-scope` | 13 |
 | D141 | `include=` scope in the access cases (XIT-301) | `schema/case-input.schema.json` | `fixtures/access/include-scope` | 11 |
 | D142 | Nested form fields in the access cases (XIT-302) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/form-nested-scope` | 29 |
+| D143 | Signed media URLs with a media library: stream or short redirect (XIT-311, owner) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 14 |

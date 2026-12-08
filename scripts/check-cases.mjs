@@ -39,6 +39,7 @@ const REQUIRED_ACCESS_CASES = [
   "search-engine-scope",
   "security-headers",
   "signed-media",
+  "signed-media-redirect",
   "table-query-rules",
   "validate-scope",
   "widget-reorder",
@@ -1050,7 +1051,12 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     if (step.queryFrom && !Object.hasOwn(vars, step.queryFrom)) fail(where, `step ${step.id}: queryFrom ${step.queryFrom} is not declared in vars (D134)`);
   }
   const media = input.media;
-  if (manifest?.id === "access/signed-media" && (manifest.subject !== "form" || !media?.signed || !input.form || !input.scope?.where?.length)) fail(where, "the signed media case has subject form and declares a form, media with signed and a scope (D134)");
+  if (manifest?.id === "access/signed-media-redirect" && !media?.signed?.redirect) fail(where, "the redirect case declares media.signed.redirect (D143)");
+  if (manifest?.id === "access/signed-media" && media?.signed?.redirect) fail(where, "the stream case declares no media.signed.redirect (D143)");
+  if (["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) && (manifest.subject !== "form" || !media?.signed || !input.form || !input.scope?.where?.length)) fail(where, "the signed media case has subject form and declares a form, media with signed and a scope (D134)");
+  for (const answer of protocol.steps) {
+    if (answer.temporaryLocation && !media?.signed?.redirect) fail(where, `step ${answer.id}: temporaryLocation belongs to redirect mode (media.signed.redirect, D143)`);
+  }
   if (!media?.signed) {
     if (request.steps.some((s) => s.tamper || s.queryFrom || s.anonymous)) fail(where, "tamper, queryFrom and anonymous belong to cases with media.signed (D134)");
     return;
@@ -1064,6 +1070,16 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const sees = has(field.see) && has(media.see);
   const ttl = media.signed.ttlMinutes * 60;
+  const redirect = media.signed.redirect;
+  if (redirect) {
+    const host = new URL(redirect.origin).hostname;
+    const covers = (id) => (manifest.leaks ?? []).some((l) => l.actors.includes(actorName) && (!l.steps || l.steps.includes(id)) && l.values.includes(host));
+    for (const answer of protocol.steps) {
+      const target = answer.status === 302 && answer.temporaryLocation;
+      if (target && covers(answer.id)) fail(where, `step ${answer.id}: the storage host ${host} is in this 302's Location, so no leak entry covers it for ${actorName} (D143)`);
+      if (!target && !covers(answer.id)) fail(where, `step ${answer.id}: redirect mode declares the storage hostname ${host} (the bare hostname as a leak value) for ${actorName} on every step but its 302s: the storage URL never travels in a payload (D143)`);
+    }
+  }
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const times = stepTimes(where, manifest.clock, request);
   const noStore = (answer) => Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1] === "no-store";
@@ -1136,17 +1152,29 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     const inline = INLINE_MEDIA.has(row.mime);
     const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
+    if (redirect) {
+      const want = {
+        dispositionParam: redirect.dispositionParam,
+        ...(inline ? {} : { disposition: `attachment; filename="${row.name}"` }),
+        expiresParam: redirect.expiresParam,
+        maxSeconds: Math.min(redirect.maxSeconds, grant.time + ttl - times[index]),
+        origin: redirect.origin,
+        path: `/${media.table}/${row.id}/${row.name}`,
+      };
+      expect(answer.status === 302 && bare && canonical(answer.temporaryLocation) === canonical(want) && headers["cache-control"] === "no-store" && headers["referrer-policy"] === "no-referrer" && headers["access-control-allow-origin"] === null, `302 to the temporary storage URL of media ${row.id} (temporaryLocation ${JSON.stringify(want)}: the lifetime is the smaller of maxSeconds and what is left of the signed URL) with no body, Cache-Control: no-store, Referrer-Policy: no-referrer and no Access-Control-Allow-Origin (D143)`, inline ? "302-inline" : "302-attachment");
+      return;
+    }
     expect(answer.status === 200 && answer.file?.kind === row.kind && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && headers["referrer-policy"] === "no-referrer" && disposition, `200 with the stored ${row.kind} file and the D130 headers plus Referrer-Policy: no-referrer${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}`, inline ? "200-inline" : "200-attachment");
   });
   db.close();
-  const need = sees ? ["url", "200-inline", "200-attachment", ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later"] : ["no-url", "404-unissued"];
+  const need = sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later"] : ["no-url", "404-unissued"];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after ttlMinutes, count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();
   signedSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
-  if (manifest?.id === "access/signed-media" && actorName === manifest.actors.at(-1)) {
-    const absent = ["200-inline", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "no-url", "404-unissued"].filter((k) => !caseSeen.has(k));
+  if (["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) && actorName === manifest.actors.at(-1)) {
+    const absent = [media.signed.redirect ? "302-inline" : "200-inline", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "no-url", "404-unissued"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the signed media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D134)`);
   }
 }
