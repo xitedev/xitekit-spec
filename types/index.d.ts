@@ -929,17 +929,9 @@ export type Name7 = string;
  */
 export type Name8 = string;
 /**
- * D157: page ability. An actor without it gets a bare `403` for the page and every activity call, after the `400` guard and before the record (D99 item 4). Without this key the case checks no page ability. Only with `activity`.
- */
-export type Ability6 = string;
-/**
- * D157: ability that shows the block; without it the page leaves the block out and a call to its `url` answers a bare `404` after the record check, like an unknown block.
- */
-export type Ability7 = string;
-/**
  * Ability that shows the widget and allows calls to its endpoint.
  */
-export type Ability8 = string;
+export type Ability6 = string;
 /**
  * Column, field, filter or attribute name.
  */
@@ -1156,7 +1148,7 @@ export type CaseRequestStep = {
    */
   method: "GET" | "POST" | "PUT" | "DELETE" | "OPTIONS";
   /**
-   * Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page or media link), else the step fails. Default headers are chosen from the substituted URL.
+   * Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page, media or mail link), else the step fails. Default headers are chosen from the substituted URL.
    */
   url: string;
   /**
@@ -5686,7 +5678,7 @@ export interface CaseMedia {
   };
 }
 /**
- * D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99); then a bare `403` to an actor without the page `ability`, before the record, and a bare `404` for a block the actor may not `see` or an unknown block, after the record check (D157).
+ * D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "detail".
@@ -5696,18 +5688,14 @@ export interface CaseDetail {
   title: Name8;
   url: string;
   endpoint: string;
-  ability?: Ability6;
-  activity?: DetailActivity;
-  /**
-   * D157: further activity blocks of the page (only with `activity`), each with its own `id`, `url` and entries table. A cursor issued by one block and sent to another answers `{items: [], cursor: null}`.
-   *
-   * @minItems 1
-   * @maxItems 3
-   */
-  activities?:
-    | [DetailActivity]
-    | [DetailActivity, DetailActivity]
-    | [DetailActivity, DetailActivity, DetailActivity];
+  activity?: {
+    id: Identifier;
+    title: string;
+    table: Name;
+    foreignKey: Name;
+    pageSize: number;
+    url: string;
+  };
   /**
    * D92, D144: lazy table widgets of the page that list rows of `resource` whose `foreignKey` column holds the page's record key, ordered by `table.reorder.column` (the rows of `table`, inside the actor's scope). `POST {endpoint}/reorder` with the record key in place of `{key}` is checked like a dashboard widget's (D136): `400` without `X-Xitekit` first, then `400` for a malformed body; a bare `404` when the record is outside the actor's scope or unknown, or when a named row belongs to another record, is outside the scope or unknown; a bare `403` without `see` or the reorder ability; else `204`, `up` and `down` moving among the record's rows inside the scope.
    *
@@ -5719,7 +5707,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability8;
+          see?: Ability6;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5734,7 +5722,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability8;
+          see?: Ability6;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5747,48 +5735,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability8;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name9;
-          features: {
-            reorder: true;
-          };
-        },
-      ]
-    | [
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability8;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name9;
-          features: {
-            reorder: true;
-          };
-        },
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability8;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name9;
-          features: {
-            reorder: true;
-          };
-        },
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability8;
+          see?: Ability6;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5803,7 +5750,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability8;
+          see?: Ability6;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5816,7 +5763,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability8;
+          see?: Ability6;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5829,7 +5776,22 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability8;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5842,7 +5804,33 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability8;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5853,19 +5841,6 @@ export interface CaseDetail {
           };
         },
       ];
-}
-/**
- * This interface was referenced by `CaseInput`'s JSON-Schema
- * via the `definition` "detailActivity".
- */
-export interface DetailActivity {
-  id: Identifier;
-  title: string;
-  table: Name;
-  foreignKey: Name;
-  pageSize: number;
-  url: string;
-  see?: Ability7;
 }
 /**
  * The `auth.login` page and its endpoint. A successful login answers the redirect to `challenge.url` while the actor has two-factor (D76 item 2).
@@ -5895,6 +5870,10 @@ export interface CaseAuthRegister {
   url: LocalHref;
   endpoint: Endpoint;
   done?: LocalHref7;
+  /**
+   * D157: the lifetime in minutes of the sign-up link the adapter configures, 1 to 10080 (the largest step `at` gap is 7 days). A case that declares it (the required case `access/sign-up-link`) records mail (`effects.mail`): each accepted sign-up of a new email sends one link that opens the `auth.reset` page, whose submit finishes the sign-up with the password entered there.
+   */
+  linkMinutes?: number;
 }
 /**
  * The `auth.reset` page and its endpoint; the actor's `resetToken` is valid there once. `endsAt` is where a successful reset of an actor with two-factor sends the actor: `login` (default) or a fresh `challenge` (D76 item 2 allows both); never signed in.
@@ -14119,7 +14098,7 @@ export interface CaseAuthPage6 {
   endpoint: Endpoint5;
 }
 /**
- * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens, run ids, and the text of an error `{message}` that a step pins as a shape, D52), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited plain-JSON call, docs/decisions.md D26, D50) always has that body, so a 429 step without a body expects exactly `{message}`. A 200 step with `schema: "page.schema.json"` and neither `body` nor `bodyFile` checks the body against that schema only, plus the pointers in `has` (a page whose content the backend chooses, such as the pages of a sign-in case). In a `subject: "auth"` case a step whose `schema` is `auth.schema.json#/$defs/response` compares only `/redirect` (the optional `message` is the server's) except on a step of an enumeration pair (a step with `sameAs` and the step it names, D106), which compares the whole body, and a runner accepts 302 or 303 for a `GET` step that expects 302 (D91); a `POST` redirect is always 303. Besides the case `leaks`, a runner of an `auth` case treats the actor's `password`, `resetToken`, TOTP `secret`, `recoveryCodes` and every submitted `code` or `recovery_code` of a `totp` or `recovery` factor as leak values (D91). A step compares the response headers it lists in `headers` (names case-insensitively, values exactly; `null` means the header must be absent) and `Location` through `location`; other headers are not compared (D47). Runners apply the case `leaks` to the actual responses of every step, error bodies included.
+ * `expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens, run ids, and the text of an error `{message}` that a step pins as a shape, D52), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited plain-JSON call, docs/decisions.md D26, D50) always has that body, so a 429 step without a body expects exactly `{message}`. A 200 step with `schema: "page.schema.json"` and neither `body` nor `bodyFile` checks the body against that schema only, plus the pointers in `has` (a page whose content the backend chooses, such as the pages of a sign-in case). In a `subject: "auth"` case a step whose `schema` is `auth.schema.json#/$defs/response` compares only `/redirect` (the optional `message` is the server's) except on a step of an enumeration pair (a step with `sameAs` and the step it names, D106), or a sign-up or reset-request step of a case with `effects.mail` (D157), which compare the whole body, and a runner accepts 302 or 303 for a `GET` step that expects 302 (D91); a `POST` redirect is always 303. Besides the case `leaks`, a runner of an `auth` case treats the actor's `password`, `resetToken`, TOTP `secret`, `recoveryCodes` and every submitted `code` or `recovery_code` of a `totp` or `recovery` factor as leak values (D91). A step compares the response headers it lists in `headers` (names case-insensitively, values exactly; `null` means the header must be absent) and `Location` through `location`; other headers are not compared (D47). Runners apply the case `leaks` to the actual responses of every step, error bodies included.
  */
 export interface CaseProtocol {
   /**
@@ -14131,7 +14110,7 @@ export interface CaseProtocol {
   effects?: CaseEffects;
 }
 /**
- * State after the last step. `audit` and `sms` are compared as complete lists, `db` only on the listed rows and columns; an absent key asserts nothing.
+ * State after the last step. `audit`, `sms` and `mail` are compared as complete lists, `db` only on the listed rows and columns; an absent key asserts nothing.
  */
 export interface CaseEffects {
   /**
@@ -14160,6 +14139,27 @@ export interface CaseEffects {
      * Why the code was sent: `sign-in`, `sign-up` or `reset` (D111).
      */
     purpose: "sign-in" | "sign-up" | "reset";
+  }[];
+  /**
+   * D157: complete ordered list of the mails the backend's mail fake recorded during the case: the step that sent each one, the address, the purpose and the name of its link. After every step the runner compares the mails recorded during it with the entries naming that step, in order, and stores each mail's link under `capture` (made a `localHref`: path and query) for later steps. The runner fails a mail whose link is not on the application's own origin (also under a forged `X-Forwarded-Host`); and, at the end, any answer body or `Location` that carries a captured link, except the answer to the step whose `url` is that link, and any answer that carries a token captured from a link page, except that link page's own answer. `check:cases` predicts the list in cases that declare `auth.register.linkMinutes`.
+   */
+  mail?: {
+    /**
+     * Id of the request step during which the mail was recorded.
+     */
+    step: string;
+    /**
+     * The address the mail was sent to.
+     */
+    to: string;
+    /**
+     * `sign-up`: the link that finishes a sign-up of a new email (D107); `reset`: a password reset link (D106).
+     */
+    purpose: "sign-up" | "reset";
+    /**
+     * Name under which the runner stores the mail's link, a `localHref` that a later step uses as its whole `url` (`{{name}}`). Every captured name is declared in `vars`; its fallback is a link never issued.
+     */
+    capture: string;
   }[];
 }
 /**
@@ -14207,6 +14207,27 @@ export interface CaseEffects1 {
      * Why the code was sent: `sign-in`, `sign-up` or `reset` (D111).
      */
     purpose: "sign-in" | "sign-up" | "reset";
+  }[];
+  /**
+   * D157: complete ordered list of the mails the backend's mail fake recorded during the case: the step that sent each one, the address, the purpose and the name of its link. After every step the runner compares the mails recorded during it with the entries naming that step, in order, and stores each mail's link under `capture` (made a `localHref`: path and query) for later steps. The runner fails a mail whose link is not on the application's own origin (also under a forged `X-Forwarded-Host`); and, at the end, any answer body or `Location` that carries a captured link, except the answer to the step whose `url` is that link, and any answer that carries a token captured from a link page, except that link page's own answer. `check:cases` predicts the list in cases that declare `auth.register.linkMinutes`.
+   */
+  mail?: {
+    /**
+     * Id of the request step during which the mail was recorded.
+     */
+    step: string;
+    /**
+     * The address the mail was sent to.
+     */
+    to: string;
+    /**
+     * `sign-up`: the link that finishes a sign-up of a new email (D107); `reset`: a password reset link (D106).
+     */
+    purpose: "sign-up" | "reset";
+    /**
+     * Name under which the runner stores the mail's link, a `localHref` that a later step uses as its whole `url` (`{{name}}`). Every captured name is declared in `vars`; its fallback is a link never issued.
+     */
+    capture: string;
   }[];
 }
 /**

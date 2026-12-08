@@ -59,7 +59,7 @@
           "description": "HTTP method. `OPTIONS` is a preflight: no body, only its `headers`, no cookie and no CSRF token (D126)."
         },
         "url": {
-          "description": "Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page or media link), else the step fails. Default headers are chosen from the substituted URL.",
+          "description": "Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page, media or mail link), else the step fails. Default headers are chosen from the substituted URL.",
           "type": "string",
           "pattern": "^(/[^\\s#]*|\\{\\{[a-z][a-zA-Z0-9]*\\}\\})$"
         },

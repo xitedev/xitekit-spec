@@ -2,13 +2,14 @@
 
 ## [0.8.0-alpha.19] - 2026-12-08
 
-Activity block re-checks (XIT-312, SEC-4 part 11). Minor, additive (case-input `detail.ability`, activity `see` and `detail.activities`, `check:cases` rules, a grown required case).
+Recorded mail and the sign-up link (XIT-313, SEC-5 part 4). Minor, additive (case-protocol `effects.mail`, case-input `auth.register.linkMinutes`, `check:cases` rules, a new required case).
 
-- **D157:** without the page ability the detail page and every activity call answer a bare `403` before the record; a block the actor may not see is left out of the page and its calls, like an unknown block's, answer a bare `404` after the record; a cursor of another block ends the list. Refusals carry no body and no header but `Cache-Control: no-store`. `access/detail-activity` gains a `notes` block and an `outsider` actor. Replaces the D99 **Case** row of `docs/security.md` §9 by a narrower D157 rest row.
+- **D157:** the test adapter records mail; `effects.mail` lists each mail with its step, address and purpose (`sign-up`, `reset`) and captures its link for later steps. The D107 sign-up link opens the `auth.reset` page, whose submit finishes the sign-up with the password set there and ends at the login page, signed out; its token is refused once used, replaced, expired or sent for another email. The link page answers `no-store` and `Referrer-Policy: no-referrer`. In a case with `linkMinutes`, sign-ups need no enumeration pair. New required case `access/sign-up-link`. Narrows the sign-up mail row of `docs/security.md` §9 to the notice mail, `auth.verify`, Inertia sign-ups and reset-link lifetime, and makes the mail text review-only (Accepted).
 
 ### Behaviour to adopt
 
-- Backends (xitekit-rs): page ability (`403`) before the record and the block's `see` (`404`, the same as an unknown block) after it on every activity call; cursor bound to its block; the test adapter serves the `notes` block of `access/detail-activity` (`item_notes`, page size 2, `items.notes.view`) and gates the page on `items.view`.
+- Runners (xitekit-rs): read the mail fake after every step, compare it with the `effects.mail` entries of that step, capture links as `localHref`s, fail a link off the application's origin (also under a forged `X-Forwarded-Host`), compare the whole body of sign-up and reset-request answers in a mail case and any answer body or `Location` that carries a captured link.
+- Backends (xitekit-rs): build mail links from the configured application URL, send the sign-up link that opens the `auth.reset` page (token and email in its values, `no-store`, `Referrer-Policy: no-referrer`), finish a sign-up only there with the password entered, never sign in on it, keep only the latest link per pending email, expire it after the configured minutes, send no reset link for a pending email; the test adapter records mail and configures `linkMinutes`; pass `access/sign-up-link`.
 
 ## [0.8.0-alpha.18] - 2026-12-08
 
