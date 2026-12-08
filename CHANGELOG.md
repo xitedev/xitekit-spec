@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.33] - 2026-12-08
+
+SEC-1 deferred item (widget reorder). Minor, additive (required case, fixture steps).
+
+- **D136:** new required case `access/widget-reorder`: a table widget's own reorder endpoint answers `400` without `X-Xitekit`, one bare `404` for a key outside the scope or unknown, `400` for a malformed or duplicate-key body, `403` without the ability or the widget's `see`, else `204` with the order values reassigned (`effects.db` replayed by `check:cases`; every refused call names rows it would move). `access/dashboard-widgets` now expects `404` from its widget table's reorder endpoint (no `sortableRows`).
+
 ## [0.7.0-alpha.32] - 2026-12-08
 
 Fixture fix (D135 follow-up, reported by xitekit-rs). Fixtures and a `check:cases` lint; no schema change.

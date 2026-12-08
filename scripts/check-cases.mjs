@@ -38,6 +38,7 @@ const REQUIRED_ACCESS_CASES = [
   "signed-media",
   "table-query-rules",
   "validate-scope",
+  "widget-reorder",
   "two-factor-attempt-cap",
   "two-factor-challenge",
   "two-factor-enrollment-guard",
@@ -2199,15 +2200,121 @@ function lintReorderAbsent(where, input, request, actorName, protocol) {
   const table = input.table;
   if (!table?.endpoint || table.reorder) return;
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  // D92: a table widget's own endpoint serves the same table, so it has no reorder endpoint either.
+  const endpoints = [table.endpoint, ...(input.dashboard?.widgets ?? []).filter((w) => w.type === "table").map((w) => w.endpoint)];
   let sent = false;
+  let widgetSent = false;
   for (const step of request.steps) {
-    if (step.method !== "POST" || pathOf(step.url) !== `${table.endpoint}/reorder` || !sendsXitekit(step)) continue;
+    if (step.method !== "POST" || !endpoints.some((e) => pathOf(step.url) === `${e}/reorder`) || !sendsXitekit(step)) continue;
     const answer = answers.get(step.id);
     if (!answer || answer.status === 400) continue;
     sent = true;
+    if (pathOf(step.url) !== `${table.endpoint}/reorder`) widgetSent = true;
     if (answer.status !== 404) fail(where, `step ${step.id}: a table without sortableRows has no reorder endpoint, so it answers 404 to ${actorName}, not ${answer.status} (D52 (3), D93)`);
   }
   if (!sent && where.includes("access/scoping/")) fail(where, `the required case sends no POST ${table.endpoint}/reorder for ${actorName}: a table without sortableRows must answer it 404 (D52 (3), D93)`);
+  if (!widgetSent && where.includes("access/dashboard-widgets/")) fail(where, `the required case sends no POST to a table widget's reorder endpoint for ${actorName}: a widget table without sortableRows must answer it 404 (D92, D136)`);
+}
+
+/**
+ * D92, D136: `POST {widget.endpoint}/reorder` of a lazy table widget with `features.reorder` and a
+ * reorderable table is checked like a page table's (D34, D52): 400 without `X-Xitekit`, every key
+ * through the actor's scope first (a bare 404 for the whole call), then 403 without the widget's
+ * `see` or the reorder ability, else 204 with the order values reassigned; effects.db holds the
+ * final order column of every row.
+ */
+const widgetReorderSeen = new Map();
+function lintWidgetReorder(where, dir, input, request, actorName, actor, protocol, manifest) {
+  const table = input.table;
+  const widgets = (input.dashboard?.widgets ?? []).filter((w) => w.type === "table" && w.features?.reorder);
+  const required = manifest?.id === "access/widget-reorder";
+  if (required && (manifest.subject !== "dashboard" || widgets.length !== 1 || !table?.reorder || !input.scope?.where?.length)) fail(where, "the widget reorder case has subject dashboard, one table widget with features.reorder, a reorderable table and a scope (D136)");
+  if (widgets.length === 0 || !table?.reorder) return;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const column = table.reorder.column;
+  const key = input.resource.key;
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const rows = db.prepare(`SELECT * FROM "${input.resource.table}"`).all();
+  const ids = new Map(rows.map((r) => [String(r[key]), r[key]]));
+  const positions = new Map(rows.map((r) => [String(r[key]), r[column]]));
+  const visible = new Set(scopedRows(db, input, actor).map((r) => String(r[key])));
+  db.close();
+  /** D34: the order values the rows hold, sorted, reassigned in the order sent; up/down swap with the neighbour inside the scope. */
+  const apply = (body, state, names) => {
+    const next = new Map(state);
+    if (body.op === "order") {
+      const values = names.map((k) => next.get(k)).sort((a, b) => a - b);
+      names.forEach((k, i) => next.set(k, values[i]));
+    } else {
+      const sorted = [...visible].sort((a, b) => next.get(a) - next.get(b) || (ids.get(a) < ids.get(b) ? -1 : 1));
+      const at = sorted.indexOf(names[0]);
+      const other = sorted[body.op === "up" ? at - 1 : at + 1];
+      if (other !== undefined) {
+        const v = next.get(names[0]);
+        next.set(names[0], next.get(other));
+        next.set(other, v);
+      }
+    }
+    return next;
+  };
+  const same = (a, b) => [...a].every(([k, v]) => b.get(k) === v);
+  const seen = new Set();
+  for (const step of request.steps) {
+    const widget = widgets.find((w) => step.method === "POST" && pathOf(step.url) === `${w.endpoint}/reorder`);
+    const answer = answers.get(step.id);
+    if (!widget || !answer) continue;
+    const expect = (ok, what, tag) => {
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${actorName}, is ${answer.status} (D92, D136)`);
+      seen.add(tag);
+    };
+    if (!sendsXitekit(step)) {
+      expect(answer.status === 400, "400 first (D24)", "400");
+      continue;
+    }
+    const body = step.body ?? {};
+    const keys = body.op === "order" && Array.isArray(body.keys) ? body.keys : ["up", "down"].includes(body.op) && body.key !== undefined ? [body.key] : null;
+    const names = (keys ?? []).map(String);
+    if (!keys || (body.op === "order" && (keys.length < 2 || new Set(names).size !== names.length))) {
+      expect(answer.status === 400, "400 for a body that breaks reorderRequest or repeats a key, before the scope (D52)", "400-body");
+      continue;
+    }
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+    // A refused call in the required case names rows it would move, so a server that applies it anyway fails effects.db.
+    const observable = () => {
+      const known = names.filter((k) => positions.has(k));
+      if (required && body.op === "order" && known.length >= 2 && same(apply({ op: "order" }, positions, known), positions)) fail(where, `step ${step.id}: a refused call must name rows whose order it would change, so applying it anyway shows in effects.db (D136)`);
+    };
+    if (names.some((k) => !visible.has(k))) {
+      observable();
+      expect(answer.status === 404 && bare, "a bare 404 for the whole call (a key outside the scope or unknown, D34)", names.some((k) => !positions.has(k)) ? "404-unknown" : "404-scope");
+      continue;
+    }
+    if (!has(widget.see) || !has(table.reorder.ability)) {
+      observable();
+      expect(answer.status === 403 && bare, `a bare 403 (without ${!has(widget.see) ? widget.see : table.reorder.ability})`, !has(widget.see) ? "403-see" : "403-ability");
+      continue;
+    }
+    const next = apply(body, positions, names);
+    expect(answer.status === 204 && bare, "204 with the order values reassigned", same(next, positions) ? "204-unchanged" : body.op === "order" ? "204" : "204-swap");
+    for (const [k, v] of next) positions.set(k, v);
+  }
+  const want = [...positions].map(([k, v]) => ({ [key]: ids.get(k), [column]: v })).sort((a, b) => (a[key] < b[key] ? -1 : 1));
+  if (required && canonical(protocol.effects?.db?.[input.resource.table] ?? null) !== canonical(want)) fail(where, `effects.db.${input.resource.table} for ${actorName} holds every row's ${column} after the last step: ${JSON.stringify(want)} (D34, D136)`);
+  if (!required) return;
+  const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
+  const allowed = has(table.reorder.ability) && widgets.every((w) => has(w.see));
+  const need = ["400", "400-body", "404-unknown", ...(bypass ? [] : ["404-scope"]), ...(allowed ? ["204", "204-swap"] : [widgets.every((w) => has(w.see)) ? "403-ability" : "403-see"])];
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the widget reorder case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D136)`);
+  const caseSeen = widgetReorderSeen.get(dir) ?? new Set();
+  widgetReorderSeen.set(dir, caseSeen);
+  for (const tag of seen) caseSeen.add(tag);
+  if (actorName === manifest.actors.at(-1)) {
+    const absent = ["204", "204-swap", "404-scope", "403-ability", "403-see"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the widget reorder case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D136)`);
+  }
 }
 
 /**
@@ -3497,6 +3604,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintReorderAbsent(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
+    lintWidgetReorder(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintCommandCalls(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintTableVisits(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintBlankFilters(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);

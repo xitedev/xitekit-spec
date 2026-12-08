@@ -1253,6 +1253,35 @@ mustFail("D93: reorder on a table without sortableRows answered", "cases", [SCOP
 mustFail("D93: the scoping case drops its reorder request", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
   request.steps.find((s) => s.id === "reorder").url = "/_xk/table/items/reordered";
 }), "sends no POST");
+// SEC-1 deferred: table widget reorder (D136).
+const WR = "fixtures/access/widget-reorder/";
+const wrStep = (actor, id, change) => editJson(`${WR}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id), protocol));
+mustFail("D136: a widget reorder with a key outside the scope accepted", "cases", [`${WR}expected.manager.protocol.json`], () => wrStep("manager", "order-forged", (s) => { s.status = 204; }), "a bare 404 for the whole call");
+mustFail("D136: a widget reorder without the ability accepted", "cases", [`${WR}expected.readonly.protocol.json`], () => wrStep("readonly", "order-own", (s) => { s.status = 204; }), "a bare 403");
+mustFail("D136: ability checked before scope", "cases", [`${WR}expected.readonly.protocol.json`], () => wrStep("readonly", "order-forged", (s) => { s.status = 403; }), "a bare 404 for the whole call");
+mustFail("D136: an unknown key reorders the rest", "cases", [`${WR}expected.admin.protocol.json`], () => wrStep("admin", "order-unknown", (s) => { s.status = 204; }), "a bare 404 for the whole call");
+mustFail("D136: effects that moved a row the call did not name", "cases", [`${WR}expected.manager.protocol.json`], () => wrStep("manager", "order-own", (s, protocol) => { protocol.effects.db.items.find((r) => r.id === 3).position = 9; }), "effects.db.items");
+mustFail("D136: a widget reorder without X-Xitekit accepted", "cases", [`${WR}expected.admin.protocol.json`], () => wrStep("admin", "order-no-header", (s) => { s.status = 204; }), "400 first");
+mustFail("D136: a widget table without sortableRows accepts a reorder", "cases", ["fixtures/access/dashboard-widgets/expected.admin.protocol.json"], () => editJson("fixtures/access/dashboard-widgets/expected.admin.protocol.json", (protocol) => { protocol.steps.find((s) => s.id === "widget-reorder-absent").status = 204; }), "has no reorder endpoint");
+mustFail("D136: dashboard-widgets drops its widget reorder step", "cases", ["fixtures/access/dashboard-widgets/request.json", "fixtures/access/dashboard-widgets/expected.admin.protocol.json", "fixtures/access/dashboard-widgets/expected.manager.protocol.json", "fixtures/access/dashboard-widgets/expected.readonly.protocol.json"], () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`fixtures/access/dashboard-widgets/${file}`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "widget-reorder-absent"); });
+}, "a widget table without sortableRows");
+mustFail("D136: a widget reorder through a widget the actor cannot see", "cases", [`${WR}expected.outsider.protocol.json`], () => wrStep("outsider", "order-own", (s) => { s.status = 204; }), "a bare 403 (without items.view)");
+mustFail("D136: a refused call that would move nothing", "cases", [`${WR}request.json`], () => editJson(`${WR}request.json`, (request) => { request.steps.find((s) => s.id === "order-forged").body.keys = [3, 1]; }), "must name rows whose order it would change");
+mustFail("D136: duplicate keys accepted", "cases", [`${WR}expected.manager.protocol.json`], () => wrStep("manager", "order-duplicate", (s) => { for (const k of ["body", "ignore", "schema"]) delete s[k]; s.status = 204; }), "400 for a body that breaks reorderRequest");
+mustFail("D136: down swaps with a row outside the scope", "cases", [`${WR}expected.manager.protocol.json`], () => wrStep("manager", "down-own", (s, protocol) => {
+  const rows = protocol.effects.db.items;
+  rows.find((r) => r.id === 4).position = 3;
+  rows.find((r) => r.id === 5).position = 5;
+}), "effects.db.items");
+mustFail("D136: the case loses its outsider", "cases", [`${WR}case.json`, `${WR}expected.outsider.protocol.json`, `${WR}expected.outsider.schema.json`], () => {
+  editJson(`${WR}case.json`, (c) => { c.actors = ["admin", "manager", "readonly"]; });
+  rmSync(at(`${WR}expected.outsider.protocol.json`));
+  rmSync(at(`${WR}expected.outsider.schema.json`));
+}, "403-see");
+mustFail("D136: widget-reorder directory deleted", "cases", ["fixtures/access/widget-reorder"], () => {
+  rmSync(at("fixtures/access/widget-reorder"), { recursive: true });
+}, "required access case is missing");
 // XIT-253 part 3: session cookies, history clearing, secret answers (D135).
 const TFC = "fixtures/access/two-factor-challenge/";
 mustFail("D135: a sign-in without the session cookie pinned", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {
