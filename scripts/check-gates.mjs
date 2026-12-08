@@ -1831,6 +1831,77 @@ mustFail("D156: a percent-encoded page", "cases", [`${NP}request.json`], () => e
 mustFail("D156: a page size of zero", "schema", [`${NP}input.json`], () => editJson(`${NP}input.json`, (input) => {
   input.notifications.perPage = 0;
 }), "notifications-scope/input.json");
+const DAR = "fixtures/access/detail-activity/";
+const darFiles = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.outsider.protocol.json", "expected.readonly.protocol.json"].map((f) => `${DAR}${f}`);
+const darDrop = (ids) => () => {
+  for (const file of darFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => !ids.includes(s.id));
+  });
+};
+const darStep = (doc, id) => doc.steps.find((s) => s.id === id);
+mustFail("D157: a detail page answers the actor without the page ability", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "page").status = 404;
+}), "detail page answers a bare 403");
+mustFail("D157: an activity call without the page ability answers the scope first", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "out-of-scope").status = 404;
+}), "bare 403 to outsider");
+mustFail("D157: an activity call without the page ability carries a body", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "more").body = { cursor: null, items: [] };
+}), "bare 403 to outsider");
+mustFail("D157: the page ability comes before the X-Xitekit guard", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "no-header").status = 403;
+}), "answers 400 first");
+mustFail("D157: a block the actor may not see answers an empty page", "cases", [`${DAR}expected.readonly.protocol.json`], () => editJson(`${DAR}expected.readonly.protocol.json`, (protocol) => {
+  Object.assign(darStep(protocol, "notes-more"), { body: { cursor: null, items: [] }, headers: { "Cache-Control": "no-store" }, schema: "detail.schema.json#/$defs/activityPage", status: 200 });
+}), "which readonly may not see, answers a bare 404");
+mustFail("D157: the page shows a block the actor may not see", "cases", [`${DAR}expected.readonly.schema.json`], () => editJson(`${DAR}expected.readonly.schema.json`, (page) => {
+  page.blocks.push(readJson(`${DAR}expected.admin.schema.json`).blocks.find((b) => b.id === "notes"));
+}), "that readonly may not see, is left out");
+mustFail("D157: another block's cursor continues the list", "cases", [`${DAR}expected.manager.protocol.json`], () => editJson(`${DAR}expected.manager.protocol.json`, (protocol) => {
+  darStep(protocol, "history-cross").body = darStep(protocol, "more").body;
+}), "answers 200 activityPage");
+mustFail("D157: the case without a cursor of another block", "cases", darFiles, darDrop(["history-cross"]), "\"other-block\"");
+mustFail("D157: another block's cursor sent where no entries follow its position", "cases", [`${DAR}request.json`], () => editJson(`${DAR}request.json`, (request) => {
+  const step = darStep(request, "history-cross");
+  step.url = "/_xk/detail/admin.items.show/1/activity/notes?cursor={{history}}";
+}), "\"other-block\"");
+mustFail("D157: the case without the Notes positive control", "cases", darFiles, darDrop(["notes-more"]), "\"continue:notes\"");
+mustFail("D157: the case without a call to a block the actor may not see", "cases", darFiles, darDrop(["notes-more", "history-cross"]), "\"404-block\"");
+mustFail("D157: an unknown block answers an empty page", "cases", [`${DAR}expected.admin.protocol.json`], () => editJson(`${DAR}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(darStep(protocol, "unknown-block"), { body: { cursor: null, items: [] }, schema: "detail.schema.json#/$defs/activityPage", status: 200 });
+}), "unknown block answers a bare 404");
+mustFail("D157: the case without an unknown block", "cases", darFiles, darDrop(["unknown-block"]), "\"404-unknown-block\"");
+mustFail("D157: an unseen block answers 403", "cases", [`${DAR}expected.readonly.protocol.json`], () => editJson(`${DAR}expected.readonly.protocol.json`, (protocol) => {
+  darStep(protocol, "notes-more").status = 403;
+}), "which readonly may not see, answers a bare 404");
+mustFail("D157: a refusal with a header that tells more", "cases", [`${DAR}expected.readonly.protocol.json`], () => editJson(`${DAR}expected.readonly.protocol.json`, (protocol) => {
+  darStep(protocol, "notes-more").headers = { "Cache-Control": "public, max-age=3600" };
+}), "which readonly may not see, answers a bare 404");
+mustFail("D157: the page without the page ability carries a body", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "page").body = { message: "Forbidden" };
+}), "detail page answers a bare 403");
+mustFail("D157: a record outside the scope answers 404 to an actor without the page ability", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "page-outside").status = 404;
+}), "detail page answers a bare 403");
+mustFail("D157: the case without a page outside the scope", "cases", darFiles, darDrop(["page-outside"]), "\"403-page-outside\"");
+mustFail("D157: another actor's page shows a block it may not see", "cases", [`${DAR}expected.peer.schema.json`], () => editJson(`${DAR}expected.peer.schema.json`, (page) => {
+  page.blocks.push(readJson(`${DAR}expected.admin.schema.json`).blocks.find((b) => b.id === "notes"));
+}), "another actor's page leaves out the activity block notes");
+mustFail("D157: the required case without a page ability", "cases", [`${DAR}input.json`], () => editJson(`${DAR}input.json`, (input) => {
+  delete input.detail.ability;
+}), "declares a page ability");
+mustFail("D157: two activity blocks with one id", "cases", [`${DAR}input.json`], () => editJson(`${DAR}input.json`, (input) => {
+  input.detail.activities[0].id = "history";
+}), "distinct ids and urls");
+mustFail("D157: a further activity block without its url", "schema", [`${DAR}input.json`], () => editJson(`${DAR}input.json`, (input) => {
+  delete input.detail.activities[0].url;
+}), "detail-activity/input.json");
+mustFail("D157: the required case without an actor lacking the page ability", "cases", [`${DAR}case.json`, ...darFiles], () => {
+  editJson(`${DAR}case.json`, (manifest) => {
+    manifest.actors = manifest.actors.filter((a) => a !== "outsider");
+  });
+  rmSync(at(`${DAR}expected.outsider.protocol.json`));
+}, "runs an actor without the page ability");
 // P6.2: the case DSL is frozen and closed (D139).
 mustFail("D139: request steps accept unknown keys", "schema", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-request/invalid/unknown-step-key.json");
 mustFail("D139: expected steps accept unknown keys", "schema", ["schema/case-protocol.schema.json"], () => editJson("schema/case-protocol.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-protocol/invalid/unknown-step-key.json");

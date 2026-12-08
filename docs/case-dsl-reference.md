@@ -169,11 +169,21 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `dashboard.widgets[].value.where` | array | – | – |
 | `dashboard.widgets[].value.where[].column` | `common.schema.json#/$defs/name` | – | – |
 | `dashboard.widgets[].value.where[].in` | array | minItems 1 | – |
-| `detail` | CaseDetail | – | D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99). |
-| `detail.activity` | object | – | – |
+| `detail` | CaseDetail | – | D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99); then a bare `403` to an actor without the page `ability`, before the record, and a bare `404` for a block the actor may not `see` or an unknown block, after the record check (D157). |
+| `detail.ability` | Ability | – | D157: page ability. An actor without it gets a bare `403` for the page and every activity call, after the `400` guard and before the record (D99 item 4). Without this key the case checks no page ability. Only with `activity`. |
+| `detail.activities` | array | minItems 1, maxItems 3 | D157: further activity blocks of the page (only with `activity`), each with its own `id`, `url` and entries table. A cursor issued by one block and sent to another answers `{items: [], cursor: null}`. |
+| `detail.activities[].foreignKey` | `common.schema.json#/$defs/name` | – | – |
+| `detail.activities[].id` | `common.schema.json#/$defs/identifier` | – | – |
+| `detail.activities[].pageSize` | integer | minimum 1, maximum 100 | – |
+| `detail.activities[].see` | Ability | – | D157: ability that shows the block; without it the page leaves the block out and a call to its `url` answers a bare `404` after the record check, like an unknown block. |
+| `detail.activities[].table` | `common.schema.json#/$defs/name` | – | – |
+| `detail.activities[].title` | string | minLength 1 | – |
+| `detail.activities[].url` | string | pattern `^/_xk/[^?#]*\{key\}[^?#]*$` | – |
+| `detail.activity` | detailActivity | – | – |
 | `detail.activity.foreignKey` | `common.schema.json#/$defs/name` | – | – |
 | `detail.activity.id` | `common.schema.json#/$defs/identifier` | – | – |
 | `detail.activity.pageSize` | integer | minimum 1, maximum 100 | – |
+| `detail.activity.see` | Ability | – | D157: ability that shows the block; without it the page leaves the block out and a call to its `url` answers a bare `404` after the record check, like an unknown block. |
 | `detail.activity.table` | `common.schema.json#/$defs/name` | – | – |
 | `detail.activity.title` | string | minLength 1 | – |
 | `detail.activity.url` | string | pattern `^/_xk/[^?#]*\{key\}[^?#]*$` | – |

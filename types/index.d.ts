@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.18. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.19. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -929,9 +929,17 @@ export type Name7 = string;
  */
 export type Name8 = string;
 /**
- * Ability that shows the widget and allows calls to its endpoint.
+ * D157: page ability. An actor without it gets a bare `403` for the page and every activity call, after the `400` guard and before the record (D99 item 4). Without this key the case checks no page ability. Only with `activity`.
  */
 export type Ability6 = string;
+/**
+ * D157: ability that shows the block; without it the page leaves the block out and a call to its `url` answers a bare `404` after the record check, like an unknown block.
+ */
+export type Ability7 = string;
+/**
+ * Ability that shows the widget and allows calls to its endpoint.
+ */
+export type Ability8 = string;
 /**
  * Column, field, filter or attribute name.
  */
@@ -5678,7 +5686,7 @@ export interface CaseMedia {
   };
 }
 /**
- * D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).
+ * D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99); then a bare `403` to an actor without the page `ability`, before the record, and a bare `404` for a block the actor may not `see` or an unknown block, after the record check (D157).
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "detail".
@@ -5688,14 +5696,18 @@ export interface CaseDetail {
   title: Name8;
   url: string;
   endpoint: string;
-  activity?: {
-    id: Identifier;
-    title: string;
-    table: Name;
-    foreignKey: Name;
-    pageSize: number;
-    url: string;
-  };
+  ability?: Ability6;
+  activity?: DetailActivity;
+  /**
+   * D157: further activity blocks of the page (only with `activity`), each with its own `id`, `url` and entries table. A cursor issued by one block and sent to another answers `{items: [], cursor: null}`.
+   *
+   * @minItems 1
+   * @maxItems 3
+   */
+  activities?:
+    | [DetailActivity]
+    | [DetailActivity, DetailActivity]
+    | [DetailActivity, DetailActivity, DetailActivity];
   /**
    * D92, D144: lazy table widgets of the page that list rows of `resource` whose `foreignKey` column holds the page's record key, ordered by `table.reorder.column` (the rows of `table`, inside the actor's scope). `POST {endpoint}/reorder` with the record key in place of `{key}` is checked like a dashboard widget's (D136): `400` without `X-Xitekit` first, then `400` for a malformed body; a bare `404` when the record is outside the actor's scope or unknown, or when a named row belongs to another record, is outside the scope or unknown; a bare `403` without `see` or the reorder ability; else `204`, `up` and `down` moving among the record's rows inside the scope.
    *
@@ -5707,7 +5719,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability6;
+          see?: Ability8;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5722,7 +5734,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability6;
+          see?: Ability8;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5735,48 +5747,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability6;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name9;
-          features: {
-            reorder: true;
-          };
-        },
-      ]
-    | [
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability6;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name9;
-          features: {
-            reorder: true;
-          };
-        },
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability6;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name9;
-          features: {
-            reorder: true;
-          };
-        },
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability6;
+          see?: Ability8;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5791,7 +5762,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability6;
+          see?: Ability8;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5804,7 +5775,7 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability6;
+          see?: Ability8;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5817,7 +5788,22 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability6;
+          see?: Ability8;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability8;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5830,7 +5816,33 @@ export interface CaseDetail {
         {
           id: Identifier;
           title: string;
-          see?: Ability6;
+          see?: Ability8;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability8;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability8;
           /**
            * Widget table endpoint with `{key}` for the page's record.
            */
@@ -5841,6 +5853,19 @@ export interface CaseDetail {
           };
         },
       ];
+}
+/**
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "detailActivity".
+ */
+export interface DetailActivity {
+  id: Identifier;
+  title: string;
+  table: Name;
+  foreignKey: Name;
+  pageSize: number;
+  url: string;
+  see?: Ability7;
 }
 /**
  * The `auth.login` page and its endpoint. A successful login answers the redirect to `challenge.url` while the actor has two-factor (D76 item 2).

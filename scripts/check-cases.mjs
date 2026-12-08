@@ -348,12 +348,18 @@ function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles, ma
  * D77 item 6, D99 (XIT-251 a): the activity block of a detail page and its older pages carry only
  * the entries the actor may see, the cursor is bound to the record, and the record is re-checked.
  */
-function lintDetail(where, dir, input, request, actorName, actor, protocol, files) {
+function lintDetail(where, dir, input, request, actorName, actor, protocol, files, manifest, actors) {
   const detail = input.detail;
   if (!detail) return fail(where, "a detail case declares input.json detail");
   if (!detail.activity && !detail.widgets) return fail(where, "a detail case declares detail.activity or detail.widgets (D144)");
   const act = detail.activity;
-  if (!act) return;
+  if (!act) {
+    if (detail.activities || detail.ability) fail(where, "detail.activities and detail.ability come with detail.activity (D157)");
+    return;
+  }
+  // D157: further activity blocks of the same page, each with its own url, entries table and optional see.
+  const blocks = [act, ...(detail.activities ?? [])];
+  if (new Set(blocks.map((b) => b.id)).size !== blocks.length || new Set(blocks.map((b) => b.url)).size !== blocks.length) fail(where, "activity blocks of a detail case have distinct ids and urls (D157)");
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
   const visibleFor = (who) => (field) => {
@@ -365,12 +371,18 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   const visibleField = visibleFor(actor);
   const db = new DatabaseSync(":memory:");
   db.exec(readText(join(dir, "seed.sql")));
-  const raw = (key) => db.prepare(`SELECT * FROM "${act.table}" WHERE "${act.foreignKey}" = ? ORDER BY "at" DESC, "id" DESC`).all(key);
-  const entries = (key, who = actor) => raw(key).filter((e) => visibleFor(who)(e.field)).map((e) => ({ at: e.at, text: e.text }));
+  const raw = (key, blk = act) => db.prepare(`SELECT * FROM "${blk.table}" WHERE "${blk.foreignKey}" = ? ORDER BY "at" DESC, "id" DESC`).all(key);
+  const entries = (key, who = actor, blk = act) => raw(key, blk).filter((e) => visibleFor(who)(e.field)).map((e) => ({ at: e.at, text: e.text }));
   const refusedPeer = peerOwnTracker();
   const pattern = (template) => new RegExp(`^${template.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("\\{key\\}", "([1-9][0-9]*)").replace("{key}", "([1-9][0-9]*)")}$`);
   const pageRe = pattern(detail.url);
+  const activityRes = blocks.map((blk) => [blk, pattern(blk.url)]);
   const activityRe = pattern(act.url);
+  // D157: any other last segment under the blocks' common prefix names an unknown block.
+  const unknownRe = pattern(act.url.replace(/\/[^/]+$/, "/{block}")).source.replace("{block}", "[^/]+");
+  const unknownBlockRe = new RegExp(unknownRe);
+  const pageAbility = has(detail.ability);
+  const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && Object.entries(answer.headers ?? {}).every(([name, value]) => name.toLowerCase() === "cache-control" && value === "no-store");
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const captured = new Map();
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
@@ -402,6 +414,8 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
           continue;
         }
         for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: act.pageSize, session: sessionOf(step, session), entries: entries(key, me) });
+        const mayAs = (ability) => !ability || (me.abilities ?? []).includes(ability);
+        for (const blk of blocks) if (blk !== act && (!mayAs(blk.see) || entries(key, me, blk).length === 0) && (body?.blocks ?? []).some((b) => b.id === blk.id)) fail(where, `step ${step.id}: another actor's page leaves out the activity block ${blk.id} that actor may not see or that has no entries for it (D77 item 6, D157)`);
         continue;
       }
       const activityMatch = path.match(activityRe);
@@ -421,6 +435,12 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
     if (pageMatch) {
       const key = Number(pageMatch[1]);
       const record = recordOf(db, input, actor, key);
+      if (!pageAbility) {
+        // D157: the page ability comes before the record (D99 item 4).
+        if (answer.status !== 403 || !bare(answer)) fail(where, `step ${step.id}: the detail page answers a bare 403 to ${actorName}, who lacks ${detail.ability}, is ${answer.status} (D99 item 4, D157)`);
+        seen.add(record.row && !record.inScope ? "403-page-outside" : "403-page");
+        continue;
+      }
       if (!record.inScope) {
         if (answer.status !== 404) fail(where, `step ${step.id}: a detail page outside ${actorName}'s scope answers 404, is ${answer.status}`);
         continue;
@@ -430,38 +450,50 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
         fail(where, `step ${step.id}: the detail page of record ${key} answers 200 with the page to ${actorName}`);
         continue;
       }
-      const all = entries(key);
-      const block = (body.blocks ?? []).find((b) => b.id === act.id);
+      if (body.title !== record.row[detail.title] || canonical(body.model) !== canonical({ key }) || body.endpoint !== detail.endpoint.replace("{key}", String(key)) || body.id !== detail.id) fail(where, `step ${step.id}: the detail page names record ${key} with the declared id, title column and endpoint`);
+      for (const blk of blocks) {
+      const all = has(blk.see) ? entries(key, actor, blk) : [];
+      const block = (body.blocks ?? []).find((b) => b.id === blk.id);
       if (all.length === 0) {
-        if (block) fail(where, `step ${step.id}: an activity block with no entries ${actorName} may see is left out (D77 item 6)`);
+        if (block) fail(where, `step ${step.id}: an activity block ${blk.id} with no entries ${actorName} may see, or that ${actorName} may not see, is left out (D77 item 6, D157)`);
         continue;
       }
       const index = (body.blocks ?? []).indexOf(block);
-      const more = all.length > act.pageSize;
-      const want = { id: act.id, items: all.slice(0, act.pageSize), title: act.title, type: "activity", ...(more ? { cursor: block?.cursor, url: act.url.replace("{key}", String(key)) } : {}) };
-      if (!block || canonical({ ...block, span: undefined }) !== canonical({ ...want, span: undefined })) fail(where, `step ${step.id}: the activity block for ${actorName} is ${JSON.stringify(want)}, newest ${act.pageSize} entries without fields ${actorName} does not get unmasked (D77 item 6, D99 item 1)`);
-      if (body.title !== record.row[detail.title] || canonical(body.model) !== canonical({ key }) || body.endpoint !== detail.endpoint.replace("{key}", String(key)) || body.id !== detail.id) fail(where, `step ${step.id}: the detail page names record ${key} with the declared id, title column and endpoint`);
-      if (!bypass) {
+      const more = all.length > blk.pageSize;
+      const want = { id: blk.id, items: all.slice(0, blk.pageSize), title: blk.title, type: "activity", ...(more ? { cursor: block?.cursor, url: blk.url.replace("{key}", String(key)) } : {}) };
+      if (!block || canonical({ ...block, span: undefined }) !== canonical({ ...want, span: undefined })) fail(where, `step ${step.id}: the activity block for ${actorName} is ${JSON.stringify(want)}, newest ${blk.pageSize} entries without fields ${actorName} does not get unmasked (D77 item 6, D99 item 1)`);
+      if (!bypass && blk === blocks[0]) {
         // D77 item 6 must bite inside the embedded entries and inside the next page.
         const rows = raw(key);
         let shown = 0;
         const hiddenIn = [0, 0];
         for (const e of rows) {
-          const part = shown < act.pageSize ? 0 : shown < 2 * act.pageSize ? 1 : 2;
+          const part = shown < blk.pageSize ? 0 : shown < 2 * blk.pageSize ? 1 : 2;
           if (visibleField(e.field)) shown += 1;
           else if (part < 2) hiddenIn[part] += 1;
         }
-        if (hiddenIn[0] === 0 || (all.length > act.pageSize && hiddenIn[1] === 0)) fail(where, `step ${step.id}: an entry ${actorName} may not see falls among the embedded entries and among the next page's, so both are seen filtering (D77 item 6)`);
+        if (hiddenIn[0] === 0 || (all.length > blk.pageSize && hiddenIn[1] === 0)) fail(where, `step ${step.id}: an entry ${actorName} may not see falls among the embedded entries and among the next page's, so both are seen filtering (D77 item 6)`);
       }
       if (more) {
         const pointer = `/blocks/${index}/cursor`;
         if (!(answer.ignore ?? []).includes(pointer)) fail(where, `step ${step.id}: the opaque cursor is ignored (${pointer}) (D99)`);
-        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: act.pageSize, session });
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: blk.pageSize, session, block: blk.id });
+      }
       }
       continue;
     }
-    const activityMatch = path.match(activityRe);
-    if (!activityMatch) continue;
+    const hit = activityRes.find(([, re]) => re.test(path));
+    if (!hit) {
+      const unknown = path.match(unknownBlockRe);
+      if (!unknown) continue;
+      const record = recordOf(db, input, actor, Number(unknown[1]));
+      const status = !sendsXitekit(step) ? 400 : !pageAbility ? 403 : 404;
+      if (answer.status !== status || (status !== 400 && !bare(answer))) fail(where, `step ${step.id}: an activity call to an unknown block answers a bare ${status} to ${actorName}, like a block ${actorName} may not see, is ${answer.status} (D99 item 4, D157)`);
+      if (status === 404 && record.inScope) seen.add("404-unknown-block");
+      continue;
+    }
+    const [block] = hit;
+    const activityMatch = path.match(hit[1]);
     const key = Number(activityMatch[1]);
     const query = new URLSearchParams(step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "");
     const record = recordOf(db, input, actor, key);
@@ -470,9 +502,20 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       seen.add(record.row && !record.inScope ? "400-outside" : "400");
       continue;
     }
+    if (!pageAbility) {
+      if (answer.status !== 403 || !bare(answer)) fail(where, `step ${step.id}: an activity page answers a bare 403 to ${actorName}, who lacks ${detail.ability}, before the record, is ${answer.status} (D99 item 4, D157)`);
+      seen.add(record.row && !record.inScope ? "403-activity-outside" : "403-activity");
+      continue;
+    }
     if (!record.inScope) {
-      if (answer.status !== 404 || answer.body !== undefined || answer.bodyFile !== undefined) fail(where, `step ${step.id}: an activity page of a record outside ${actorName}'s scope answers a bare 404, is ${answer.status} (D99 item 4)`);
+      if (answer.status !== 404 || !bare(answer)) fail(where, `step ${step.id}: an activity page of a record outside ${actorName}'s scope answers a bare 404, is ${answer.status} (D99 item 4)`);
       if (record.row) seen.add("404-scope");
+      continue;
+    }
+    if (!has(block.see)) {
+      // D157: a block the actor may not see answers like an unknown one, after the record.
+      if (answer.status !== 404 || !bare(answer)) fail(where, `step ${step.id}: the activity block ${block.id}, which ${actorName} may not see, answers a bare 404 after the record check, is ${answer.status} (D99 item 4, D157)`);
+      seen.add("404-block");
       continue;
     }
     const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(query.get("cursor") ?? "");
@@ -483,18 +526,23 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       if (issued.key !== key || entries(key).length <= issued.offset) fail(where, `step ${step.id}: another actor's cursor is sent for its own record, which has entries for ${actorName} beyond the cursor's position, so the actor is the only cause (D151)`);
       refusedPeer.refuse(placeholder[1]);
       seen.add("other-actor");
+    } else if (issued && (issued.block ?? blocks[0].id) !== block.id) {
+      // D157: a cursor of another block of the same record ends the list.
+      // Only a target block with visible entries beyond the cursor's position tests the binding.
+      if (issued.key === key && issued.session === session && entries(key, actor, block).length > issued.offset) seen.add("other-block");
     } else if (issued && issued.key === key && issued.session === session) {
-      const all = entries(key);
-      const next = issued.offset + act.pageSize;
+      const all = entries(key, actor, block);
+      const next = issued.offset + block.pageSize;
       want = { items: all.slice(issued.offset, next), cursor: next < all.length ? answer.body?.cursor : null };
       if (next < all.length) {
         allowIgnore = ["/cursor"];
         if (!(answer.ignore ?? []).includes("/cursor")) fail(where, `step ${step.id}: the next opaque cursor is ignored (/cursor) (D99)`);
-        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === "/cursor") captured.set(name, { key, offset: next, session });
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === "/cursor") captured.set(name, { key, offset: next, session, block: block.id });
       } else if (want.items.length > 0) {
         seen.add("end");
       }
       seen.add("continue");
+      seen.add(`continue:${block.id}`);
     } else if (issued && issued.key !== key) {
       // Only another record with visible entries beyond the cursor's position tests the binding.
       if (entries(key).length > issued.offset) seen.add("other-record");
@@ -507,7 +555,13 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   }
   db.close();
   if (refusedPeer.ok()) seen.add("peer-own");
-  const need = ["continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"])];
+  const need = !pageAbility ? ["403-page", "403-page-outside", "403-activity", "403-activity-outside", "400-outside"] : ["continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"]), ...(blocks.some((b) => !has(b.see)) ? ["404-block"] : []), ...(blocks.filter((b) => has(b.see)).length > 1 ? ["other-block"] : []), "404-unknown-block", ...blocks.filter((b) => has(b.see)).map((b) => `continue:${b.id}`)];
+  if (manifest?.id === "access/detail-activity" && actorName === manifest.actors?.[0]) {
+    const holds = (name, ability) => (actors?.[name]?.abilities ?? []).includes(ability);
+    const runs = manifest.actors ?? [];
+    if (!detail.ability || blocks.length < 2 || !blocks.some((b) => b.see)) fail(where, "the required case access/detail-activity declares a page ability and a second activity block with its own see (D157)");
+    else if (!runs.some((name) => !holds(name, detail.ability)) || !runs.some((name) => holds(name, detail.ability) && blocks.some((b) => b.see && !holds(name, b.see)))) fail(where, "the required case access/detail-activity runs an actor without the page ability and one with it but without a block's see (D157)");
+  }
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the detail case pins every activity page outcome for ${actorName}; missing ${JSON.stringify(missing)} (D99, D151; "other-actor" needs a cursor captured by another actor on a record in this actor's scope, "other-record" needs another record with visible entries beyond the cursor's position, "400-outside" a call without X-Xitekit on a record outside the scope)`);
 }
@@ -5303,7 +5357,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintTwoFactorNoStore(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, protocol);
     lintEnumeration(`${where}/expected.${actor}.protocol.json`, dir, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     if (manifest.subject === "detail") {
-      lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files);
+      lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
     }
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, manifest);

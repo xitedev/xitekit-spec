@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.19] - 2026-12-08
+
+Activity block re-checks (XIT-312, SEC-4 part 11). Minor, additive (case-input `detail.ability`, activity `see` and `detail.activities`, `check:cases` rules, a grown required case).
+
+- **D157:** without the page ability the detail page and every activity call answer a bare `403` before the record; a block the actor may not see is left out of the page and its calls, like an unknown block's, answer a bare `404` after the record; a cursor of another block ends the list. Refusals carry no body and no header but `Cache-Control: no-store`. `access/detail-activity` gains a `notes` block and an `outsider` actor. Replaces the D99 **Case** row of `docs/security.md` §9 by a narrower D157 rest row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): page ability (`403`) before the record and the block's `see` (`404`, the same as an unknown block) after it on every activity call; cursor bound to its block; the test adapter serves the `notes` block of `access/detail-activity` (`item_notes`, page size 2, `items.notes.view`) and gates the page on `items.view`.
+
 ## [0.8.0-alpha.18] - 2026-12-08
 
 Notifications pages (XIT-312, SEC-4 part 10). Minor, additive (case-input `notifications.perPage`, `sameAs` in notifications cases, `check:cases` rules, a grown required case).
