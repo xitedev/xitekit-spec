@@ -2523,6 +2523,13 @@ function factorProblem(step, value, actor, time) {
  * A step with `sameAs` is the unknown-account twin of an earlier step; both expected answers are
  * the same and pinned to the catalog's messages, and the runner compares the two actual answers too.
  */
+/** D135: a leak entry covers every step except the signed-in pages after a sign-in, which may show the actor's own name (D91 item 7). */
+function guestWide(leak, request, protocol) {
+  if (!leak.steps) return true;
+  const signedInPage = new Set(protocol.steps.filter((s) => s.bodyValues?.["/clearHistory"] === true).map((s) => s.id));
+  return request.steps.every((s) => leak.steps.includes(s.id) !== signedInPage.has(s.id));
+}
+
 function lintEnumeration(where, dir, manifest, input, request, actorName, actor, protocol) {
   const required = manifest?.id === "access/account-enumeration";
   const twins = request.steps.filter((step) => step.sameAs !== undefined);
@@ -2548,8 +2555,8 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
   const guestPages = [auth.login?.url, auth.reset?.url, auth.forgot?.url, auth.register?.url, done];
   if (required && manifest.session !== "guest") fail(where, "the enumeration case runs in a guest session (D106)");
   if (required && !actor.resetToken) fail(where, `the enumeration case gives ${actorName} a resetToken (a reset pair is refused only by its wrong token)`);
-  if (required && !(manifest.leaks ?? []).some((l) => !l.steps && (!l.actors || l.actors.includes(actorName)) && (l.values ?? []).includes(actor.name))) {
-    fail(where, `the enumeration case declares the account name ${actor.name} a leak on every step (D106)`);
+  if (required && !(manifest.leaks ?? []).some((l) => guestWide(l, request, protocol) && (!l.actors || l.actors.includes(actorName)) && (l.values ?? []).includes(actor.name))) {
+    fail(where, `the enumeration case declares the account name ${actor.name} a leak on every step but the signed-in pages after a sign-in (D106, D135)`);
   }
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const index = new Map(request.steps.map((s, i) => [s.id, i]));
@@ -2760,8 +2767,8 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   const mineParsed = parsePhoneNumberFromString(mine);
   if (typeof actor.phone?.country !== "string" || !mineParsed?.isValid() || mineParsed.number !== mine || mineParsed.country !== actor.phone.country) fail(where, `${actorName}'s phone ${mine} is a valid E.164 number of its country; never non-geographic (D111, D114)`);
   if ((required || paired) && manifest.session !== "guest") fail(where, "the phone enumeration case runs in a guest session (D111)");
-  if (required && !(manifest.leaks ?? []).some((l) => !l.steps && (!l.actors || l.actors.includes(actorName)) && (l.values ?? []).includes(actor.name))) {
-    fail(where, `the phone enumeration case declares the account name ${actor.name} a leak on every step (D111)`);
+  if (required && !(manifest.leaks ?? []).some((l) => guestWide(l, request, protocol) && (!l.actors || l.actors.includes(actorName)) && (l.values ?? []).includes(actor.name))) {
+    fail(where, `the phone enumeration case declares the account name ${actor.name} a leak on every step but the signed-in pages after a sign-in (D111, D135)`);
   }
   const numbers = new Set();
   let own;
@@ -3308,6 +3315,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         expect(step, answer.status === 200, "a signed-in visit is answered 200");
         if (actorChanged) {
           actorChanged = false;
+          for (const leak of manifest.leaks ?? []) {
+            const mine = !leak.actors || leak.actors.includes(actorName);
+            const covers = !leak.steps || leak.steps.includes(step.id);
+            if (mine && covers && (leak.values ?? []).some((v) => v === actor.name || v === actor.email)) fail(where, `step ${step.id}: a signed-in page may show the actor's own name and email (D91 item 7), so a leak entry naming them lists its guest steps and leaves this one out (D135)`);
+          }
           const values = answer.bodyValues ?? {};
           expect(step, values["/clearHistory"] === true && values["/encryptHistory"] === true, 'the first page after a sign-in pins bodyValues {"/clearHistory": true, "/encryptHistory": true} (docs/security.md §7, D135)');
         }

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.32] - 2026-12-08
+
+Fixture fix (D135 follow-up, reported by xitekit-rs). Fixtures and a `check:cases` lint; no schema change.
+
+- **D135:** in `access/account-enumeration` and `access/phone-enumeration` the leak of the account name now lists every step except `home-after-login`, the signed-in page D135 added, which may show the actor's own name (D91 item 7); a conforming backend failed it. `check:cases` now fails a leak of the actor's name or email that covers a signed-in page after a sign-in, and still requires the enumeration name leak on every other step.
+
 ## [0.7.0-alpha.31] - 2026-12-08
 
 Ukrainian catalog review (XIT-277). Patch, data update; no schema or payload change.

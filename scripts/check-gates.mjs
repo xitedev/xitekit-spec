@@ -2114,7 +2114,9 @@ mustFail("phone-enumeration: code sign-in shares the login endpoint", "cases", [
 mustFail("phone-enumeration: wrong codes over the failure budget", "cases", [PE_IN], () => editJson(PE_IN, (i) => { i.auth.codes.failureBudget = 4; }), "stays under codes.failureBudget");
 peStep("an unknown number used twice", "forgot-unknown", (st) => { st.body.values.phone.number = "+380501230013"; }, "is used by one twin only");
 mustFail("phone-enumeration: register.done declared", "cases", [PE_IN], () => editJson(PE_IN, (i) => { i.auth.register.done = "/login"; }), "auth.register.done is not declared in a phone case");
-mustFail("phone-enumeration: no account-name leak", "cases", [`${PE}/case.json`], () => editJson(`${PE}/case.json`, (c) => { c.leaks = c.leaks.filter((l) => l.steps); }), "declares the account name Member User a leak");
+mustFail("phone-enumeration: no account-name leak", "cases", [`${PE}/case.json`], () => editJson(`${PE}/case.json`, (c) => { c.leaks = c.leaks.filter((l) => !l.values.includes("Member User")); }), "declares the account name Member User a leak");
+mustFail("D135: the name leak covers the signed-in page", "cases", [`${PE}/case.json`], () => editJson(`${PE}/case.json`, (c) => { c.leaks[0].steps.push("home-after-login"); }), "lists its guest steps and leaves this one out");
+mustFail("D135: the name leak skips a guest step", "cases", [`${AE}/case.json`], () => editJson(`${AE}/case.json`, (c) => { c.leaks[0].steps = c.leaks[0].steps.filter((id) => id !== "login-known"); }), "a leak on every step but the signed-in pages");
 mustFail("phone-enumeration: no closing own sign-in", "cases", [PE_REQ, PE_EXP], peDrop("login-own-password"), "ends with a sign-in with the actor's number and own password");
 mustFail("account-enumeration: a phone identifier", "cases", ["fixtures/access/account-enumeration/input.json"], () => editJson("fixtures/access/account-enumeration/input.json", (i) => { i.auth.identifier = "phone"; }), "access/account-enumeration is an email case");
 peStep("a known twin with another country", "code-login-known", (st) => { st.body.values.phone.country = "US"; }, "the known twin uses the actor's number");
