@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.2] - 2026-12-08
+
+Search engine access case (XIT-300, roadmap P4.4). Minor, additive (case-input key, `check:cases` oracle, required case).
+
+- **D140:** `input.json` `engine.stale` (rows a stale engine index still holds) for a table with `search.driver: "engine"`; `check:cases` recomputes every engine search answer: only fields without `see` or `sensitive` are indexed, a term is a word prefix far from other indexed words, candidates are filtered by the indexed scope, then re-read through SQL with the actor's scope, with cells from the database. New required case `access/search-engine-scope` (a match, another team, rows that left and entered the team, a renamed row, a deleted row, terms only in a `see` or a sensitive column).
+
+### Behaviour to adopt
+
+- Backends with an engine driver (xitekit-rs): the test adapter indexes the seed and `engine.stale` rows through the real indexer, and the two-phase query passes `access/search-engine-scope` (D140).
+
 ## [0.8.0-alpha.1] - 2026-12-08
 
 Case DSL freeze (P6.2, open question 15). Minor, additive (schema descriptions, new valid and invalid fixtures, checks, docs).

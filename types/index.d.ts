@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.1. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.2. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -4148,6 +4148,7 @@ export interface CaseInput {
   auth?: CaseAuth;
   notifications?: CaseNotifications;
   palette?: CasePalette;
+  engine?: CaseEngineIndex;
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -12596,6 +12597,691 @@ export interface CasePalette {
            * Result URL; `{key}` is replaced by the row key.
            */
           url: string;
+        },
+      ];
+}
+/**
+ * D140: the search engine index of a table whose `search.driver` is `engine` (D124). The test adapter builds the index from `seed.sql` through the backend's own indexer, then writes for each `stale` row the document that indexer would produce for it, without touching the database, replacing the document with the same key or adding one. A stale row models an index that has not caught up: a key missing from the seed is a deleted row, other values a row that has changed since (other scope values: a row that moved between scopes). The backend must answer from SQL after a scoped engine query (D124 items 2 and 3).
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "engine".
+ */
+export interface CaseEngineIndex {
+  /**
+   * Rows as the index last saw them: exactly the columns of the resource table, by name, with a key of the seed's key type.
+   *
+   * @minItems 1
+   * @maxItems 20
+   */
+  stale:
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+      ]
+    | [
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
+        },
+        {
+          [k: string]: string | number | null | undefined;
         },
       ];
 }

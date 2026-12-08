@@ -95,7 +95,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D121 | Field groups and nested-field rules (XIT-254) | `schema/command.schema.json`, `schema/field.schema.json` | – | 4 |
 | D122 | Repeater (XIT-254) | `schema/command.schema.json`, `schema/field.schema.json` | – | 2 |
 | D123 | Wizard forms (XIT-254) | `schema/form.schema.json` | – | 2 |
-| D124 | External search engines (XIT-255) | `schema/case.schema.json`, `schema/search.schema.json` | – | – |
+| D124 | External search engines (XIT-255) | `schema/case-input.schema.json`, `schema/case.schema.json`, `schema/search.schema.json` | `fixtures/access/search-engine-scope` | – |
 | D125 | Document head metadata (XIT-227) | `schema/case.schema.json`, `schema/shared-props.schema.json` | `fixtures/head/title/case.json` | 11 |
 | D126 | Case DSL for the security cases (XIT-250) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | – | 5 |
 | D127 | Error page props (XIT-266) | `schema/page.schema.json` | – | – |
@@ -111,3 +111,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D137 | Notifications channel authorization in the access cases (SEC-1) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 13 |
 | D138 | Two-factor remember-device in the access cases (SEC-1) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/two-factor-remember-device`, `fixtures/cookies/remember-device` | 16 |
 | D139 | The case DSL is frozen at version 1 (open question 15, P6.2) | `schema/case-input.schema.json`, `schema/case.schema.json` | `fixtures/case-actors/valid`, `fixtures/case-input/valid` | 8 |
+| D140 | External search engine scope in the access cases (XIT-300) | `schema/case-input.schema.json` | `fixtures/access/search-engine-scope` | 13 |

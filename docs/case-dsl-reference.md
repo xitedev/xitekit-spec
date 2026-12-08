@@ -178,6 +178,8 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `detail.id` | `common.schema.json#/$defs/identifier` | – | – |
 | `detail.title` | `common.schema.json#/$defs/name` | – | Page title column of the resource. |
 | `detail.url` | string | pattern `^/[^?#]*\{key\}[^?#]*$` | – |
+| `engine` | CaseEngineIndex | – | D140: the search engine index of a table whose `search.driver` is `engine` (D124). The test adapter builds the index from `seed.sql` through the backend's own indexer, then writes for each `stale` row the document that indexer would produce for it, without touching the database, replacing the document with the same key or adding one. A stale row models an index that has not caught up: a key missing from the seed is a deleted row, other values a row that has changed since (other scope values: a row that moved between scopes). The backend must answer from SQL after a scoped engine query (D124 items 2 and 3). |
+| `engine.stale` | array | minItems 1, maxItems 20 | Rows as the index last saw them: exactly the columns of the resource table, by name, with a key of the seed's key type. |
 | `form` | CaseForm | – | – |
 | `form.endpoint` | `common.schema.json#/$defs/endpoint` | – | – |
 | `form.fields` | array | minItems 1 | – |

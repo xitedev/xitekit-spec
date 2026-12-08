@@ -1,0 +1,35 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": "widget"
+    },
+    "sort": "id",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 1
+        },
+        "internal_code": {
+          "v": "AC-001"
+        },
+        "name": {
+          "v": "Alpha Widget"
+        },
+        "phone": {
+          "v": "+380501234567"
+        }
+      },
+      "key": 1
+    }
+  ]
+}

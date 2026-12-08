@@ -34,6 +34,7 @@ const REQUIRED_ACCESS_CASES = [
   "reveal-audit",
   "rate-limited-submit",
   "scoping",
+  "search-engine-scope",
   "security-headers",
   "signed-media",
   "table-query-rules",
@@ -2061,6 +2062,131 @@ const UNICODE_TRIM = /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u
  * inside the actor's scope, ordered by key, `{value, label}`, `hasMore: false`; a field the actor
  * may not see, or a name that is no such field, answers 404, never options.
  */
+/**
+ * Search engine cases (D124, D140): a table with `search.driver: "engine"` answers every
+ * `GET <table url>?search=<term>&sort=<key>` step from SQL after the engine. The oracle builds the
+ * engine's index from the seed plus `input.json` `engine.stale` (stale documents replace or add
+ * by key), indexes only the declared fields that are columns without `see` or `sensitive`,
+ * matches a term as a prefix of a word of an indexed value, filters candidates by the scope
+ * values of the indexed document, and keeps only keys whose current row is inside the actor's
+ * scope; cells come from the database. Terms are single words far from every other indexed
+ * word, so a typo-tolerant or prefix-matching engine finds the same rows.
+ */
+const words = (value) => (value === null || value === undefined ? [] : String(value).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j += 1) d[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+function lintSearchEngine(where, dir, input, request, actorName, actor, protocol, files, manifest, actors) {
+  const table = input.table;
+  if (input.engine && table?.search?.driver !== "engine") fail(where, "engine is only for a table whose search.driver is engine (D140)");
+  if (table?.search?.driver !== "engine") return;
+  if ((table.search.relations ?? []).length > 0) fail(where, "the engine oracle covers fields only; declare no relations (D140)");
+  const key = input.resource.key;
+  const columns = new Map((table.columns ?? []).map((c) => [c.name, c]));
+  for (const name of table.search.fields ?? []) if (!columns.has(name)) fail(where, `search field ${name} is not a column of the case table (D140)`);
+  const indexed = (table.search.fields ?? []).filter((name) => columns.has(name) && !columns.get(name).see && !columns.get(name).sensitive);
+  const db = new DatabaseSync(":memory:");
+  let seed;
+  let columnNames;
+  try {
+    db.exec(readText(join(dir, "seed.sql")));
+    columnNames = db.prepare(`SELECT name FROM pragma_table_info('${input.resource.table}')`).all().map((r) => r.name).sort();
+    seed = new Map(db.prepare(`SELECT * FROM "${input.resource.table}"`).all().map((r) => [r[key], r]));
+  } finally {
+    db.close();
+  }
+  const keyType = typeof seed.keys().next().value;
+  const docs = new Map(seed);
+  for (const stale of input.engine?.stale ?? []) {
+    if (typeof stale[key] !== keyType) fail(where, `engine.stale row: ${key} must be a ${keyType} like the seed's keys (D140)`);
+    if (JSON.stringify(Object.keys(stale).sort()) !== JSON.stringify(columnNames)) fail(where, `engine.stale row ${JSON.stringify(stale[key])} must name exactly the columns of ${input.resource.table}: ${columnNames.join(", ")} (D140)`);
+    docs.set(stale[key], stale);
+  }
+  const fits = (who, row) => {
+    const scope = input.scope;
+    if (!scope || (scope.bypass && who.abilities?.includes(scope.bypass))) return true;
+    return scope.where.every(({ column, actor: attribute }) => row[column] === (attribute === "id" ? who.id : who.attributes?.[attribute] ?? null));
+  };
+  const bypasses = (who) => Boolean(input.scope?.bypass && who.abilities?.includes(input.scope.bypass));
+  const has = (row, term, names) => names.some((name) => words(row[name]).some((w) => w.startsWith(term.toLowerCase())));
+  const listed = manifest.actors.map((name) => actors[name] ?? {});
+  const evaluate = (who, term) => {
+    const candidates = [...docs.values()].filter((doc) => has(doc, term, indexed) && fits(who, doc));
+    const keys = candidates.map((doc) => doc[key]).filter((k) => seed.has(k) && fits(who, seed.get(k))).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const kinds = new Set();
+    const staleKeys = new Set((input.engine?.stale ?? []).map((s) => s[key]));
+    if (keys.some((k) => !staleKeys.has(k))) kinds.add("match");
+    if (!bypasses(who)) {
+      if ([...seed.values()].some((row) => !staleKeys.has(row[key]) && has(row, term, indexed) && !fits(who, row))) kinds.add("scope");
+      if (candidates.some((doc) => seed.has(doc[key]) && !fits(who, seed.get(doc[key])))) kinds.add("stale-scope");
+      if ([...docs.values()].some((doc) => staleKeys.has(doc[key]) && has(doc, term, indexed) && !fits(who, doc) && seed.has(doc[key]) && fits(who, seed.get(doc[key])))) kinds.add("stale-in");
+      if (candidates.some((doc) => !seed.has(doc[key]))) kinds.add("deleted");
+    }
+    if (keys.some((k) => staleKeys.has(k) && !has(seed.get(k), term, indexed))) kinds.add("stale-value");
+    const hiddenNames = (table.search.fields ?? []).filter((name) => !indexed.includes(name));
+    const only = (names, holder) => listed.some((w) => holder(w) && [...seed.values()].some((row) => fits(w, row) && has(row, term, names))) && ![...docs.values()].some((doc) => has(doc, term, indexed));
+    if (only(hiddenNames.filter((n) => columns.get(n)?.see), (w) => hiddenNames.some((n) => columns.get(n)?.see && w.abilities?.includes(columns.get(n).see)))) kinds.add("see-only");
+    if (only(hiddenNames.filter((n) => columns.get(n)?.sensitive), (w) => hiddenNames.some((n) => columns.get(n)?.sensitive?.unmask && w.abilities?.includes(columns.get(n).sensitive.unmask)))) kinds.add("sensitive-only");
+    return { keys, kinds };
+  };
+  const urls = [table.url, table.endpoint].filter(Boolean);
+  const engineSteps = (request.steps ?? []).filter((step) => step.method === "GET" && urls.includes(step.url.split("?")[0]) && new URLSearchParams(step.url.split("?")[1] ?? "").has("search"));
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const indexWords = [...new Set([...docs.values()].flatMap((doc) => indexed.flatMap((name) => words(doc[name]))))];
+  for (const step of engineSteps) {
+    const params = new URLSearchParams(step.url.split("?")[1]);
+    const names = [...params.keys()];
+    if (names.length !== 2 || !names.includes("search") || params.get("sort") !== key) fail(where, `step ${step.id}: an engine step sends exactly one search= and sort=${key} (rank order is the engine's, D124 item 2; D140)`);
+    const term = (params.get("search") ?? "").trim().toLowerCase();
+    if (!/^[\p{L}\p{N}]{3,}$/u.test(term)) {
+      fail(where, `step ${step.id}: an engine term is one word of 3 or more letters or digits (D140)`);
+      continue;
+    }
+    const near = indexWords.find((w) => !w.startsWith(term) && editDistance(term, w) <= 2);
+    if (near) fail(where, `step ${step.id}: term ${term} is within 2 edits of the indexed word ${near}, so a typo-tolerant engine may find more rows (D140)`);
+    const answer = answers.get(step.id);
+    const body = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
+    const { keys } = evaluate(actor, term);
+    if (answer?.status !== 200 || !body?.rows) {
+      fail(where, `step ${step.id}: an engine search answers 200 with rows for ${actorName} (D140)`);
+      continue;
+    }
+    const got = body.rows.map((r) => r.key);
+    if (JSON.stringify(got) !== JSON.stringify(keys) || body.meta?.total !== keys.length) {
+      fail(where, `step ${step.id}: ${actorName} must get exactly the keys ${JSON.stringify(keys)} (engine candidates re-checked by SQL with the full scope, D124 items 2-4), got ${JSON.stringify(got)}`);
+    }
+    if (body.meta?.search?.term !== params.get("search").trim()) fail(where, `step ${step.id}: meta.search.term must be the trimmed term`);
+  }
+  // Values only a stale index holds must never reach anyone (D124 item 3).
+  const declared = new Set((manifest.leaks ?? []).filter((l) => !l.actors || l.actors.includes(actorName)).filter((l) => !l.steps).flatMap((l) => l.values ?? []));
+  for (const stale of input.engine?.stale ?? []) {
+    const current = seed.get(stale[key]);
+    for (const name of indexed) {
+      if (stale[name] !== null && stale[name] !== undefined && (!current || String(current[name]) !== String(stale[name])) && !declared.has(String(stale[name]))) {
+        fail(where, `${name} ${JSON.stringify(stale[name])} of a stale or deleted document must be a leak for ${actorName} on every step (D140)`);
+      }
+    }
+  }
+  if (actorName === manifest.actors[0] && REQUIRED_ACCESS_CASES.includes(manifest.id?.replace(/^access\//, ""))) {
+    const seen = new Set();
+    for (const step of engineSteps) {
+      const term = (new URLSearchParams(step.url.split("?")[1]).get("search") ?? "").trim().toLowerCase();
+      for (const who of listed) for (const kind of evaluate(who, term).kinds) seen.add(kind);
+    }
+    for (const kind of ["match", "scope", "stale-scope", "stale-in", "stale-value", "deleted", "see-only", "sensitive-only"]) {
+      if (!seen.has(kind)) fail(where, `a required engine case pins a ${kind} search (D140)`);
+    }
+  }
+}
+
 function lintOptions(where, dir, input, request, actorName, actor, protocol, manifest) {
   const form = input.form;
   if (!form) return;
@@ -3701,6 +3827,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintResolve(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintNotifications(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
     lintPalette(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest, actors);
+    lintSearchEngine(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
     lintRateLimited(`${where}/expected.${actor}.protocol.json`, actor, protocol);
     lintReorderBadBody(`${where}/expected.${actor}.protocol.json`, request, actor, protocol);
     lintReorderAbsent(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
