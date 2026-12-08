@@ -120,4 +120,4 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | XIT-247 | Roadmap P1.4 | `SECURITY.md`, `CONTRIBUTING.md`, README status, link check (done) |
 | XIT-227 | Owner ask (2026-12-07) | Document head metadata: title, description, theme colour, robots, Open Graph on guest pages (done, D125) |
 | after owner word | Scoped features | Open question 27 (passkeys in 1.x, owner 2026-12-07); external identity providers |
-| done | Q15 freeze | D139 (`0.7.0-alpha.35`): `$v: 1`, `docs/case-dsl.md` (freeze rules, runner profile), `docs/case-dsl-reference.md` |
+| done | Q15 freeze | D139 (`0.8.0-alpha.1`): `$v: 1`, `docs/case-dsl.md` (freeze rules, runner profile), `docs/case-dsl-reference.md` |
