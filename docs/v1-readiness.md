@@ -82,7 +82,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | --- | --- | --- | --- |
 | A case runner against real backends | The required access cases are checked for consistency here; a backend proves conformance only by running them. | xitekit-rs test adapter (D91: credentials, limits) and a runner that passes every required case; xitekit-php runs the same cases in 1.x. | packages |
 | CI | Workflow prepared for the xitedev self-hosted runners, manual runs only (`workflow_dispatch`, `docs/ci.md`, XIT-246); `npm run check:all` mirrors it locally. | Owner starts runs when wanted; a green manual run on `main` before the 1.0 tag. | **owner** |
-| `docs/02-schema-contract.md` | Marked as a non-normative overview (XIT-197); several sections still contradict later decisions. | Fix the contradicting sections, or keep it as a historical overview and stop citing it from schemas (a description-only change). | spec |
+| `docs/02-schema-contract.md` | **Done** (XIT-304): kept as a non-normative overview (XIT-197) with stable section numbers; an errata table lists what changed, the §2, §2.1 and §4 examples are schema-valid copies of fixtures, the preset map moved to `docs/columns.md`, and §7 points to `docs/fixtures.md`. | — | spec |
 | README | Status "alpha, pre-1.0" (XIT-247). | Set the 1.x stability line at the release. | spec |
 
 ## 6. Owner calls
@@ -104,7 +104,7 @@ This checklist is XIT-194. Numbers issued by the coordinator: XIT-195 (open ques
 | Number | Group | Items |
 | --- | --- | --- |
 | XIT-195 | Additive form and table protocol | Open questions 24 (D94) and 30 (D96): done |
-| XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up: banner, backlog sections, CI notes (done); the `02-schema-contract.md` sections stay open |
+| XIT-197 | Decisions without new wire, and documents | Open question 26 (done, D97); the `$v` rule (done, D98); §5 document clean-up: banner, backlog sections, CI notes (done); the `02-schema-contract.md` sections done in XIT-304 |
 | XIT-198 | Additive widgets and blocks | Open question 28 (done, D99) |
 | XIT-199 | Security cases, first group | SEC-1 plain-JSON oracles: options scope (done, D101); validate (done, D102); resolve (done, D103); notifications and `menuBadges` (done, D104); palette (done, D105); account enumeration (done, D106, D107) |
 | later numbers | Security cases, rest | SEC-4 (every **Case** row of the `docs/security.md` §9 table, one group per commit) and SEC-5 (the DSL extensions, then every **Case + DSL** row) |

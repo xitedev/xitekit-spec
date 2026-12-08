@@ -1,6 +1,22 @@
 # 02 · JSON-контракт схеми і протокол Inertia (v1, чернетка; доповнення v1.1 — розд. 8)
 
-> **Status: overview, not normative.** This draft predates most decisions. The normative sources are `schema/*.schema.json`, the fixtures, `docs/decisions.md`, `docs/security.md`, `docs/dashboard.md`, `docs/detail.md` and `docs/fixtures.md`; where this file disagrees with them, they win. Section numbers stay stable because schemas, `case.json` `contract` and decisions cite them.
+> **Status: overview, not normative.** This draft predates most decisions. The normative sources are `schema/*.schema.json`, the fixtures, `docs/decisions.md`, `docs/security.md`, `docs/dashboard.md`, `docs/detail.md`, `docs/columns.md`, `docs/case-dsl.md` and `docs/fixtures.md`; where this file disagrees with them, they win. Section numbers stay stable because schemas, `case.json` `contract` and decisions cite them.
+
+## Errata (XIT-304)
+
+Що в цьому огляді застаріло і де діє правило:
+
+| Розділ | Було | Діє |
+|---|---|---|
+| 1, 3 | partial reload `only: ['table.rows','table.meta']` | один prop `data` (`page.schema.json`), `only: ["data"]` |
+| 2, 2.1, 4 | приклади на старих іменах | замінено валідними прикладами з `fixtures/table/valid/full.json`, `fixtures/table-data/valid/full.json`, `fixtures/form/valid/with-model.json` |
+| 2.2 | пресети як `type` на дроті | на дроті лише 10 примітивів; карта пресетів — `docs/columns.md` |
+| 4.1 | без `group`, `repeater`, майстра | D121, D122, D123 |
+| 6a | замаскована клітинка рядком | клітинка `{masked: true, v}` (`table-data.schema.json`) |
+| 7 | `spec/fixtures/<case>`, `expected.protocol.http`, частковий список кейсів, CI-матриця | `docs/fixtures.md`, `docs/case-dsl.md`, `REQUIRED_ACCESS_CASES`; CI лише вручну |
+| 8.3 | частковий список кейсів | розд. 7 |
+
+Інші невідповідності вирішуються на користь схем і рішень (банер вище).
 
 Мета: **одна** мова опису таблиць і форм між будь-яким бекендом (PHP, Rust) і **одним** Vue-рендерером.
 Джерело правди: репозиторій **`xitekit-spec`** (`schema/*.schema.json`, JSON Schema 2020-12, версіонується semver). Конформність перевіряють фікстури `xitekit-spec/fixtures/**`; **`xitekit-rs`, `xitekit-php` і `xitekit-vue` пінять версію spec (`spec.lock`) і проганяють усі фікстури** (`cargo test`, Pest, Vitest). Шляхи `spec/…` нижче читати як шляхи в `xitekit-spec`. (xitekit-php — у 1.x, поза гейтом 1.0, XIT-241.)
@@ -12,106 +28,124 @@
    - У схему потрапляють уже обчислені значення, на рівні колонки або на рівні рядка.
 2. **Схема ≠ дані.**
    - `schema` (структура) кешується, бо змінюється рідко.
-   - `rows` і `meta` (дані) перевантажуються через Inertia partial reload (`only: ['table.rows', 'table.meta']`).
-3. **Тип = компонент.** Кожна колонка, фільтр і поле має `type` (`text`, `belongs_to`, `money` …). Йому відповідає зареєстрований Vue-компонент. Кастомні типи реєструються через `registerColumn('my-type', Comp)`.
+   - `rows` і `meta` (дані) перевантажуються через Inertia partial reload (prop `data`, `only: ["data"]`; `page.schema.json`).
+3. **Тип = компонент.** Кожна колонка, фільтр і поле має `type` (`text`, `relation`, `async_select` …). Йому відповідає зареєстрований Vue-компонент. Кастомні типи реєструються через `registerColumn('my-type', Comp)`.
 4. **Версіонування.** Поле `$v: 1` у всіх 0.x і 1.x; несумісні зміни до 1.0 відстежує `SPEC_VERSION`, а `$v: 2` зарезервовано для мажору від 2.0.0, що змінює форму payload із `$v` (сторінки, відповіді, що є або містять такий payload, файли кейсів; D98).
 5. **Без секретів у схемі.** Policies виконуються на сервері; в схему йдуть лише булеві `can.*`.
 
 ## 2. Таблиця
 
-```jsonc
+```json
 {
   "$v": 1,
   "kind": "table",
-  "id": "admin.cars.brands",               // стабільний ключ (scope для стану вибору)
-  "title": "Бренди",
-  "endpoint": "/_xk/table/admin.cars.brands", // дії, вибір, options
-  "can": { "create": true, "update": true, "delete": false, "restore": false },
+  "id": "admin.items",
+  "title": "Items",
+  "endpoint": "/_xk/table/admin.items",
+  "actions": [
+    {"backgroundOnly": false, "confirm": "Publish selected items?", "description": "Publish selected items.", "fields": [{"name": "publish_at", "time": true, "type": "datetime"}], "key": "publish", "kind": "action", "realtime": true, "scope": "bulk", "size": 6, "title": "Publish"}
+  ],
+  "buttons": {
+    "global": [{"href": "/admin/items/create", "key": "create", "kind": "link", "scope": "global", "target": "_self", "title": "Create"}],
+    "row": [{"icon": "heroicon-o-pencil", "key": "edit", "kind": "modal", "modal": {"form": "admin.items.edit-form", "mode": "modal"}, "scope": "row", "title": "Edit"}, {"confirm": {"danger": true, "message": "It will be hidden from lists.", "title": "Archive item?"}, "key": "archive", "kind": "action", "scope": "row", "title": "Archive"}]
+  },
+  "can": {
+    "create": true,
+    "delete": false,
+    "restore": false,
+    "update": true
+  },
   "columns": [
-    { "type": "id", "name": "id", "title": "ID", "sortable": true, "width": 1, "showRoute": null },
-    { "type": "image", "name": "brand_logo", "thumbnail": "thumb" },
-    { "type": "text", "name": "name", "title": "Назва", "sortable": "name", "class": "font-bold" },
-    { "type": "belongs_to", "name": "sparePartBrand", "title": "Бренд запчастин",
-      "sortable": "spare_part_brand_id", "filterable": "spare_part_brand_id", "icon": null },
-    { "type": "has_many", "name": "models", "title": "Моделі", "limit": 5,
-      "route": { "name": "admin.cars.models.index", "key": "brand_id" }, "sortable": "models_count" },
-    { "type": "datetime", "name": "created_at", "title": "Створено", "format": "d.m.Y H:i", "sortable": true }
+    {"name": "select", "type": "checkbox"},
+    {"format": "id", "name": "id", "sortable": true, "title": "ID", "type": "text", "width": 1},
+    {"display": "image", "name": "logo", "thumbnail": "thumb", "type": "media"},
+    {"class": "font-bold", "name": "name", "sortable": "name", "title": "Name", "type": "text"},
+    {"filterable": "brand_id", "modal": {"form": "admin.brands.modal-form"}, "name": "brand", "sortable": "brand_id", "title": "Brand", "type": "relation"},
+    {"limit": 5, "many": true, "name": "models", "sortable": "models_count", "title": "Models", "type": "relation"},
+    {"decorations": [{"kind": "copy"}, {"icon": "heroicon-o-banknotes", "kind": "icon", "position": "start"}], "format": "money", "formatOptions": {"hideZero": true, "showSign": false}, "name": "price", "sortable": "price_amount", "title": "Price", "type": "text"},
+    {"filterable": false, "format": "phone", "mask": {"keep": 4, "kind": "phone"}, "masked": true, "name": "phone", "revealable": true, "searchable": false, "sortable": false, "title": "Phone", "type": "text"},
+    {"format": "datetime", "formatOptions": {"pattern": "dd.MM.yyyy HH:mm"}, "name": "createdAt", "sortable": true, "title": "Created", "type": "text"},
+    {"name": "actions", "type": "actions"}
   ],
   "filters": [
-    { "type": "async_select", "name": "spare_part_brand_id", "strategy": "exact",
-      "placeholder": "Бренди запчастин", "searchable": true, "fillOnCreate": true,
-      "source": { "options": "spare_part_brand_id" }, "size": 2, "resetOnChange": [] }
+    {"fillOnCreate": true, "name": "brand_id", "placeholder": "Brands", "resetOnChange": [], "searchable": true, "size": 2, "source": {"options": "brand_id"}, "strategy": "exact", "type": "async_select"}
   ],
-  "search": { "enabled": true, "mode": "hybrid", "strictToggle": true, "placeholder": "Пошук",
-    "fields": ["name"], "exact": [], "relations": [] },
-  "sort":   { "default": "-id", "allowed": ["id","name","spare_part_brand_id","models_count","created_at"] },
-  "pagination": { "perPage": 25, "perPageOptions": [25,50,100], "mode": "numbered" },
-  "buttons": { "global": [ /* Button */ ], "row": [ /* Button */ ] },
-  "actions": [ /* Action */ ],
-  "sortableRows": false,
-  "i18n": "xitekit"
+  "i18n": "xitekit",
+  "pagination": {
+    "mode": "numbered",
+    "perPage": 25,
+    "perPageOptions": [25, 50, 100]
+  },
+  "search": {
+    "allowlist": ["name"],
+    "enabled": true,
+    "exact": [],
+    "fields": ["name"],
+    "mode": "hybrid",
+    "placeholder": "Search",
+    "relations": [],
+    "strictToggle": true
+  },
+  "selectable": true,
+  "sort": {
+    "allowed": ["id", "name", "brand_id", "models_count", "price_amount", "createdAt"],
+    "default": "-id"
+  },
+  "sortableRows": false
 }
 ```
 
 ### 2.1 Дані (окремий prop, partial reload)
 
-```jsonc
+```json
 {
   "rows": [
-    { "key": 12,
-      "cells": {
-        "id": { "v": 12, "href": null },
-        "name": { "v": "Audi", "highlight": ["Au"] },
-        "sparePartBrand": { "v": "VAG", "id": 3, "href": "/admin/...?filter[spare_part_brand_id]=3" },
-        "models": { "items": [{ "label": "A4", "href": "...", "color": "gray" }], "more": 7 },
-        "created_at": { "v": "2026-11-02T10:11:00+02:00", "text": "02.11.2026 10:11" }
-      },
-      "class": "",                  // styleUsing рядка
-      "buttons": ["edit","delete"], // ключі видимих рядкових кнопок (displayIf уже обчислено)
-      "selectable": true            // selectableIf
+    {
+      "key": 12,
+      "cells": {"brand": {"filter": {"name": "brand_id", "value": 3}, "href": "/admin/items?filter[brand_id]=3", "id": 3, "v": "Acme"}, "createdAt": {"format": "datetime", "text": "02.11.2026 10:11", "v": "2026-11-02T08:11:00Z"}, "id": {"href": null, "v": 12}, "logo": {"media": [{"id": 5, "thumbnail": "/media/5/thumb.png", "url": "/media/5/logo.png"}]}, "models": {"items": [{"color": "gray", "href": "/admin/models/4", "label": "A4"}], "more": 7}, "name": {"highlight": ["Al"], "v": "Alpha Widget"}, "phone": {"masked": true, "v": "•••• •• 4567"}, "price": {"format": "money", "formatted": "$12.50", "v": {"amount": "12.50", "currency": "USD"}}},
+      "buttons": ["edit", "archive"],
+      "class": "",
+      "links": {"open": "/admin/items/12"},
+      "selectable": true
     }
   ],
-  "meta": { "page": 1, "perPage": 25, "total": 1234, "lastPage": 50,
-            "sort": "-id", "search": "", "filters": { "spare_part_brand_id": "3" },
-            "selection": { "count": 0, "showSelected": false } }
+  "meta": {
+    "filters": {
+      "brand_id": "3",
+      "createdAt": {"from": "2026-01-01", "to": "2026-01-31"},
+      "tag": [1, 2]
+    },
+    "ignored": [
+      {"param": "filter[nope]", "reason": "unknown"},
+      {"param": "sort", "reason": "masked", "value": "-phone"}
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": "al"
+    },
+    "selection": {
+      "count": 0,
+      "showSelected": false
+    },
+    "sort": "-id",
+    "total": 1
+  }
 }
 ```
 
-`meta.filters` — типізований стан застосованих фільтрів, та сама форма, що й `default` фільтра: `true`/`false` для булевого фільтра без `options`, `value` опції з її типом, цілі числа в межах `safeInteger` або десяткові рядки для дробових значень для `number`/`number_range` (D68), рядки для дат і тексту, рядки як надіслані для `async_select` (`filter[owner]=12` → `"12"`, як `spare_part_brand_id` вище); застосований сервером `default` теж показується (D36, D38).
+`meta.filters` — типізований стан застосованих фільтрів, та сама форма, що й `default` фільтра: `true`/`false` для булевого фільтра без `options`, `value` опції з її типом, цілі числа в межах `safeInteger` або десяткові рядки для дробових значень для `number`/`number_range` (D68), рядки для дат і тексту, рядки як надіслані для `async_select` (`filter[owner]=12` → `"12"`, як `brand_id` вище); застосований сервером `default` теж показується (D36, D38).
 
-Кожна клітинка — **структурований JSON** `{ v, text?, format?, href?, class?, popover?, tooltip?, copy?, color?, icon?, filter?, items?, more? }`; **сирого HTML у комірках немає** (розд. 8.2). Форматування обчислює сервер (текст, enum, state) або клієнт за `format` (дати, гроші, телефон через `Intl`/libphonenumber); обидва шляхи покриті спільними фікстурами.
+Кожна клітинка — **структурований JSON** (`table-data.schema.json#/$defs/cell`: `v`, `text`, `format`, `formatted`, `masked`, `id`, `href`, `class`, `color`, `icon`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `more`, `media`, `props`); **сирого HTML у комірках немає** (розд. 8.2). Форматування обчислює сервер (текст, enum, state) або клієнт за `format` (дати, гроші, телефон через `Intl`/libphonenumber); обидва шляхи покриті спільними фікстурами.
 
 ### 2.2 Колонки: мапінг типів
 
-> З v1.1 «справжніх» примітивів 10 (`text`, `badge`, `relation`, `media`, `link`, `stack`, `actions`, `checkbox`, `drag_handle`, `component`) + реєстр форматів `text` + композовані декорації; таблиця нижче — **пресети** старих імен для міграції та зворотної сумісності (`06-backlog.md`, блок C).
+> З v1.1 «справжніх» примітивів 10 (`text`, `badge`, `relation`, `media`, `link`, `stack`, `actions`, `checkbox`, `drag_handle`, `component`) + реєстр форматів `text` + композовані декорації; на дроті `type` колонки — лише один із цих примітивів (`column.schema.json`, `docs/columns.md`). Таблиця нижче — **лише карта міграції з PHP**: старі імена в колонці `type` на дроті невалідні, бекенд розгортає їх у примітив з `format`, `display` чи `many` (`docs/columns.md`).
 
-| PHP-клас | `type` | Додаткові ключі |
-|---|---|---|
-| ActionColumn | `actions` | — (кнопки з `buttons.row`) |
-| BadgeColumn | `badge` | `small` |
-| BatchUuidColumn | `batch_uuid` | `showValue`, `icon`, `filterable` |
-| BelongsToColumn | `belongs_to` | `filterable`, `icon`, `modal`, `copy` |
-| BooleanColumn | `boolean` | — |
-| ButtonColumn | `button` | `style`, `outline`, `modal` |
-| CheckboxColumn | `checkbox` | — |
-| DateTimeColumn | `datetime` | `format` |
-| EnumColumn | `enum` | — |
-| FileDownloadColumn | `file_download` | `collection` |
-| GalleryColumn | `gallery` | `collection[]`, `thumbnail`, `count` |
-| HasManyColumn | `has_many` | `limit`, `filterable`, `route` |
-| HasManyCountColumn | `has_many_count` | `route` |
-| IdColumn | `id` | `showRoute` |
-| ImageColumn | `image` | `thumbnail`, `innerClass` |
-| LinkColumn | `link` | `target` |
-| MoneyColumn | `money` | `hideSymbol`, `hideZero`, `showSign` |
-| PhoneColumn | `phone` | `asLink`, `copy` |
-| SortableColumn | `drag_handle` | — |
-| StackColumn | `stack` | `columns[]`, `asRow`, `center` |
-| StateColumn | `state` | `paintOverText`, `hideText`, `filterable` |
-| TextColumn | `text` | — |
-| ViewColumn | `component` | `component` (ім'я Vue-компонента), `props` |
-
-Спільні ключі колонки: `name`, `title`, `titleIcon`, `sortable` (bool або поле), `width`, `class`, `center`, `noWrap`, `bold`, `small`.
+Карта пресетів (PHP-клас → примітив і ключі) і спільні ключі колонки — у `docs/columns.md`; тут вона не дублюється, щоб не розходитися.
 
 ### 2.3 Button / Action
 
@@ -130,7 +164,7 @@
 { "key": "edit", "scope": "row", "kind": "modal", "title": "Редагувати", "modal": { "form": "admin.cars.brand-modal-form" } }
 // Bulk-дія
 { "key": "publish", "scope": "bulk", "kind": "action", "title": "Опублікувати", "description": "...", "size": 6,
-  "fields": [ /* Field */ ], "backgroundOnly": false, "realtime": true }
+  "fields": [{ "type": "datetime", "name": "publish_at", "time": true }], "backgroundOnly": false, "realtime": true }
 ```
 
 Рядкові `href` для `link` обчислюються на сервері для кожного рядка. Вони йдуть у `rows[].links[key]`, якщо кнопка залежить від рядка.
@@ -145,7 +179,7 @@
 
 | Дія користувача | Запит | Відповідь |
 |---|---|---|
-| Сторінка, сорт, пошук, фільтр, perPage | `router.get(url, {page, sort, search, filter:{…}, perPage}, {only:['table.rows','table.meta'], preserveState:true, preserveScroll:true, replace:true})` | Inertia partial props |
+| Сторінка, сорт, пошук, фільтр, perPage | `router.get(url, {page, sort, search, filter:{…}, perPage}, {only:['data'], preserveState:true, preserveScroll:true, replace:true})` | Inertia partial props |
 | Quick-filter з клітинки | те саме з `filter[x]=id` | |
 | `resetTable` | GET без параметрів | сервер знову застосовує `default` фільтрів (D36) |
 | Вибір рядків | `POST {endpoint}/selection` `{op: add\|remove\|all\|clear\|toggleShowSelected, keys[]}` (стан у сесії, scope = id + base URL) | `{count, showSelected}` |
@@ -166,28 +200,46 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 
 ## 4. Форма
 
-```jsonc
+```json
 {
-  "$v": 1, "kind": "form", "id": "admin.cars.brand-modal-form", "mode": "modal|page",
-  "title": "Бренд", "endpoint": "/_xk/form/admin.cars.brand-modal-form",
-  "model": { "key": 12, "updatedAt": "2026-11-02T10:11:00+02:00" },
-  "modal": { "maxWidth": "2xl", "closeOnEscape": true, "confirmDirtyClose": true },
-  "page":  { "redirectAfterSave": "/admin/cars/brands" },
-  "values": { "name": "Audi", "spare_part_brand_id": 3 },
+  "$v": 1,
+  "kind": "form",
+  "id": "admin.items.edit-form",
+  "mode": "modal",
+  "title": "Item",
+  "endpoint": "/_xk/form/admin.items.edit-form",
+  "model": {
+    "key": 12,
+    "label": "Alpha Widget",
+    "updatedAt": "2026-11-02T08:11:00Z"
+  },
+  "can": {
+    "save": true
+  },
   "fields": [
-    { "type": "text", "name": "name", "label": "Назва", "required": true, "size": 6,
-      "placeholder": null, "help": null, "disabled": false, "readonly": false, "visible": true,
-      "dependsOn": [], "attrs": {}, "class": "", "translatable": null, "prepend": null },
-    { "type": "async_select", "name": "spare_part_brand_id", "label": "Бренд запчастин",
-      "required": true, "searchable": true, "nullable": false, "multiple": false, "tree": false,
-      "minInputLength": 0, "limit": 20,
-      "selected": [{ "value": 3, "label": "VAG" }],
-      "source": { "options": "spare_part_brand_id" },
-      "create": { "form": "admin.product.spare-part-brand-modal-form", "fill": { "name": "$q" } },
-      "edit": null }
+    {"attrs": {}, "class": "", "dependsOn": [], "disabled": false, "help": "Shown in lists.", "label": "Name", "maxLength": 120, "name": "name", "placeholder": null, "prepend": null, "readonly": false, "required": true, "rules": ["required", "max:120"], "size": 6, "translatable": null, "type": "text", "visible": true},
+    {"create": {"fill": {"name": "$q"}, "form": "admin.brands.modal-form"}, "edit": null, "label": "Brand", "limit": 20, "minInputLength": 0, "multiple": false, "name": "brand_id", "nullable": false, "required": true, "search": {"enabled": true, "fields": ["name"]}, "searchable": true, "selected": [{"label": "Acme", "value": 3}], "source": {"options": "brand_id"}, "tree": false, "type": "async_select"},
+    {"currency": "UAH", "lazy": true, "min": "0.00", "name": "price", "precision": 2, "step": "0.01", "type": "money"},
+    {"countries": ["UA", "US"], "country": "UA", "name": "phone", "type": "phone"}
   ],
-  "rulesClient": { "name": ["required"] },   // лише підказки для UX; істина — сервер; словник правил — D84
-  "can": { "save": true }
+  "modal": {
+    "closeOnEscape": true,
+    "confirmDirtyClose": true,
+    "maxWidth": "2xl"
+  },
+  "rulesClient": {
+    "name": ["required"]
+  },
+  "submit": {
+    "label": "Save",
+    "method": "put"
+  },
+  "values": {
+    "brand_id": 3,
+    "name": "Alpha Widget",
+    "phone": {"country": "UA", "number": "+380501234567"},
+    "price": {"amount": "12.50", "currency": "UAH"}
+  }
 }
 ```
 
@@ -214,6 +266,10 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 | `tags` | TagsField | `suggestions`, `allowCreate`, `maxItems` (D60) |
 | `text_list` | TextListField | `addLabel`, `maxItems` (D60) |
 | `component` | CustomLivewireField → CustomVueField | `component`, `props` |
+| `group` | немає | `fields[]` — дочірні поля дозволених типів, вкладеність до 3 рівнів; значення — об'єкт за іменами дочірніх полів, помилки `group.child` (D121) |
+| `repeater` | немає | `fields[]`, `min`, `max`, `sortable`, `addLabel`; значення — список рядків (D122) |
+
+Кроки майстра — ключ форми `steps`, не тип поля (D123). Повний перелік ключів — `field.schema.json`; колонка PHP — лише карта міграції.
 
 `translatable: ["uk","en"]` → значення `{uk: "...", en: "..."}`, помилки `name.uk`; для `tags`, `text_list`, `select`, `radio`, `checkbox` і `key_value` кожна локаль тримає значення самого типу (D71).
 
@@ -261,32 +317,34 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
 { "type": "text", "name": "phone", "title": "Телефон",
   "sortable": false, "filterable": false, "masked": true, "mask": { "kind": "phone", "keep": 4 },
   "revealable": true }
-// rows[0].cells.phone = "•••• •• 4821"   (сирого значення в JSON немає)
+// rows[0].cells.phone = { "masked": true, "v": "•••• •• 4821" }   (сирого значення в JSON немає)
 ```
 
 ## 7. Conformance-набір
 
-> Фікстури живуть у `xitekit-spec/fixtures/`; шляхи `spec/fixtures/…` нижче — відносно цього репо. Rust-бекенд (`xitekit-rs`) — перший реалізатор; PHP-бекенд (`xitekit-php`, Pest) приєднується після G2, але проганяє **ті самі** фікстури.
+> Нормативний опис — `docs/fixtures.md` і `docs/case-dsl.md` (схеми `case*.schema.json`); тут лише огляд.
 
-Один набір на всі бекенди. Фікстура = детермінований сценарій: **seed + актор (права) + запит → очікувана відповідь**.
+Один набір на всі бекенди. Фікстура = детермінований сценарій: **seed + актори (права) + кроки запиту → очікувані відповіді**.
 
 ```
-spec/fixtures/<case>/
-  input.json        # абстрактний опис DSL (мова-нейтральний): колонки, фільтри, scope, mask, hooks-флаги
-  seed.sql          # мінімальний датасет (SQLite)
-  actor.json        # користувач і його права/ролі (кілька акторів на кейс: admin, manager, readonly)
-  request.json      # query-параметри / тіло (filter, sort, page; для форм values)
-  expected.schema.json
-  expected.rows.json     # для кожного актора окремо: expected.<actor>.rows.json
-  expected.protocol.http # статуси: 200/403/404/409/422/429
-spec/fixtures/access/    # обов'язкові кейси: scoping, column-hidden, masked-sort-blocked, reveal-audit, form-readonly, fill-ignores-masked
+fixtures/<group>/<case>/
+  case.json                       # id, kind, subject, actors, since, contract (номери розділів цього файлу), leaks
+  input.json                      # мова-нейтральний DSL: таблиця/форма, колонки, фільтри, scope, mask (case-input.schema.json)
+  seed.sql                        # мінімальний датасет
+  actor.json                      # актори та їхні права (case-actors.schema.json)
+  request.json                    # кроки запиту (case-request.schema.json)
+  expected.<actor>.protocol.json  # відповідь на кожен крок (case-protocol.schema.json)
+  expected.<actor>.schema.json    # очікувана схема (за потреби)
+  expected.<actor>.rows.json      # очікувані рядки (за потреби)
 ```
+
+Обов'язкові кейси `fixtures/access/` — список `REQUIRED_ACCESS_CASES` у `scripts/check-cases.mjs` (перелічено в `docs/fixtures.md`); `check:cases` падає, якщо якогось бракує.
 
 Порядок перевірки:
-- PHP (Pest) будує таблицю/форму з DSL, звіряє схему й `rows` по **кожному актору**.
-- Rust (`cargo test`) робить те саме на тих самих файлах; **побайтово однаковий канонічний JSON** (сортовані ключі) — вимога приймання.
-- Vue (Vitest) рендерить фікстури без бекенду + візуальні снапшоти.
-- Підказка: CI має job «conformance-matrix» (php × rust × vue); дрейф між бекендами = червоний CI. (xitekit-php приєднується в 1.x, поза гейтом 1.0.)
+- Rust (`xitekit-rs`, `cargo test`) будує таблицю/форму з DSL і звіряє відповіді по **кожному актору**; **побайтово однаковий канонічний JSON** (`docs/canonical-json.md`) — вимога приймання.
+- PHP (`xitekit-php`, Pest) проганяє ті самі фікстури, коли приєднається (1.x, поза гейтом 1.0, XIT-241).
+- Vue (Vitest) рендерить фікстури без бекенду.
+- CI spec запускається лише вручну (`docs/ci.md`); перевірки локально — `npm run check:all`.
 
 ## 8. Доповнення v1.1 (рішення Олександра 04.12.2026; закривають прогалини з `analysis/*.md`)
 
@@ -303,7 +361,7 @@ spec/fixtures/access/    # обов'язкові кейси: scoping, column-hid
 2. **Авторизація на кожну дію й сорт:** `ability` перевіряється сервером **для кожного рядка** (S3); `reorder`/`moveUp/moveDown` — policy на модель + scope (S4); формат запиту — `reorderRequest` (D34), порядок перевірок і відповідь 400 на некоректне тіло — D52. Таблиця без явного `authorize`/`scope` не реєструється (S8).
 3. **Видимість per user:** кеші умов (`displayIf`) ключуються актором; статичних кешів без користувача немає (S5). Totals пагінації кешуються за `state + scope + actor`, не віддаються клієнту.
 4. Невалідні значення фільтрів → 422 для plain-JSON клієнта (S9); Inertia-візит отримує сторінку з `props.errors` (D48); комірки/описи без сирого HTML (S1).
-Кожен пункт має фікстуру в `fixtures/access/` (разом із `scoping`, `column-hidden`, `masked-sort-blocked`, `reveal-audit`, `form-readonly`, `fill-ignores-masked`, `hidden-not-saved`, `locked-selection`, `action-per-row-policy`, а також `table-query-rules` для D36–D42 і D48, `rate-limited-submit` для D26 і D47, `reorder-invalid` для D52).
+Кожен пункт має фікстуру в `fixtures/access/` (зокрема `scoping`, `column-hidden`, `masked-sort-blocked`, `reveal-audit`, `form-readonly`, `fill-ignores-masked`, `hidden-not-saved`, `locked-selection`, `action-per-row-policy`, `table-query-rules` для D36–D42 і D48, `rate-limited-submit` для D26 і D47, `reorder-invalid` для D52); повний список обов'язкових кейсів — розд. 7.
 
 ### 8.4 Елемент меню (`shared.xk.menu`)
 ```jsonc
