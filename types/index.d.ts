@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.8. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.9. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -5234,6 +5234,13 @@ export interface CaseDashboard {
             number,
             number,
           ];
+      /**
+       * D147: the save of the owner-scoped form inserts one row into `table` with the owner id from the path in `column` and every non-file form field in the column of the same name (absent values `null`), and answers exactly `{status: "created"}`; `effects.db.<table>` lists exactly those rows. Values and query parameters never choose the owner.
+       */
+      store?: {
+        table: Name;
+        column: Name;
+      };
     };
   }[];
 }

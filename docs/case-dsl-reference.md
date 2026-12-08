@@ -135,6 +135,9 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `dashboard.buttons[].owner` | object | – | D95 owner-scoped create form: the last path segment of the endpoint is the owner's id. The owner is in scope for an actor holding the case `scope.bypass`, or whose `attributes[actor]` equals it; `ids` lists every existing owner. |
 | `dashboard.buttons[].owner.actor` | `common.schema.json#/$defs/name` | – | – |
 | `dashboard.buttons[].owner.ids` | array | minItems 1, maxItems 20, unique items | – |
+| `dashboard.buttons[].owner.store` | object | – | D147: the save of the owner-scoped form inserts one row into `table` with the owner id from the path in `column` and every non-file form field in the column of the same name (absent values `null`), and answers exactly `{status: "created"}`; `effects.db.<table>` lists exactly those rows. Values and query parameters never choose the owner. |
+| `dashboard.buttons[].owner.store.column` | `common.schema.json#/$defs/name` | – | – |
+| `dashboard.buttons[].owner.store.table` | `common.schema.json#/$defs/name` | – | – |
 | `dashboard.buttons[].see` | string | minLength 1 | – |
 | `dashboard.grid` | `dashboard.schema.json#/$defs/grid` | – | – |
 | `dashboard.id` | `common.schema.json#/$defs/identifier` | – | – |

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.9] - 2026-12-08
+
+Owner re-check on every call of an owner-scoped form (XIT-312, SEC-4 part 4). Minor, additive (case-input `owner.store`, `check:cases` rules, required case).
+
+- **D147:** for a dashboard button with `owner`, `check:cases` requires options, resolve, validate, generate, upload and the save under `<base>/<owner>` to answer `400` first, a bare `404` for an owner outside the scope or unknown, then `403` without the ability; canonical owner ids only; calls inside the scope answered; with `owner.store` saves pinned in `effects.db` with the owner from the path only. New required case `access/owner-form-calls`. Removes the D95 **Case** row of the `docs/security.md` §9 table.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): every endpoint of an owner-scoped form re-checks the owner in its path like the load (`404` before `403`); only a canonical decimal id names an owner, and the owner never comes from values or the query; the test adapter declares the button form's fields (async select, generator, file), stores saves per `owner.store` and passes `access/owner-form-calls`.
+
 ## [0.8.0-alpha.8] - 2026-12-08
 
 Generator `422` and uniqueness suffix (XIT-312, SEC-4 part 3). Minor, additive (case-input key, `check:cases` rules, a grown required case).

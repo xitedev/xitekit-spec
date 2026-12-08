@@ -1284,6 +1284,33 @@ mustFail("D136: the case loses its outsider", "cases", [`${WR}case.json`, `${WR}
 mustFail("D136: widget-reorder directory deleted", "cases", ["fixtures/access/widget-reorder"], () => {
   rmSync(at("fixtures/access/widget-reorder"), { recursive: true });
 }, "required access case is missing");
+// XIT-312: an owner-scoped create form re-checks its owner on every call (D147).
+const OF = "fixtures/access/owner-form-calls/";
+const ofStep = (actor, id, change) => editJson(`${OF}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id), protocol));
+const ofFiles = ["request.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"].map((f) => `${OF}${f}`);
+const ofDrop = (...ids) => { for (const f of ofFiles) editJson(f, (doc) => { doc.steps = doc.steps.filter((s) => !ids.includes(s.id)); }); };
+for (const kind of ["options", "resolve", "validate", "generate", "upload", "save"]) {
+  mustFail(`D147: ${kind} under another team's owner answered`, "cases", [`${OF}expected.manager.protocol.json`], () => ofStep("manager", `${kind}-other`, (s) => { s.status = 422; }), "must answer a bare 404");
+  mustFail(`D147: ${kind} checks the ability before the owner`, "cases", [`${OF}expected.readonly.protocol.json`], () => ofStep("readonly", `${kind}-other`, (s) => { s.status = 403; }), "must answer a bare 404");
+  mustFail(`D147: ${kind} without the ability answered in scope`, "cases", [`${OF}expected.readonly.protocol.json`], () => ofStep("readonly", `${kind}-own`, (s) => { s.status = 404; }), "must answer a bare 403");
+  mustFail(`D147: the case drops its ${kind} call on another owner`, "cases", ofFiles, () => ofDrop(`${kind}-other`), `"outside-${kind}"`);
+  mustFail(`D147: the case drops its ${kind} positive control`, "cases", ofFiles, () => ofDrop(`${kind}-own`, ...(kind === "save" ? ["save-own-forged"] : [])), `"ok-${kind}"`);
+  mustFail(`D147: the case drops its ${kind} call without X-Xitekit`, "cases", ofFiles, () => ofDrop(`${kind}-other-no-header`), `"400-${kind}"`);
+}
+mustFail("D147: a 404 with a body naming the owner", "cases", [`${OF}expected.manager.protocol.json`], () => ofStep("manager", "save-other", (s) => { s.body = { message: "Team Twenty not found" }; }), "must answer a bare 404");
+mustFail("D147: a save without X-Xitekit checked for the owner first", "cases", [`${OF}expected.manager.protocol.json`], () => ofStep("manager", "save-other-no-header", (s) => { s.status = 404; }), "must answer a bare 400");
+mustFail("D147: a leading-zero owner accepted", "cases", [`${OF}expected.manager.protocol.json`], () => ofStep("manager", "save-leading-zero", (s, protocol) => { s.status = 200; s.body = { status: "created" }; s.schema = "form.schema.json#/$defs/saveResponse"; }), "must answer a bare 404");
+mustFail("D147: the case drops its malformed owners", "cases", ofFiles, () => ofDrop("save-leading-zero", "options-exponent"), "404-malformed");
+mustFail("D147: the owner taken from the sent values", "cases", [`${OF}expected.manager.protocol.json`], () => ofStep("manager", "save-own-forged", (s, protocol) => { protocol.effects.db.invitations[1].team_id = 20; }), "the owner from the path");
+mustFail("D147: a refused save writes a row", "cases", [`${OF}expected.readonly.protocol.json`], () => ofStep("readonly", "save-own", (s, protocol) => { protocol.effects.db.invitations = [{ code: "new", email: "new@example.com", id: 1, role: null, team_id: 10 }]; }), "the saves that passed");
+mustFail("D147: the case loses its actor without the ability", "cases", [`${OF}case.json`, `${OF}expected.readonly.protocol.json`, `${OF}expected.readonly.schema.json`], () => {
+  editJson(`${OF}case.json`, (c) => { c.actors = ["manager"]; });
+  rmSync(at(`${OF}expected.readonly.protocol.json`));
+  rmSync(at(`${OF}expected.readonly.schema.json`));
+}, "one without");
+mustFail("D147: owner-form-calls directory deleted", "cases", ["fixtures/access/owner-form-calls"], () => {
+  rmSync(at("fixtures/access/owner-form-calls"), { recursive: true });
+}, "required access case is missing");
 // XIT-312: a detail page's table widget reorder (D144).
 const DWR = "fixtures/access/detail-widget-reorder/";
 const dwrStep = (actor, id, change) => editJson(`${DWR}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id), protocol));

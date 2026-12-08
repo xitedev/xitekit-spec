@@ -27,6 +27,7 @@ const REQUIRED_ACCESS_CASES = [
   "media-access",
   "notifications-scope",
   "options-scope",
+  "owner-form-calls",
   "page-form-errors",
   "palette-scope",
   "phone-enumeration",
@@ -511,7 +512,8 @@ function scopedRows(db, input, actor, conditions = []) {
  * table never reuses the full-page table id (D17); lazy widget steps answer 400 when the runner
  * sends no `X-Xitekit: 1` (D24), 403 without `see`, and otherwise 200 with a table that passes the table lint.
  */
-function lintDashboard(where, dir, input, request, actorName, actor, schema, protocol) {
+const ownerCallAbility = new Map();
+function lintDashboard(where, dir, input, request, actorName, actor, schema, protocol, manifest) {
   const dashboard = input.dashboard;
   if (!dashboard) {
     fail(where, "a dashboard case needs dashboard in input.json");
@@ -577,6 +579,57 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
       if (want === 404 && !bypass && owner.ids.includes(id)) outside = true;
       if (answer && answer.status !== want) fail(where, `step ${step.id}: the load of button ${declaredButton.button.key}'s form for owner ${id} must answer ${want} to ${actorName}, is ${answer.status} (D95 item 5: owner scope 404 before the create ability 403)`);
       if (answer?.status === 200 && canonical(answer.body) !== canonical({ ...form, endpoint: path })) fail(where, `step ${step.id}: the form for owner ${id} is the declared form with endpoint ${path} (D95 item 3)`);
+    }
+    // D147: every other call of the loaded form (options, resolve, validate, generate, upload, save) re-checks the owner the same way.
+    const kinds = new Set();
+    const store = owner.store;
+    const stored = [];
+    for (const step of request.steps) {
+      const path = pathOf(step.url);
+      const match = path.slice(base.length).match(/^([^/]+)(?:\/(options|generate|upload)\/[^/]+|\/(resolve|validate))?$/);
+      if (!path.startsWith(base) || !match) continue;
+      const kind = match[2] ?? match[3] ?? (step.method === "POST" ? "save" : null);
+      if (!kind) continue;
+      ownerPaths.add(path);
+      if ((kind === "options") !== (step.method === "GET")) fail(where, `step ${step.id}: ${kind} of an owner-scoped form is a ${kind === "options" ? "GET" : "POST"} (D95 item 3)`);
+      const canonicalId = /^[1-9][0-9]*$/.test(match[1]);
+      const id = canonicalId ? Number(match[1]) : null;
+      const answer = buttonAnswers.get(step.id);
+      if (!answer) continue;
+      const want = !sendsXitekit(step) ? 400 : id === null || !inScope(id) ? 404 : buttonVisible(declaredButton) ? null : 403;
+      const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+      if (want !== null && (answer.status !== want || (want !== 400 && !bare))) fail(where, `step ${step.id}: the ${kind} call of button ${declaredButton.button.key}'s form for owner ${match[1]} must answer a bare ${want} to ${actorName}, is ${answer.status} (D95 item 5, D147: owner scope 404 before the create ability 403 on every call)`);
+      if (want === null) {
+        // The positive control: the endpoint exists for an actor who may use it.
+        const ok = { options: 200, resolve: 200, validate: 200, generate: 200, upload: 201, save: 200 }[kind];
+        if (answer.status !== ok) fail(where, `step ${step.id}: the ${kind} call of an owner inside ${actorName}'s scope answers ${ok} (D147 positive control), is ${answer.status}`);
+        if (kind === "save" && store) {
+          if (canonical(answer.body) !== canonical({ status: "created" }) || answer.schema !== "form.schema.json#/$defs/saveResponse") fail(where, `step ${step.id}: an owner-scoped save answers exactly {status: "created"} (D147)`);
+          // The owner comes from the path only, never from values or the query.
+          const values = step.body?.values ?? {};
+          const columns = (declaredButton.form?.fields ?? []).filter((f) => f.type !== "file").map((f) => f.name);
+          // The seed holds no rows of the store table, so ids count up from 1 in save order.
+          stored.push({ id: stored.length + 1, [store.column]: id, ...Object.fromEntries(columns.map((c) => [c, values[c] ?? null])) });
+        }
+      }
+      kinds.add(`${want ?? "ok"}-${kind}`);
+      if (want === 404 && !canonicalId) kinds.add("404-malformed");
+      if (want === 404 && !bypass && owner.ids.includes(id)) kinds.add(`outside-${kind}`);
+    }
+    if (store) {
+      const want = [...stored].sort((x, y) => (canonical(x) < canonical(y) ? -1 : 1));
+      const got = [...(protocol.effects?.db?.[store.table] ?? [])].sort((x, y) => (canonical(x) < canonical(y) ? -1 : 1));
+      if (canonical(got) !== canonical(want)) fail(where, `effects.db.${store.table} for ${actorName} holds exactly the rows of the saves that passed, each with the owner from the path: ${JSON.stringify(want)} (D147)`);
+    }
+    if (manifest?.id === "access/owner-form-calls") {
+      const all = ["options", "resolve", "validate", "generate", "upload", "save"];
+      const need = [...all.map((k) => `400-${k}`), ...all.map((k) => `outside-${k}`), "404-malformed", ...all.map((k) => (buttonVisible(declaredButton) ? `ok-${k}` : `403-${k}`))];
+      const missing = need.filter((k) => !kinds.has(k));
+      if (bypass) fail(where, "the owner form calls case has no actor with the scope bypass (D147)");
+      if (!store) fail(where, "the owner form calls case declares owner.store so saves are pinned in effects.db (D147)");
+      if (missing.length > 0) fail(where, `the owner form calls case pins, for ${actorName}, every endpoint without X-Xitekit, on an existing owner outside the scope, on a malformed owner, and inside the scope (answered, or 403 without the ability); missing ${JSON.stringify(missing)} (D147)`);
+      ownerCallAbility.set(dir, (ownerCallAbility.get(dir) ?? new Set()).add(buttonVisible(declaredButton)));
+      if (actorName === manifest.actors.at(-1) && ownerCallAbility.get(dir).size < 2) fail(where, "the owner form calls case runs an actor with the button's ability and one without (D147)");
     }
     if (!request.steps.some((s) => s.method === "GET" && !sendsXitekit(s) && pathOf(s.url).startsWith(base) && pathOf(s.url) !== endpointOf(declaredButton))) fail(where, `button ${declaredButton.button.key}: a load of another owner without X-Xitekit pins 400 before the owner check (D95, D24)`);
     if (!bypass && !outside) fail(where, `button ${declaredButton.button.key}: a JSON load naming an existing owner outside ${actorName}'s scope pins the 404 (D95)`);
@@ -4361,7 +4414,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files);
     }
     if (manifest.subject === "dashboard") {
-      lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol);
+      lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, manifest);
     }
 
     // effects describe server state, so only response bodies and body files are client-visible.
