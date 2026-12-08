@@ -116,3 +116,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D142 | Nested form fields in the access cases (XIT-302) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/form-nested-scope` | 29 |
 | D143 | Signed media URLs with a media library: stream or short redirect (XIT-311, owner) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 14 |
 | D144 | Detail page table widget reorder in the access cases (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/detail-widget-reorder` | 17 |
+| D145 | Relation lists and single relations in the access cases (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/relation-counts` | 19 |

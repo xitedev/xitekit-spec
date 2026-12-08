@@ -282,6 +282,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `resource.relations` | object | – | – |
 | `resource.relations{}.foreignKey` | `common.schema.json#/$defs/name` | – | – |
 | `resource.relations{}.kind` | "belongs_to" \\| "has_many" | – | – |
+| `resource.relations{}.label` | `common.schema.json#/$defs/name` | – | Column of the related table shown as the label of a single relation and of many-relation items (D90 item 3). |
 | `resource.relations{}.ownerKey` | `common.schema.json#/$defs/name` | – | – |
 | `resource.relations{}.scope` | CaseScope | – | D90: the related resource's own row scope; counters and links over the relation count only related rows inside it. |
 | `resource.relations{}.scope.bypass` | Ability | – | – |
@@ -303,11 +304,18 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.columns[].currency` | `common.schema.json#/$defs/name` | – | `format: money`: column holding the currency code. |
 | `table.columns[].filterable` | boolean | – | – |
 | `table.columns[].format` | `column.schema.json#/$defs/format` | – | – |
+| `table.columns[].item` | object | – | D90 item 3: the related record's page, `href` of a single relation and of many-relation items for actors holding `see`, absent otherwise. A single relation (a `belongs_to` relation, D145) is `{id, v: <label>, href?}` when the related record is inside the actor's scope; when it is outside the scope or there is none the cell is absent. |
+| `table.columns[].item.page` | string | pattern `^/[^?#]*\{key\}[^?#]*$` | – |
+| `table.columns[].item.see` | Ability | – | – |
 | `table.columns[].labels` | object | – | `badge`: display text per raw value. |
-| `table.columns[].link` | object | – | D90 item 4 related-table link of a counter: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. The target is a page table of the related resource with one scalar filter `filter` on the relation's `foreignKey` and no filter with a `default`; list filters and the blank defaulted filters of D90 item 4 stay review-only. |
+| `table.columns[].limit` | integer | minimum 1, maximum 50 | Items listed by a many relation (default 5). |
+| `table.columns[].link` | object | – | D90 item 4 related-table link of a counter or many relation: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` (with `list`, `filter%5B<filter>%5D%5B%5D=<key>`), followed by `&filter%5B<name>%5D=` for every name in `blank` (the target page's filters with a `default`, D36, D37), on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. |
+| `table.columns[].link.blank` | array | maxItems 10, unique items | Filters of the target page with a `default`, sent blank so the page lists what the cell counted (D90 item 4), in this order. |
 | `table.columns[].link.filter` | `common.schema.json#/$defs/name` | – | – |
+| `table.columns[].link.list` | boolean | – | The target filter takes a list (D90 item 4). |
 | `table.columns[].link.page` | `common.schema.json#/$defs/endpoint` | – | – |
 | `table.columns[].link.see` | Ability | – | – |
+| `table.columns[].many` | boolean | – | `relation` many relation (D90 item 3, D145): `cell.items` are the first `limit` related rows inside the relation's scope by key (`{id, label}` plus `href` from `item`), `cell.more` counts the rest inside the scope (absent when none), and `cell.href` is the `link` as for a counter. |
 | `table.columns[].name` | `common.schema.json#/$defs/name` | – | – |
 | `table.columns[].relation` | `common.schema.json#/$defs/name` | – | `relation` column: the name of a `resource.relations` entry it reads. |
 | `table.columns[].searchable` | boolean | – | – |
@@ -354,11 +362,18 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.includes[].columns[].currency` | `common.schema.json#/$defs/name` | – | `format: money`: column holding the currency code. |
 | `table.includes[].columns[].filterable` | boolean | – | – |
 | `table.includes[].columns[].format` | `column.schema.json#/$defs/format` | – | – |
+| `table.includes[].columns[].item` | object | – | D90 item 3: the related record's page, `href` of a single relation and of many-relation items for actors holding `see`, absent otherwise. A single relation (a `belongs_to` relation, D145) is `{id, v: <label>, href?}` when the related record is inside the actor's scope; when it is outside the scope or there is none the cell is absent. |
+| `table.includes[].columns[].item.page` | string | pattern `^/[^?#]*\{key\}[^?#]*$` | – |
+| `table.includes[].columns[].item.see` | Ability | – | – |
 | `table.includes[].columns[].labels` | object | – | `badge`: display text per raw value. |
-| `table.includes[].columns[].link` | object | – | D90 item 4 related-table link of a counter: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. The target is a page table of the related resource with one scalar filter `filter` on the relation's `foreignKey` and no filter with a `default`; list filters and the blank defaulted filters of D90 item 4 stay review-only. |
+| `table.includes[].columns[].limit` | integer | minimum 1, maximum 50 | Items listed by a many relation (default 5). |
+| `table.includes[].columns[].link` | object | – | D90 item 4 related-table link of a counter or many relation: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` (with `list`, `filter%5B<filter>%5D%5B%5D=<key>`), followed by `&filter%5B<name>%5D=` for every name in `blank` (the target page's filters with a `default`, D36, D37), on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. |
+| `table.includes[].columns[].link.blank` | array | maxItems 10, unique items | Filters of the target page with a `default`, sent blank so the page lists what the cell counted (D90 item 4), in this order. |
 | `table.includes[].columns[].link.filter` | `common.schema.json#/$defs/name` | – | – |
+| `table.includes[].columns[].link.list` | boolean | – | The target filter takes a list (D90 item 4). |
 | `table.includes[].columns[].link.page` | `common.schema.json#/$defs/endpoint` | – | – |
 | `table.includes[].columns[].link.see` | Ability | – | – |
+| `table.includes[].columns[].many` | boolean | – | `relation` many relation (D90 item 3, D145): `cell.items` are the first `limit` related rows inside the relation's scope by key (`{id, label}` plus `href` from `item`), `cell.more` counts the rest inside the scope (absent when none), and `cell.href` is the `link` as for a counter. |
 | `table.includes[].columns[].name` | `common.schema.json#/$defs/name` | – | – |
 | `table.includes[].columns[].relation` | `common.schema.json#/$defs/name` | – | `relation` column: the name of a `resource.relations` entry it reads. |
 | `table.includes[].columns[].searchable` | boolean | – | – |

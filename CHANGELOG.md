@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.7] - 2026-12-08
+
+Relation lists and single relations in the access cases (XIT-312, SEC-4 part 2). Minor, additive (case-input keys, `check:cases` rules, a grown required case).
+
+- **D145:** case-input relation columns `many`, `limit`, `item`, link `list` and `blank`, relation `label`; `check:cases` requires many-relation items and "+N" inside the related scope, the list and blank-defaulted link forms, and single relations that carry no label, id or link outside the actor's scope. `access/relation-counts` gains a many relation and a single relation with declared leaks. Removes the D90 **Case** row of the `docs/security.md` §9 table.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): relation lists, "+N" and single relations are computed inside the related resource's scope; a single relation outside it sends no id, link or label; related-table links use the list form for list filters and add blank defaulted filters; the test adapter maps `many`, `limit`, `item` and `link.list`/`link.blank` and passes `access/relation-counts`.
+
 ## [0.8.0-alpha.6] - 2026-12-08
 
 Detail page table widget reorder (XIT-312, SEC-4 part 1). Minor, additive (case-input keys, `check:cases` rules, required case).

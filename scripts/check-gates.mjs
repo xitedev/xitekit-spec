@@ -1949,6 +1949,32 @@ mustFail("D90: the relation scope is dropped", "cases", [`${RC}input.json`], () 
 mustFail("D90: a link sent to an actor who may not open the page", "cases", [`${RC}expected.readonly.rows.json`], () => editJson(`${RC}expected.readonly.rows.json`, (data) => {
   data.rows[0].cells.items_count.href = "/items?filter%5Bteam%5D=10";
 }), "href must be absent");
+const rcRow = (actor, key, change) => editJson(`${RC}expected.${actor}.rows.json`, (data) => change(data.rows.find((r) => r.key === key).cells));
+mustFail("D145: \"+N\" counts related rows outside the scope", "cases", [`${RC}expected.manager.rows.json`], () => rcRow("manager", 10, (c) => { c.items_list.more = 4; }), "the rest counted");
+mustFail("D145: a many relation lists a row outside the scope", "cases", [`${RC}expected.readonly.rows.json`], () => rcRow("readonly", 10, (c) => { c.items_list.items = [{ id: 1, label: "Alpha Widget" }]; }), "inside the actor's scope by key");
+mustFail("D145: a many relation lists past its limit", "cases", [`${RC}expected.admin.rows.json`], () => rcRow("admin", 10, (c) => { c.items_list.items.push({ href: "/items/2", id: 2, label: "Beta Gadget" }); c.items_list.more = 3; }), "the first 1 related rows");
+mustFail("D145: a list link without the list form", "cases", [`${RC}expected.manager.rows.json`], () => rcRow("manager", 30, (c) => { c.items_list.href = "/items?filter%5Bteam%5D=30&filter%5Bstatus%5D="; }), "related-table link");
+mustFail("D145: a list link without the blank defaulted filter", "cases", [`${RC}expected.manager.rows.json`], () => rcRow("manager", 20, (c) => { c.items_list.href = "/items?filter%5Bteam%5D%5B%5D=20"; }), "related-table link");
+mustFail("D145: an empty list sends no link", "cases", [`${RC}expected.manager.rows.json`], () => rcRow("manager", 30, (c) => { delete c.items_list.href; }), "related-table link");
+mustFail("D145: item links for an actor who may not open the page", "cases", [`${RC}expected.readonly.rows.json`], () => rcRow("readonly", 10, (c) => { c.items_list.items[0].href = "/items/5"; }), "inside the actor's scope by key");
+mustFail("D145: a single relation outside the scope keeps its id", "cases", [`${RC}expected.manager.rows.json`], () => rcRow("manager", 20, (c) => { c.lead = { v: "Team lead" }; }), "the cell is absent");
+mustFail("D145: a single relation outside the scope keeps its label", "cases", [`${RC}expected.manager.rows.json`], () => rcRow("manager", 30, (c) => { c.lead = { href: "/items/5", v: "Lead" }; }), "the cell is absent");
+mustFail("D145: a single relation inside the scope loses its link", "cases", [`${RC}expected.manager.rows.json`], () => rcRow("manager", 10, (c) => { delete c.lead.href; }), "must be {");
+mustFail("D145: no row where the lead is hidden", "cases", [`${RC}seed.sql`], () => editText(`${RC}seed.sql`, (t) => t.replace("(20, 'Team Twenty', 4), (30, 'Team Thirty', 5)", "(20, 'Team Twenty', 1), (30, 'Team Thirty', 1)")), "single-relation rule");
+mustFail("D145: \"+N\" sent as 0", "cases", [`${RC}expected.admin.rows.json`], () => rcRow("admin", 30, (c) => { c.items_list.more = 0; }), "the rest counted");
+mustFail("D145: a many relation lists a later row first", "cases", [`${RC}expected.readonly.rows.json`], () => rcRow("readonly", 10, (c) => { c.items_list.items = [{ id: 8, label: "Theta Lamp" }]; }), "inside the actor's scope by key");
+mustFail("D145: a lead link for an actor who may not open the page", "cases", [`${RC}expected.readonly.rows.json`], () => rcRow("readonly", 30, (c) => { c.lead.href = "/items/5"; }), "must be {");
+mustFail("D145: no in-scope lead for the actor without item links", "cases", [`${RC}seed.sql`, `${RC}expected.readonly.rows.json`], () => {
+  editText(`${RC}seed.sql`, (t) => t.replace("(30, 'Team Thirty', 5)", "(30, 'Team Thirty', 6)"));
+  rcRow("readonly", 30, (c) => { delete c.lead; });
+}, "pins the missing link");
+mustFail("D145: the link sent only where related rows exist", "cases", [`${RC}expected.admin.rows.json`], () => rcRow("admin", 40, (c) => { delete c.items_count.href; }), "whether related rows exist");
+mustFail("D145: no team without items", "cases", [`${RC}seed.sql`, `${RC}expected.admin.rows.json`, `${RC}expected.manager.rows.json`, `${RC}expected.readonly.rows.json`], () => {
+  editText(`${RC}seed.sql`, (t) => t.replace(", (40, 'Team Forty', NULL)", ""));
+  for (const actor of ["admin", "manager", "readonly"]) editJson(`${RC}expected.${actor}.rows.json`, (data) => { data.rows = data.rows.filter((r) => r.key !== 40); data.meta.total = 3; });
+}, "no related rows at all");
+mustFail("D145: a hidden label not declared as a leak", "cases", [`${RC}case.json`], () => editJson(`${RC}case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Delta Part"); }), "must be declared leaks");
+mustFail("D145: a single relation without a label column", "cases", [`${RC}input.json`], () => editJson(`${RC}input.json`, (input) => { delete input.resource.relations.lead.label; }), "names the related label column");
 mustFail("D90: relation-counts directory deleted", "cases", ["fixtures/access/relation-counts"], () => {
   rmSync(at("fixtures/access/relation-counts"), { recursive: true });
 }, "required access case is missing");

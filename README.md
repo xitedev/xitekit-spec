@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: alpha, pre-1.0 (`SPEC_VERSION` is `0.8.0-alpha.6`). The specification may still change; `docs/v1-readiness.md` lists what 1.0 still needs. See `CONTRIBUTING.md` and `SECURITY.md`.
+Status: alpha, pre-1.0 (`SPEC_VERSION` is `0.8.0-alpha.7`). The specification may still change; `docs/v1-readiness.md` lists what 1.0 still needs. See `CONTRIBUTING.md` and `SECURITY.md`.
 
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 

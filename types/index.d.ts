@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.6. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.7. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -715,6 +715,10 @@ export type Name2 = string;
  */
 export type Name3 = string;
 /**
+ * Column, field, filter or attribute name.
+ */
+export type Name4 = string;
+/**
  * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, generate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`, `generate/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  */
 export type Endpoint2 = string;
@@ -725,7 +729,7 @@ export type Path1 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name4 = string;
+export type Name5 = string;
 /**
  * Registry of `text` formats. Server-formatted values arrive in `cell.text`/`cell.formatted`; client-side formats (`date`, `datetime`, `time`, `number`, `money`, `phone`) may be re-rendered with Intl or libphonenumber from `cell.v`. `money` cells always carry `formatted`.
  */
@@ -750,7 +754,7 @@ export type Ability1 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name5 = string;
+export type Name6 = string;
 /**
  * The filter's `default` (D36), sent in the table schema and applied by the server when a step's URL has no `filter[name]` parameter of any shape; a blank parameter clears it (D37).
  */
@@ -914,11 +918,11 @@ export type Form1 = FormBody & {
 /**
  * Column, field, filter or attribute name.
  */
-export type Name6 = string;
+export type Name7 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name7 = string;
+export type Name8 = string;
 /**
  * Ability that shows the widget and allows calls to its endpoint.
  */
@@ -926,7 +930,7 @@ export type Ability6 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name8 = string;
+export type Name9 = string;
 /**
  * Sign-in flow with the TOTP two-factor challenge (D76) as a backend declares it, for `subject: "auth"` cases. `check:cases` replays the steps against this declaration, the actor's credentials (`actor.json` `password`, `twoFactor`) and the step times (`clock` plus `at`) and checks that every expected answer is the one D76 requires: the challenge opens only after a correct password and signs in only after a valid code; a code is valid for the steps `t-1`, `t` and `t+1` and only after the last accepted step, a recovery code once; a challenge dies after `lifetimeSeconds`, after `maxAttempts` failed codes, and when the credentials change (a password reset); the per-actor throttle refuses every second-factor check after `throttle.maxFailures` failures within `throttle.windowSeconds`, across challenges; a password reset and a remember-me cookie never sign the actor in; the `settings` actions are plain-JSON only, re-authenticated, refused with `403` when not offered now, and a session that must enroll is confined to them (D76 item 7). Storage and policy stay the backend's: a runner provisions the declared credentials through the backend's test adapter.
  *
@@ -990,7 +994,7 @@ export type LocalHref8 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name9 = string;
+export type Name10 = string;
 /**
  * This interface was referenced by `CaseProtocol`'s JSON-Schema
  * via the `definition` "step".
@@ -1029,7 +1033,7 @@ export type CaseProtocolStep = {
      * D143: the exact path of the target: `/<media table>/<id>/<name>` of the media the signed URL names.
      */
     path: string;
-    expiresParam: Name10;
+    expiresParam: Name11;
     /**
      * D143: the longest lifetime accepted: the smaller of `media.signed.redirect.maxSeconds` and the seconds left of the D134 URL at the step's case time.
      */
@@ -1122,7 +1126,7 @@ export type LocalHref9 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name10 = string;
+export type Name11 = string;
 /**
  * This interface was referenced by `CaseRequest`'s JSON-Schema
  * via the `definition` "step".
@@ -1298,7 +1302,7 @@ export type SearchCase = CaseHead & {
   seed: RelativeFile;
   input: RelativeFile;
   actors?: RelativeFile;
-  actor?: Name11;
+  actor?: Name12;
   spec: SearchSpec1;
   /**
    * The table request URL with its search query.
@@ -1320,7 +1324,7 @@ export type RelativeFile = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name11 = string;
+export type Name12 = string;
 /**
  * Search declaration of a table or async select (§8.14). The built-in driver is plain SQL in the same SELECT as scope and filters, and the matching rules below (tokens, LIKE, escaping, case) are its rules; with `driver: "engine"` (D124) matching and rank are the engine's while term cleaning stays the server's; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
  */
@@ -4218,6 +4222,7 @@ export interface CaseRelation {
   foreignKey: Name;
   scope?: CaseScope;
   ownerKey?: Name;
+  label?: Name4;
 }
 /**
  * D90: the related resource's own row scope; counters and links over the relation count only related rows inside it.
@@ -4774,7 +4779,7 @@ export interface CaseColumn {
     | "component";
   title?: string;
   source?: Path1;
-  currency?: Name4;
+  currency?: Name5;
   format?: TextFormat;
   sortable?: boolean;
   filterable?: boolean;
@@ -4791,14 +4796,50 @@ export interface CaseColumn {
    * `relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope.
    */
   count?: boolean;
-  relation?: Name5;
   /**
-   * D90 item 4 related-table link of a counter: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. The target is a page table of the related resource with one scalar filter `filter` on the relation's `foreignKey` and no filter with a `default`; list filters and the blank defaulted filters of D90 item 4 stay review-only.
+   * `relation` many relation (D90 item 3, D145): `cell.items` are the first `limit` related rows inside the relation's scope by key (`{id, label}` plus `href` from `item`), `cell.more` counts the rest inside the scope (absent when none), and `cell.href` is the `link` as for a counter.
+   */
+  many?: boolean;
+  /**
+   * Items listed by a many relation (default 5).
+   */
+  limit?: number;
+  /**
+   * D90 item 3: the related record's page, `href` of a single relation and of many-relation items for actors holding `see`, absent otherwise. A single relation (a `belongs_to` relation, D145) is `{id, v: <label>, href?}` when the related record is inside the actor's scope; when it is outside the scope or there is none the cell is absent.
+   */
+  item?: {
+    page: string;
+    see?: Ability;
+  };
+  relation?: Name6;
+  /**
+   * D90 item 4 related-table link of a counter or many relation: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` (with `list`, `filter%5B<filter>%5D%5B%5D=<key>`), followed by `&filter%5B<name>%5D=` for every name in `blank` (the target page's filters with a `default`, D36, D37), on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise.
    */
   link?: {
     page: Endpoint;
     filter: Name;
     see?: Ability;
+    /**
+     * The target filter takes a list (D90 item 4).
+     */
+    list?: boolean;
+    /**
+     * Filters of the target page with a `default`, sent blank so the page lists what the cell counted (D90 item 4), in this order.
+     *
+     * @maxItems 10
+     */
+    blank?:
+      | []
+      | [Name]
+      | [Name, Name]
+      | [Name, Name, Name]
+      | [Name, Name, Name, Name]
+      | [Name, Name, Name, Name, Name]
+      | [Name, Name, Name, Name, Name, Name]
+      | [Name, Name, Name, Name, Name, Name, Name]
+      | [Name, Name, Name, Name, Name, Name, Name, Name]
+      | [Name, Name, Name, Name, Name, Name, Name, Name, Name]
+      | [Name, Name, Name, Name, Name, Name, Name, Name, Name, Name];
   };
   /**
    * `badge`: display text per raw value.
@@ -5556,7 +5597,7 @@ export interface CaseMedia {
        * D143: the fake storage origin, `https://` with a host and no path.
        */
       origin: string;
-      expiresParam: Name6;
+      expiresParam: Name7;
       /**
        * D143: the query parameter of a temporary URL that carries the signed content-disposition override (for example `response-content-disposition`).
        */
@@ -5576,7 +5617,7 @@ export interface CaseMedia {
  */
 export interface CaseDetail {
   id: Identifier;
-  title: Name7;
+  title: Name8;
   url: string;
   endpoint: string;
   activity?: {
@@ -5603,7 +5644,7 @@ export interface CaseDetail {
            * Widget table endpoint with `{key}` for the page's record.
            */
           endpoint: string;
-          foreignKey: Name8;
+          foreignKey: Name9;
           features: {
             reorder: true;
           };
@@ -5618,7 +5659,7 @@ export interface CaseDetail {
            * Widget table endpoint with `{key}` for the page's record.
            */
           endpoint: string;
-          foreignKey: Name8;
+          foreignKey: Name9;
           features: {
             reorder: true;
           };
@@ -5631,48 +5672,7 @@ export interface CaseDetail {
            * Widget table endpoint with `{key}` for the page's record.
            */
           endpoint: string;
-          foreignKey: Name8;
-          features: {
-            reorder: true;
-          };
-        },
-      ]
-    | [
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability6;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name8;
-          features: {
-            reorder: true;
-          };
-        },
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability6;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name8;
-          features: {
-            reorder: true;
-          };
-        },
-        {
-          id: Identifier;
-          title: string;
-          see?: Ability6;
-          /**
-           * Widget table endpoint with `{key}` for the page's record.
-           */
-          endpoint: string;
-          foreignKey: Name8;
+          foreignKey: Name9;
           features: {
             reorder: true;
           };
@@ -5687,7 +5687,7 @@ export interface CaseDetail {
            * Widget table endpoint with `{key}` for the page's record.
            */
           endpoint: string;
-          foreignKey: Name8;
+          foreignKey: Name9;
           features: {
             reorder: true;
           };
@@ -5700,7 +5700,7 @@ export interface CaseDetail {
            * Widget table endpoint with `{key}` for the page's record.
            */
           endpoint: string;
-          foreignKey: Name8;
+          foreignKey: Name9;
           features: {
             reorder: true;
           };
@@ -5713,7 +5713,22 @@ export interface CaseDetail {
            * Widget table endpoint with `{key}` for the page's record.
            */
           endpoint: string;
-          foreignKey: Name8;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
           features: {
             reorder: true;
           };
@@ -5726,7 +5741,33 @@ export interface CaseDetail {
            * Widget table endpoint with `{key}` for the page's record.
            */
           endpoint: string;
-          foreignKey: Name8;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
+          features: {
+            reorder: true;
+          };
+        },
+        {
+          id: Identifier;
+          title: string;
+          see?: Ability6;
+          /**
+           * Widget table endpoint with `{key}` for the page's record.
+           */
+          endpoint: string;
+          foreignKey: Name9;
           features: {
             reorder: true;
           };
@@ -5824,7 +5865,7 @@ export interface CaseAuthCodes {
 export interface CaseNotifications {
   table: Name;
   key: Name;
-  owner: Name9;
+  owner: Name10;
   title: Name;
   message?: Name;
   url: Name;

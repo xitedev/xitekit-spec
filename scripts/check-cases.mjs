@@ -202,39 +202,98 @@ function lintRowConfirms(where, input, rowsFiles) {
  * and its related-table link is sent on every row the actor may follow it from, zero counts
  * included, so neither the number nor the link reveals rows outside the scope.
  */
-function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles) {
-  const counters = (input.table?.columns ?? []).filter((c) => c.type === "relation" && c.count);
-  if (counters.length === 0) return;
+function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles, manifest) {
+  const columns = (input.table?.columns ?? []).filter((c) => c.type === "relation" && c.relation);
+  if (columns.length === 0) return;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const enc = (s) => encodeURIComponent(s);
+  /** D90 item 4: `<page>?filter[<filter>]=<key>` (or `[]=` for a list filter), then the blank form of every defaulted filter. */
+  const relatedLink = (link, key) => {
+    const target = `filter%5B${link.filter}%5D${link.list ? "%5B%5D" : ""}=${enc(String(key))}`;
+    return `${link.page}?${[target, ...(link.blank ?? []).map((name) => `filter%5B${name}%5D=`)].join("&")}`;
+  };
+  const itemHref = (column, key) => (column.item && has(column.item.see) ? column.item.page.replace("{key}", enc(String(key))) : undefined);
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(readText(join(dir, "seed.sql")));
-    for (const column of counters) {
+    for (const column of columns) {
       const relation = input.resource?.relations?.[column.relation];
-      if (relation?.kind !== "has_many") {
-        fail(where, `column ${column.name}: a counter reads a has_many relation of the resource (D90)`);
+      const many = column.count || column.many;
+      if (many && relation?.kind !== "has_many") {
+        fail(where, `column ${column.name}: a counter or many relation reads a has_many relation of the resource (D90)`);
         continue;
       }
-      if (!relation.scope) fail(where, `column ${column.name}: a counter's relation declares the related resource's scope (D90)`);
-      const related = scopedRows(db, { resource: { table: relation.table }, scope: relation.scope }, actor);
-      const unscoped = scopedRows(db, { resource: { table: relation.table } }, actor);
-      const bypass = Boolean(relation.scope?.bypass && (actor.abilities ?? []).includes(relation.scope.bypass));
+      if (!many && relation?.kind !== "belongs_to") {
+        fail(where, `column ${column.name}: a single relation reads a belongs_to relation of the resource (D90)`);
+        continue;
+      }
+      if (!relation.scope) fail(where, `column ${column.name}: a relation column declares the related resource's scope (D90)`);
+      if (!column.count && !relation.label) fail(where, `column ${column.name}: a listed relation names the related label column (D90)`);
+      const byKey = (x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+      const related = scopedRows(db, { resource: { table: relation.table }, scope: relation.scope }, actor).sort(byKey);
+      const unscoped = scopedRows(db, { resource: { table: relation.table } }, actor).sort(byKey);
+      const bypass = Boolean(relation.scope?.bypass && has(relation.scope.bypass));
       let partial = false;
-      const mayFollow = column.link && (!column.link.see || (actor.abilities ?? []).includes(column.link.see));
+      let hidden = false;
+      let unlinked = false;
+      let emptyLinked = false;
+      let more = false;
+      const mayFollow = column.link && has(column.link.see);
       let zeroLinked = false;
       for (const [file, data] of rowsFiles) {
         for (const row of data.rows ?? []) {
           const cell = row.cells?.[column.name];
-          const want = related.filter((r) => String(r[relation.foreignKey]) === String(row.key)).length;
-          if (cell?.v !== want) fail(`${where} + ${file}`, `row ${row.key}: ${column.name} must count the ${want} related row(s) inside the actor's scope, is ${JSON.stringify(cell?.v)} (D90)`);
-          const href = mayFollow ? `${column.link.page}?filter%5B${column.link.filter}%5D=${encodeURIComponent(String(row.key))}` : undefined;
-          if (cell?.href !== href) fail(`${where} + ${file}`, `row ${row.key}: ${column.name} href must be ${href === undefined ? "absent" : JSON.stringify(href)}, whether related rows exist or not (D90 item 4)`);
-          if (mayFollow && want === 0) zeroLinked = true;
+          const at = `${where} + ${file}`;
+          if (!many) {
+            // D90 security: a related record outside the scope carries no id, href or filter, and never its label.
+            const ownerKey = relation.ownerKey ?? "id";
+            const base = db.prepare(`SELECT * FROM "${input.resource.table}" WHERE "${input.resource.key}" = ?`).get(row.key);
+            const target = base?.[relation.foreignKey];
+            const record = related.find((r) => String(r[ownerKey]) === String(target));
+            const any = unscoped.find((r) => String(r[ownerKey]) === String(target));
+            if (record) {
+              const want = { id: record[ownerKey], v: record[relation.label], ...(itemHref(column, record[ownerKey]) ? { href: itemHref(column, record[ownerKey]) } : {}) };
+              if (canonical(cell ?? null) !== canonical(want)) fail(at, `row ${row.key}: ${column.name} must be ${JSON.stringify(want)} (D90 item 3)`);
+            } else if (cell !== undefined) {
+              // The case DSL fixes D90's "absent or neutral" to absent, so a hidden record and no record answer alike.
+              fail(at, `row ${row.key}: ${column.name} points outside ${actorName}'s scope or nowhere, so the cell is absent: no label, id, href or filter (D90 security, D145)`);
+            }
+            if (any && !record) hidden = true;
+            if (record && column.item && !has(column.item.see)) unlinked = true;
+            continue;
+          }
+          const mine = related.filter((r) => String(r[relation.foreignKey]) === String(row.key));
           const all = unscoped.filter((r) => String(r[relation.foreignKey]) === String(row.key)).length;
-          if (want > 0 && want < all) partial = true;
+          if (mine.length > 0 && mine.length < all) partial = true;
+          const href = mayFollow ? relatedLink(column.link, row.key) : undefined;
+          if (column.count) {
+            if (cell?.v !== mine.length) fail(at, `row ${row.key}: ${column.name} must count the ${mine.length} related row(s) inside the actor's scope, is ${JSON.stringify(cell?.v)} (D90)`);
+            if (cell?.href !== href) fail(at, `row ${row.key}: ${column.name} href must be ${href === undefined ? "absent" : JSON.stringify(href)}, whether related rows exist or not (D90 item 4)`);
+          } else {
+            const limit = column.limit ?? 5;
+            const items = mine.slice(0, limit).map((r) => ({ id: r.id, label: r[relation.label], ...(itemHref(column, r.id) ? { href: itemHref(column, r.id) } : {}) }));
+            const want = { items, ...(mine.length > limit ? { more: mine.length - limit } : {}), ...(href ? { href } : {}) };
+            if (mine.length > limit) more = true;
+            if (canonical(cell ?? null) !== canonical(want)) fail(at, `row ${row.key}: ${column.name} must be ${JSON.stringify(want)}: the first ${limit} related rows inside the actor's scope by key, the rest counted in "+N", and the related-table link whether rows exist or not (D90 items 3, 4)`);
+          }
+          if (mayFollow && mine.length === 0 && all > 0) zeroLinked = true;
+          if (mayFollow && all === 0) emptyLinked = true;
         }
       }
-      if (!bypass && !partial) fail(where, `column ${column.name}: a row where ${actorName} counts some but not all related rows pins the related scope, not a per-parent guess (D90)`);
-      if (mayFollow && !zeroLinked && !bypass) fail(where, `column ${column.name}: a row whose counter is 0 for the actor pins the link that never depends on rows existing (D90 item 4)`);
+      if (many && !bypass && !partial) fail(where, `column ${column.name}: a row where ${actorName} gets some but not all related rows pins the related scope, not a per-parent guess (D90)`);
+      if (many && mayFollow && !zeroLinked && !bypass) fail(where, `column ${column.name}: a row with no related rows for the actor pins the link that never depends on rows existing (D90 item 4)`);
+      if (column.many && !bypass && !more) fail(where, `column ${column.name}: a row where ${actorName} has more related rows than the limit pins a scoped "+N" (D90 item 3)`);
+      if (many && mayFollow && !emptyLinked) fail(where, `column ${column.name}: a row with no related rows at all pins the link for ${actorName} too (D90 item 4)`);
+      if (!many && column.item && !has(column.item.see) && !unlinked) fail(where, `column ${column.name}: a related record inside ${actorName}'s scope pins the missing link without ${column.item.see} (D90 item 3)`);
+      if (manifest?.id === "access/relation-counts" && relation.label && !bypass) {
+        // D145: every related label and record link the actor may not see is a declared leak, so the body scan bites.
+        const declared = new Set((manifest.leaks ?? []).filter((l) => l.actors.includes(actorName) && !l.steps).flatMap((l) => l.values));
+        const ownerKey = many ? "id" : relation.ownerKey ?? "id";
+        const inScope = new Set(related.map((r) => String(r[ownerKey])));
+        const missing = unscoped.filter((r) => !inScope.has(String(r[ownerKey]))).flatMap((r) => [r[relation.label], ...(column.item ? [column.item.page.replace("{key}", enc(String(r[ownerKey])))] : [])]).filter((v) => !declared.has(v));
+        if (missing.length > 0) fail(where, `column ${column.name}: related values outside ${actorName}'s scope must be declared leaks for every step: ${JSON.stringify([...new Set(missing)])} (D145)`);
+      }
+      if (!many && !bypass && !hidden) fail(where, `column ${column.name}: a row whose related record is outside ${actorName}'s scope pins the single-relation rule (D90 security)`);
     }
   } finally {
     db.close();
@@ -4227,7 +4286,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     if (schema?.kind === "table") {
       lintTable(`${where}/${schemaFile}`, schema, rowsFiles);
       lintRowConfirms(`${where}/${schemaFile}`, load(join(dir, "input.json")) ?? {}, rowsFiles);
-      lintRelationCounters(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, rowsFiles);
+      lintRelationCounters(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, rowsFiles, manifest);
     } else if (rowsFiles.length > 0) {
       fail(where, `${actor} has rows files but no table schema`);
     }
