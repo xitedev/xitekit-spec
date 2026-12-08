@@ -65,7 +65,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D91 | Case DSL for sign-in flows: the two-factor rules as access cases | `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/two-factor-challenge`, `fixtures/access/two-factor-remember-device` | 6 |
 | D92 | `features.reorder`: row reordering in lazy table widgets | `schema/case-input.schema.json`, `schema/dashboard.schema.json`, `schema/table.schema.json` | `fixtures/access/widget-reorder` | 1 |
 | D93 | Page tables reorder only in the default order, with on-screen keys | `schema/table.schema.json` | – | 3 |
-| D94 | The record of `/resolve` and options requests | `schema/form.schema.json`, `schema/options.schema.json` | `fixtures/access/options-scope`, `fixtures/access/resolve-scope` | – |
+| D94 | The record of `/resolve` and options requests | `schema/case-input.schema.json`, `schema/form.schema.json`, `schema/options.schema.json` | `fixtures/access/options-scope`, `fixtures/access/resolve-scope` | – |
 | D95 | Create forms opened from a detail page: `formRef.keyless` | `schema/case-input.schema.json`, `schema/common.schema.json`, `schema/dashboard.schema.json`, `schema/form.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/owner-form-calls` | 4 |
 | D96 | Row-specific confirmation text | `schema/case-input.schema.json`, `schema/common.schema.json`, `schema/table-data.schema.json` | `fixtures/access/masked-sort-blocked` | 2 |
 | D97 | Created secrets stay single-line in 1.0 | – | – | – |
@@ -120,3 +120,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D146 | Generator `422` and uniqueness suffix in the access cases (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/generate-scope` | 14 |
 | D147 | Owner re-check on every call of an owner-scoped form (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/owner-form-calls` | 8 |
 | D148 | Real palette cursors as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/palette-scope` | – |
+| D149 | Options search and record key as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/options-scope` | – |

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.11] - 2026-12-08
+
+Options search and record key (XIT-312, SEC-4 part 6). Minor, additive (case-input `source.excludeSelf`, `check:cases` rules, a grown required case).
+
+- **D149:** options steps may send `search` and `key`; `check:cases` loads the key's record through the scope first (bare `404` for unknown, out-of-scope, malformed, repeated or bracketed keys, before the `403` of an actor without the form ability), cleans `search` as D41 says and matches it inside the scope, and leaves the record out with `excludeSelf`. `access/options-scope` gains a viewer without `items.update`, a second picker and twenty steps. Narrows the options **Case** row of `docs/security.md` §9 to dependency values and engine-backed options.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): options `key` loaded through the scope before the ability and the field; one bare `404` for every unusable key (no `422`, no first page); `search` cleaned per D41 and matched only inside the scope; the test adapter builds `related_id` with `excludeSelf` and `replacement_id` without it.
+
 ## [0.8.0-alpha.10] - 2026-12-08
 
 Real palette cursors (XIT-312, SEC-4 part 5). Minor, additive (case-input `palette.pageSize`, `check:cases` rules, a grown required case).

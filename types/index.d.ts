@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.10. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.11. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -5001,10 +5001,14 @@ export interface CaseFormField {
    */
   accept?: [string, ...string[]];
   /**
-   * D101: the options of an `async_select` field are the case resource's own rows inside the actor's scope (`scope`), ordered by `resource.key` ascending, each `{value: <key>, label: <this column>}`; `GET {form.endpoint}/options/{name}` answers them all with `hasMore: false` (a case keeps them at 20 or fewer). Without the field's `see` ability, or for a name that is not such a field, the request answers `404`.
+   * D101: the options of an `async_select` field are the case resource's own rows inside the actor's scope (`scope`), ordered by `resource.key` ascending, each `{value: <key>, label: <this column>}`; `GET {form.endpoint}/options/{name}` answers them all with `hasMore: false` (a case keeps them at 20 or fewer). Without the field's `see` ability, or for a name that is not such a field, the request answers `404`. D149: an options step may send `search` (D41 cleaning: control characters to spaces, trimmed, cut at 255; a blank term lists everything) matched as an ASCII case-insensitive substring of the label, with case terms chosen so that a word-prefix match gives the same rows, and `key` (D94): the record is loaded through the actor's scope first (a bare `404` for an unknown, out-of-scope, malformed, repeated or bracketed key, before the `403` of an actor without the form's `save` ability), and with `excludeSelf` the record itself is left out of the options.
    */
   source?: {
     label: Name;
+    /**
+     * D149: with a `key`, the record itself is not an option (a parent picker; D94 item 4 narrowing by identity). Default `false`.
+     */
+    excludeSelf?: boolean;
   };
   /**
    * D81 server value generator (XIT-251 g): `POST {form.endpoint}/generate/{field}` with `{values, key}` answers `200 {value}` with `Cache-Control: no-store` = `kind` applied to the value of the `from` field the save would use: the sent value when the actor may write `from`, else the stored one (then `from` must be visible and unmasked for that actor; a hidden or masked `from` is not modelled). `400` without `X-Xitekit`, `404` for a key outside the scope or unknown, `403` without `form.save`, `404` for a field the save would not write (hidden, masked, readonly), unknown or without a generator. A sent `from` that is missing or blank answers `422` with the catalogued required message under `from` (D146). `slug`: lower case, runs of other than `a-z0-9` become `-`, no leading or trailing `-`. Case forms are edit forms: every generate step sends `key`.

@@ -2805,7 +2805,6 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
     // 400 without X-Xitekit is lintXitekitHeader's.
     if (answer.status === 400 && step.headers && !Object.entries(step.headers).some(([n, v]) => n.toLowerCase() === "x-xitekit" && v === "1")) continue;
     if (answer.ignore !== undefined) fail(where, `step ${step.id}: an options step compares the whole answer, no ignore (D101)`);
-    if (step.url.includes("?")) fail(where, `step ${step.id}: an options step in an access case carries no query (the oracle lists every option)`);
     let name;
     try {
       name = decodeURIComponent(pathOf(step.url).slice(prefix.length));
@@ -2813,22 +2812,56 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
       fail(where, `step ${step.id}: the options URL has a malformed escape`);
       continue;
     }
-    // D94 order: the form ability comes before the field lookup.
-    if (form.save && !actor.abilities?.includes(form.save)) {
-      if (answer.status !== 403) fail(where, `step ${step.id}: options of ${name} must answer 403 for ${actorName} (no ${form.save}, D94), not ${answer.status}`);
-      continue;
-    }
-    const field = fields.find((f) => f.name === name && f.type === "async_select" && f.source);
-    const visible = field && (!field.see || actor.abilities?.includes(field.see));
+    // D149: the oracle reads search (D41 cleaning, matched on the label) and key (D94); no paging or values yet.
+    const query = step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "";
+    const pairs = query === "" ? [] : query.split("&").map((pair) => {
+      const at = pair.indexOf("=");
+      const decode = (v) => { try { return decodeURIComponent(v); } catch { return null; } };
+      return at < 0 ? [decode(pair), ""] : [decode(pair.slice(0, at)), decode(pair.slice(at + 1))];
+    });
+    if (pairs.some(([n, v]) => n === null || v === null)) fail(where, `step ${step.id}: the options query has a malformed escape`);
+    const other = pairs.filter(([n]) => n !== "search" && n !== "key" && !/^key\[/.test(n));
+    if (other.length > 0) fail(where, `step ${step.id}: an options step in an access case sends only search and key (D101, D149), not ${other.map(([n]) => n).join(", ")}`);
+    const keyPairs = pairs.filter(([n]) => n === "key" || /^key\[/.test(n));
+    const searchRaw = pairs.find(([n]) => n === "search")?.[1];
+    if (pairs.filter(([n]) => n === "search").length > 1) fail(where, `step ${step.id}: a repeated search is not modelled (D149)`);
+    // D41: control characters (C0, DEL, C1) become spaces, then trim, then cut at 255 code points.
+    const term = searchRaw === undefined ? "" : [...searchRaw.replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim()].slice(0, 255).join("");
+    // Bare: no body and no header that could tell one refusal from another.
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.headers === undefined;
     const db = new DatabaseSync(":memory:");
     try {
       db.exec(readText(join(dir, "seed.sql")));
       const key = input.resource.key;
+      let record;
+      if (keyPairs.length > 0) {
+        // D94 item 2: the record through the scope first; a malformed, repeated or bracketed key is the same 404.
+        const loaded = keyPairs.length === 1 && keyPairs[0][0] === "key" ? recordOf(db, input, actor, keyPairs[0][1]) : { malformed: true };
+        const tag = loaded.malformed ? "404-key-malformed" : !loaded.row ? "404-key-unknown" : !loaded.inScope ? "404-key-scope" : undefined;
+        if (tag) {
+          if (answer.status !== 404 || !bare) fail(where, `step ${step.id}: options with key ${JSON.stringify(keyPairs.map(([, v]) => v).join("&"))} must answer a bare 404 for ${actorName} before the ability and the field (D94 item 2, D149), not ${answer.status}`);
+          optionsSeen(dir, actorName).add(tag);
+          const padded = keyPairs.length === 1 && /^0+[1-9][0-9]*$/.exec(keyPairs[0][1]);
+          if (padded && recordOf(db, input, actor, String(Number(keyPairs[0][1]))).inScope) optionsSeen(dir, actorName).add("404-key-padded");
+          if (form.save && !actor.abilities?.includes(form.save)) optionsSeen(dir, actorName).add("404-key-before-403");
+          continue;
+        }
+        record = loaded.row;
+      }
+      // D94 order: the form ability comes before the field lookup.
+      if (form.save && !actor.abilities?.includes(form.save)) {
+        if (answer.status !== 403 || !bare) fail(where, `step ${step.id}: options of ${name} must answer a bare 403 for ${actorName} (no ${form.save}, D94), not ${answer.status}`);
+        optionsSeen(dir, actorName).add(record ? "403-key" : "403");
+        continue;
+      }
+      const field = fields.find((f) => f.name === name && f.type === "async_select" && f.source);
+      const visible = field && (!field.see || actor.abilities?.includes(field.see));
       const inScope = scopedRows(db, input, actor).sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0));
       const inKeys = new Set(inScope.map((r) => r[key]));
       const all = db.prepare(`SELECT * FROM "${input.resource.table}"`).all();
       if (!visible) {
-        if (answer.status !== 404) fail(where, `step ${step.id}: options of ${name} must answer 404 for ${actorName} (no such field for the actor, D101), not ${answer.status}`);
+        if (record) optionsSeen(dir, actorName).add("404-field-key");
+        if (answer.status !== 404 || !bare) fail(where, `step ${step.id}: options of ${name} must answer a bare 404 for ${actorName} (no such field for the actor, D101), not ${answer.status}`);
         if (field) {
           for (const row of all) {
             const label = row[field.source.label];
@@ -2851,13 +2884,36 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
           fail(where, `step ${step.id}: ${String(label)} (row ${row[key]}, outside the scope of ${actorName}) is not a declared leak (D101)`);
         }
       }
-      const expected = { hasMore: false, items: inScope.map((row) => ({ label: String(row[field.source.label]), value: row[key] })) };
+      const lower = (v) => String(v).replace(/[A-Z]/g, (c) => c.toLowerCase());
+      const contains = (row) => lower(row[field.source.label]).includes(lower(term));
+      const prefixed = (row) => lower(row[field.source.label]).split(/[^a-z0-9]+/).some((w) => w.startsWith(lower(term)));
+      if (term !== "") {
+        // A backend's SearchSpec may match substrings or word prefixes; a case term gives the same rows under both.
+        if (all.some((row) => row[field.source.label] !== null && contains(row) !== prefixed(row))) fail(where, `step ${step.id}: search ${JSON.stringify(term)} matches some label inside a word, so a word-prefix search would differ (D149)`);
+        if (/[^a-z0-9 ]/i.test(term) || term.includes(" ")) fail(where, `step ${step.id}: a case search term is one ASCII word (D149)`);
+      }
+      const selfOut = record && field.source.excludeSelf;
+      const found = inScope.filter((row) => term === "" || contains(row));
+      const listed = found.filter((row) => !(selfOut && row[key] === record[key]));
+      const seen = optionsSeen(dir, actorName);
+      const outside = term !== "" && all.some((row) => !inKeys.has(row[key]) && contains(row));
+      if (searchRaw !== undefined && !record) {
+        seen.add(term === "" ? "search-blank" : found.length === 0 ? (outside ? "search-scope-only" : "search-miss") : "search-hit");
+        if (outside) seen.add("search-scope");
+        // A term found only in another column of rows the actor reaches: the search must not read it.
+        if (term !== "" && found.length === 0 && !outside && inScope.some((row) => Object.entries(row).some(([c, v]) => c !== field.source.label && v !== null && lower(v).includes(lower(term))))) seen.add("search-hidden");
+        // Only a control character that a plain trim keeps shows the D41 cleaning.
+        if (term !== "" && /[\x00-\x08\x0e-\x1f\x7f-\x9f]/.test(searchRaw)) seen.add("search-cleaned");
+      }
+      if (record && term !== "") seen.add(outside ? "key-search-scope" : "key-search");
+      if (record && term === "" && !field.see) seen.add(selfOut ? "key-self" : "key-ok");
+      const expected = { hasMore: false, items: listed.map((row) => ({ label: String(row[field.source.label]), value: row[key] })) };
       // The whole body is compared: no extra item keys (description, icon), no cursor but null.
       const body = answer.body ?? {};
       const { cursor, ...rest } = body;
       const got = cursor === null ? rest : body;
       if (canonical(got) !== canonical(expected)) {
-        fail(where, `step ${step.id}: options of ${name} for ${actorName} must be exactly the ${inScope.length} rows inside the scope, ordered by key: ${JSON.stringify(expected.items.map((i) => i.value))} (D101)`);
+        fail(where, `step ${step.id}: options of ${name} for ${actorName} must be exactly the rows inside the scope${term ? ` whose label contains ${JSON.stringify(term)}` : ""}${selfOut ? " without the record itself" : ""}, ordered by key: ${JSON.stringify(expected.items.map((i) => i.value))} (D101, D149)`);
       }
       checked += 1;
     } finally {
@@ -2865,13 +2921,30 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
     }
   }
   if (manifest?.id === "access/options-scope") {
-    if (checked === 0) fail(where, `${actorName} has no oracle-checked options step (D101)`);
+    const seen = optionsSeen(dir, actorName);
+    const saves = !form.save || actor.abilities?.includes(form.save);
+    const bypass = input.scope?.bypass && actor.abilities?.includes(input.scope.bypass);
+    const need = saves
+      ? ["search-hit", "search-miss", "search-blank", "search-cleaned", "search-hidden", "key-ok", "key-self", "key-search", "404-key-unknown", "404-key-malformed", "404-field-key", ...(bypass ? [] : ["404-key-scope", "404-key-padded", "search-scope", "key-search-scope"])]
+      : ["403", "403-key", "404-key-before-403", ...(bypass ? [] : ["404-key-unknown", "404-key-scope", "404-key-malformed"])];
+    if (!saves && !bypass) optionsSeen(dir, "").add("refused-scoped");
+    if (actorName === manifest.actors.at(-1) && !optionsSeen(dir, "").has("refused-scoped")) fail(where, "the options case has an actor without the form's save ability and without the scope bypass (D149)");
+    const missing = need.filter((k) => !seen.has(k));
+    if (missing.length > 0) fail(where, `the options case pins every options outcome for ${actorName}; missing ${JSON.stringify(missing)} (D149)`);
+    if (saves && checked === 0) fail(where, `${actorName} has no oracle-checked options step (D101)`);
     const names = request.steps.filter((s) => s.method === "GET" && pathOf(s.url).startsWith(prefix)).map((s) => pathOf(s.url).slice(prefix.length));
     for (const f of fields.filter((f) => f.source)) {
       if (!names.includes(f.name)) fail(where, `the options case requests every source field: ${f.name} is missing (D101)`);
     }
     if (!names.some((n) => !fields.some((f) => f.name === n && f.source))) fail(where, "the options case requests a name that is no source field (D101)");
   }
+}
+
+const optionsSeenBy = new Map();
+function optionsSeen(dir, actorName) {
+  const k = `${dir}\u0000${actorName}`;
+  if (!optionsSeenBy.has(k)) optionsSeenBy.set(k, new Set());
+  return optionsSeenBy.get(k);
 }
 
 /**

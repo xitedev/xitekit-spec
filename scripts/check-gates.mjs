@@ -158,38 +158,38 @@ const OS = "fixtures/access/options-scope";
 mustFail("options-scope: manager gets an item of another team", "cases", [`${OS}/expected.manager.protocol.json`], () =>
   editJson(`${OS}/expected.manager.protocol.json`, (protocol) => {
     protocol.steps[0].body.items.push({ label: "Zeta Set", value: 6 });
-  }), "options of related_id for manager must be exactly the 3 rows inside the scope");
+  }), "step related: options of related_id for manager must be exactly the rows inside the scope");
 mustFail("options-scope: manager gets options of a field it may not see", "cases", [`${OS}/expected.manager.protocol.json`], () =>
   editJson(`${OS}/expected.manager.protocol.json`, (protocol) => {
     protocol.steps[1] = { id: "internal", schema: "options.schema.json", status: 200, body: { hasMore: false, items: [] } };
-  }), "options of internal_ref_id must answer 404 for manager");
+  }), "options of internal_ref_id must answer a bare 404 for manager");
 mustFail("options-scope directory deleted", "cases", [OS], () => {
   rmSync(at(OS), { recursive: true });
 }, "required access case is missing");
 const osEdit = (actor, fn) => () => editJson(`${OS}/expected.${actor}.protocol.json`, fn);
 mustFail("options-scope: admin misses a row", "cases", [`${OS}/expected.admin.protocol.json`],
-  osEdit("admin", (p) => { p.steps[0].body.items.pop(); }), "options of related_id for admin must be exactly the 6 rows");
+  osEdit("admin", (p) => { p.steps[0].body.items.pop(); }), "step related: options of related_id for admin must be exactly the rows inside the scope");
 mustFail("options-scope: wrong order", "cases", [`${OS}/expected.manager.protocol.json`],
-  osEdit("manager", (p) => { p.steps[0].body.items.reverse(); }), "options of related_id for manager must be exactly the 3 rows");
+  osEdit("manager", (p) => { p.steps[0].body.items.reverse(); }), "step related: options of related_id for manager must be exactly the rows inside the scope");
 mustFail("options-scope: hasMore true", "cases", [`${OS}/expected.manager.protocol.json`],
-  osEdit("manager", (p) => { p.steps[0].body.hasMore = true; }), "options of related_id for manager must be exactly the 3 rows");
+  osEdit("manager", (p) => { p.steps[0].body.hasMore = true; }), "step related: options of related_id for manager must be exactly the rows inside the scope");
 mustFail("options-scope: extra item key", "cases", [`${OS}/expected.manager.protocol.json`],
-  osEdit("manager", (p) => { p.steps[0].body.items[0].description = "team 20"; }), "options of related_id for manager must be exactly the 3 rows");
+  osEdit("manager", (p) => { p.steps[0].body.items[0].description = "team 20"; }), "step related: options of related_id for manager must be exactly the rows inside the scope");
 mustFail("options-scope: unknown field answers options", "cases", [`${OS}/expected.admin.protocol.json`],
-  osEdit("admin", (p) => { p.steps[2] = { id: "unknown", schema: "options.schema.json", status: 200, body: { hasMore: false, items: [] } }; }), "options of team_id must answer 404 for admin");
+  osEdit("admin", (p) => { p.steps[2] = { id: "unknown", schema: "options.schema.json", status: 200, body: { hasMore: false, items: [] } }; }), "options of team_id must answer a bare 404 for admin");
 mustFail("options-scope: unexplained 429", "cases", [`${OS}/expected.manager.protocol.json`],
-  osEdit("manager", (p) => { p.steps[1] = { id: "internal", status: 429 }; }), "options of internal_ref_id must answer 404 for manager");
+  osEdit("manager", (p) => { p.steps[1] = { id: "internal", status: 429 }; }), "options of internal_ref_id must answer a bare 404 for manager");
 mustFail("options-scope: step with a query", "cases", [`${OS}/request.json`],
-  () => editJson(`${OS}/request.json`, (r) => { r.steps[0].url += "?search=a"; }), "an options step in an access case carries no query");
+  () => editJson(`${OS}/request.json`, (r) => { r.steps[0].url += "?limit=1"; }), "an options step in an access case sends only search and key");
 mustFail("options-scope: source label on a sensitive column", "cases", [`${OS}/input.json`],
   () => editJson(`${OS}/input.json`, (i) => { i.form.fields.push({ name: "phone", type: "phone", sensitive: { mask: { keep: 4, kind: "phone" }, reveal: "items.phone.reveal", unmask: "items.phone.unmask" } }); i.form.fields[1].source.label = "phone"; }), "source.label phone is a sensitive or password column");
 
 mustFail("options-scope: ignore on an options step", "cases", [`${OS}/expected.manager.protocol.json`],
   osEdit("manager", (p) => { p.steps[0].ignore = ["/items"]; }), "an options step compares the whole answer, no ignore");
 mustFail("options-scope: actor without the form ability gets options", "cases", [`${OS}/actor.json`],
-  () => editJson(`${OS}/actor.json`, (a) => { a.manager.abilities = a.manager.abilities.filter((x) => x !== "items.update"); }), "must answer 403 for manager (no items.update, D94)");
+  () => editJson(`${OS}/actor.json`, (a) => { a.manager.abilities = a.manager.abilities.filter((x) => x !== "items.update"); }), "must answer a bare 403 for manager (no items.update, D94)");
 mustFail("options-scope: non-null cursor", "cases", [`${OS}/expected.manager.protocol.json`],
-  osEdit("manager", (p) => { p.steps[0].body.cursor = "next"; }), "options of related_id for manager must be exactly the 3 rows");
+  osEdit("manager", (p) => { p.steps[0].body.cursor = "next"; }), "step related: options of related_id for manager must be exactly the rows inside the scope");
 mustFail("options-scope: wrong schema", "cases", [`${OS}/expected.manager.protocol.json`],
   osEdit("manager", (p) => { p.steps[0].schema = "error.schema.json"; }), "must answer 200 with options.schema.json");
 mustFail("options-scope: source on a text field", "cases", [`${OS}/input.json`],
@@ -202,8 +202,63 @@ mustFail("options-scope: hidden column value not declared as leak", "cases", [`$
   () => editJson(`${OS}/case.json`, (c) => { c.leaks[1].values.pop(); }), "AC-006 (column internal_code, hidden from manager) is not a declared leak");
 mustFail("options-scope: NULL label in scope", "cases", [`${OS}/input.json`],
   () => editJson(`${OS}/input.json`, (i) => { i.form.fields[2].source.label = "discount_note"; }), "has a NULL discount_note");
-mustFail("options-scope: hidden field not requested", "cases", [`${OS}/request.json`],
-  () => editJson(`${OS}/request.json`, (r) => { r.steps.splice(1, 1); }), "internal_ref_id is missing");
+const osDropHidden = () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.viewer.protocol.json"]) editJson(`${OS}/${file}`, (r) => { r.steps = r.steps.filter((x) => !x.url?.includes("/internal_ref_id") && !["internal", "key-hidden-field"].includes(x.id)); });
+};
+mustFail("options-scope: hidden field not requested", "cases", ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.viewer.protocol.json"].map((f) => `${OS}/${f}`),
+  osDropHidden, "internal_ref_id is missing");
+
+// D149: options search and key: scope first, 404 before 403, cleaned search, record left out.
+const osStep = (p, id) => p.steps.find((x) => x.id === id);
+const OS_ITEM = (value, label) => ({ label, value });
+for (const [name, actor, id, change, expect] of [
+  ["search ignored", "manager", "search-hit", (st) => { st.body.items = [OS_ITEM(1, "Alpha Widget"), OS_ITEM(2, "Beta Gadget"), OS_ITEM(5, "Epsilon Kit")]; }, "whose label contains \"gad\""],
+  ["search reaches another team", "manager", "search-scope", (st) => { st.body.items = [OS_ITEM(3, "Gamma Tool")]; }, "whose label contains \"tool\""],
+  ["search not cleaned", "admin", "search-cleaned", (st) => { st.body.items = []; }, "whose label contains \"beta\""],
+  ["blank search lists nothing", "manager", "search-blank", (st) => { st.body.items = []; }, "step search-blank: options of related_id for manager must be exactly"],
+  ["record not left out", "manager", "key-self", (st) => { st.body.items.unshift(OS_ITEM(1, "Alpha Widget")); }, "without the record itself"],
+  ["key narrows a field without excludeSelf", "admin", "key-ok", (st) => { st.body.items.shift(); }, "step key-ok: options of replacement_id for admin must be exactly"],
+  ["search reads a hidden column", "manager", "search-hidden", (st) => { st.body.items = [OS_ITEM(1, "Alpha Widget")]; }, "whose label contains \"ac\""],
+  ["search with a key crosses the scope", "manager", "key-search-scope", (st) => { st.body.items = [OS_ITEM(3, "Gamma Tool")]; }, "whose label contains \"tool\""],
+  ["404 with a telling header", "manager", "key-scope", { headers: { "X-Reason": "scope" } }, "must answer a bare 404 for manager before the ability"],
+  ["junk key read as an id", "admin", "key-junk", { status: 200, schema: "options.schema.json", body: { hasMore: false, items: [] } }, "must answer a bare 404 for admin"],
+  ["out-of-scope key answers options", "manager", "key-scope", { status: 200, schema: "options.schema.json", body: { hasMore: false, items: [] } }, "must answer a bare 404 for manager before the ability"],
+  ["out-of-scope key answers 403 for the viewer", "viewer", "key-scope", { status: 403 }, "must answer a bare 404 for viewer before the ability"],
+  ["unknown key answers the first page", "admin", "key-unknown", { status: 200, schema: "options.schema.json", body: { hasMore: false, items: [] } }, "must answer a bare 404 for admin"],
+  ["padded key read as an id", "admin", "key-padded", { status: 200, schema: "options.schema.json", body: { hasMore: false, items: [] } }, "must answer a bare 404 for admin"],
+  ["repeated key answers 422", "admin", "key-repeated", { status: 422, schema: "validation-error.schema.json", body: { errors: { key: ["Invalid."] } } }, "must answer a bare 404 for admin"],
+  ["bracketed key ignored", "manager", "key-bracket", { status: 200, schema: "options.schema.json", body: { hasMore: false, items: [OS_ITEM(1, "Alpha Widget"), OS_ITEM(2, "Beta Gadget"), OS_ITEM(5, "Epsilon Kit")] } }, "must answer a bare 404 for manager"],
+  ["404 with a body naming the key", "manager", "key-unknown", { body: { message: "Item 99 not found" }, schema: "error.schema.json" }, "must answer a bare 404 for manager"],
+  ["viewer gets options", "viewer", "related", { status: 200, schema: "options.schema.json", body: { hasMore: false, items: [] } }, "must answer a bare 403 for viewer"],
+  ["viewer refused by field before ability", "viewer", "key-unknown-field", { status: 404 }, "must answer a bare 403 for viewer"],
+]) mustFail(`options-scope: ${name}`, "cases", [`${OS}/expected.${actor}.protocol.json`], osEdit(actor, (p) => { const st = osStep(p, id); if (typeof change === "function") change(st); else Object.assign(st, change); }), expect);
+const osDrop = (...ids) => () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.viewer.protocol.json"]) editJson(`${OS}/${file}`, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); });
+};
+const OS_ALL = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.viewer.protocol.json"].map((f) => `${OS}/${f}`);
+for (const [ids, outcome] of [
+  [["search-hit", "search-cleaned"], "\"search-hit\""],
+  [["search-scope"], "missing [\"search-scope\"]"],
+  [["search-miss", "search-hidden"], "\"search-miss\""],
+  [["search-hidden"], "\"search-hidden\""],
+  [["key-padded"], "\"404-key-padded\""],
+  [["key-search", "key-search-scope"], "\"key-search\""],
+  [["key-search-scope"], "\"key-search-scope\""],
+  [["search-blank"], "missing [\"search-blank\"]"],
+  [["search-cleaned"], "missing [\"search-cleaned\"]"],
+  [["key-ok"], "\"key-ok\""],
+  [["key-self"], "\"key-self\""],
+  [["key-unknown", "key-padded", "key-junk"], "\"404-key-unknown\""],
+  [["key-dots", "key-repeated", "key-bracket"], "missing [\"404-key-malformed\"]"],
+  [["key-scope"], "\"404-key-scope\""],
+  [["key-hidden-field", "key-unknown-field"], "missing [\"404-field-key\"]"],
+  [["key-unknown", "key-padded", "key-junk", "key-dots", "key-repeated", "key-bracket", "key-scope"], "\"404-key-before-403\""],
+  [["key-ok", "key-self", "key-search", "key-search-scope", "key-hidden-field", "key-unknown-field"], "\"403-key\""],
+]) mustFail(`options-scope: ${outcome}`, "cases", OS_ALL, osDrop(...ids), outcome);
+mustFail("options-scope: search term matching inside a word", "cases", [`${OS}/request.json`], () => editJson(`${OS}/request.json`, (r) => { r.steps.find((x) => x.id === "search-hit").url = "/_xk/form/items.edit/options/related_id?search=adg"; }), "matches some label inside a word");
+mustFail("options-scope: no actor without the form ability", "cases", [`${OS}/actor.json`], () => editJson(`${OS}/actor.json`, (a) => { a.viewer.abilities.push("items.update"); }), "an actor without the form's save ability and without the scope bypass");
+mustFail("options-scope: the refused actor bypasses the scope", "cases", [`${OS}/actor.json`], () => editJson(`${OS}/actor.json`, (a) => { a.viewer.abilities.push("items.view_any"); }), "an actor without the form's save ability and without the scope bypass");
+mustFail("options-scope: repeated search", "cases", [`${OS}/request.json`], () => editJson(`${OS}/request.json`, (r) => { r.steps.find((x) => x.id === "search-hit").url += "&search=beta"; }), "a repeated search is not modelled");
 
 // D102: live validation is scoped and validates only what the save would write.
 const VS = "fixtures/access/validate-scope";
