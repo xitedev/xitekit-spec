@@ -1305,6 +1305,27 @@ mustFail("D137: the case drops its cross-actor subscription", "cases", [`${NC}re
 mustFail("D137: the case drops realtime.notifications", "cases", [`${NC}input.json`], () => editJson(`${NC}input.json`, (input) => { delete input.realtime.notifications; }), "realtime.notifications");
 mustFail("D137: a channel name without {id}", "schema", [`${NC}input.json`], () => editJson(`${NC}input.json`, (input) => { input.realtime.notifications = "private-xk.notifications"; }), "/realtime/notifications");
 mustFail("D137: a channel name in the run namespace", "schema", [`${NC}input.json`], () => editJson(`${NC}input.json`, (input) => { input.realtime.notifications = "private-xk.run.{id}"; }), "/realtime/notifications");
+// SEC-1 deferred: two-factor remember-device (D138).
+const RD = "fixtures/access/two-factor-remember-device/";
+const rdStep = (id, change) => editJson(`${RD}expected.member.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id)));
+mustFail("D138: a recovery code buys a remembered device", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("recovery-remember", (s) => { s.rememberDevice = "issued"; }), "never after a recovery code");
+mustFail("D138: a code without remember_device remembers the device", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("code-plain", (s) => { s.rememberDevice = "issued"; }), "without remember_device");
+mustFail("D138: a remembered device still gets the challenge", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-device", (s) => { s.body.redirect = "/two-factor-challenge"; }), "skips only the challenge");
+mustFail("D138: a password reset keeps the token", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-after-reset", (s) => { s.body.redirect = "/dashboard"; }), "opens the challenge");
+mustFail("D138: an accepted code without rememberDevice pinned", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("code-plain", (s) => { delete s.rememberDevice; }), "pins rememberDevice");
+mustFail("D138: remember_device in a case without rememberDevice", "cases", ["fixtures/access/two-factor-challenge/request.json"], () => editJson("fixtures/access/two-factor-challenge/request.json", (request) => { request.steps.find((s) => s.id === "code-accepted").body.values.remember_device = true; }), "only in a case that declares auth.rememberDevice");
+mustFail("D138: the case drops its recovery outcome", "cases", [`${RD}request.json`], () => editJson(`${RD}request.json`, (request) => { request.steps.find((s) => s.id === "recovery-remember").body.values.remember_device = false; }), "missing");
+mustFail("D138: a lifetime above 30 days", "schema", [`${RD}input.json`], () => editJson(`${RD}input.json`, (input) => { input.auth.rememberDevice.maxDays = 31; }), "/auth/rememberDevice/maxDays");
+mustFail("D138: a remember-device vector flipped", "vectors", ["fixtures/cookies/remember-device/case.json"], () => editJson("fixtures/cookies/remember-device/case.json", (c) => { c.vectors.find((v) => v.note === "readable by scripts").expected = true; }), "cookies/remember-device");
+mustFail("D138: a wrong code remembers the device", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("code-wrong-remember", (s) => { s.rememberDevice = "issued"; }), "a wrong code pins rememberDevice");
+mustFail("D138: recovery-code regeneration keeps the token", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-after-codes", (s) => { s.body.redirect = "/dashboard"; }), "opens the challenge");
+mustFail("D138: an expired token still skips the challenge", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-expired", (s) => { s.body.redirect = "/dashboard"; }), "opens the challenge");
+mustFail("D138: the case loses its restart before the skip", "cases", [`${RD}request.json`], () => editJson(`${RD}request.json`, (request) => { delete request.steps.find((s) => s.id === "login-device").restart; }), "skipped");
+mustFail("D138: rememberDevice pinned on a login", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-device", (s) => { s.rememberDevice = "none"; }), "only on challenge submits");
+mustFail("D138: the device cookie counted as the session cookie", "vectors", ["fixtures/cookies/strict/case.json"], () => editJson("fixtures/cookies/strict/case.json", (c) => { delete c.vectors.find((v) => v.input.deviceCookie).input.deviceCookie; }), "cookies/strict");
+mustFail("D138: two-factor-remember-device directory deleted", "cases", ["fixtures/access/two-factor-remember-device"], () => {
+  rmSync(at("fixtures/access/two-factor-remember-device"), { recursive: true });
+}, "required access case is missing");
 // XIT-253 part 3: session cookies, history clearing, secret answers (D135).
 const TFC = "fixtures/access/two-factor-challenge/";
 mustFail("D135: a sign-in without the session cookie pinned", "cases", [`${TFC}expected.member.protocol.json`], () => editJson(`${TFC}expected.member.protocol.json`, (protocol) => {

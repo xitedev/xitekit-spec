@@ -1188,7 +1188,7 @@ export function maskShapeOk(mask, masked) {
  * surrounding quotes stripped), not cleared: every `Max-Age` is a positive integer and every
  * `Expires` an HTTP-date in GMT after `now` (the step's case time); anything unparseable clears.
  */
-export function setCookiesStrictProblems(lines, now) {
+export function setCookiesStrictProblems(lines, now, deviceCookie) {
   const problems = [];
   const list = Array.isArray(lines) ? lines : [];
   if (list.length === 0) return ["no Set-Cookie"];
@@ -1218,9 +1218,55 @@ export function setCookiesStrictProblems(lines, now) {
     const maxAge = all("max-age").map(([, v]) => (/^-?\d+$/.test(String(v ?? "")) ? Number(v) : 0));
     const expires = all("expires").map(([, v]) => (/ GMT$/.test(String(v ?? "")) ? Date.parse(v) : NaN));
     const cleared = maxAge.some((v) => v <= 0) || expires.some((t) => !(t > Date.parse(now)));
-    if (httpOnly && name !== "XSRF-TOKEN" && value !== "" && !cleared) live = true;
+    // D138: the remember-device cookie is not the session cookie.
+    if (httpOnly && name !== "XSRF-TOKEN" && name !== deviceCookie && value !== "" && !cleared) live = true;
   });
   if (!live) problems.push("no live session cookie (HttpOnly, not XSRF-TOKEN, a value, not cleared)");
+  return problems;
+}
+
+/**
+ * D138: the remember-device cookie of one answer. `issued`: exactly one live line named `cookie`
+ * (other lines of that name only clear it), persistent for at most `maxDays` (`Expires` with 60 s of
+ * clock slack), a value of 22 or more cookie octets, `Secure`, `HttpOnly`, `SameSite=Lax|Strict`,
+ * `Path=/`, no `Domain`. Not issued: every line of that name is an unambiguous clear.
+ */
+export function rememberDeviceProblems(lines, now, device) {
+  const list = (Array.isArray(lines) ? lines : []).map((line) => {
+    const [pair, ...rest] = String(line).split(";");
+    const eq = pair.indexOf("=");
+    const raw = eq === -1 ? "" : pair.slice(eq + 1).trim();
+    const attrs = rest.map((a) => {
+      const at = a.indexOf("=");
+      return at === -1 ? [a.trim().toLowerCase(), undefined] : [a.slice(0, at).trim().toLowerCase(), a.slice(at + 1).trim()];
+    });
+    return { name: eq === -1 ? "" : pair.slice(0, eq).trim(), value: raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw, all: (key) => attrs.filter(([k]) => k === key) };
+  });
+  const start = Date.parse(now);
+  const limit = device.maxDays * 86400;
+  const ages = (c) => c.all("max-age").map(([, v]) => (/^-?\d+$/.test(String(v ?? "")) ? Number(v) : NaN));
+  const expiries = (c) => c.all("expires").map(([, v]) => (/ GMT$/.test(String(v ?? "")) ? Date.parse(v) : NaN));
+  // A clear must be unambiguous: an empty value, a Max-Age of 0 or less, or a valid Expires in the past.
+  const clears = (c) => c.value === "" || ages(c).some((v) => v <= 0) || expiries(c).some((t) => t <= start);
+  const live = (c) => !clears(c) && !ages(c).some(Number.isNaN) && !expiries(c).some(Number.isNaN);
+  const mine = list.filter((c) => c.name === device.cookie);
+  if (!device.issued) return mine.some((c) => !clears(c)) ? [`${device.cookie} is set`] : [];
+  const set = mine.filter((c) => !clears(c));
+  if (set.length !== 1) return [`${set.length} lines set ${device.cookie}, not one`];
+  const [c] = set;
+  const problems = [];
+  if (!live(c)) problems.push("an unparseable Max-Age or Expires");
+  if (!/^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]{22,}$/.test(c.value)) problems.push("the value is not 22 or more cookie octets");
+  if (ages(c).length === 0 && expiries(c).length === 0) problems.push("no Max-Age or Expires (a session cookie)");
+  if (ages(c).some((v) => v > limit)) problems.push(`Max-Age above ${limit}`);
+  if (expiries(c).some((t) => !(t <= start + (limit + 60) * 1000))) problems.push(`Expires later than ${device.maxDays} days`);
+  if (c.all("secure").length === 0) problems.push("no Secure");
+  if (c.all("httponly").length === 0) problems.push("no HttpOnly");
+  const sameSite = c.all("samesite");
+  if (sameSite.length === 0 || sameSite.some(([, v]) => !["lax", "strict"].includes(String(v).toLowerCase()))) problems.push("SameSite is not Lax or Strict");
+  const path = c.all("path");
+  if (path.length === 0 || path.some(([, v]) => v !== "/")) problems.push("Path is not /");
+  if (c.all("domain").length > 0) problems.push("has Domain");
   return problems;
 }
 

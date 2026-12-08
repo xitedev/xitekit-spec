@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0-alpha.35] - 2026-12-08
+
+SEC-1 deferred item (two-factor remember-device). Minor, additive (case-input field, expected step key, case kind, vectors, required case).
+
+- **D138:** `input.json` `auth.rememberDevice {cookie, maxDays}` and expected step `rememberDevice: "issued" | "none"` on every challenge submit (checked by `rememberDeviceProblems`, vectors `fixtures/cookies/remember-device`, case kind `cookieRememberDevice`). `check:cases` models D76 item 5: the cookie only after a valid TOTP code with `remember_device`, never after a refused submit or a recovery code; a valid token skips only the challenge; the server refuses it after a password reset, `disable`, `recovery-codes` or `maxDays`. Runner rule: the jar keeps the issued device cookie until the case ends (a stolen copy). `setCookies: "strict"` no longer counts the device cookie as the session cookie (`setCookiesStrictProblems` takes its name). New required case `access/two-factor-remember-device`.
+
 ## [0.7.0-alpha.34] - 2026-12-08
 
 SEC-1 deferred item (notifications channel). Minor, additive (case-input field, fixture steps).

@@ -45,6 +45,7 @@ const REQUIRED_ACCESS_CASES = [
   "two-factor-expiry",
   "two-factor-no-bypass",
   "two-factor-settings-actions",
+  "two-factor-remember-device",
   "two-factor-throttle",
   "upload-token",
 ];
@@ -3233,6 +3234,17 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   let credentials = 0;
   let signedIn = (manifest.session ?? "actor") === "actor";
   let rememberCookie = false;
+  // D138: a remember-device token, bound to the credentials it was issued under.
+  let device = null;
+  const deviceSeen = new Set();
+  const remembers = auth.rememberDevice;
+  const deviceValid = (step, time) => {
+    if (device === null || device.revoked || device.credentials !== credentials) return false;
+    const age = time - device.issued;
+    if (age === remembers.maxDays * 86400) ambiguous(step, `a remember-device token exactly ${remembers.maxDays} days old`);
+    return age < remembers.maxDays * 86400;
+  };
+  if (remembers && phone) fail(where, "a phone case does not declare rememberDevice; the code sign-in path is not modelled for it (D138)");
   let challenge = null;
   let pendingSetup = null;
   const failures = [];
@@ -3288,6 +3300,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const answer = answers.get(step.id);
     const time = times[i];
     if (step.restart) {
+      if (device) device.restarted = true;
       if (actorChanged) fail(where, `step ${step.id}: restart before a page visit after the sign-in; the case visits a page after every sign-in (D135)`);
       lastSignIn = null;
       signedIn = rememberCookie;
@@ -3299,6 +3312,15 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const path = pathOf(step.url);
     const inertia = headerOf(step, "X-Inertia") === "true";
     const values = step.body?.values ?? {};
+    if (values.remember_device !== undefined && (!remembers || step.method !== "POST" || path !== auth.challenge.endpoint || typeof values.remember_device !== "boolean")) fail(where, `step ${step.id}: remember_device is a boolean on the challenge, only in a case that declares auth.rememberDevice (D76 item 5, D138)`);
+    const challengeSubmit = step.method === "POST" && path === auth.challenge?.endpoint;
+    if (answer.rememberDevice !== undefined && (!remembers || !challengeSubmit)) fail(where, `step ${step.id}: rememberDevice is pinned only on challenge submits of a case that declares auth.rememberDevice (D138)`);
+    // D138: a refused submit never remembers the device, whatever the box says.
+    const deviceNone = (why) => {
+      if (!remembers) return;
+      expect(step, answer.rememberDevice === "none", `${why} pins rememberDevice "none" (D76 item 5, D138)`);
+      if (values.remember_device === true) deviceSeen.add("refused");
+    };
     if (step.jarFrom !== undefined) {
       if (!signedIn || lastSignIn?.id !== step.jarFrom) fail(where, `step ${step.id}: jarFrom names the sign-in step that signed the actor in, while it is still signed in on that session (D135)`);
       if (step.method !== "GET" || !inertia || path !== auth.home) fail(where, `step ${step.id}: a jarFrom step is an Inertia visit of ${auth.home} (D135)`);
@@ -3322,11 +3344,25 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (step.method === "POST" && path === auth.login.endpoint) {
       const correct = sameAccount(values) && values.password === password;
       if (!correct) {
+        if (remembers && deviceValid(step, time)) deviceSeen.add("wrong-password");
         expect(step, inertia ? redirectsTo(step, answer, auth.login.url) : answer.status === 422, `a wrong password answers ${inertia ? `303 to ${auth.login.url}` : "422"}, never the challenge (D20, D76)`);
         return;
       }
       rotates(step, answer, "a correct password");
-      if (enrolled) {
+      if (enrolled && deviceValid(step, time)) {
+        if (throttled(step, time)) ambiguous(step, "a remembered device while the actor is locked");
+        // D76 item 5: a valid token, checked only after the password, skips only the challenge.
+        challenge = null;
+        pendingSetup = null;
+        signedIn = true;
+        actorChanged = true;
+        lastSignIn = { id: step.id, kind: "device" };
+        rememberCookie = values.remember === true;
+        if (device.restarted) deviceSeen.add("skipped");
+        const ok = inertia ? redirectsTo(step, answer, auth.home) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.home;
+        expect(step, ok, `a correct password with a valid remember-device token skips only the challenge: ${inertia ? `303 to ${auth.home}` : `200 with redirect ${auth.home}`} (D76 item 5, D138)`);
+      } else if (enrolled) {
+        if (remembers && device !== null) deviceSeen.add(device.revoked ?? "expired");
         openChallenge(time, values.remember === true);
         const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.challenge.url;
         expect(step, ok, `a correct password of an actor with two-factor opens the challenge: ${inertia ? `303 to ${auth.challenge.url}` : `200 ${AUTH_RESPONSE} with redirect ${auth.challenge.url}`}, whether or not the actor is throttled (D76 item 2)`);
@@ -3355,12 +3391,14 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       const alive = live(step, time);
       const locked = throttled(step, time);
       if (!alive) {
+        deviceNone("a submit on a dead challenge");
         if (locked) ambiguous(step, "a dead challenge while the actor is locked (422 or 429)");
         challenge = null;
         expect(step, inertia ? redirectsTo(step, answer, auth.login.url) : answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.body?.errors?.code !== undefined, `an expired, exhausted or invalidated challenge answers ${inertia ? `303 to ${auth.login.url}` : "422 under code"}, whatever the code (D76 item 2)`);
         return;
       }
       if (locked) {
+        deviceNone("a submit refused by the lock");
         // A check refused by the lock is not a failure: it neither counts nor extends the window (D91).
         const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) && expectedHeader(answer, "Retry-After") === null : answer.status === 429;
         expect(step, ok, `the actor has ${auth.throttle.maxFailures} failed codes within ${auth.throttle.windowSeconds} s: every second-factor check is refused, ${inertia ? `303 to ${auth.challenge.url} pinning "Retry-After": null` : "429"}, a valid code included (D76 item 2, D26)`);
@@ -3381,8 +3419,15 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         lastSignIn = { id: step.id, kind: "code" };
         rememberCookie = challenge.remember;
         challenge = null;
+        if (remembers) {
+          const issue = values.remember_device === true && step.factor?.type === "totp";
+          if (issue) device = { credentials, issued: time, restarted: false };
+          deviceSeen.add(issue ? "issued" : values.remember_device === true ? "recovery" : "plain");
+          expect(step, answer.rememberDevice === (issue ? "issued" : "none"), `a valid ${step.factor?.type === "recovery" ? "recovery code" : "code"} ${values.remember_device === true ? "with" : "without"} remember_device pins rememberDevice "${issue ? "issued" : "none"}"${values.remember_device === true && !issue ? " (never after a recovery code)" : ""} (D76 item 5, D138)`);
+        }
         expect(step, inertia ? redirectsTo(step, answer, auth.home) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.home, `a valid code signs in: ${inertia ? `303 to ${auth.home}` : `200 with redirect ${auth.home}`} (D76 item 2)`);
       } else {
+        deviceNone("a wrong code");
         challenge.failures += 1;
         failures.push(time);
         expect(step, inertia ? redirectsTo(step, answer, auth.challenge.url) : answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.body?.errors?.[field] !== undefined, `a wrong, reused or out-of-window code answers ${inertia ? `303 to ${auth.challenge.url}` : `422 under ${field}`} (D76 items 2, 6)`);
@@ -3403,6 +3448,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       credentials += 1;
       pendingSetup = null;
       rememberCookie = false;
+      if (device) device.revoked = "revoked-reset";
       signedIn = false;
       const to = endsAt === "challenge" && enrolled ? auth.challenge.url : auth.login.url;
       if (to === auth.challenge.url) openChallenge(time, false);
@@ -3454,6 +3500,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       const shape = { enable: "setup", "recovery-codes": "recoveryCodes", disable: "status" }[action];
       expect(step, answer.status === 200 && answer.schema === TWO_FACTOR_RESPONSE && answer.body?.[shape] !== undefined, `${action} answers 200 ${TWO_FACTOR_RESPONSE} with ${shape} (D76 item 3)`);
       if (action === "enable") pendingSetup = { issued: time, failures: 0 };
+      if (action !== "enable" && device) device.revoked = `revoked-${action}`;
       if (action === "recovery-codes") recoveryReplaced = true;
       if (action === "disable") enrolled = false;
       return;
@@ -3486,6 +3533,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     }
   });
   if (actorChanged) fail(where, `the last sign-in has no page visit after it; the case visits a page after every sign-in so clearHistory is pinned (D135)`);
+  if (manifest.id === "access/two-factor-remember-device") {
+    if (!remembers) fail(where, "the remember-device case declares auth.rememberDevice (D138)");
+    const missing = ["issued", "refused", "skipped", "wrong-password", "revoked-reset", "revoked-recovery-codes", "expired", "recovery", "plain"].filter((k) => !deviceSeen.has(k));
+    if (missing.length > 0) fail(where, `the remember-device case pins every outcome; missing ${JSON.stringify(missing)} (D138)`);
+  }
   const jarNeed = { "access/two-factor-challenge": ["code", "a valid code"], "access/account-enumeration": ["password", "a correct password"] }[manifest.id];
   if (jarNeed && !jarChecks.has(jarNeed[0])) fail(where, `the case sends the cookies from before ${jarNeed[1]} sign-in (jarFrom) and expects the sign-in redirect, so a session id that never changes fails (D135)`);
 }

@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, setCookiesStrictProblems, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems } from "./lib.mjs";
+import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, setCookiesStrictProblems, rememberDeviceProblems, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems } from "./lib.mjs";
 
 let failed = 0;
 let checked = 0;
@@ -542,7 +542,12 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       break;
     case "cookieStrict":
       manifest.vectors.forEach((vector, i) => {
-        expectEqual(`${where} vectors[${i}]`, setCookiesStrictProblems(vector.input.setCookie, vector.input.now).length === 0, vector.expected);
+        expectEqual(`${where} vectors[${i}]`, setCookiesStrictProblems(vector.input.setCookie, vector.input.now, vector.input.deviceCookie).length === 0, vector.expected);
+      });
+      break;
+    case "cookieRememberDevice":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, rememberDeviceProblems(vector.input.setCookie, vector.input.now, vector.input.device).length === 0, vector.expected);
       });
       break;
     case "widgetQuery":
