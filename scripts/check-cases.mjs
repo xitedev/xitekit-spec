@@ -349,12 +349,18 @@ function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles, ma
  * D77 item 6, D99 (XIT-251 a): the activity block of a detail page and its older pages carry only
  * the entries the actor may see, the cursor is bound to the record, and the record is re-checked.
  */
-function lintDetail(where, dir, input, request, actorName, actor, protocol, files) {
+function lintDetail(where, dir, input, request, actorName, actor, protocol, files, manifest, actors) {
   const detail = input.detail;
   if (!detail) return fail(where, "a detail case declares input.json detail");
   if (!detail.activity && !detail.widgets) return fail(where, "a detail case declares detail.activity or detail.widgets (D144)");
   const act = detail.activity;
-  if (!act) return;
+  if (!act) {
+    if (detail.activities || detail.ability) fail(where, "detail.activities and detail.ability come with detail.activity (D157)");
+    return;
+  }
+  // D157: further activity blocks of the same page, each with its own url, entries table and optional see.
+  const blocks = [act, ...(detail.activities ?? [])];
+  if (new Set(blocks.map((b) => b.id)).size !== blocks.length || new Set(blocks.map((b) => b.url)).size !== blocks.length) fail(where, "activity blocks of a detail case have distinct ids and urls (D157)");
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
   const visibleFor = (who) => (field) => {
@@ -366,12 +372,18 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   const visibleField = visibleFor(actor);
   const db = new DatabaseSync(":memory:");
   db.exec(readText(join(dir, "seed.sql")));
-  const raw = (key) => db.prepare(`SELECT * FROM "${act.table}" WHERE "${act.foreignKey}" = ? ORDER BY "at" DESC, "id" DESC`).all(key);
-  const entries = (key, who = actor) => raw(key).filter((e) => visibleFor(who)(e.field)).map((e) => ({ at: e.at, text: e.text }));
+  const raw = (key, blk = act) => db.prepare(`SELECT * FROM "${blk.table}" WHERE "${blk.foreignKey}" = ? ORDER BY "at" DESC, "id" DESC`).all(key);
+  const entries = (key, who = actor, blk = act) => raw(key, blk).filter((e) => visibleFor(who)(e.field)).map((e) => ({ at: e.at, text: e.text }));
   const refusedPeer = peerOwnTracker();
   const pattern = (template) => new RegExp(`^${template.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("\\{key\\}", "([1-9][0-9]*)").replace("{key}", "([1-9][0-9]*)")}$`);
   const pageRe = pattern(detail.url);
+  const activityRes = blocks.map((blk) => [blk, pattern(blk.url)]);
   const activityRe = pattern(act.url);
+  // D157: any other last segment under the blocks' common prefix names an unknown block.
+  const unknownRe = pattern(act.url.replace(/\/[^/]+$/, "/{block}")).source.replace("{block}", "[^/]+");
+  const unknownBlockRe = new RegExp(unknownRe);
+  const pageAbility = has(detail.ability);
+  const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && Object.entries(answer.headers ?? {}).every(([name, value]) => name.toLowerCase() === "cache-control" && value === "no-store");
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const captured = new Map();
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
@@ -403,6 +415,8 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
           continue;
         }
         for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: act.pageSize, session: sessionOf(step, session), entries: entries(key, me) });
+        const mayAs = (ability) => !ability || (me.abilities ?? []).includes(ability);
+        for (const blk of blocks) if (blk !== act && (!mayAs(blk.see) || entries(key, me, blk).length === 0) && (body?.blocks ?? []).some((b) => b.id === blk.id)) fail(where, `step ${step.id}: another actor's page leaves out the activity block ${blk.id} that actor may not see or that has no entries for it (D77 item 6, D157)`);
         continue;
       }
       const activityMatch = path.match(activityRe);
@@ -422,6 +436,12 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
     if (pageMatch) {
       const key = Number(pageMatch[1]);
       const record = recordOf(db, input, actor, key);
+      if (!pageAbility) {
+        // D157: the page ability comes before the record (D99 item 4).
+        if (answer.status !== 403 || !bare(answer)) fail(where, `step ${step.id}: the detail page answers a bare 403 to ${actorName}, who lacks ${detail.ability}, is ${answer.status} (D99 item 4, D157)`);
+        seen.add(record.row && !record.inScope ? "403-page-outside" : "403-page");
+        continue;
+      }
       if (!record.inScope) {
         if (answer.status !== 404) fail(where, `step ${step.id}: a detail page outside ${actorName}'s scope answers 404, is ${answer.status}`);
         continue;
@@ -431,38 +451,50 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
         fail(where, `step ${step.id}: the detail page of record ${key} answers 200 with the page to ${actorName}`);
         continue;
       }
-      const all = entries(key);
-      const block = (body.blocks ?? []).find((b) => b.id === act.id);
+      if (body.title !== record.row[detail.title] || canonical(body.model) !== canonical({ key }) || body.endpoint !== detail.endpoint.replace("{key}", String(key)) || body.id !== detail.id) fail(where, `step ${step.id}: the detail page names record ${key} with the declared id, title column and endpoint`);
+      for (const blk of blocks) {
+      const all = has(blk.see) ? entries(key, actor, blk) : [];
+      const block = (body.blocks ?? []).find((b) => b.id === blk.id);
       if (all.length === 0) {
-        if (block) fail(where, `step ${step.id}: an activity block with no entries ${actorName} may see is left out (D77 item 6)`);
+        if (block) fail(where, `step ${step.id}: an activity block ${blk.id} with no entries ${actorName} may see, or that ${actorName} may not see, is left out (D77 item 6, D157)`);
         continue;
       }
       const index = (body.blocks ?? []).indexOf(block);
-      const more = all.length > act.pageSize;
-      const want = { id: act.id, items: all.slice(0, act.pageSize), title: act.title, type: "activity", ...(more ? { cursor: block?.cursor, url: act.url.replace("{key}", String(key)) } : {}) };
-      if (!block || canonical({ ...block, span: undefined }) !== canonical({ ...want, span: undefined })) fail(where, `step ${step.id}: the activity block for ${actorName} is ${JSON.stringify(want)}, newest ${act.pageSize} entries without fields ${actorName} does not get unmasked (D77 item 6, D99 item 1)`);
-      if (body.title !== record.row[detail.title] || canonical(body.model) !== canonical({ key }) || body.endpoint !== detail.endpoint.replace("{key}", String(key)) || body.id !== detail.id) fail(where, `step ${step.id}: the detail page names record ${key} with the declared id, title column and endpoint`);
-      if (!bypass) {
+      const more = all.length > blk.pageSize;
+      const want = { id: blk.id, items: all.slice(0, blk.pageSize), title: blk.title, type: "activity", ...(more ? { cursor: block?.cursor, url: blk.url.replace("{key}", String(key)) } : {}) };
+      if (!block || canonical({ ...block, span: undefined }) !== canonical({ ...want, span: undefined })) fail(where, `step ${step.id}: the activity block for ${actorName} is ${JSON.stringify(want)}, newest ${blk.pageSize} entries without fields ${actorName} does not get unmasked (D77 item 6, D99 item 1)`);
+      if (!bypass && blk === blocks[0]) {
         // D77 item 6 must bite inside the embedded entries and inside the next page.
         const rows = raw(key);
         let shown = 0;
         const hiddenIn = [0, 0];
         for (const e of rows) {
-          const part = shown < act.pageSize ? 0 : shown < 2 * act.pageSize ? 1 : 2;
+          const part = shown < blk.pageSize ? 0 : shown < 2 * blk.pageSize ? 1 : 2;
           if (visibleField(e.field)) shown += 1;
           else if (part < 2) hiddenIn[part] += 1;
         }
-        if (hiddenIn[0] === 0 || (all.length > act.pageSize && hiddenIn[1] === 0)) fail(where, `step ${step.id}: an entry ${actorName} may not see falls among the embedded entries and among the next page's, so both are seen filtering (D77 item 6)`);
+        if (hiddenIn[0] === 0 || (all.length > blk.pageSize && hiddenIn[1] === 0)) fail(where, `step ${step.id}: an entry ${actorName} may not see falls among the embedded entries and among the next page's, so both are seen filtering (D77 item 6)`);
       }
       if (more) {
         const pointer = `/blocks/${index}/cursor`;
         if (!(answer.ignore ?? []).includes(pointer)) fail(where, `step ${step.id}: the opaque cursor is ignored (${pointer}) (D99)`);
-        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: act.pageSize, session });
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: blk.pageSize, session, block: blk.id });
+      }
       }
       continue;
     }
-    const activityMatch = path.match(activityRe);
-    if (!activityMatch) continue;
+    const hit = activityRes.find(([, re]) => re.test(path));
+    if (!hit) {
+      const unknown = path.match(unknownBlockRe);
+      if (!unknown) continue;
+      const record = recordOf(db, input, actor, Number(unknown[1]));
+      const status = !sendsXitekit(step) ? 400 : !pageAbility ? 403 : 404;
+      if (answer.status !== status || (status !== 400 && !bare(answer))) fail(where, `step ${step.id}: an activity call to an unknown block answers a bare ${status} to ${actorName}, like a block ${actorName} may not see, is ${answer.status} (D99 item 4, D157)`);
+      if (status === 404 && record.inScope) seen.add("404-unknown-block");
+      continue;
+    }
+    const [block] = hit;
+    const activityMatch = path.match(hit[1]);
     const key = Number(activityMatch[1]);
     const query = new URLSearchParams(step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "");
     const record = recordOf(db, input, actor, key);
@@ -471,9 +503,20 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       seen.add(record.row && !record.inScope ? "400-outside" : "400");
       continue;
     }
+    if (!pageAbility) {
+      if (answer.status !== 403 || !bare(answer)) fail(where, `step ${step.id}: an activity page answers a bare 403 to ${actorName}, who lacks ${detail.ability}, before the record, is ${answer.status} (D99 item 4, D157)`);
+      seen.add(record.row && !record.inScope ? "403-activity-outside" : "403-activity");
+      continue;
+    }
     if (!record.inScope) {
-      if (answer.status !== 404 || answer.body !== undefined || answer.bodyFile !== undefined) fail(where, `step ${step.id}: an activity page of a record outside ${actorName}'s scope answers a bare 404, is ${answer.status} (D99 item 4)`);
+      if (answer.status !== 404 || !bare(answer)) fail(where, `step ${step.id}: an activity page of a record outside ${actorName}'s scope answers a bare 404, is ${answer.status} (D99 item 4)`);
       if (record.row) seen.add("404-scope");
+      continue;
+    }
+    if (!has(block.see)) {
+      // D157: a block the actor may not see answers like an unknown one, after the record.
+      if (answer.status !== 404 || !bare(answer)) fail(where, `step ${step.id}: the activity block ${block.id}, which ${actorName} may not see, answers a bare 404 after the record check, is ${answer.status} (D99 item 4, D157)`);
+      seen.add("404-block");
       continue;
     }
     const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(query.get("cursor") ?? "");
@@ -484,18 +527,23 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       if (issued.key !== key || entries(key).length <= issued.offset) fail(where, `step ${step.id}: another actor's cursor is sent for its own record, which has entries for ${actorName} beyond the cursor's position, so the actor is the only cause (D151)`);
       refusedPeer.refuse(placeholder[1]);
       seen.add("other-actor");
+    } else if (issued && (issued.block ?? blocks[0].id) !== block.id) {
+      // D157: a cursor of another block of the same record ends the list.
+      // Only a target block with visible entries beyond the cursor's position tests the binding.
+      if (issued.key === key && issued.session === session && entries(key, actor, block).length > issued.offset) seen.add("other-block");
     } else if (issued && issued.key === key && issued.session === session) {
-      const all = entries(key);
-      const next = issued.offset + act.pageSize;
+      const all = entries(key, actor, block);
+      const next = issued.offset + block.pageSize;
       want = { items: all.slice(issued.offset, next), cursor: next < all.length ? answer.body?.cursor : null };
       if (next < all.length) {
         allowIgnore = ["/cursor"];
         if (!(answer.ignore ?? []).includes("/cursor")) fail(where, `step ${step.id}: the next opaque cursor is ignored (/cursor) (D99)`);
-        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === "/cursor") captured.set(name, { key, offset: next, session });
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === "/cursor") captured.set(name, { key, offset: next, session, block: block.id });
       } else if (want.items.length > 0) {
         seen.add("end");
       }
       seen.add("continue");
+      seen.add(`continue:${block.id}`);
     } else if (issued && issued.key !== key) {
       // Only another record with visible entries beyond the cursor's position tests the binding.
       if (entries(key).length > issued.offset) seen.add("other-record");
@@ -508,7 +556,13 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   }
   db.close();
   if (refusedPeer.ok()) seen.add("peer-own");
-  const need = ["continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"])];
+  const need = !pageAbility ? ["403-page", "403-page-outside", "403-activity", "403-activity-outside", "400-outside"] : ["continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"]), ...(blocks.some((b) => !has(b.see)) ? ["404-block"] : []), ...(blocks.filter((b) => has(b.see)).length > 1 ? ["other-block"] : []), "404-unknown-block", ...blocks.filter((b) => has(b.see)).map((b) => `continue:${b.id}`)];
+  if (manifest?.id === "access/detail-activity" && actorName === manifest.actors?.[0]) {
+    const holds = (name, ability) => (actors?.[name]?.abilities ?? []).includes(ability);
+    const runs = manifest.actors ?? [];
+    if (!detail.ability || blocks.length < 2 || !blocks.some((b) => b.see)) fail(where, "the required case access/detail-activity declares a page ability and a second activity block with its own see (D157)");
+    else if (!runs.some((name) => !holds(name, detail.ability)) || !runs.some((name) => holds(name, detail.ability) && blocks.some((b) => b.see && !holds(name, b.see)))) fail(where, "the required case access/detail-activity runs an actor without the page ability and one with it but without a block's see (D157)");
+  }
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the detail case pins every activity page outcome for ${actorName}; missing ${JSON.stringify(missing)} (D99, D151; "other-actor" needs a cursor captured by another actor on a record in this actor's scope, "other-record" needs another record with visible entries beyond the cursor's position, "400-outside" a call without X-Xitekit on a record outside the scope)`);
 }
@@ -3550,14 +3604,14 @@ function lintVars(where, request, actorName, protocol, files, manifest) {
       if (!(answer.ignore ?? []).includes(from)) fail(where, `step ${answer.id}: captured pointer ${from} is server-generated, so it is in ignore (D126)`);
     }
   }
-  // D157: a link captured from a recorded mail is available from the step after the one that sent it.
+  // D158: a link captured from a recorded mail is available from the step after the one that sent it.
   for (const mail of protocol.effects?.mail ?? []) {
     if (mail.capture === undefined) continue;
-    if (captured.has(mail.capture)) fail(where, `effects.mail: ${mail.capture} is captured twice; each mail link gets a name of its own (D157)`);
+    if (captured.has(mail.capture)) fail(where, `effects.mail: ${mail.capture} is captured twice; each mail link gets a name of its own (D158)`);
     captured.add(mail.capture);
-    if (!Object.hasOwn(vars, mail.capture)) fail(where, `effects.mail: captured ${mail.capture} is not declared in vars (D157)`);
-    if (!index.has(mail.step)) fail(where, `effects.mail: step ${mail.step} is not a request step (D157)`);
-    else if (!(used.get(mail.capture) > index.get(mail.step))) fail(where, `effects.mail: captured ${mail.capture} is used by no step after ${mail.step} (D157)`);
+    if (!Object.hasOwn(vars, mail.capture)) fail(where, `effects.mail: captured ${mail.capture} is not declared in vars (D158)`);
+    if (!index.has(mail.step)) fail(where, `effects.mail: step ${mail.step} is not a request step (D158)`);
+    else if (!(used.get(mail.capture) > index.get(mail.step))) fail(where, `effects.mail: captured ${mail.capture} is used by no step after ${mail.step} (D158)`);
   }
   for (const name of Object.keys(vars)) {
     if (!used.has(name) && !captured.has(name)) fail(where, `vars.${name} is neither used nor captured (D126)`);
@@ -4589,7 +4643,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   const auth = input?.auth;
   if (!auth) {
     if (manifest.subject === "auth") fail(where, "an auth case declares auth in input.json");
-    if (protocol.effects?.mail !== undefined) fail(where, "effects.mail is predicted only in a case that declares auth.register.linkMinutes (D157)");
+    if (protocol.effects?.mail !== undefined) fail(where, "effects.mail is predicted only in a case that declares auth.register.linkMinutes (D158)");
     if (manifest.session !== undefined) fail(where, `session belongs to subject "auth" cases (D91)`);
     for (const step of request.steps) {
       if (step.jarFrom !== undefined) fail(where, `step ${step.id}: jarFrom belongs to subject "auth" cases (D135)`);
@@ -4638,13 +4692,13 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
 
   let password = actor.password;
   let resetToken = actor.resetToken;
-  // D157: recorded mail, in a case that declares auth.register.linkMinutes.
+  // D158: recorded mail, in a case that declares auth.register.linkMinutes.
   const linkMinutes = auth.register?.linkMinutes;
   const mailing = linkMinutes !== undefined;
   const mails = protocol.effects?.mail;
-  if (mails !== undefined && !mailing) fail(where, "effects.mail is predicted only in a case that declares auth.register.linkMinutes (D157)");
-  if (mailing && mails === undefined) fail(where, "a case that declares auth.register.linkMinutes pins effects.mail, an empty list included (D157)");
-  if (mailing && (phone || !auth.forgot || !auth.reset || (auth.reset.endsAt ?? "login") !== "login")) fail(where, "a mail case is an email case with auth.forgot and auth.reset ending at the login page (D157)");
+  if (mails !== undefined && !mailing) fail(where, "effects.mail is predicted only in a case that declares auth.register.linkMinutes (D158)");
+  if (mailing && mails === undefined) fail(where, "a case that declares auth.register.linkMinutes pins effects.mail, an empty list included (D158)");
+  if (mailing && (phone || !auth.forgot || !auth.reset || (auth.reset.endsAt ?? "login") !== "login")) fail(where, "a mail case is an email case with auth.forgot and auth.reset ending at the login page (D158)");
   const mailsAt = new Map();
   for (const mail of mails ?? []) mailsAt.set(mail.step, [...(mailsAt.get(mail.step) ?? []), mail]);
   const predicted = new Set();
@@ -4663,17 +4717,17 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   let justFinished = null;
   let actorNamedByOtherLink = false;
   const PLACEHOLDER_ONLY = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/;
-  // Only X-Forwarded-Host with a foreign host counts; a forged Host is a review item (D157).
+  // Only X-Forwarded-Host with a foreign host counts; a forged Host is a review item (D158).
   const forgedHost = (step) => /^[a-z0-9-]+(\.[a-z0-9-]+)*\.(example|invalid|test)$/.test(headerOf(step, "X-Forwarded-Host") ?? "");
   const expectMails = (step, want) => {
     predicted.add(step.id);
     const got = mailsAt.get(step.id) ?? [];
     const same = got.length === want.length && got.every((m, k) => m.to === want[k].to && m.purpose === want[k].purpose && m.capture !== undefined);
-    if (!same) fail(where, `step ${step.id}: effects.mail lists for this step exactly ${want.length === 0 ? "no mail" : want.map((m) => `a ${m.purpose} mail to ${m.to}, captured`).join(", ")} (D157)`);
+    if (!same) fail(where, `step ${step.id}: effects.mail lists for this step exactly ${want.length === 0 ? "no mail" : want.map((m) => `a ${m.purpose} mail to ${m.to}, captured`).join(", ")} (D158)`);
     return got.map((m) => m.capture);
   };
   const linkLive = (step, link, time) => {
-    // A reset link's lifetime is the application's; the case uses it at once (D157 "Not yet checked").
+    // A reset link's lifetime is the application's; the case uses it at once (D158 "Not yet checked").
     if (link.purpose === "reset") return true;
     const age = time - link.issued;
     if (age === linkMinutes * 60) ambiguous(step, `a link exactly ${linkMinutes} minutes old`);
@@ -4770,12 +4824,12 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     return ok;
   };
 
-  // D157: sign-up, reset request, link page, link submit and the sign-in of a finished account; true when handled.
+  // D158: sign-up, reset request, link page, link submit and the sign-in of a finished account; true when handled.
   const mailStep = (step, answer, path, inertia, values, time) => {
     if (justFinished !== null) {
       const page = step.method === "GET" && inertia && path === auth.home && !step.restart;
       if (page && !signedIn) {
-        expect(step, redirectsTo(step, answer, auth.login.url), `the visit right after a link submit is signed out: redirect to ${auth.login.url} (D157)`);
+        expect(step, redirectsTo(step, answer, auth.login.url), `the visit right after a link submit is signed out: redirect to ${auth.login.url} (D158)`);
         mailSeen.add(`signed-out-after-${justFinished}`);
       }
       justFinished = null;
@@ -4784,10 +4838,10 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const json = !inertia && sendsXitekit(step);
     const linkName = PLACEHOLDER_ONLY.exec(step.url)?.[1];
     if (post && path === auth.register.endpoint) {
-      if (signedIn || !json) fail(where, `step ${step.id}: a sign-up of the mail case is a plain-JSON submit while signed out (D157)`);
+      if (signedIn || !json) fail(where, `step ${step.id}: a sign-up of the mail case is a plain-JSON submit while signed out (D158)`);
       const email = values.email;
-      if (email === actor.email || accounts.has(email)) fail(where, `step ${step.id}: a sign-up for an email that has an account is account-enumeration's (D107); the mail case signs up new emails only (D157)`);
-      if (typeof email !== "string" || !/^[^@\s]+@[^@\s]+\.[a-z]+$/.test(email)) fail(where, `step ${step.id}: a sign-up of the mail case sends a well-formed new email (D157)`);
+      if (email === actor.email || accounts.has(email)) fail(where, `step ${step.id}: a sign-up for an email that has an account is account-enumeration's (D107); the mail case signs up new emails only (D158)`);
+      if (typeof email !== "string" || !/^[^@\s]+@[^@\s]+\.[a-z]+$/.test(email)) fail(where, `step ${step.id}: a sign-up of the mail case sends a well-formed new email (D158)`);
       const accepted = typeof values.password === "string" && values.password !== "" && values.password === values.password_confirmation && typeof values.name === "string" && values.name.trim() !== "";
       if (!accepted) {
         expect(step, answer.status === 422 && answer.schema === VALIDATION_ERROR, "a refused sign-up answers 422 with validation errors (D107)");
@@ -4804,46 +4858,46 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       return true;
     }
     if (post && path === auth.forgot.endpoint) {
-      if (signedIn || !json) fail(where, `step ${step.id}: a reset request of the mail case is a plain-JSON submit while signed out (D157)`);
+      if (signedIn || !json) fail(where, `step ${step.id}: a reset request of the mail case is a plain-JSON submit while signed out (D158)`);
       expect(step, answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.message === EN["auth.forgot.sent"] && answer.body?.redirect === auth.forgot.url, "every reset request answers 200 with auth.forgot.sent (D106)");
       if (values.email === actor.email) {
-        if ([...links].some(([n, l]) => l.purpose === "reset" && !usedLinks.has(n))) fail(where, `step ${step.id}: a second reset link while one is outstanding is not modelled (D157)`);
+        if ([...links].some(([n, l]) => l.purpose === "reset" && !usedLinks.has(n))) fail(where, `step ${step.id}: a second reset link while one is outstanding is not modelled (D158)`);
         const [name] = expectMails(step, [{ to: actor.email, purpose: "reset" }]);
         if (name !== undefined) links.set(name, { email: actor.email, purpose: "reset", issued: time, host: forgedHost(step) });
       } else {
         expectMails(step, []);
         if (pendingSignUps.has(values.email) && !accounts.has(values.email)) mailSeen.add("forgot-pending-no-mail");
-        if (accounts.has(values.email)) fail(where, `step ${step.id}: a reset of a finished sign-up is not modelled (D157)`);
+        if (accounts.has(values.email)) fail(where, `step ${step.id}: a reset of a finished sign-up is not modelled (D158)`);
       }
       return true;
     }
     if (linkName !== undefined && links.has(linkName)) {
       const link = links.get(linkName);
-      if (step.method !== "GET" || !inertia || signedIn) fail(where, `step ${step.id}: a mail link is opened as an Inertia visit while signed out (D157)`);
+      if (step.method !== "GET" || !inertia || signedIn) fail(where, `step ${step.id}: a mail link is opened as an Inertia visit while signed out (D158)`);
       const live = !usedLinks.has(linkName) && linkLive(step, link, time) && (link.purpose === "reset" || latestLink.get(link.email) === linkName);
-      if (!live) fail(where, `step ${step.id}: only a live link (unused, the latest of its email, inside auth.register.linkMinutes) is opened; a stale one is refused on submit (D157)`);
+      if (!live) fail(where, `step ${step.id}: only a live link (unused, the latest of its email, inside auth.register.linkMinutes) is opened; a stale one is refused on submit (D158)`);
       const token = Object.entries(answer.capture ?? {}).find(([, from]) => from === "/props/schema/values/token")?.[0];
-      expect(step, answer.status === 200 && answer.bodyValues?.["/props/schema/preset"] === "auth.reset" && answer.bodyValues?.["/props/schema/values/email"] === link.email && token !== undefined, `a mail link opens the auth.reset page with the link's email, its token captured from /props/schema/values/token (D157)`);
-      expect(step, expectedHeader(answer, "Cache-Control") === "no-store" && expectedHeader(answer, "Referrer-Policy") === "no-referrer", "a mail link page carries a grant in its URL and a token in its values: Cache-Control: no-store and Referrer-Policy: no-referrer (D134, D157)");
+      expect(step, answer.status === 200 && answer.bodyValues?.["/props/schema/preset"] === "auth.reset" && answer.bodyValues?.["/props/schema/values/email"] === link.email && token !== undefined, `a mail link opens the auth.reset page with the link's email, its token captured from /props/schema/values/token (D158)`);
+      expect(step, expectedHeader(answer, "Cache-Control") === "no-store" && expectedHeader(answer, "Referrer-Policy") === "no-referrer", "a mail link page carries a grant in its URL and a token in its values: Cache-Control: no-store and Referrer-Policy: no-referrer (D134, D158)");
       if (token !== undefined) tokens.set(token, linkName);
       openedLinks.add(linkName);
       return true;
     }
     const tokenName = PLACEHOLDER_ONLY.exec(values.token ?? "")?.[1];
-    if (post && path === auth.reset.endpoint && tokenName === undefined && values.email !== actor.email) fail(where, `step ${step.id}: a literal reset token for another email is not modelled in the mail case (D157)`);
+    if (post && path === auth.reset.endpoint && tokenName === undefined && values.email !== actor.email) fail(where, `step ${step.id}: a literal reset token for another email is not modelled in the mail case (D158)`);
     if (post && path === auth.reset.endpoint && tokenName !== undefined) {
-      if (!tokens.has(tokenName)) fail(where, `step ${step.id}: token {{${tokenName}}} is captured from a mail link page (D157)`);
+      if (!tokens.has(tokenName)) fail(where, `step ${step.id}: token {{${tokenName}}} is captured from a mail link page (D158)`);
       const linkName = tokens.get(tokenName);
       if (linkName === undefined) return true;
       const link = links.get(linkName);
-      if (!json || signedIn) fail(where, `step ${step.id}: a link submit of the mail case is a plain-JSON submit while signed out (D157)`);
+      if (!json || signedIn) fail(where, `step ${step.id}: a link submit of the mail case is a plain-JSON submit while signed out (D158)`);
       const causes = [];
       if (usedLinks.has(linkName)) causes.push(link.purpose === "reset" ? "reset-used-twice" : "used-twice");
       if (link.purpose === "sign-up" && latestLink.get(link.email) !== linkName) causes.push("superseded");
       if (!linkLive(step, link, time)) causes.push("expired");
       if (values.email !== link.email) causes.push(values.email === actor.email ? "other-email-account" : accounts.has(values.email) ? "other-email-finished" : pendingSignUps.has(values.email) ? `other-email-${link.purpose === "reset" ? "reset" : "pending"}` : "other-email-unknown");
       const shaped = typeof values.password === "string" && values.password !== "" && values.password === values.password_confirmation;
-      if (!shaped) fail(where, `step ${step.id}: a link submit sends a password and its confirmation, so only the link decides (D157)`);
+      if (!shaped) fail(where, `step ${step.id}: a link submit sends a password and its confirmation, so only the link decides (D158)`);
       if (causes.length > 0) {
         expect(step, answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.body?.errors?.email?.[0] === EN["auth.reset.invalid"], "a used, replaced, expired or other email's link is refused like a wrong reset token: 422 auth.reset.invalid under email (D106, D107)");
         if (causes.length === 1) mailSeen.add(causes[0]);
@@ -4854,7 +4908,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       usedLinks.add(linkName);
       justFinished = link.purpose;
       if (link.host) mailSeen.add(`forged-host-${link.purpose}`);
-      expect(step, answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.login.url, "a link submit sets the password and ends at the login page, never signed in (D107, D157)");
+      expect(step, answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.login.url, "a link submit sets the password and ends at the login page, never signed in (D107, D158)");
       if (link.purpose === "sign-up") {
         accounts.set(link.email, { name: link.name, password: values.password, signUpPassword: link.password });
         mailSeen.add("finished");
@@ -4870,11 +4924,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       return true;
     }
     if (post && path === auth.login.endpoint && values.email !== actor.email) {
-      if (signedIn || inertia) fail(where, `step ${step.id}: a sign-in of another email is a JSON submit while signed out (D157)`);
+      if (signedIn || inertia) fail(where, `step ${step.id}: a sign-in of another email is a JSON submit while signed out (D158)`);
       const finished = accounts.get(values.email);
       if (finished && values.password === finished.password) {
         rotates(step, answer, "a correct password");
-        expect(step, answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.home, `a finished sign-up signs in with the password set on the link page: 200 with redirect ${auth.home} (D107, D157)`);
+        expect(step, answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.home, `a finished sign-up signs in with the password set on the link page: 200 with redirect ${auth.home} (D107, D158)`);
         signedIn = true;
         actorChanged = true;
         account = finished;
@@ -4962,7 +5016,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         return;
       }
       rotates(step, answer, "a correct password");
-      // D157: a link refused for the actor's email left the actor's own password working.
+      // D158: a link refused for the actor's email left the actor's own password working.
       if (mailing && actorNamedByOtherLink) mailSeen.add("actor-kept");
       if (enrolled && deviceValid(step, time)) {
         if (throttled(step, time)) ambiguous(step, "a remembered device while the actor is locked");
@@ -5203,7 +5257,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
           }
           const values = answer.bodyValues ?? {};
           if (account) {
-            expect(step, values["/props/xk/user/name"] === account.name, `the first page of a finished sign-up shows the latest sign-up's name ${JSON.stringify(account.name)} at /props/xk/user/name (D107, D157)`);
+            expect(step, values["/props/xk/user/name"] === account.name, `the first page of a finished sign-up shows the latest sign-up's name ${JSON.stringify(account.name)} at /props/xk/user/name (D107, D158)`);
             mailSeen.add("latest-name");
           }
           expect(step, values["/clearHistory"] === true && values["/encryptHistory"] === true, 'the first page after a sign-in pins bodyValues {"/clearHistory": true, "/encryptHistory": true} (docs/security.md §7, D135)');
@@ -5216,11 +5270,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     }
   });
   if (actorChanged) fail(where, `the last sign-in has no page visit after it; the case visits a page after every sign-in so clearHistory is pinned (D135)`);
-  for (const mail of mails ?? []) if (!predicted.has(mail.step)) fail(where, `effects.mail: step ${mail.step} sends no mail (D157)`);
+  for (const mail of mails ?? []) if (!predicted.has(mail.step)) fail(where, `effects.mail: step ${mail.step} sends no mail (D158)`);
   if (manifest.id === "access/sign-up-link") {
     const need = ["pending-refused", "opened-still-pending", "expired-still-pending", "replaced-password-refused", "replaced-password-after-finish", "superseded", "other-email-pending", "other-email-finished", "other-email-account", "other-email-reset", "expired", "used-twice", "reset-used-twice", "refused-not-set", "refused-not-set-expired", "finished", "finished-late", "signed-out-after-sign-up", "signed-out-after-reset", "sign-up-password-inactive", "signed-in", "latest-name", "actor-kept", "forgot-pending-no-mail", "reset-mail", "forged-host-sign-up", "forged-host-reset"];
     const missing = need.filter((k) => !mailSeen.has(k));
-    if (missing.length > 0) fail(where, `the sign-up link case pins every outcome; missing ${JSON.stringify(missing)} (D157)`);
+    if (missing.length > 0) fail(where, `the sign-up link case pins every outcome; missing ${JSON.stringify(missing)} (D158)`);
   }
   if (manifest.id === "access/two-factor-setup") {
     if (actor.twoFactor) fail(where, "the setup case runs an actor without a provisioned twoFactor, so every factor is the server's (D155)");
@@ -5501,7 +5555,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintTwoFactorNoStore(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, protocol);
     lintEnumeration(`${where}/expected.${actor}.protocol.json`, dir, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     if (manifest.subject === "detail") {
-      lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files);
+      lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
     }
     if (manifest.subject === "dashboard") {
       lintDashboard(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, manifest);

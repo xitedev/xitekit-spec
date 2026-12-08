@@ -128,4 +128,5 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D154 | Upload caps, the twin form, hidden file fields and list values as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/upload-token` | 31 |
 | D155 | Two-factor setup with the server-generated secret in the access cases (XIT-313, SEC-5) | `schema/case-request.schema.json` | `fixtures/access/two-factor-setup` | 33 |
 | D156 | Notifications pages and one 404 as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/notifications.schema.json` | `fixtures/access/notifications-scope` | 18 |
-| D157 | Recorded mail and the sign-up link in the access cases (XIT-313, SEC-5) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/sign-up-link` | 36 |
+| D157 | Activity block re-checks and another block's cursor as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/detail-activity` | 23 |
+| D158 | Recorded mail and the sign-up link in the access cases (XIT-313, SEC-5) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/sign-up-link` | 36 |

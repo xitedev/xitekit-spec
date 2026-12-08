@@ -1831,6 +1831,77 @@ mustFail("D156: a percent-encoded page", "cases", [`${NP}request.json`], () => e
 mustFail("D156: a page size of zero", "schema", [`${NP}input.json`], () => editJson(`${NP}input.json`, (input) => {
   input.notifications.perPage = 0;
 }), "notifications-scope/input.json");
+const DAR = "fixtures/access/detail-activity/";
+const darFiles = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.outsider.protocol.json", "expected.readonly.protocol.json"].map((f) => `${DAR}${f}`);
+const darDrop = (ids) => () => {
+  for (const file of darFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => !ids.includes(s.id));
+  });
+};
+const darStep = (doc, id) => doc.steps.find((s) => s.id === id);
+mustFail("D157: a detail page answers the actor without the page ability", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "page").status = 404;
+}), "detail page answers a bare 403");
+mustFail("D157: an activity call without the page ability answers the scope first", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "out-of-scope").status = 404;
+}), "bare 403 to outsider");
+mustFail("D157: an activity call without the page ability carries a body", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "more").body = { cursor: null, items: [] };
+}), "bare 403 to outsider");
+mustFail("D157: the page ability comes before the X-Xitekit guard", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "no-header").status = 403;
+}), "answers 400 first");
+mustFail("D157: a block the actor may not see answers an empty page", "cases", [`${DAR}expected.readonly.protocol.json`], () => editJson(`${DAR}expected.readonly.protocol.json`, (protocol) => {
+  Object.assign(darStep(protocol, "notes-more"), { body: { cursor: null, items: [] }, headers: { "Cache-Control": "no-store" }, schema: "detail.schema.json#/$defs/activityPage", status: 200 });
+}), "which readonly may not see, answers a bare 404");
+mustFail("D157: the page shows a block the actor may not see", "cases", [`${DAR}expected.readonly.schema.json`], () => editJson(`${DAR}expected.readonly.schema.json`, (page) => {
+  page.blocks.push(readJson(`${DAR}expected.admin.schema.json`).blocks.find((b) => b.id === "notes"));
+}), "that readonly may not see, is left out");
+mustFail("D157: another block's cursor continues the list", "cases", [`${DAR}expected.manager.protocol.json`], () => editJson(`${DAR}expected.manager.protocol.json`, (protocol) => {
+  darStep(protocol, "history-cross").body = darStep(protocol, "more").body;
+}), "answers 200 activityPage");
+mustFail("D157: the case without a cursor of another block", "cases", darFiles, darDrop(["history-cross"]), "\"other-block\"");
+mustFail("D157: another block's cursor sent where no entries follow its position", "cases", [`${DAR}request.json`], () => editJson(`${DAR}request.json`, (request) => {
+  const step = darStep(request, "history-cross");
+  step.url = "/_xk/detail/admin.items.show/1/activity/notes?cursor={{history}}";
+}), "\"other-block\"");
+mustFail("D157: the case without the Notes positive control", "cases", darFiles, darDrop(["notes-more"]), "\"continue:notes\"");
+mustFail("D157: the case without a call to a block the actor may not see", "cases", darFiles, darDrop(["notes-more", "history-cross"]), "\"404-block\"");
+mustFail("D157: an unknown block answers an empty page", "cases", [`${DAR}expected.admin.protocol.json`], () => editJson(`${DAR}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(darStep(protocol, "unknown-block"), { body: { cursor: null, items: [] }, schema: "detail.schema.json#/$defs/activityPage", status: 200 });
+}), "unknown block answers a bare 404");
+mustFail("D157: the case without an unknown block", "cases", darFiles, darDrop(["unknown-block"]), "\"404-unknown-block\"");
+mustFail("D157: an unseen block answers 403", "cases", [`${DAR}expected.readonly.protocol.json`], () => editJson(`${DAR}expected.readonly.protocol.json`, (protocol) => {
+  darStep(protocol, "notes-more").status = 403;
+}), "which readonly may not see, answers a bare 404");
+mustFail("D157: a refusal with a header that tells more", "cases", [`${DAR}expected.readonly.protocol.json`], () => editJson(`${DAR}expected.readonly.protocol.json`, (protocol) => {
+  darStep(protocol, "notes-more").headers = { "Cache-Control": "public, max-age=3600" };
+}), "which readonly may not see, answers a bare 404");
+mustFail("D157: the page without the page ability carries a body", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "page").body = { message: "Forbidden" };
+}), "detail page answers a bare 403");
+mustFail("D157: a record outside the scope answers 404 to an actor without the page ability", "cases", [`${DAR}expected.outsider.protocol.json`], () => editJson(`${DAR}expected.outsider.protocol.json`, (protocol) => {
+  darStep(protocol, "page-outside").status = 404;
+}), "detail page answers a bare 403");
+mustFail("D157: the case without a page outside the scope", "cases", darFiles, darDrop(["page-outside"]), "\"403-page-outside\"");
+mustFail("D157: another actor's page shows a block it may not see", "cases", [`${DAR}expected.peer.schema.json`], () => editJson(`${DAR}expected.peer.schema.json`, (page) => {
+  page.blocks.push(readJson(`${DAR}expected.admin.schema.json`).blocks.find((b) => b.id === "notes"));
+}), "another actor's page leaves out the activity block notes");
+mustFail("D157: the required case without a page ability", "cases", [`${DAR}input.json`], () => editJson(`${DAR}input.json`, (input) => {
+  delete input.detail.ability;
+}), "declares a page ability");
+mustFail("D157: two activity blocks with one id", "cases", [`${DAR}input.json`], () => editJson(`${DAR}input.json`, (input) => {
+  input.detail.activities[0].id = "history";
+}), "distinct ids and urls");
+mustFail("D157: a further activity block without its url", "schema", [`${DAR}input.json`], () => editJson(`${DAR}input.json`, (input) => {
+  delete input.detail.activities[0].url;
+}), "detail-activity/input.json");
+mustFail("D157: the required case without an actor lacking the page ability", "cases", [`${DAR}case.json`, ...darFiles], () => {
+  editJson(`${DAR}case.json`, (manifest) => {
+    manifest.actors = manifest.actors.filter((a) => a !== "outsider");
+  });
+  rmSync(at(`${DAR}expected.outsider.protocol.json`));
+}, "runs an actor without the page ability");
 // P6.2: the case DSL is frozen and closed (D139).
 mustFail("D139: request steps accept unknown keys", "schema", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-request/invalid/unknown-step-key.json");
 mustFail("D139: expected steps accept unknown keys", "schema", ["schema/case-protocol.schema.json"], () => editJson("schema/case-protocol.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-protocol/invalid/unknown-step-key.json");
@@ -3974,7 +4045,7 @@ mustFail("D155: a confirm without a live setup under the lock", "cases", TSB, ()
   });
 }, "a confirm without a live setup while the actor is locked");
 
-// D157: recorded mail and the sign-up link.
+// D158: recorded mail and the sign-up link.
 const SU = "fixtures/access/sign-up-link/";
 const suStep = (protocol, id) => protocol.steps.find((s) => s.id === id);
 const suAnswer = (id, edit) => () => editJson(`${SU}expected.member.protocol.json`, (protocol) => edit(suStep(protocol, id), protocol));
@@ -3990,84 +4061,84 @@ const suDrop = (ids) => () => {
 };
 const SUP = [`${SU}expected.member.protocol.json`];
 const SUB = [`${SU}request.json`, `${SU}expected.member.protocol.json`];
-mustFail("D157: a used link accepted again", "cases", SUP, suAccept("finish-a2-again", "finish-a2"), "step finish-a2-again: a used, replaced, expired or other email's link is refused");
-mustFail("D157: a replaced link accepted", "cases", SUP, suAccept("finish-replaced", "finish-a2"), "step finish-replaced: a used, replaced, expired or other email's link is refused");
-mustFail("D157: a link accepted for another email", "cases", SUP, suAccept("finish-other-email", "finish-a2"), "step finish-other-email: a used, replaced, expired or other email's link is refused");
-mustFail("D157: an expired link accepted", "cases", SUP, suAccept("finish-expired", "finish-a2"), "step finish-expired: a used, replaced, expired or other email's link is refused");
-mustFail("D157: a live link refused", "cases", SUP, suAccept("finish-a2", "finish-replaced"), "step finish-a2: a link submit sets the password and ends at the login page");
-mustFail("D157: a link submit signs in", "cases", SUP, suAnswer("finish-a2", (s) => {
+mustFail("D158: a used link accepted again", "cases", SUP, suAccept("finish-a2-again", "finish-a2"), "step finish-a2-again: a used, replaced, expired or other email's link is refused");
+mustFail("D158: a replaced link accepted", "cases", SUP, suAccept("finish-replaced", "finish-a2"), "step finish-replaced: a used, replaced, expired or other email's link is refused");
+mustFail("D158: a link accepted for another email", "cases", SUP, suAccept("finish-other-email", "finish-a2"), "step finish-other-email: a used, replaced, expired or other email's link is refused");
+mustFail("D158: an expired link accepted", "cases", SUP, suAccept("finish-expired", "finish-a2"), "step finish-expired: a used, replaced, expired or other email's link is refused");
+mustFail("D158: a live link refused", "cases", SUP, suAccept("finish-a2", "finish-replaced"), "step finish-a2: a link submit sets the password and ends at the login page");
+mustFail("D158: a link submit signs in", "cases", SUP, suAnswer("finish-a2", (s) => {
   s.body.redirect = "/dashboard";
 }), "step finish-a2: a link submit sets the password and ends at the login page");
-mustFail("D157: signed in after the link submit", "cases", SUP, suAccept("home-after-finish", "home-alice"), "step home-after-finish: a signed-out visit");
-mustFail("D157: the sign-up password signs in", "cases", SUP, suAccept("login-sign-up-password", "login-alice"), "step login-sign-up-password: a pending sign-up, a sign-up password and a wrong password answer 422 auth.failed");
-mustFail("D157: a pending account signs in", "cases", SUP, suAccept("login-pending", "login-alice"), "step login-pending: a pending sign-up, a sign-up password and a wrong password answer 422 auth.failed");
-mustFail("D157: the first sign-up's name kept", "cases", SUP, suAnswer("home-alice", (s) => {
+mustFail("D158: signed in after the link submit", "cases", SUP, suAccept("home-after-finish", "home-alice"), "step home-after-finish: a signed-out visit");
+mustFail("D158: the sign-up password signs in", "cases", SUP, suAccept("login-sign-up-password", "login-alice"), "step login-sign-up-password: a pending sign-up, a sign-up password and a wrong password answer 422 auth.failed");
+mustFail("D158: a pending account signs in", "cases", SUP, suAccept("login-pending", "login-alice"), "step login-pending: a pending sign-up, a sign-up password and a wrong password answer 422 auth.failed");
+mustFail("D158: the first sign-up's name kept", "cases", SUP, suAnswer("home-alice", (s) => {
   s.bodyValues["/props/xk/user/name"] = "Alice First";
 }), "the latest sign-up's name");
-mustFail("D157: a reset mail for a pending email", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
+mustFail("D158: a reset mail for a pending email", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
   protocol.effects.mail.push({ capture: "linkP", purpose: "reset", step: "forgot-pending", to: "bob@example.net" });
 }), "step forgot-pending: effects.mail lists for this step exactly no mail");
-mustFail("D157: a sign-up without its mail", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
+mustFail("D158: a sign-up without its mail", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
   protocol.effects.mail = protocol.effects.mail.filter((m) => m.step !== "register-c");
 }), "step register-c: effects.mail lists for this step exactly a sign-up mail to carol@example.net");
-mustFail("D157: a mail case without effects.mail", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
+mustFail("D158: a mail case without effects.mail", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
   delete protocol.effects;
 }), "pins effects.mail");
-mustFail("D157: a replaced link opened", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
+mustFail("D158: a replaced link opened", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
   const steps = request.steps;
   const [open] = steps.splice(steps.findIndex((s) => s.id === "open-a1"), 1);
   steps.splice(steps.findIndex((s) => s.id === "register-a2") + 1, 0, open);
 }), "step open-a1: only a live link");
-mustFail("D157: one capture name for two mails", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
+mustFail("D158: one capture name for two mails", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
   protocol.effects.mail.find((m) => m.step === "register-c").capture = "linkB";
 }), "linkB is captured twice");
-mustFail("D157: the sign-up link case without a forged host", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
+mustFail("D158: the sign-up link case without a forged host", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
   delete request.steps.find((s) => s.id === "register-a2").headers;
 }), "missing [\"forged-host-sign-up\"");
-mustFail("D157: the sign-up link case without a late finish", "cases", SUB, suDrop(["finish-late"]), "\"finished-late\"]");
-mustFail("D157: the sign-up link case without the member's reset", "cases", SUB, suDrop(["forgot-member", "open-reset", "finish-reset", "login-member", "home-member"]), "\"reset-mail\"");
-mustFail("D157: sign-up-link directory deleted", "cases", ["fixtures/access/sign-up-link"], () => {
+mustFail("D158: the sign-up link case without a late finish", "cases", SUB, suDrop(["finish-late"]), "\"finished-late\"]");
+mustFail("D158: the sign-up link case without the member's reset", "cases", SUB, suDrop(["forgot-member", "open-reset", "finish-reset", "login-member", "home-member"]), "\"reset-mail\"");
+mustFail("D158: sign-up-link directory deleted", "cases", ["fixtures/access/sign-up-link"], () => {
   rmSync(at("fixtures/access/sign-up-link"), { recursive: true });
 }, "required access case is missing");
 
-mustFail("D157: a link page without no-store", "cases", SUP, suAnswer("open-a2", (s) => {
+mustFail("D158: a link page without no-store", "cases", SUP, suAnswer("open-a2", (s) => {
   delete s.headers;
 }), "step open-a2: a mail link page carries a grant in its URL");
-mustFail("D157: the sign-up link case without a login after opening", "cases", SUB, suDrop(["login-opened"]), "\"opened-still-pending\"");
-mustFail("D157: the sign-up link case without a token for the member's email", "cases", SUB, suDrop(["finish-other-account"]), "\"other-email-account\"");
-mustFail("D157: the sign-up link case without the member's password kept", "cases", SUB, suDrop(["login-member-kept", "home-member-kept"]), "\"actor-kept\"");
-mustFail("D157: the sign-up link case without a visit after the finish", "cases", SUB, suDrop(["home-after-finish"]), "\"signed-out-after-sign-up\"");
-mustFail("D157: the sign-up link case without a visit after the reset", "cases", SUB, suDrop(["home-after-reset"]), "\"signed-out-after-reset\"");
-mustFail("D157: the sign-up link case without a reset token for a pending email", "cases", SUB, suDrop(["finish-reset-other"]), "\"other-email-reset\"");
-mustFail("D157: the replaced sign-up password tried instead of the latest", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
+mustFail("D158: the sign-up link case without a login after opening", "cases", SUB, suDrop(["login-opened"]), "\"opened-still-pending\"");
+mustFail("D158: the sign-up link case without a token for the member's email", "cases", SUB, suDrop(["finish-other-account"]), "\"other-email-account\"");
+mustFail("D158: the sign-up link case without the member's password kept", "cases", SUB, suDrop(["login-member-kept", "home-member-kept"]), "\"actor-kept\"");
+mustFail("D158: the sign-up link case without a visit after the finish", "cases", SUB, suDrop(["home-after-finish"]), "\"signed-out-after-sign-up\"");
+mustFail("D158: the sign-up link case without a visit after the reset", "cases", SUB, suDrop(["home-after-reset"]), "\"signed-out-after-reset\"");
+mustFail("D158: the sign-up link case without a reset token for a pending email", "cases", SUB, suDrop(["finish-reset-other"]), "\"other-email-reset\"");
+mustFail("D158: the replaced sign-up password tried instead of the latest", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
   request.steps.find((s) => s.id === "login-sign-up-password").body.values.password = "Join-Pass-7154";
 }), "\"sign-up-password-inactive\"");
-mustFail("D157: effects.mail outside a mail case", "cases", ["fixtures/access/scoping/expected.admin.protocol.json"], () => editJson("fixtures/access/scoping/expected.admin.protocol.json", (protocol) => {
+mustFail("D158: effects.mail outside a mail case", "cases", ["fixtures/access/scoping/expected.admin.protocol.json"], () => editJson("fixtures/access/scoping/expected.admin.protocol.json", (protocol) => {
   protocol.effects = { ...(protocol.effects ?? {}), mail: [] };
 }), "effects.mail is predicted only in a case that declares auth.register.linkMinutes");
-mustFail("D157: a mail link capture not declared in vars", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
+mustFail("D158: a mail link capture not declared in vars", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
   delete request.vars.linkC;
 }), "captured linkC is not declared in vars");
-mustFail("D157: a mail on a step that sends none", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
+mustFail("D158: a mail on a step that sends none", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => {
   protocol.effects.mail.push({ capture: "linkP", purpose: "sign-up", step: "login-pending", to: "alice@example.net" });
 }), "effects.mail: step login-pending sends no mail");
-mustFail("D157: a token never captured from a link page", "cases", SUP, suAnswer("open-reset", (s) => {
+mustFail("D158: a token never captured from a link page", "cases", SUP, suAnswer("open-reset", (s) => {
   delete s.capture;
 }), "token {{tokenR}} is captured from a mail link page");
 
-mustFail("D157: the sign-up link case without a forged host on the reset", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
+mustFail("D158: the sign-up link case without a forged host on the reset", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
   delete request.steps.find((s) => s.id === "forgot-member").headers;
 }), "\"forged-host-reset\"");
-mustFail("D157: a forged host that is the application's own", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
+mustFail("D158: a forged host that is the application's own", "cases", [`${SU}request.json`], () => editJson(`${SU}request.json`, (request) => {
   request.steps.find((s) => s.id === "register-a2").headers["X-Forwarded-Host"] = "localhost";
 }), "\"forged-host-sign-up\"");
-mustFail("D157: a link page without no-referrer", "cases", SUP, suAnswer("open-a2", (s) => {
+mustFail("D158: a link page without no-referrer", "cases", SUP, suAnswer("open-a2", (s) => {
   delete s.headers["Referrer-Policy"];
 }), "step open-a2: a mail link page carries a grant in its URL");
-mustFail("D157: a link page for another email", "cases", SUP, suAnswer("open-a2", (s) => {
+mustFail("D158: a link page for another email", "cases", SUP, suAnswer("open-a2", (s) => {
   s.bodyValues["/props/schema/values/email"] = "bob@example.net";
 }), "step open-a2: a mail link opens the auth.reset page with the link's email");
-mustFail("D157: a second reset link while one is outstanding", "cases", SUB, () => {
+mustFail("D158: a second reset link while one is outstanding", "cases", SUB, () => {
   for (const file of ["request.json", "expected.member.protocol.json"]) {
     editJson(`${SU}${file}`, (doc) => {
       const i = doc.steps.findIndex((s) => s.id === "forgot-member");
@@ -4090,7 +4161,7 @@ for (const [ids, tag] of [
   [["finish-expired"], "expired"],
   [["forgot-pending"], "forgot-pending-no-mail"],
 ]) {
-  mustFail(`D157: the sign-up link case without ${tag}`, "cases", SUB, suDrop(ids), `"${tag}"`);
+  mustFail(`D158: the sign-up link case without ${tag}`, "cases", SUB, suDrop(ids), `"${tag}"`);
 }
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
