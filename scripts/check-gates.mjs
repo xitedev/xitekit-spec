@@ -180,7 +180,7 @@ mustFail("options-scope: unknown field answers options", "cases", [`${OS}/expect
 mustFail("options-scope: unexplained 429", "cases", [`${OS}/expected.manager.protocol.json`],
   osEdit("manager", (p) => { p.steps[1] = { id: "internal", status: 429 }; }), "options of internal_ref_id must answer a bare 404 for manager");
 mustFail("options-scope: step with a query", "cases", [`${OS}/request.json`],
-  () => editJson(`${OS}/request.json`, (r) => { r.steps[0].url += "?limit=1"; }), "an options step in an access case sends only search and key");
+  () => editJson(`${OS}/request.json`, (r) => { r.steps[0].url += "?limit=1"; }), "an options step in an access case sends only search, key and values[<field>]");
 mustFail("options-scope: source label on a sensitive column", "cases", [`${OS}/input.json`],
   () => editJson(`${OS}/input.json`, (i) => { i.form.fields.push({ name: "phone", type: "phone", sensitive: { mask: { keep: 4, kind: "phone" }, reveal: "items.phone.reveal", unmask: "items.phone.unmask" } }); i.form.fields[1].source.label = "phone"; }), "source.label phone is a sensitive or password column");
 
@@ -199,7 +199,7 @@ mustFail("options-scope: other label column without see", "cases", [`${OS}/input
 mustFail("options-scope: out-of-scope label not declared as leak", "cases", [`${OS}/case.json`],
   () => editJson(`${OS}/case.json`, (c) => { c.leaks[0].values = c.leaks[0].values.filter((v) => v !== "Zeta Set"); }), "Zeta Set (row 6, outside the scope of manager) is not a declared leak");
 mustFail("options-scope: hidden column value not declared as leak", "cases", [`${OS}/case.json`],
-  () => editJson(`${OS}/case.json`, (c) => { c.leaks[1].values.pop(); }), "AC-006 (column internal_code, hidden from manager) is not a declared leak");
+  () => editJson(`${OS}/case.json`, (c) => { c.leaks[1].values.pop(); }), "AC-007 (column internal_code, hidden from manager) is not a declared leak");
 mustFail("options-scope: NULL label in scope", "cases", [`${OS}/input.json`],
   () => editJson(`${OS}/input.json`, (i) => { i.form.fields[2].source.label = "discount_note"; }), "has a NULL discount_note");
 const osDropHidden = () => {
@@ -253,12 +253,51 @@ for (const [ids, outcome] of [
   [["key-scope"], "\"404-key-scope\""],
   [["key-hidden-field", "key-unknown-field"], "missing [\"404-field-key\"]"],
   [["key-unknown", "key-padded", "key-junk", "key-dots", "key-repeated", "key-bracket", "key-scope"], "\"404-key-before-403\""],
-  [["key-ok", "key-self", "key-search", "key-search-scope", "key-hidden-field", "key-unknown-field"], "\"403-key\""],
+  [["key-ok", "key-self", "key-search", "key-search-scope", "key-hidden-field", "key-unknown-field", "dep-readonly", "dep-hidden-key", "dep-hidden-key-stored", "dep-readonly-missing"], "\"403-key\""],
 ]) mustFail(`options-scope: ${outcome}`, "cases", OS_ALL, osDrop(...ids), outcome);
 mustFail("options-scope: search term matching inside a word", "cases", [`${OS}/request.json`], () => editJson(`${OS}/request.json`, (r) => { r.steps.find((x) => x.id === "search-hit").url = "/_xk/form/items.edit/options/related_id?search=adg"; }), "matches some label inside a word");
 mustFail("options-scope: no actor without the form ability", "cases", [`${OS}/actor.json`], () => editJson(`${OS}/actor.json`, (a) => { a.viewer.abilities.push("items.update"); }), "an actor without the form's save ability and without the scope bypass");
 mustFail("options-scope: the refused actor bypasses the scope", "cases", [`${OS}/actor.json`], () => editJson(`${OS}/actor.json`, (a) => { a.viewer.abilities.push("items.view_any"); }), "an actor without the form's save ability and without the scope bypass");
 mustFail("options-scope: repeated search", "cases", [`${OS}/request.json`], () => editJson(`${OS}/request.json`, (r) => { r.steps.find((x) => x.id === "search-hit").url += "&search=beta"; }), "a repeated search is not modelled");
+
+// D150: options dependency values: narrowed rows, empty and invalid values, unseen and readonly dependencies.
+for (const [name, actor, id, change, expect] of [
+  ["dependency ignored", "manager", "dep-hit", (st) => { st.body.items = [OS_ITEM(1, "Alpha Widget"), OS_ITEM(2, "Beta Gadget"), OS_ITEM(5, "Epsilon Kit")]; }, "step dep-hit: options of same_status_id for manager must be exactly"],
+  ["dependency crosses the scope", "manager", "dep-scope", (st) => { st.body.items = [OS_ITEM(4, "Delta Part"), OS_ITEM(5, "Epsilon Kit")]; }, "step dep-scope: options of same_status_id for manager must be exactly"],
+  ["missing dependency lists everything", "admin", "dep-missing", (st) => { st.body.items = [OS_ITEM(1, "Alpha Widget")]; }, "step dep-missing: options of same_status_id for admin must be exactly"],
+  ["invalid dependency answers 422", "admin", "dep-invalid", { status: 422, schema: "validation-error.schema.json", body: { errors: { "values.status": ["Invalid."] } } }, "step dep-invalid: options of same_status_id must answer 200"],
+  ["readonly dependency read from the request", "manager", "dep-readonly", (st) => { st.body.items = [OS_ITEM(1, "Alpha Widget")]; }, "step dep-readonly: options of same_status_id for manager must be exactly"],
+  ["writable dependency read from the record", "admin", "dep-readonly", (st) => { st.body.items = [OS_ITEM(2, "Beta Gadget")]; }, "step dep-readonly: options of same_status_id for admin must be exactly"],
+  ["hidden dependency used", "manager", "dep-hidden", (st) => { st.body.items = [OS_ITEM(1, "Alpha Widget")]; }, "step dep-hidden: options of same_code_id for manager must be exactly"],
+  ["unknown value name not ignored", "admin", "dep-ignored", (st) => { st.body.items = []; }, "step dep-ignored: options of same_status_id for admin must be exactly"],
+  ["hidden name used as a filter", "manager", "dep-ignored-hidden", (st) => { st.body.items = []; }, "step dep-ignored-hidden: options of same_status_id for manager must be exactly"],
+  ["hidden dependency used with a key", "manager", "dep-hidden-key", (st) => { st.body.items = [OS_ITEM(2, "Beta Gadget")]; }, "step dep-hidden-key: options of same_code_id for manager must be exactly"],
+  ["hidden dependency read from the record", "manager", "dep-hidden-key-stored", (st) => { st.body.items = [OS_ITEM(1, "Alpha Widget")]; }, "step dep-hidden-key-stored: options of same_code_id for manager must be exactly"],
+  ["readonly dependency missing read as empty", "manager", "dep-readonly-missing", (st) => { st.body.items = []; }, "step dep-readonly-missing: options of same_status_id for manager must be exactly"],
+  ["out-of-scope-only value answers rows", "manager", "dep-scope-only", (st) => { st.body.items = [OS_ITEM(7, "Eta Gear")]; }, "step dep-scope-only: options of same_status_id for manager must be exactly"],
+  ["values narrow a field without dependencies", "admin", "values-no-filter", (st) => { st.body.items = [OS_ITEM(1, "Alpha Widget"), OS_ITEM(3, "Gamma Tool"), OS_ITEM(6, "Zeta Set")]; }, "step values-no-filter: options of related_id for admin must be exactly"],
+]) mustFail(`options-scope: ${name}`, "cases", [`${OS}/expected.${actor}.protocol.json`], osEdit(actor, (p) => { const st = osStep(p, id); if (typeof change === "function") change(st); else Object.assign(st, change); }), expect);
+for (const [ids, outcome] of [
+  [["dep-hit", "dep-ignored", "dep-scope", "dep-ignored-hidden"], "\"dep-hit\""],
+  [["dep-hidden", "dep-hidden-key"], "a narrowed hit of same_code_id"],
+  [["dep-missing", "dep-hidden-blank", "dep-hidden-key-stored"], "\"dep-missing\""],
+  [["dep-scope-only"], "a dependency value that matches only rows outside the scope"],
+  [["dep-hidden-key"], "such a value sent with a key"],
+  [["dep-hidden-key-stored"], "a key whose record holds an unseen dependency"],
+  [["dep-readonly-missing"], "a readonly dependency with a key and no or a blank sent value"],
+  [["values-no-filter"], "dependency values sent to a field without dependencies"],
+  [["dep-blank"], "\"dep-blank\""],
+  [["dep-invalid"], "\"dep-invalid\""],
+  [["dep-ignored", "dep-ignored-hidden"], "\"dep-ignored\""],
+  [["dep-scope", "dep-hit", "dep-ignored", "dep-ignored-hidden"], "\"dep-scope\""],
+  [["dep-readonly"], "a readonly dependency with a key and another sent value"],
+  [["dep-hidden"], "a dependency the actor may not see sent with a value"],
+]) mustFail(`options-scope: ${outcome}`, "cases", OS_ALL, osDrop(...ids), outcome);
+mustFail("options-scope: dependsOn without a filter", "cases", [`${OS}/input.json`], () => editJson(`${OS}/input.json`, (i) => { delete i.form.fields.find((f) => f.name === "same_status_id").source.filter; }), "dependsOn and source.filter name the same fields");
+mustFail("options-scope: a dependency with rules of its own", "cases", [`${OS}/input.json`], () => editJson(`${OS}/input.json`, (i) => { i.form.fields.find((f) => f.name === "internal_code").required = true; }), "without rules of its own");
+mustFail("options-scope: a dependency filtering another column", "cases", [`${OS}/input.json`], () => editJson(`${OS}/input.json`, (i) => { i.form.fields.find((f) => f.name === "same_status_id").source.filter.status = "name"; }), "filters its own column");
+mustFail("options-scope: a hidden value matching no reachable row", "cases", [`${OS}/request.json`], () => editJson(`${OS}/request.json`, (r) => { r.steps.find((x) => x.id === "dep-hidden").url = "/_xk/form/items.edit/options/same_code_id?values%5Binternal_code%5D=AC-003"; }), "a dependency the actor may not see sent with a value that matches a row it reaches");
+mustFail("options-scope: a list dependency value", "cases", [`${OS}/request.json`], () => editJson(`${OS}/request.json`, (r) => { r.steps.find((x) => x.id === "dep-hit").url = "/_xk/form/items.edit/options/same_status_id?values%5Bstatus%5D%5B%5D=draft"; }), "list dependency values");
 
 // D102: live validation is scoped and validates only what the save would write.
 const VS = "fixtures/access/validate-scope";

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.12] - 2026-12-08
+
+Options dependency values (XIT-312, SEC-4 part 7). Minor, additive (case-input `source.filter`, `check:cases` rules, a grown required case).
+
+- **D150:** `source.filter` maps `dependsOn` fields to columns; `check:cases` narrows options to rows whose column equals each `values[<field>]=`, gives no options for empty, missing, invalid or unseen dependencies, reads a readonly dependency from the record when `key` is sent, and ignores other names. `access/options-scope` gains a status select, an internal code field and two pickers. Narrows the options **Case** row of `docs/security.md` §9 to engine-backed options.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): dependency values validated as the field's own value (an invalid one gives empty options, never `422`), readonly dependencies read from the record when a key is sent, unseen dependencies empty whatever was sent, other names ignored; the test adapter builds `same_status_id` (filter status) and `same_code_id` (filter internal_code).
+
 ## [0.8.0-alpha.11] - 2026-12-08
 
 Options search and record key (XIT-312, SEC-4 part 6). Minor, additive (case-input `source.excludeSelf`, `check:cases` rules, a grown required case).

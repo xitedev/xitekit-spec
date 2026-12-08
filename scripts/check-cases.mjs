@@ -2793,6 +2793,13 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
     if (f.source.label !== input.resource?.label && !f.see) {
       fail(where, `field ${f.name}: source.label ${f.source.label} is not resource.label, so the field declares the see ability that guards that column (D101)`);
     }
+    // D150: dependsOn and source.filter name the same fields; each is a plain field stored in its own column.
+    const filterNames = Object.keys(f.source.filter ?? {});
+    if (canonical([...(f.dependsOn ?? [])].sort()) !== canonical([...filterNames].sort())) fail(where, `field ${f.name}: dependsOn and source.filter name the same fields (D150)`);
+    for (const dep of filterNames) {
+      const d = fields.find((x) => x.name === dep);
+      if (!d || d.source || d.sensitive || d.inputType === "password" || !["text", "select"].includes(d.type) || d.required || d.visibleWhen || d.dependsOn) fail(where, `field ${f.name}: dependency ${dep} is a text or select field of the form, not sensitive and without rules of its own (D150)`);
+    }
   }
   const prefix = `${form.endpoint}/options/`;
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
@@ -2812,7 +2819,7 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
       fail(where, `step ${step.id}: the options URL has a malformed escape`);
       continue;
     }
-    // D149: the oracle reads search (D41 cleaning, matched on the label) and key (D94); no paging or values yet.
+    // D149, D150: the oracle reads search (D41 cleaning, matched on the label), key (D94) and single dependency values (D58); no paging.
     const query = step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "";
     const pairs = query === "" ? [] : query.split("&").map((pair) => {
       const at = pair.indexOf("=");
@@ -2820,8 +2827,12 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
       return at < 0 ? [decode(pair), ""] : [decode(pair.slice(0, at)), decode(pair.slice(at + 1))];
     });
     if (pairs.some(([n, v]) => n === null || v === null)) fail(where, `step ${step.id}: the options query has a malformed escape`);
-    const other = pairs.filter(([n]) => n !== "search" && n !== "key" && !/^key\[/.test(n));
-    if (other.length > 0) fail(where, `step ${step.id}: an options step in an access case sends only search and key (D101, D149), not ${other.map(([n]) => n).join(", ")}`);
+    if (pairs.some(([n]) => /^values\[\]/.test(n ?? ""))) fail(where, `step ${step.id}: values[] names no dependency (D150)`);
+    if (pairs.some(([n]) => /^values\[[^\]]*\]\[/.test(n ?? ""))) fail(where, `step ${step.id}: list dependency values (values[name][]) are not modelled (D150)`);
+    const sentValues = new Map(pairs.filter(([n]) => /^values\[[^\]]+\]$/.test(n ?? "")).map(([n, v]) => [n.slice(7, -1), v]));
+    if (sentValues.size !== pairs.filter(([n]) => /^values\[/.test(n ?? "")).length) fail(where, `step ${step.id}: an options step sends each dependency value once (D150)`);
+    const other = pairs.filter(([n]) => n !== "search" && n !== "key" && !/^key\[/.test(n) && !/^values\[[^\]]+\]$/.test(n));
+    if (other.length > 0) fail(where, `step ${step.id}: an options step in an access case sends only search, key and values[<field>] (D101, D149, D150), not ${other.map(([n]) => n).join(", ")}`);
     const keyPairs = pairs.filter(([n]) => n === "key" || /^key\[/.test(n));
     const searchRaw = pairs.find(([n]) => n === "search")?.[1];
     if (pairs.filter(([n]) => n === "search").length > 1) fail(where, `step ${step.id}: a repeated search is not modelled (D149)`);
@@ -2859,6 +2870,10 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
       const inScope = scopedRows(db, input, actor).sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0));
       const inKeys = new Set(inScope.map((r) => r[key]));
       const all = db.prepare(`SELECT * FROM "${input.resource.table}"`).all();
+      const columnNames = new Set(db.prepare(`SELECT name FROM pragma_table_info('${input.resource.table}')`).all().map((r) => r.name));
+      for (const [dep, column] of Object.entries(field?.source?.filter ?? {})) {
+        if (dep !== column || !columnNames.has(column)) fail(where, `field ${field.name}: dependency ${dep} filters its own column, which exists (D150)`);
+      }
       if (!visible) {
         if (record) optionsSeen(dir, actorName).add("404-field-key");
         if (answer.status !== 404 || !bare) fail(where, `step ${step.id}: options of ${name} must answer a bare 404 for ${actorName} (no such field for the actor, D101), not ${answer.status}`);
@@ -2893,7 +2908,58 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
         if (/[^a-z0-9 ]/i.test(term) || term.includes(" ")) fail(where, `step ${step.id}: a case search term is one ASCII word (D149)`);
       }
       const selfOut = record && field.source.excludeSelf;
-      const found = inScope.filter((row) => term === "" || contains(row));
+      // D58, D94 item 4, D150: each dependency narrows to rows whose column equals its value; an empty,
+      // invalid or unseen dependency gives no options; a readonly one reads the stored value with a key.
+      const filter = Object.entries(field.source.filter ?? {});
+      const filterValues = new Map();
+      const tag = (k) => { optionsSeen(dir, actorName).add(k); optionsSeen(dir, "").add(k); };
+      let blocked = false;
+      let anyForced = false;
+      for (const [dep, column] of filter) {
+        const d = fields.find((x) => x.name === dep);
+        const sees = !d.see || actor.abilities?.includes(d.see);
+        const writes = !d.update || actor.abilities?.includes(d.update);
+        let v = sentValues.get(dep);
+        let forced = true;
+        const matchesScope = (value) => inScope.some((row) => row[column] !== null && String(row[column]) === value);
+        if (!sees) {
+          // Positive control: the sent value would narrow to a row the actor reaches, so using it shows.
+          if (v !== undefined && matchesScope(v)) tag(record ? "dep-hidden-key" : "dep-hidden");
+          if (record && v === undefined && record[column] !== null) tag("dep-hidden-key-stored");
+          v = undefined;
+        } else if (!writes && record) {
+          if (v !== undefined && v !== "" && String(record[column]) !== v && matchesScope(v)) tag("dep-readonly-stored");
+          if (v === undefined || v === "") tag("dep-readonly-missing");
+          v = record[column] === null ? undefined : String(record[column]);
+        } else {
+          forced = false;
+        }
+        anyForced ||= forced;
+        if (v === undefined || v === "") {
+          if (!forced) optionsSeen(dir, actorName).add(sentValues.has(dep) ? "dep-blank" : "dep-missing");
+          blocked = true;
+        } else if (d.type === "select" && !(d.options ?? []).some((o) => String(o.value) === v)) {
+          if (!forced) optionsSeen(dir, actorName).add("dep-invalid");
+          blocked = true;
+        }
+        filterValues.set(column, v);
+      }
+      const depOk = (row) => !blocked && filter.every(([, column]) => row[column] !== null && String(row[column]) === filterValues.get(column));
+      if (filter.length > 0) {
+        // An ignored name counts only when applying it as one more filter would change the list.
+        const extra = [...sentValues.entries()].filter(([n]) => !filter.some(([dep]) => dep === n) && columnNames.has(n));
+        if (extra.some(([n, v]) => inScope.some((row) => depOk(row) && String(row[n]) !== v))) optionsSeen(dir, actorName).add("dep-ignored");
+      } else if (sentValues.size > 0) {
+        tag("values-no-filter");
+      }
+      const narrowed = inScope.filter((row) => (term === "" || contains(row)) && depOk(row));
+      if (filter.length > 0 && !blocked && !anyForced && narrowed.length > 0 && narrowed.length < inScope.length) {
+        optionsSeen(dir, actorName).add("dep-hit");
+        tag(`dep-hit:${field.name}`);
+        if (all.some((row) => !inKeys.has(row[key]) && depOk(row))) optionsSeen(dir, actorName).add("dep-scope");
+      }
+      if (filter.length > 0 && !blocked && !anyForced && narrowed.length === 0 && all.some((row) => !inKeys.has(row[key]) && depOk(row))) tag("dep-scope-only");
+      const found = inScope.filter((row) => (term === "" || contains(row)) && (filter.length === 0 || depOk(row)));
       const listed = found.filter((row) => !(selfOut && row[key] === record[key]));
       const seen = optionsSeen(dir, actorName);
       const outside = term !== "" && all.some((row) => !inKeys.has(row[key]) && contains(row));
@@ -2906,7 +2972,7 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
         if (term !== "" && /[\x00-\x08\x0e-\x1f\x7f-\x9f]/.test(searchRaw)) seen.add("search-cleaned");
       }
       if (record && term !== "") seen.add(outside ? "key-search-scope" : "key-search");
-      if (record && term === "" && !field.see) seen.add(selfOut ? "key-self" : "key-ok");
+      if (record && term === "" && !field.see && filter.length === 0) seen.add(selfOut ? "key-self" : "key-ok");
       const expected = { hasMore: false, items: listed.map((row) => ({ label: String(row[field.source.label]), value: row[key] })) };
       // The whole body is compared: no extra item keys (description, icon), no cursor but null.
       const body = answer.body ?? {};
@@ -2927,6 +2993,12 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
     const need = saves
       ? ["search-hit", "search-miss", "search-blank", "search-cleaned", "search-hidden", "key-ok", "key-self", "key-search", "404-key-unknown", "404-key-malformed", "404-field-key", ...(bypass ? [] : ["404-key-scope", "404-key-padded", "search-scope", "key-search-scope"])]
       : ["403", "403-key", "404-key-before-403", ...(bypass ? [] : ["404-key-unknown", "404-key-scope", "404-key-malformed"])];
+    if (saves && fields.some((f) => f.source?.filter)) need.push("dep-hit", "dep-missing", "dep-blank", "dep-invalid", "dep-ignored");
+    if (saves && !bypass && fields.some((f) => f.source?.filter)) need.push("dep-scope");
+    const caseWide = [["dep-hidden", "a dependency the actor may not see sent with a value that matches a row it reaches"], ["dep-hidden-key", "such a value sent with a key"], ["dep-hidden-key-stored", "a key whose record holds an unseen dependency, none sent"], ["dep-readonly-stored", "a readonly dependency with a key and another sent value that matches a row"], ["dep-readonly-missing", "a readonly dependency with a key and no or a blank sent value"], ["dep-scope-only", "a dependency value that matches only rows outside the scope"], ["values-no-filter", "dependency values sent to a field without dependencies"], ...fields.filter((f) => f.source?.filter).map((f) => [`dep-hit:${f.name}`, `a narrowed hit of ${f.name}`])];
+    for (const [k, why] of caseWide) {
+      if (actorName === manifest.actors.at(-1) && fields.some((f) => f.source?.filter) && !optionsSeen(dir, "").has(k)) fail(where, `the options case has no step with ${why} for any actor (D150)`);
+    }
     if (!saves && !bypass) optionsSeen(dir, "").add("refused-scoped");
     if (actorName === manifest.actors.at(-1) && !optionsSeen(dir, "").has("refused-scoped")) fail(where, "the options case has an actor without the form's save ability and without the scope bypass (D149)");
     const missing = need.filter((k) => !seen.has(k));

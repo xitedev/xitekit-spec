@@ -29,7 +29,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D55 | Stat value types | `schema/dashboard.schema.json`, `schema/detail.schema.json` | – | 1 |
 | D56 | Lazy stats | `schema/case-input.schema.json`, `schema/dashboard.schema.json`, `schema/detail.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/detail-activity` | – |
 | D57 | Integer keys are safe integers | `schema/common.schema.json` | – | – |
-| D58 | Dependency values in an options request | `schema/common.schema.json`, `schema/field.schema.json`, `schema/filter.schema.json`, `schema/form.schema.json`, `schema/options.schema.json` | – | – |
+| D58 | Dependency values in an options request | `schema/case-input.schema.json`, `schema/common.schema.json`, `schema/field.schema.json`, `schema/filter.schema.json`, `schema/form.schema.json`, `schema/options.schema.json` | – | – |
 | D59 | Modal commands: load, save, refresh | `schema/common.schema.json`, `schema/dashboard.schema.json`, `schema/form.schema.json` | `fixtures/access/fill-ignores-masked` | – |
 | D60 | `tags` and `text_list` values | `schema/field.schema.json` | – | – |
 | D61 | `nullable` on every filter type | `schema/filter.schema.json` | – | – |
@@ -121,3 +121,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D147 | Owner re-check on every call of an owner-scoped form (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/owner-form-calls` | 8 |
 | D148 | Real palette cursors as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/palette-scope` | – |
 | D149 | Options search and record key as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/options-scope` | – |
+| D150 | Options dependency values as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/options-scope` | – |
