@@ -90,7 +90,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D116 | "Behaviour to adopt" after 1.0 (XIT-243) | `schema/case.schema.json` | – | 6 |
 | D117 | Updates of CLDR, ICU, libphonenumber and ISO 4217 data (XIT-244) | – | – | 2 |
 | D118 | Release path (XIT-245) | – | – | – |
-| D119 | List and progress widgets (XIT-219) | `schema/dashboard.schema.json`, `schema/detail.schema.json` | – | 4 |
+| D119 | List and progress widgets (XIT-219) | `schema/case-input.schema.json`, `schema/dashboard.schema.json`, `schema/detail.schema.json` | – | 4 |
 | D120 | Relation loading and `include=` (XIT-220) | `schema/case-input.schema.json`, `schema/table-data.schema.json`, `schema/table.schema.json` | `fixtures/access/include-scope` | 2 |
 | D121 | Field groups and nested-field rules (XIT-254) | `schema/case-input.schema.json`, `schema/command.schema.json`, `schema/field.schema.json` | – | 4 |
 | D122 | Repeater (XIT-254) | `schema/case-input.schema.json`, `schema/command.schema.json`, `schema/field.schema.json` | – | 2 |
@@ -132,3 +132,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D158 | Recorded mail and the sign-up link in the access cases (XIT-313, SEC-5) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/sign-up-link` | 36 |
 | D159 | Fresh per-request headers in the notifications twin comparison | `schema/case-request.schema.json` | – | – |
 | D160 | A created secret as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/created-secret` | 23 |
+| D161 | Cursor and idle-session lifetimes in the access cases (XIT-313, SEC-5) | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/common.schema.json` | `fixtures/access/detail-activity`, `fixtures/access/idle-session`, `fixtures/access/palette-scope` | 39 |

@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.22. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.23. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1015,6 +1015,10 @@ export type LocalHref8 = string;
  */
 export type Name10 = string;
 /**
+ * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
+ */
+export type LocalHref9 = string;
+/**
  * This interface was referenced by `CaseProtocol`'s JSON-Schema
  * via the `definition` "step".
  */
@@ -1026,7 +1030,7 @@ export type CaseProtocolStep = {
    */
   id: string;
   /**
-   * Expected HTTP status. A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 empty, 400, 403 and 404 empty or exactly `{message}`, 429 exactly `{message}` (`docs/fixtures.md`).
+   * Expected HTTP status. A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 empty, 400, 401, 403 and 404 empty or exactly `{message}`, 429 exactly `{message}` (`docs/fixtures.md`).
    */
   status?: 200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 429;
   /**
@@ -1039,7 +1043,7 @@ export type CaseProtocolStep = {
     200 | 204 | 400 | 403 | 404 | 405,
     ...(200 | 204 | 400 | 403 | 404 | 405)[],
   ];
-  location?: LocalHref9;
+  location?: LocalHref10;
   /**
    * D143: the `Location` of a `302` is a temporary storage URL. The runner parses it as an absolute URL without userinfo or fragment: its origin is `origin`, its path is exactly `path`, it carries `expiresParam` exactly once as Unix seconds after the step's case time and at most `maxSeconds` after it, and `dispositionParam` exactly once equal to `disposition` when that is given and not at all otherwise. No value of the request's own query occurs in it (the grant is never forwarded). The runner does not follow it. Not with `location`.
    */
@@ -1099,7 +1103,7 @@ export type CaseProtocolStep = {
    */
   schema?: string;
   /**
-   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 400, 403 and 404; exactly that shape for 429.
+   * Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 400, 401, 403 and 404; exactly that shape for 429.
    */
   body?: {
     [k: string]: unknown | undefined;
@@ -1141,7 +1145,7 @@ export type CaseProtocolStep = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref9 = string;
+export type LocalHref10 = string;
 /**
  * Column, field, filter or attribute name.
  */
@@ -1178,7 +1182,7 @@ export type CaseRequestStep = {
     [k: string]: unknown | undefined;
   };
   /**
-   * Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step). Outside `subject: "auth"` only in cases with `media.signed` (D134).
+   * Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step). Outside `subject: "auth"` only in cases with `media.signed` (D134), `detail.cursorMinutes`, `palette.cursorMinutes` or `idleSession` (D161).
    */
   at?: number;
   as?: Name12;
@@ -2000,7 +2004,7 @@ export type StatWidget = {} & {
     url?: WidgetUrl1;
     delta?: StatDelta;
     icon?: Icon;
-    href?: LocalHref10;
+    href?: LocalHref11;
     span?: GridSize1;
     /**
      * D110: live update of a lazy stat, as a lazy chart (D78 item 7): re-`GET {url}` every `refreshMs` milliseconds (15000 to 3600000) while the page is visible, keeping the shown value meanwhile; failures keep it marked stale with `ui.dashboard.stale`. Only with `url`. Table widgets have no timer. See docs/dashboard.md, "Lazy stats".
@@ -2094,7 +2098,7 @@ export type Tone = "success" | "danger" | "warning" | "neutral" | "info";
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref10 = string;
+export type LocalHref11 = string;
 /**
  * Width on a 12-column grid.
  */
@@ -2663,7 +2667,7 @@ export type ListItem = {
   value?: AnyStatValue1;
   valueType?: StatValueType;
   icon?: Icon;
-  href?: LocalHref11;
+  href?: LocalHref12;
 };
 /**
  * Every encoding a stat value may have; `#/$defs/statValueRules` narrows it by `valueType`. `null` only with `valueType` (no value yet).
@@ -2675,7 +2679,7 @@ export type AnyStatValue1 = StatValue | StatText | Date1 | Instant1 | Badge | St
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref11 = string;
+export type LocalHref12 = string;
 /**
  * D119: the rows of a list widget in display order, at most 50. `[]` shows the empty state (`ui.dashboard.list_empty`).
  *
@@ -3096,7 +3100,7 @@ export type DetailBlock =
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref12 = string;
+export type LocalHref13 = string;
 /**
  * Same-origin absolute path under `/_xk/` for a lazily loaded widget (or a detail activity page, D99), without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget), `#/$defs/statWidgetResponse` (lazy stat, D56), `#/$defs/chartWidgetResponse` (lazy chart, D78), `#/$defs/listWidgetResponse` or `#/$defs/progressWidgetResponse` (D119), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
  */
@@ -3118,7 +3122,7 @@ export type Layout = {
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref13 = string;
+export type LocalHref14 = string;
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
  * via the `definition` "slot".
@@ -3162,7 +3166,7 @@ export type Key2 = SafeInteger | string;
 export type XitekitPage = InertiaPageEnvelope & {
   component: "Xitekit";
   props: XitekitPageProps | XitekitPartialProps;
-  url: LocalHref14;
+  url: LocalHref15;
 };
 /**
  * This interface was referenced by `undefined`'s JSON-Schema
@@ -3455,7 +3459,7 @@ export type PaletteCursor = string;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
-export type LocalHref14 = string;
+export type LocalHref15 = string;
 /**
  * D127 (XIT-266): props of an HTTP error page, the Inertia component `XitekitError` (not `Xitekit`; see `#/$defs/errorPage`). `status` is the HTTP status of the answer (400 to 599). `message` is server-localized plain text for the visitor; on a `5xx` it is a generic text, never exception, query or trace text; `419` means the session or CSRF token expired (the renderer hands it to the app's session-expiry handling). `retryAfter` (whole seconds, 1 to 86400) only on `429` and `503`, present whenever the answer carries `Retry-After` (an HTTP-date converted to seconds, rounded up, at least 1, as D26). `reference` is an opaque support id the visitor can quote (a request or incident id), never exception or trace text. `xk` carries the shared props when the middleware shares them; `errors` is the Inertia error bag the adapter adds.
  *
@@ -4229,6 +4233,7 @@ export interface CaseInput {
   notifications?: CaseNotifications;
   palette?: CasePalette;
   engine?: CaseEngineIndex;
+  idleSession?: CaseIdleSession;
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -5859,6 +5864,10 @@ export interface CaseDetail {
           };
         },
       ];
+  /**
+   * D161: the lifetime of activity cursors in minutes, as the test adapter configures it on the server. A cursor answers its next page only before `cursorMinutes` have passed since the answer that issued it (step times, `clock` plus `at`); at or after that it is expired and answers `{items: [], cursor: null}`, like a forged one. `check:cases` refuses a step within 60 seconds of an expiry (the server's clock reading is not pinned that closely). Only with `activity`. Required in `access/detail-activity`, which presents a cursor right after issue, again at least half its lifetime after issue (both still answer, so a single-use cursor cannot pass) and then after its expiry, and does so with a cursor issued after a lifetime has passed since the sign-in (the age runs from the issue, not the sign-in).
+   */
+  cursorMinutes?: number;
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -13434,6 +13443,10 @@ export interface CasePalette {
           url: string;
         },
       ];
+  /**
+   * D161: the lifetime of palette cursors in minutes, as the test adapter configures it on the server. A cursor answers its next page only before `cursorMinutes` have passed since the answer that issued it (step times, `clock` plus `at`); at or after that it is expired and answers `{modules: []}`, like a forged one. `check:cases` refuses a step within 60 seconds of an expiry (the server's clock reading is not pinned that closely). Required in `access/palette-scope`, which presents a cursor right after issue, again at least half its lifetime after issue (both still answer, so a single-use cursor cannot pass) and then after its expiry, and does so with a cursor issued after a lifetime has passed since the sign-in (the age runs from the issue, not the sign-in).
+   */
+  cursorMinutes?: number;
 }
 /**
  * D140: the search engine index of a table whose `search.driver` is `engine` (D124). The test adapter builds the index from `seed.sql` through the backend's own indexer, then writes for each `stale` row the document that indexer would produce for it, without touching the database, replacing the document with the same key or adding one. A stale row models an index that has not caught up: a key missing from the seed is a deleted row, other values a row that has changed since (other scope values: a row that moved between scopes). The backend must answer from SQL after a scoped engine query (D124 items 2 and 3).
@@ -14119,6 +14132,19 @@ export interface CaseEngineIndex {
           [k: string]: string | number | null | undefined;
         },
       ];
+}
+/**
+ * D161: the idle lifetime of a login session as the test adapter configures it on the server. A session ends once `minutes` have passed since its last request that extends it: its sign-in (the adapter's at the case `clock`, or a `restart`) and every request but a `GET` of the `url` of a lazy widget declared with `refreshMs` (stat, chart, list or progress; D78, D110, D119), which never extends it; the case pins stats and charts. The server enforces the end itself, not only through the cookie's expiry: the runner keeps and sends the session cookie whatever its `Expires` or `Max-Age` says and ignores a line that clears it. Once ended, a page visit redirects (`302` or `303`) to `login`, and a plain-JSON call under `/_xk/` answers `401` (no body or exactly `{message}`); the session stays ended until a `restart`. `check:cases` refuses a step within 60 seconds of an end. Only in `access/idle-session` (`subject: "dashboard"`), whose steps are page visits of the dashboard and loads of its lazy widgets. In a case without it the adapter keeps every login session alive across the case's gaps.
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "idleSession".
+ */
+export interface CaseIdleSession {
+  /**
+   * Idle lifetime in minutes.
+   */
+  minutes: number;
+  login: LocalHref9;
 }
 /**
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -14828,7 +14854,7 @@ export interface Badge {
   color?: Color;
 }
 /**
- * Body of a 400, 403, 404 or 409 response when the server sends one (a 400 for a reorder body that is not a reorder request, D52; a 409 of an action call to a plain-JSON client, D40), and of every 429 (any rate-limited plain-JSON call under `/_xk/`, submits included, with `Retry-After` in whole seconds, at least 1; docs/decisions.md D26, D50): a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.
+ * Body of a 400, 401 (D161), 403, 404 or 409 response when the server sends one (a 400 for a reorder body that is not a reorder request, D52; a 409 of an action call to a plain-JSON client, D40), and of every 429 (any rate-limited plain-JSON call under `/_xk/`, submits included, with `Retry-After` in whole seconds, at least 1; docs/decisions.md D26, D50): a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.
  *
  * This interface was referenced by `Common`'s JSON-Schema
  * via the `definition` "errorBody".
@@ -15480,7 +15506,7 @@ export interface DetailActivityBlock {
    * @maxItems 100
    */
   items: [DetailActivityEntry, ...DetailActivityEntry[]];
-  href?: LocalHref12;
+  href?: LocalHref13;
   url?: WidgetUrl4;
   /**
    * D99: opaque position after the last embedded entry, bound by the server to the actor, the login session, the record and this block; present only when older entries exist; together with `url`.
@@ -15614,7 +15640,7 @@ export interface I18NDictionary {
 export interface LayoutBrand {
   title: PlainText;
   logo?: Href;
-  href?: LocalHref13;
+  href?: LocalHref14;
   /**
    * D89: the application's version (`0.2.0`, `2026.12.1`, `0.2.0+81a1f5a`), plain text shown small and muted next to the brand in the `app` layout. Servers send it only on `app` pages to a signed-in actor (never in `guest` or `auth` layouts, where it would help fingerprint the deployment); a renderer ignores it elsewhere.
    */

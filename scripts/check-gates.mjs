@@ -555,7 +555,8 @@ const psGate = (name, actor, id, change, expect) =>
   mustFail(`palette-scope: ${name}`, "cases", [`${PS}/expected.${actor}.protocol.json`], () => editJson(`${PS}/expected.${actor}.protocol.json`, (p) => { const st = psStep(p, id); if (typeof change === "function") change(st); else Object.assign(st, change); }), expect);
 const psDrop = (...ids) => () => {
   for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) {
-    editJson(`${PS}/${file}`, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); });
+    // The D161 lifetime steps repeat bolt pages, so they go with every drop.
+    editJson(`${PS}/${file}`, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id) && !["bolt-late", "bolt-expired", "bolt-again", "bolt-again-next", "bolt-again-late", "bolt-again-expired"].includes(x.id)); });
   }
 };
 const PS_ITEM = (k, title, status) => ({ action: { url: `/items/${k}` }, id: String(k), subtitle: status, title });
@@ -4259,6 +4260,113 @@ for (const [ids, tag] of [
 ]) {
   mustFail(`D158: the sign-up link case without ${tag}`, "cases", SUB, suDrop(ids), `"${tag}"`);
 }
+
+// D161: cursor and idle-session lifetimes.
+const LDA = "fixtures/access/detail-activity/";
+const LDA_ACTORS = ["admin", "manager", "outsider", "readonly"];
+const LDA_ALL = [`${LDA}request.json`, `${LDA}input.json`, ...LDA_ACTORS.map((a) => `${LDA}expected.${a}.protocol.json`)];
+const ltStep = (doc, id) => doc.steps.find((s) => s.id === id);
+const ldaDrop = (ids) => () => {
+  for (const file of ["request.json", ...LDA_ACTORS.map((a) => `expected.${a}.protocol.json`)]) editJson(`${LDA}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => !ids.includes(s.id));
+  });
+};
+const ldaCopy = (id, from) => () => editJson(`${LDA}expected.admin.protocol.json`, (protocol) => Object.assign(ltStep(protocol, id), { ...ltStep(protocol, from), id }));
+mustFail("D161: an expired activity cursor continues the list", "cases", LDA_ALL, ldaCopy("expired-more", "late-more"), "step expired-more: the activity page answers 200 activityPage");
+mustFail("D161: an activity cursor ends the list before its expiry", "cases", LDA_ALL, ldaCopy("late-more", "expired-more"), "step late-more: the activity page answers 200 activityPage");
+mustFail("D161: detail-activity without an expired cursor", "cases", LDA_ALL, ldaDrop(["expired-more", "second-expired"]), "\"expired\"");
+mustFail("D161: detail-activity without a late cursor", "cases", LDA_ALL, ldaDrop(["late-more", "expired-more", "second-late", "second-expired"]), "\"late\"");
+mustFail("D161: detail-activity without cursorMinutes", "cases", LDA_ALL, () => editJson(`${LDA}input.json`, (input) => {
+  delete input.detail.cursorMinutes;
+}), "declares detail.cursorMinutes (D161)");
+mustFail("D161: an activity cursor presented near its expiry", "cases", LDA_ALL, () => editJson(`${LDA}request.json`, (request) => {
+  ltStep(request, "late-more").at = 1790;
+}), "within 60 s of its 1800 s lifetime");
+mustFail("D161: an expired activity cursor after a new login session", "cases", LDA_ALL, () => editJson(`${LDA}request.json`, (request) => {
+  ltStep(request, "expired-more").restart = true;
+}), "so its age is the only cause (D161)");
+mustFail("D161: cursorMinutes without an activity block", "cases", ["fixtures/access/detail-widget-reorder/input.json"], () => editJson("fixtures/access/detail-widget-reorder/input.json", (input) => {
+  input.detail.cursorMinutes = 30;
+}), "detail.cursorMinutes come with detail.activity");
+mustFail("D161: at in a case without a lifetime", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
+  request.steps[1].at = 60;
+}), "at also to signed media (D134) and to cases with a cursor or idle lifetime (D161)");
+
+const LPS = "fixtures/access/palette-scope/";
+const LPS_ACTORS = ["admin", "manager", "readonly"];
+const LPS_ALL = [`${LPS}request.json`, `${LPS}input.json`, ...LPS_ACTORS.map((a) => `${LPS}expected.${a}.protocol.json`)];
+const lpsDrop = (ids) => () => {
+  for (const file of ["request.json", ...LPS_ACTORS.map((a) => `expected.${a}.protocol.json`)]) editJson(`${LPS}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => !ids.includes(s.id));
+  });
+};
+const lpsCopy = (id, from) => () => editJson(`${LPS}expected.manager.protocol.json`, (protocol) => Object.assign(ltStep(protocol, id), { ...ltStep(protocol, from), id }));
+mustFail("D161: an expired palette cursor answers its next page", "cases", LPS_ALL, lpsCopy("bolt-expired", "bolt-late"), "step bolt-expired: GET");
+mustFail("D161: a palette cursor refused before its expiry", "cases", LPS_ALL, lpsCopy("bolt-late", "bolt-expired"), "step bolt-late: GET");
+mustFail("D161: palette-scope without an expired cursor", "cases", LPS_ALL, lpsDrop(["bolt-expired", "bolt-again-expired"]), "no cursor-expired step");
+mustFail("D161: palette-scope without a late cursor", "cases", LPS_ALL, lpsDrop(["bolt-late", "bolt-expired", "bolt-again-late", "bolt-again-expired"]), "no cursor-late step");
+mustFail("D161: palette-scope without cursorMinutes", "cases", LPS_ALL, () => editJson(`${LPS}input.json`, (input) => {
+  delete input.palette.cursorMinutes;
+}), "declares palette.cursorMinutes (D161)");
+mustFail("D161: a tampered expired palette cursor", "cases", LPS_ALL, () => editJson(`${LPS}request.json`, (request) => {
+  ltStep(request, "bolt-expired").url += "x";
+}), "so its age is the only cause (D161)");
+mustFail("D161: a palette cursor presented near its expiry", "cases", LPS_ALL, () => editJson(`${LPS}request.json`, (request) => {
+  ltStep(request, "bolt-expired").at = 1830;
+}), "within 60 s of its 1800 s lifetime");
+
+mustFail("D161: detail-activity without a cursor issued after the sign-in", "cases", LDA_ALL, ldaDrop(["second-page", "second-more", "second-late", "second-expired"]), "\"late-issued\"");
+mustFail("D161: an expired activity cursor never used before", "cases", LDA_ALL, ldaDrop(["second-late"]), "a single-use cursor cannot pass for an expiring one");
+mustFail("D161: palette-scope without a cursor issued after the sign-in", "cases", LPS_ALL, lpsDrop(["bolt-again", "bolt-again-next", "bolt-again-late", "bolt-again-expired"]), "no cursor-late-issued step");
+mustFail("D161: a single-use activity cursor passes for an expiring one", "cases", LDA_ALL, ldaDrop(["fresh-more"]), "a single-use cursor cannot pass for an expiring one");
+mustFail("D161: a single-use palette cursor passes for an expiring one", "cases", LPS_ALL, lpsDrop(["bolt-again-next"]), "a single-use cursor cannot pass for an expiring one");
+mustFail("D161: an expired palette cursor never used before", "cases", LPS_ALL, lpsDrop(["bolt-again-late"]), "a single-use cursor cannot pass for an expiring one");
+mustFail("D161: idleSession on a non-dashboard case", "cases", ["fixtures/access/scoping/input.json"], () => editJson("fixtures/access/scoping/input.json", (input) => {
+  input.idleSession = { login: "/login", minutes: 30 };
+}), "input.json idleSession belongs to the dashboard case access/idle-session");
+
+const LIS = "fixtures/access/idle-session/";
+const LIS_ALL = ["request.json", "input.json", "expected.admin.protocol.json", "expected.manager.protocol.json"].map((f) => `${LIS}${f}`);
+const lisDrop = (ids) => () => {
+  for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json"]) editJson(`${LIS}${file}`, (doc) => {
+    doc.steps = doc.steps.filter((s) => !ids.includes(s.id));
+  });
+};
+const lisAnswer = (id, edit) => () => editJson(`${LIS}expected.admin.protocol.json`, (protocol) => edit(ltStep(protocol, id), protocol));
+const lisCopy = (id, from) => lisAnswer(id, (s, protocol) => {
+  for (const k of Object.keys(s)) delete s[k];
+  Object.assign(s, { ...ltStep(protocol, from), id });
+});
+mustFail("D161: a widget load after the idle end answers figures", "cases", LIS_ALL, lisCopy("stat-ended", "stat"), "step stat-ended: a widget load of an ended session answers 401");
+mustFail("D161: lazy loads keep the session alive", "cases", LIS_ALL, lisCopy("chart-ended-late", "chart"), "step chart-ended-late: a widget load of an ended session answers 401");
+mustFail("D161: a visit after the idle end answers the page", "cases", LIS_ALL, lisCopy("page-ended", "page"), "step page-ended: a page visit of an ended session redirects to /login");
+mustFail("D161: an ended session redirected elsewhere", "cases", LIS_ALL, lisAnswer("page-ended", (s) => {
+  s.location = "/dashboard";
+}), "step page-ended: a page visit of an ended session redirects to /login");
+mustFail("D161: a 401 with a figure body", "cases", LIS_ALL, lisAnswer("stat-ended", (s) => {
+  s.body = { value: 4 };
+}), "step stat-ended: a widget load of an ended session answers 401 with no body");
+mustFail("D161: a dashboard visit that does not extend the session", "cases", LIS_ALL, lisCopy("stat-after-visit", "stat-ended"), "step stat-after-visit: widget open-items answers 200");
+mustFail("D161: idle-session without a stat load before an end", "cases", LIS_ALL, lisDrop(["stat", "stat-refresh", "stat-after-visit"]), "\"no-extend:open-items\"");
+mustFail("D161: idle-session without a chart load before an end", "cases", LIS_ALL, lisDrop(["chart", "chart-refresh", "chart-after-visit"]), "\"no-extend:items-by-status\"");
+mustFail("D161: idle-session without an ended visit", "cases", LIS_ALL, lisDrop(["page-ended"]), "\"ended-page\"");
+mustFail("D161: idle-session without an ended widget load", "cases", LIS_ALL, lisDrop(["stat-ended", "chart-ended", "chart-ended-late"]), "\"ended-json\"");
+mustFail("D161: idle-session without a step kept by a visit", "cases", LIS_ALL, lisDrop(["stat-after-visit", "chart-after-visit", "chart-ended-late"]), "\"page-extends\"");
+mustFail("D161: idle-session without idleSession", "cases", LIS_ALL, () => editJson(`${LIS}input.json`, (input) => {
+  delete input.idleSession;
+}), "declares idleSession and dashboard (D161)");
+mustFail("D161: an idle step near the end", "cases", LIS_ALL, () => editJson(`${LIS}request.json`, (request) => {
+  ltStep(request, "stat-refresh").at = 1770;
+}), "within 60 s of its 1800 s idle lifetime");
+mustFail("D161: an idle case step as another actor", "cases", LIS_ALL, () => editJson(`${LIS}request.json`, (request) => {
+  ltStep(request, "stat").as = "manager";
+}), "sends only the running actor's own requests");
+mustFail("D161: idleSession outside access/idle-session", "cases", ["fixtures/access/dashboard-widgets/input.json"], () => editJson("fixtures/access/dashboard-widgets/input.json", (input) => {
+  input.idleSession = { login: "/login", minutes: 30 };
+}), "belongs to the required case access/idle-session");
+mustFail("D161: a 401 with a body file", "cases", LIS_ALL, lisAnswer("chart-ended", (s) => {
+  s.bodyFile = "expected.admin.schema.json";
+}), "step chart-ended: a widget load of an ended session answers 401");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

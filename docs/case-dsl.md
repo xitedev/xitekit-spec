@@ -40,7 +40,8 @@ Before running, the runner validates every case file against its schema (closed 
 
 - **Seed.** Load `seed.sql` into a fresh database per case and actor, and map `input.json` onto the backend's declarations:
   - resource, scope, table, form, dashboard, detail, auth, notifications, palette, media, realtime;
-  - throttles and the remember-device lifetime.
+  - throttles and the remember-device lifetime;
+  - activity and palette cursor lifetimes (`cursorMinutes`) and the idle session lifetime (`idleSession`, D161); without `idleSession`, keep every login session alive across the case's gaps.
 
   A backend that cannot express a declaration fails the case.
 - **Actors.** Provision each actor from `actor.json`:
@@ -53,7 +54,7 @@ Before running, the runner validates every case file against its schema (closed 
 - **Clock.** Freeze the server clock at `clock`. A step with `at` moves it to `clock + at` seconds. Nothing else moves it.
 - **Transport.** Present every request as HTTPS, and report `Set-Cookie` as the list of lines the application sent, never joined (D135). An `OPTIONS` step gets the application's real answer, not a framework default.
 - **Fakes.** Fake outgoing mail and SMS: record what is sent instead of sending it, and compare it with `effects.sms` where a case lists it (D111). Record each mail's address, purpose and link; where a case lists `effects.mail` (D158), after every step compare the mails of that step with the entries naming it, in order, store each mail's link under its `capture` as a `localHref` (path and query), usable from the next step, and fail a link that is not on the application's own origin (also under a forged `X-Forwarded-Host`). At the end of the case, fail any answer body or `Location` that carries a captured mail link (except the answer to the step whose `url` is that link) or a token captured from a link page (except that page's own answer). In phone cases, never generate an all-zero code, and lift the per-session and per-client caps while keeping the per-number limits (D111).
-- **Limits.** In an `auth` case with `sameAs` steps, lift the D26 submit limits for the case, as D106 defines; a run that cannot lift them fails. A notifications case lifts nothing (D156).
+- **Limits.** In an `auth` case with `sameAs` steps, and in one with `effects.mail` (D158, whose steps fail one password more often than a login limit allows: there only the login and reset submit limits; per-address mail and resend limits stay, D106, D111), lift the D26 submit limits for the case, as D106 defines; a run that cannot lift them fails. A notifications case lifts nothing (D156).
 - **Synthetic files.** Store media rows as the synthetic file of their `kind` (D126, D130).
 - **Signing.** Sign media URLs with the server's own signer, and verify them with the server's own verifier (D134). With `media.signed.redirect`, back the media table with a fake storage on `origin` whose temporary URL for a media row is `<origin>/<media table>/<id>/<name>` with the expiry in `expiresParam` as Unix seconds and the disposition override in `dispositionParam`, and issue them through the production code path (the media library's temporary URL, D143).
 
@@ -72,10 +73,12 @@ The request rules are in `schema/case-request.schema.json` and `docs/fixtures.md
 - **Placeholders.** Substitute `{{name}}` in one pass from earlier `capture` values of the same actor (its `as` steps included), else from `vars`, but never the fallback of a name an `as` step captured (fail the step instead, D151); a value inside a URL is inserted with `encodeURIComponent`, a URL that is exactly one placeholder is inserted raw and must be a `localHref` outside `/_xk/`, and a body string that is exactly one placeholder keeps the captured JSON type.
 - **Bodies.** Send `body` as JSON. Build `multipart` bodies with the synthetic files of `kind`, in order, sending the declared `filename` and `mime` as written.
 - **`restart`.** End the browser session:
+  - a `restart` step with `at` moves the clock first, then signs in again;
   - outside `auth`, drop every cookie, leave the old server session alive and sign the same actor in again through the test adapter; captured values survive it (D126);
   - in `auth` cases, drop only cookies without `Expires` or `Max-Age` and keep persistent ones (D91).
 - **`jarFrom`.** Send the step with the cookies the jar held just before the named sign-in step, discard the answer's `Set-Cookie`, and fail the step if that snapshot holds no cookie (D135).
 - **`tamper`, `queryFrom`, `anonymous`.** Follow the schema descriptions exactly (D134). A `tamper` step sends one request per alteration, and every one gets the expected answer. `anonymous` sends no cookie for that step only.
+- **Idle sessions.** In a case with `idleSession`, keep and send the session cookie whatever its `Expires` or `Max-Age` says, until a `restart` or the server sets a new session cookie (a line that clears it is ignored), so only the server's own check ends an idle session (D161).
 - **Remember-device.** In a case with `auth.rememberDevice`, keep the last issued device cookie until the case ends, ignoring its expiry and every line that clears it (D138).
 - **`as`.** Send the step as the named other actor, in a separate login session of its own: a real server sign-in through the test adapter before its first `as` step, its own cookie jar and CSRF token, never restarted (a `restart` of the running actor does not touch it), set up afresh with the database for each running actor, at the current case time. Default headers as for any step, or exactly its `headers` plus that session's cookies and CSRF token. Its captures feed the running actor's placeholders; the running actor's leak scan skips its answer; `effects` include its writes (D151).
 - **`becomes`.** Before the step, give the running actor the roles, abilities and attributes of the named profile of `actor.json` through the test adapter, by the application's own path for such a change (the call an administrator's change makes), writing the user store only: never touch sessions, signed-URL or handle stores or figure caches. Keep the running actor's id, login session, cookies and CSRF token. The change lasts for the rest of the run, until a later `becomes`, and is set up afresh for each running actor. Only in `access/dashboard-widgets`, `access/signed-media`, `access/signed-media-redirect`, `access/child-handle` and `access/search-engine-scope`. A runner's own tests show the login session, cookies, CSRF token and actor id are unchanged across `becomes` (D153).
@@ -86,7 +89,7 @@ The request rules are in `schema/case-request.schema.json` and `docs/fixtures.md
 The comparison rules are in `schema/case-protocol.schema.json` and `docs/fixtures.md`. In short:
 
 - **Status and location.** Compare `status`, or `statusIn` for `OPTIONS` steps, and `location`. In an `auth` case a `GET` step that expects 302 accepts 302 or 303, and a step with `schema: "auth.schema.json#/$defs/response"` compares only `/redirect` (D91), except on enumeration pairs (D106) and on the sign-up and reset-request steps of a case with `effects.mail` (D158), which compare the whole body.
-- **Bodiless steps.** A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 are empty; 400, 403 and 404 are empty or exactly `{message}`; a 429 is exactly `{message}`.
+- **Bodiless steps.** A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 are empty; 400, 401, 403 and 404 are empty or exactly `{message}` (401 since D161); a 429 is exactly `{message}`.
 - **Headers.**
   - Compare `headers` case-insensitively by name and exactly by value; `null` means the header is absent.
   - `headersLike` holds a regular expression matched case-insensitively against the whole value, repeated headers joined with `, `; a missing header fails.

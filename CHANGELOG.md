@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0-alpha.23] - 2026-12-08
+
+Cursor and idle-session lifetimes (XIT-313, SEC-5 part 5). Minor, additive (case-input `detail.cursorMinutes`, `palette.cursorMinutes`, `idleSession`; `at` in those cases; a `401` body rule; `check:cases` rules; a new required case and two grown ones).
+
+- **D161:** activity and palette cursors expire after the configured lifetime (at most 24 hours) and are then answered like forged ones; `access/detail-activity` and `access/palette-scope` declare 30 minutes and present a cursor 29 and 31 minutes after issue. A login session ends after its idle lifetime on the server; loads of refreshing lazy stats and charts never extend it; an ended session's visit redirects to the sign-in page and its JSON call answers `401`. New required case `access/idle-session`. A bodiless `401` step accepts exactly `{message}`. Closes the cursor and idle row of `docs/security.md` §9 (list and progress widgets stay a Case row; the cursor ceiling and other handle lifetimes are Accepted).
+- `docs/security.md` §9 under the 1.0 scope freeze (owner, 2026-12-08): the cursor and idle row is replaced by two narrower **1.1** rows (list and progress widgets; altered issue times, ended full-page visits and other background requests) and an Accepted row (the 24-hour ceiling, other handle lifetimes); the remember-device binding and revocation rows and the uniqueness-scope row name a compensating xitekit-rs package test.
+- `docs/case-dsl.md` Limits: a case with `effects.mail` lifts the D26 login and reset submit limits (per-address mail limits stay), as `sameAs` cases do (`access/sign-up-link` fails one password six times within a minute).
+
+### Behaviour to adopt
+
+- Runners (xitekit-rs): accept a `401` body of exactly `{message}`, run `at` and `restart` in these cases.
+- Backends (xitekit-rs): put the issue time under the cursor MAC, refuse expired activity and palette cursors like forged ones, end idle sessions on the server, never extend them on `GET`s of refreshing widget URLs, redirect an ended session's visit to the sign-in page and answer `401` to its JSON calls; the test adapter configures `cursorMinutes` and `idleSession`; pass `access/idle-session`, `access/detail-activity` and `access/palette-scope`.
+
 ## [0.8.0-alpha.22] - 2026-12-08
 
 A created secret (XIT-312, SEC-4 part 13). Minor, additive (case-input `form.secret`, `check:cases` rules, a new required case).

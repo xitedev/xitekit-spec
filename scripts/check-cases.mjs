@@ -22,6 +22,7 @@ const REQUIRED_ACCESS_CASES = [
   "form-nested-scope",
   "form-readonly",
   "hidden-not-saved",
+  "idle-session",
   "include-scope",
   "locked-selection",
   "masked-sort-blocked",
@@ -356,7 +357,7 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   if (!detail.activity && !detail.widgets) return fail(where, "a detail case declares detail.activity or detail.widgets (D144)");
   const act = detail.activity;
   if (!act) {
-    if (detail.activities || detail.ability) fail(where, "detail.activities and detail.ability come with detail.activity (D157)");
+    if (detail.activities || detail.ability || detail.cursorMinutes) fail(where, "detail.activities, detail.ability and detail.cursorMinutes come with detail.activity (D157, D161)");
     return;
   }
   // D157: further activity blocks of the same page, each with its own url, entries table and optional see.
@@ -394,8 +395,26 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
     const cache = Object.entries(answer.headers ?? {}).find(([name]) => name.toLowerCase() === "cache-control")?.[1];
     if (cache !== "no-store") fail(where, `step ${step.id}: an activity page expects Cache-Control: no-store (D99 security note)`);
   };
+  const times = stepTimes(where, manifest?.clock ?? "1970-01-01T00:00:00Z", request);
+  const timeOf = new Map(request.steps.map((s, i) => [s.id, times[i]]));
+  // D161: a cursor's age at a step, and whether it is expired there; a step near the expiry pins nothing.
+  const lifetime = (detail.cursorMinutes ?? 0) * 60;
+  const ageOf = (step, issued) => timeOf.get(step.id) - issued.at;
+  const expiredAt = (step, issued) => {
+    if (!lifetime || !issued) return false;
+    const age = ageOf(step, issued);
+    if (Math.abs(age - lifetime) < 60) fail(where, `step ${step.id}: a cursor ${age} s old is within 60 s of its ${lifetime} s lifetime (D161)`);
+    return age >= lifetime;
+  };
+  let sessionStart = times[0] ?? 0;
+  const lateNames = new Set();
+  // D161: live pages each captured cursor answered; an expiring cursor must have answered two.
+  const uses = new Map();
   for (const step of request.steps) {
-    if (step.restart) session += 1;
+    if (step.restart) {
+      session += 1;
+      sessionStart = timeOf.get(step.id);
+    }
     const answer = answers.get(step.id);
     if (!answer || step.method !== "GET") continue;
     const path = pathOf(step.url);
@@ -415,7 +434,7 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
           fail(where, `step ${step.id}: a step as another actor loads a detail page in that actor's scope whose activity block shows that actor's newest ${act.pageSize} entries ${JSON.stringify(want)} and a cursor, ignored (D99, D151)`);
           continue;
         }
-        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: act.pageSize, session: sessionOf(step, session), entries: entries(key, me) });
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: act.pageSize, session: sessionOf(step, session), entries: entries(key, me), at: timeOf.get(step.id) });
         const mayAs = (ability) => !ability || (me.abilities ?? []).includes(ability);
         for (const blk of blocks) if (blk !== act && (!mayAs(blk.see) || entries(key, me, blk).length === 0) && (body?.blocks ?? []).some((b) => b.id === blk.id)) fail(where, `step ${step.id}: another actor's page leaves out the activity block ${blk.id} that actor may not see or that has no entries for it (D77 item 6, D157)`);
         continue;
@@ -423,7 +442,7 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       const activityMatch = path.match(activityRe);
       const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(new URLSearchParams(step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "").get("cursor") ?? "");
       const issued = placeholder ? captured.get(placeholder[1]) : undefined;
-      if (!activityMatch || !sendsXitekit(step) || !issued || bindingCause(issued.session, step, session) || issued.key !== Number(activityMatch[1])) {
+      if (!activityMatch || !sendsXitekit(step) || !issued || bindingCause(issued.session, step, session) || issued.key !== Number(activityMatch[1]) || expiredAt(step, issued)) {
         fail(where, `step ${step.id}: a step as another actor continues only that actor's own list with its own cursor (D151)`);
         continue;
       }
@@ -479,7 +498,7 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       if (more) {
         const pointer = `/blocks/${index}/cursor`;
         if (!(answer.ignore ?? []).includes(pointer)) fail(where, `step ${step.id}: the opaque cursor is ignored (${pointer}) (D99)`);
-        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: blk.pageSize, session, block: blk.id });
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { key, offset: blk.pageSize, session, block: blk.id, at: timeOf.get(step.id) });
       }
       }
       continue;
@@ -524,7 +543,13 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
     const issued = placeholder ? captured.get(placeholder[1]) : undefined;
     let want = { items: [], cursor: null };
     let allowIgnore = [];
-    if (issued && bindingCause(issued.session, step, session) === "peer") {
+    const expired = expiredAt(step, issued);
+    if (expired) {
+      // D161: only the age refuses it, so the same cursor would have continued the list before its expiry.
+      if (bindingCause(issued.session, step, session) || issued.key !== key || issued.session !== session || (issued.block ?? blocks[0].id) !== block.id || entries(key, actor, block).length <= issued.offset) fail(where, `step ${step.id}: an expired cursor is sent for its own record, block and login session, with entries beyond its position, so its age is the only cause (D161)`);
+      if (!lateNames.has(placeholder[1]) || (uses.get(placeholder[1]) ?? 0) < 2) fail(where, `step ${step.id}: an expired cursor first continued the list twice, once at least half its lifetime after issue, so a single-use cursor cannot pass for an expiring one (D161)`);
+      seen.add("expired");
+    } else if (issued && bindingCause(issued.session, step, session) === "peer") {
       if (issued.key !== key || entries(key).length <= issued.offset) fail(where, `step ${step.id}: another actor's cursor is sent for its own record, which has entries for ${actorName} beyond the cursor's position, so the actor is the only cause (D151)`);
       refusedPeer.refuse(placeholder[1]);
       seen.add("other-actor");
@@ -539,9 +564,16 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       if (next < all.length) {
         allowIgnore = ["/cursor"];
         if (!(answer.ignore ?? []).includes("/cursor")) fail(where, `step ${step.id}: the next opaque cursor is ignored (/cursor) (D99)`);
-        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === "/cursor") captured.set(name, { key, offset: next, session, block: block.id });
+        for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === "/cursor") captured.set(name, { key, offset: next, session, block: block.id, at: timeOf.get(step.id) });
       } else if (want.items.length > 0) {
         seen.add("end");
+      }
+      if (want.items.length > 0) uses.set(placeholder[1], (uses.get(placeholder[1]) ?? 0) + 1);
+      if (lifetime && ageOf(step, issued) >= lifetime / 2 && want.items.length > 0) {
+        seen.add("late");
+        lateNames.add(placeholder[1]);
+        // D161: issued a lifetime after the login session began and still live, so the age runs from the issue.
+        if (issued.at - sessionStart >= lifetime) seen.add("late-issued");
       }
       seen.add("continue");
       seen.add(`continue:${block.id}`);
@@ -557,10 +589,11 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   }
   db.close();
   if (refusedPeer.ok()) seen.add("peer-own");
-  const need = !pageAbility ? ["403-page", "403-page-outside", "403-activity", "403-activity-outside", "400-outside"] : ["continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"]), ...(blocks.some((b) => !has(b.see)) ? ["404-block"] : []), ...(blocks.filter((b) => has(b.see)).length > 1 ? ["other-block"] : []), "404-unknown-block", ...blocks.filter((b) => has(b.see)).map((b) => `continue:${b.id}`)];
+  const need = !pageAbility ? ["403-page", "403-page-outside", "403-activity", "403-activity-outside", "400-outside"] : [...(lifetime ? ["expired", "late", "late-issued"] : []), "continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"]), ...(blocks.some((b) => !has(b.see)) ? ["404-block"] : []), ...(blocks.filter((b) => has(b.see)).length > 1 ? ["other-block"] : []), "404-unknown-block", ...blocks.filter((b) => has(b.see)).map((b) => `continue:${b.id}`)];
   if (manifest?.id === "access/detail-activity" && actorName === manifest.actors?.[0]) {
     const holds = (name, ability) => (actors?.[name]?.abilities ?? []).includes(ability);
     const runs = manifest.actors ?? [];
+    if (!detail.cursorMinutes) fail(where, "the required case access/detail-activity declares detail.cursorMinutes (D161)");
     if (!detail.ability || blocks.length < 2 || !blocks.some((b) => b.see)) fail(where, "the required case access/detail-activity declares a page ability and a second activity block with its own see (D157)");
     else if (!runs.some((name) => !holds(name, detail.ability)) || !runs.some((name) => holds(name, detail.ability) && blocks.some((b) => b.see && !holds(name, b.see)))) fail(where, "the required case access/detail-activity runs an actor without the page ability and one with it but without a block's see (D157)");
   }
@@ -799,7 +832,8 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
         }
       }
     }
-    const changes = lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, (conditions, who) => scopedRows(db, input, who, conditions));
+    const ended = lintIdle(where, manifest, input, request, actorName, protocol);
+    const changes = lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, (conditions, who) => scopedRows(db, input, who, conditions), ended);
     if (manifest?.id === "access/dashboard-widgets") {
       // D153: every actor loses a lazy widget it got figures of; every lazy widget answers other figures from a new scope to an actor without the bypass.
       if (!changes.has("403-revoked")) fail(where, `after an access change a lazy widget ${actorName} got figures of answers 403 once its see is gone (D110 item 3, D153)`);
@@ -847,7 +881,7 @@ function lintDashboard(where, dir, input, request, actorName, actor, schema, pro
  * actor's scope, 403 to an actor without `see` and 400 without X-Xitekit. After a `becomes` step
  * every load answers the access the actor has then (D153).
  */
-function lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, rowsIn) {
+function lintLazyFigures(where, input, dashboard, request, actorName, actor, schema, protocol, rowsIn, ended = new Set()) {
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const received = new Map(schema.widgets.map((w) => [w.id, w]));
   const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
@@ -879,7 +913,7 @@ function lintLazyFigures(where, input, dashboard, request, actorName, actor, sch
     let changedFrom;
     for (const step of request.steps) {
       if (step.becomes) changedFrom = before;
-      if (step.method !== "GET" || pathOf(step.url) !== widget.url) continue;
+      if (step.method !== "GET" || pathOf(step.url) !== widget.url || ended.has(step.id)) continue;
       const answer = answers.get(step.id);
       if (!answer) continue;
       const me = stepActor(step, actor);
@@ -907,6 +941,87 @@ function lintLazyFigures(where, input, dashboard, request, actorName, actor, sch
     if (!bare) fail(where, `widget ${widget.id}: a GET without X-Xitekit pins the 400 (D24)`);
   }
   return changes;
+}
+
+/**
+ * D161: the idle lifetime of a login session (`input.json` `idleSession`). A session ends once
+ * `minutes` have passed since its sign-in (the adapter's at the clock, or a `restart`) or its last
+ * page visit; a GET of a refreshing lazy widget never extends it (D78, D110). An ended session's page
+ * visit redirects to `login` and its widget load answers 401, until a `restart`. Returns the ids of
+ * the steps an ended session sends, which the figure checks skip.
+ */
+function lintIdle(where, manifest, input, request, actorName, protocol) {
+  const idle = input.idleSession;
+  const required = manifest?.id === "access/idle-session";
+  if (required && (!idle || manifest.subject !== "dashboard" || !input.dashboard)) fail(where, "the required case access/idle-session has subject dashboard and declares idleSession and dashboard (D161)");
+  const ended = new Set();
+  if (!idle || !input.dashboard) return ended;
+  if (!required) fail(where, "input.json idleSession belongs to the required case access/idle-session (D161)");
+  const dashboard = input.dashboard;
+  const lazy = new Map(dashboard.widgets.filter((w) => w.url && w.refreshMs && (w.type === "stat" || w.type === "chart")).map((w) => [w.url, w]));
+  const limit = idle.minutes * 60;
+  const times = stepTimes(where, manifest.clock, request);
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const seen = new Set();
+  let signIn = Date.parse(manifest.clock) / 1000;
+  let active = signIn;
+  let gone = false;
+  // Lazy loads since the last extending request, by widget id: their times.
+  let loads = new Map();
+  request.steps.forEach((step, i) => {
+    const t = times[i];
+    if (step.as || step.becomes || step.tamper || step.jarFrom || step.anonymous) fail(where, `step ${step.id}: an idle-session case sends only the running actor's own requests, at most with restart and at (D161)`);
+    if (step.restart) {
+      gone = false;
+      signIn = t;
+      active = t;
+      loads = new Map();
+    }
+    const path = pathOf(step.url);
+    const widget = step.method === "GET" && !step.url.includes("?") ? lazy.get(path) : undefined;
+    const page = step.method === "GET" && step.url === dashboard.url && headerOf(step, "X-Xitekit") === undefined;
+    const answer = answers.get(step.id);
+    if ((!widget && !page) || !answer) {
+      fail(where, `step ${step.id}: an idle-session case only visits the dashboard and loads its refreshing lazy widgets (D161)`);
+      return;
+    }
+    if (widget && !sendsXitekit(step)) {
+      if (answer.status !== 400) fail(where, `step ${step.id}: a widget load without X-Xitekit answers 400 first, is ${answer.status} (D24)`);
+      return;
+    }
+    if (!gone) {
+      if (Math.abs(t - active - limit) < 60) fail(where, `step ${step.id}: the step runs ${t - active} s after the last request that extends the session, within 60 s of its ${limit} s idle lifetime (D161)`);
+      if (t - active >= limit) {
+        gone = true;
+        // A load that had extended the session would keep it alive now.
+        for (const [id, at] of loads) if (t - at < limit - 60) seen.add(`no-extend:${id}`);
+      }
+    }
+    if (gone) {
+      ended.add(step.id);
+      if (page) {
+        if (!((answer.status === 302 || answer.status === 303) && answer.location === idle.login && answer.body === undefined && answer.bodyFile === undefined)) fail(where, `step ${step.id}: a page visit of an ended session redirects to ${idle.login} for ${actorName}, is ${answer.status} (D161)`);
+        seen.add("ended-page");
+      } else {
+        if (answer.status !== 401 || answer.body !== undefined || answer.bodyFile !== undefined || (answer.schema !== undefined && answer.schema !== "common.schema.json#/$defs/errorBody")) fail(where, `step ${step.id}: a widget load of an ended session answers 401 with no body or exactly {message} for ${actorName}, is ${answer.status} (D161)`);
+        seen.add("ended-json");
+      }
+      return;
+    }
+    if (t - signIn >= limit + 60) seen.add("page-extends");
+    if (page) {
+      if (answer.status !== 200) fail(where, `step ${step.id}: a page visit of a live session answers 200 for ${actorName}, is ${answer.status} (D161)`);
+      active = t;
+      loads = new Map();
+    } else {
+      if (t - active >= limit / 2) seen.add("lazy-live");
+      loads.set(widget.id, t);
+    }
+  });
+  const need = ["ended-page", "ended-json", "page-extends", "lazy-live", ...[...lazy.values()].map((w) => `no-extend:${w.id}`)];
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the idle-session case pins every idle outcome for ${actorName}; missing ${JSON.stringify(missing)} (D161; "no-extend:<widget>" needs a load of that widget within the idle lifetime before a step the session has ended for, "page-extends" a live step more than the lifetime after the sign-in)`);
+  return ended;
 }
 
 /** Header value of a request step, by case-insensitive name. */
@@ -2641,6 +2756,21 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
   const seen = new Set();
   // D148: cursors this actor captured, by name: the module, the raw q and the offset of the next page.
   const captured = new Map();
+  const times = stepTimes(where, manifest?.clock ?? "1970-01-01T00:00:00Z", request);
+  const timeOf = new Map(request.steps.map((s, i) => [s.id, times[i]]));
+  // D161: a cursor's age at a step; a step within 60 s of the expiry pins nothing.
+  const lifetime = (pal.cursorMinutes ?? 0) * 60;
+  const ageOf = (step, issued) => timeOf.get(step.id) - issued.at;
+  const expiredAt = (step, issued) => {
+    if (!lifetime || !issued) return false;
+    const age = ageOf(step, issued);
+    if (Math.abs(age - lifetime) < 60) fail(where, `step ${step.id}: a cursor ${age} s old is within 60 s of its ${lifetime} s lifetime (D161)`);
+    return age >= lifetime;
+  };
+  const clockStart = Date.parse(manifest?.clock ?? "1970-01-01T00:00:00Z") / 1000;
+  const lateNames = new Set();
+  // D161: live pages each captured cursor answered; an expiring cursor must have answered two.
+  const uses = new Map();
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(readText(join(dir, "seed.sql")));
@@ -2683,7 +2813,7 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       const value = pointer.split("/").slice(1).reduce((v, k) => v?.[k], answer.body);
       if (typeof value !== "string" || !/^[A-Za-z0-9._~-]{1,512}$/.test(value)) fail(where, `step ${step.id}: the page has more results, so it carries an opaque cursor of 1 to 512 [A-Za-z0-9._~-] at ${pointer} (D79 item 3, D148)`);
       if (!(answer.ignore ?? []).includes(pointer)) fail(where, `step ${step.id}: the opaque cursor ${pointer} is ignored (D148)`);
-      for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { ...cursor, owner: step.as ?? null });
+      for (const [name, source] of Object.entries(answer.capture ?? {})) if (source === pointer) captured.set(name, { ...cursor, owner: step.as ?? null, at: timeOf.get(step.id) });
     };
     for (const module of pal.modules) {
       if (holds(module.see)) continue;
@@ -2735,7 +2865,13 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
       const issued = placeholder && params.has("module") ? captured.get(placeholder[1]) : undefined;
       const usable = raw !== null && !/[\x00-\x1f\x7f]/.test(q) && [...q].length >= minLength && [...q].length <= 200;
       const unseen = (module, term) => all.filter((row) => matching(row, module, term, () => true).length > 0);
-      if (issued && placeholder[2] !== "") {
+      if (issued && expiredAt(step, issued)) {
+        // D161: an expired cursor of this actor, for its own module and q, with results beyond its position: only its age refuses it.
+        const module = pal.modules.find((m) => m.id === params.get("module"));
+        if (placeholder[2] !== "" || issued.owner !== (step.as ?? null) || module?.id !== issued.module || raw !== issued.raw || !holds(module.see) || results(module, q).length <= issued.offset) fail(where, `step ${step.id}: an expired cursor is sent untampered by the actor that captured it, for its own module and q, with results beyond its position, so its age is the only cause (D161)`);
+        if (!lateNames.has(placeholder[1]) || (uses.get(placeholder[1]) ?? 0) < 2) fail(where, `step ${step.id}: an expired cursor first answered two pages, one at least half its lifetime after issue, so a single-use cursor cannot pass for an expiring one (D161)`);
+        kind = "cursor-expired";
+      } else if (issued && placeholder[2] !== "") {
         // A captured cursor with a character appended: an unsigned offset or keyset parser accepts it.
         kind = "cursor-tampered";
         if (params.get("module") !== issued.module || raw !== issued.raw) fail(where, `step ${step.id}: a tampered cursor keeps its module and q, so only the tampering refuses it (D148)`);
@@ -2768,6 +2904,13 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
             if (unseen(module, q).some((row) => !inScope.has(row[key]) && row[key] > lastKey)) mark.add("cursor-last-scoped");
           }
           if (issued.offset > 0 && next < rows.length) mark.add("cursor-middle");
+          if (page.items.length > 0) uses.set(placeholder[1], (uses.get(placeholder[1]) ?? 0) + 1);
+          if (lifetime && ageOf(step, issued) >= lifetime / 2 && page.items.length > 0) {
+            mark.add("cursor-late");
+            lateNames.add(placeholder[1]);
+            // D161: issued a lifetime after the sign-in and still live, so the age runs from the issue.
+            if (issued.at - clockStart >= lifetime) mark.add("cursor-late-issued");
+          }
           if (page.items.length > 0) want.modules.push(page);
           if (step.as && page.items.length > 0) refusedPeer.own(placeholder[1]);
           // "Unscoped" here is every matching row, as a server that skips the scope would page them.
@@ -2858,8 +3001,9 @@ function lintPalette(where, dir, input, request, actorName, actor, protocol, man
   who = actor;
   if (required) {
     const need = holds(pal.ability)
-      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "trimmed-unicode-hit", "infix-hit", "wildcard-percent", "wildcard-underscore", "cursor-first", "cursor-next", "cursor-middle", "cursor-last", "cursor-other-q", "cursor-other-q-later", "cursor-module-later", "cursor-tampered", "cursor-peer", "peer-own"]
+      ? ["hit", "miss", "short", "long", "control", "no-term", "paging-forged", "paging-unknown", "paging-module-only", "paging-cursor-only", "trimmed-hit", "trimmed-short", "trimmed-control-hit", "trimmed-unicode-hit", "infix-hit", "wildcard-percent", "wildcard-underscore", "cursor-first", "cursor-next", "cursor-middle", "cursor-last", "cursor-other-q", "cursor-other-q-later", "cursor-module-later", "cursor-tampered", "cursor-peer", "peer-own", "cursor-late", "cursor-late-issued", "cursor-expired"]
       : ["403"];
+    if (!pal.cursorMinutes) fail(where, "the required case access/palette-scope declares palette.cursorMinutes (D161)");
     for (const k of need) if (!seen.has(k)) fail(where, `the palette case has no ${k} step for ${actorName} (D105)`);
     const caseSeen = paletteSeen.get(dir) ?? new Set();
     paletteSeen.set(dir, caseSeen);
@@ -4734,14 +4878,15 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
  */
 function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   const auth = input?.auth;
+  if (input?.idleSession && manifest.subject !== "dashboard") fail(where, "input.json idleSession belongs to the dashboard case access/idle-session (D161)");
   if (!auth) {
     if (manifest.subject === "auth") fail(where, "an auth case declares auth in input.json");
     if (protocol.effects?.mail !== undefined) fail(where, "effects.mail is predicted only in a case that declares auth.register.linkMinutes (D158)");
     if (manifest.session !== undefined) fail(where, `session belongs to subject "auth" cases (D91)`);
     for (const step of request.steps) {
       if (step.jarFrom !== undefined) fail(where, `step ${step.id}: jarFrom belongs to subject "auth" cases (D135)`);
-      if ((step.at !== undefined && !input?.media?.signed) || step.factor !== undefined) {
-        fail(where, `step ${step.id}: at and factor belong to subject "auth" cases (D91), at also to signed media (D134)`);
+      if ((step.at !== undefined && !input?.media?.signed && !input?.detail?.cursorMinutes && !input?.palette?.cursorMinutes && !input?.idleSession) || step.factor !== undefined) {
+        fail(where, `step ${step.id}: at and factor belong to subject "auth" cases (D91), at also to signed media (D134) and to cases with a cursor or idle lifetime (D161)`);
       }
     }
     return;
