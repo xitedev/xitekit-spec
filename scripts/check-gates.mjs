@@ -1902,6 +1902,102 @@ mustFail("D157: the required case without an actor lacking the page ability", "c
   });
   rmSync(at(`${DAR}expected.outsider.protocol.json`));
 }, "runs an actor without the page ability");
+const CS = "fixtures/access/created-secret/";
+const csFiles = ["request.json", "expected.admin.protocol.json", "expected.readonly.protocol.json"].map((f) => `${CS}${f}`);
+const csStep = (doc, id) => doc.steps.find((s) => s.id === id);
+mustFail("D160: an actor who may not create gets a secret", "cases", [`${CS}expected.readonly.protocol.json`], () => editJson(`${CS}expected.readonly.protocol.json`, (protocol) => {
+  Object.assign(csStep(protocol, "save"), { body: { model: { key: 4, label: "Deploy key" }, secret: { label: "API key", value: "x" }, status: "created" }, headers: { "Cache-Control": "no-store" }, ignore: ["/secret/value"], schema: "form.schema.json#/$defs/saveResponse", status: 200 });
+}), "answers 403 without a secret to readonly");
+mustFail("D160: a refused create carries a body", "cases", [`${CS}expected.readonly.protocol.json`], () => editJson(`${CS}expected.readonly.protocol.json`, (protocol) => {
+  csStep(protocol, "save").body = { message: "Forbidden" };
+}), "answers 403 without a secret to readonly");
+mustFail("D160: a created secret without no-store", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  delete csStep(protocol, "save").headers;
+}), "pins Cache-Control: no-store");
+mustFail("D160: a created secret not captured", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  delete csStep(protocol, "save").capture;
+}), "the created secret is captured");
+mustFail("D160: a created secret with another label", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "save").body.secret.label = "Key";
+}), "carries the declared label");
+mustFail("D160: a create answering a seeded key", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "save").body.model.key = 2;
+}), "the next key and no redirect");
+mustFail("D160: a load answers the secret again", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "open-again").has = ["/secret/value"];
+}), "only a create save answers secret");
+mustFail("D160: a blank create answers a secret", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "save-blank").bodyValues = { "/secret/label": "API key" };
+}), "answers 422 without a secret to admin");
+mustFail("D160: a later step sends the created secret", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (request) => {
+  csStep(request, "open-again").url = "/_xk/form/api-keys.create?key={{firstKey}}";
+}), "is sent by no step");
+mustFail("D160: a create that writes no row", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  protocol.effects.db.api_keys.pop();
+}), "lists exactly the rows the create saves made");
+mustFail("D160: the case without a second create", "cases", csFiles, () => {
+  for (const file of csFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "save-again");
+    if (doc.effects) doc.effects.db.api_keys = doc.effects.db.api_keys.filter((r) => r.id !== 5);
+    if (doc.vars) delete doc.vars.secondKey;
+  });
+}, "\"created-again\"");
+mustFail("D160: the required case without an actor who may not create", "cases", [`${CS}case.json`, `${CS}expected.readonly.protocol.json`], () => {
+  editJson(`${CS}case.json`, (manifest) => {
+    manifest.actors = ["admin"];
+  });
+  rmSync(at(`${CS}expected.readonly.protocol.json`));
+}, "runs an actor who may create and one who may not");
+mustFail("D160: a secret on a page form", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (input) => {
+  input.form.mode = "page";
+  input.form.url = "/api-keys/create";
+}), "belongs to a plain-JSON form");
+mustFail("D160: the required case without form.secret", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (input) => {
+  delete input.form.secret;
+}), "access/created-secret declares a form with secret");
+mustFail("D160: a secret label that is empty", "schema", [`${CS}input.json`], () => editJson(`${CS}input.json`, (input) => {
+  input.form.secret.label = "";
+}), "created-secret/input.json");
+mustFail("D160: a create with a redirect", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "save").body.redirect = "/api-keys";
+}), "the next key and no redirect");
+mustFail("D160: a create answered as an update", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "save").body.status = "updated";
+}), "the next key and no redirect");
+mustFail("D160: a create that ignores more than the secret", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "save").ignore = ["/model", "/secret/value"];
+}), "the only ignored pointer");
+mustFail("D160: a 400 that answers a secret", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "save-no-header").bodyValues = { "/secret/label": "API key" };
+}), "answers 400 without a secret to admin");
+mustFail("D160: a create save with a query", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (request) => {
+  csStep(request, "save").url = "/_xk/form/api-keys.create?key=1";
+}), "names no query");
+mustFail("D160: the creates come last", "cases", csFiles, () => {
+  for (const file of csFiles) editJson(file, (doc) => {
+    const tail = doc.steps.filter((s) => ["save", "save-again"].includes(s.id));
+    doc.steps = [...doc.steps.filter((s) => !["save", "save-again"].includes(s.id)), ...tail];
+  });
+}, "after its last create");
+mustFail("D160: the case without another actor's create", "cases", csFiles, () => {
+  for (const file of csFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "peer-save");
+    if (doc.vars) delete doc.vars.peerKey;
+    if (doc.effects) doc.effects.db.api_keys = doc.effects.db.api_keys.filter((r) => r.id !== 3).map((r) => ({ ...r, id: r.id - 1 }));
+  });
+  editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+    csStep(protocol, "save").body.model.key = 3;
+    csStep(protocol, "save-again").body.model.key = 4;
+  });
+}, "\"peer-created\"");
+mustFail("D160: a secret captured where the form declares none", "cases", [`${CS}input.json`, `${CS}case.json`], () => {
+  editJson(`${CS}input.json`, (input) => {
+    delete input.form.secret;
+  });
+  editJson(`${CS}case.json`, (manifest) => {
+    manifest.id = "access/created-secret-copy";
+  });
+}, "captured only in a case whose form declares secret");
 // P6.2: the case DSL is frozen and closed (D139).
 mustFail("D139: request steps accept unknown keys", "schema", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-request/invalid/unknown-step-key.json");
 mustFail("D139: expected steps accept unknown keys", "schema", ["schema/case-protocol.schema.json"], () => editJson("schema/case-protocol.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-protocol/invalid/unknown-step-key.json");

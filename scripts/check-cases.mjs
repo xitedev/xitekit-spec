@@ -12,6 +12,7 @@ const REQUIRED_ACCESS_CASES = [
   "action-per-row-policy",
   "child-handle",
   "column-hidden",
+  "created-secret",
   "dashboard-widgets",
   "detail-activity",
   "detail-widget-reorder",
@@ -1718,6 +1719,95 @@ function lintSecretNoStore(where, actorName, protocol, files) {
   }
 }
 
+/**
+ * D160: a form that declares `secret` creates one with every create save. A valid create answers
+ * exactly 200 `saveResponse` `{status: "created", model, secret}` with the next key and the
+ * declared label, its value the only ignored pointer and captured (the runner then scans every
+ * later answer, headers included, for it); every other answer carries no secret: `400` without
+ * `X-Xitekit`, a bare `403` without the save ability, a `422` for a blank required field, loads.
+ * A writer's case loads the form, gets a `422` and a `400` after its last create, and another
+ * actor's create (D151) is scanned for in the running actor's later answers.
+ */
+const secretCarried = (answer, files) => {
+  const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+  return (body && typeof body === "object" && body.secret !== undefined) || (answer.has ?? []).some((p) => p === "/secret" || p.startsWith("/secret/")) || Object.keys(answer.bodyValues ?? {}).some((p) => p === "/secret" || p.startsWith("/secret/"));
+};
+function lintCreatedSecret(where, dir, input, request, actorName, actor, protocol, files, manifest, actors) {
+  const form = input.form;
+  const secret = form?.secret;
+  const required = manifest?.id === "access/created-secret";
+  if (required && (!secret || !input.resource)) fail(where, "the required case access/created-secret declares a form with secret and a resource (D160)");
+  if (!secret) {
+    for (const answer of protocol.steps) if (Object.values(answer.capture ?? {}).includes("/secret/value")) fail(where, `step ${answer.id}: /secret/value is captured only in a case whose form declares secret (D160)`);
+    return;
+  }
+  if (form.mode === "page") fail(where, "form.secret belongs to a plain-JSON form, never a page form: a created secret is only in a JSON save answer (D74, D160)");
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const table = input.resource.table;
+  const nextKey = (db.prepare(`SELECT MAX("${input.resource.key}") AS id FROM "${table}"`).get().id ?? 0) + 1;
+  db.close();
+  const labelColumn = input.resource.label;
+  const created = [];
+  const seen = new Set();
+  let lastOwn = -1;
+  const at = new Map();
+  request.steps.forEach((step, index) => {
+    const answer = answers.get(step.id);
+    if (!answer) return;
+    const me = stepActor(step, actor);
+    const may = (ability) => !ability || (me.abilities ?? []).includes(ability);
+    const path = pathOf(step.url);
+    const mark = (tag) => {
+      seen.add(tag);
+      at.set(tag, Math.max(at.get(tag) ?? -1, index));
+    };
+    if (step.method !== "POST" || path !== form.endpoint) {
+      if (secretCarried(answer, files)) fail(where, `step ${step.id}: only a create save answers secret, never a load or another call, to ${actorName} (D74, D160)`);
+      if (step.method === "GET" && path === form.endpoint && !step.as && answer.status === 200) mark("load");
+      return;
+    }
+    if (step.url.includes("?")) fail(where, `step ${step.id}: a create save of a secret form names no query (D160)`);
+    const no = (status, tag, extra = true) => {
+      if (answer.status !== status || secretCarried(answer, files) || !extra) fail(where, `step ${step.id}: the create save answers ${status} without a secret to ${actorName}, is ${answer.status} (D160)`);
+      if (!step.as) mark(tag);
+    };
+    if (!sendsXitekit(step)) return no(400, "400");
+    if (!may(form.save)) return no(403, "403", answer.body === undefined && answer.bodyFile === undefined);
+    const values = step.body?.values ?? {};
+    const blank = form.fields.some((f) => f.required && (values[f.name] === undefined || values[f.name] === null || String(values[f.name]).trim() === ""));
+    if (blank) return no(422, "422", answer.schema === "validation-error.schema.json");
+    const body = answer.body;
+    const key = nextKey + created.length;
+    const want = { model: { key, label: values[labelColumn] }, secret: { label: secret.label, value: body?.secret?.value }, status: "created" };
+    if (answer.status !== 200 || answer.schema !== "form.schema.json#/$defs/saveResponse") fail(where, `step ${step.id}: a valid create answers 200 saveResponse to ${actorName} (D160)`);
+    else if (body?.secret?.label !== secret.label || typeof body.secret.value !== "string") fail(where, `step ${step.id}: the created secret carries the declared label ${JSON.stringify(secret.label)} and a value (D160)`);
+    else if (canonical(body) !== canonical(want)) fail(where, `step ${step.id}: the create answers exactly ${JSON.stringify({ ...want, secret: { label: secret.label, value: "…" } })}, the next key and no redirect or message (D74, D160)`);
+    if (canonical(answer.ignore ?? []) !== canonical(["/secret/value"])) fail(where, `step ${step.id}: /secret/value is the only ignored pointer of a create (D160)`);
+    if (Object.values(answer.capture ?? {}).filter((x) => x === "/secret/value").length !== 1) fail(where, `step ${step.id}: the created secret is captured, so the runner scans later answers for it (D126, D160)`);
+    created.push({ id: key, [labelColumn]: values[labelColumn] });
+    if (step.as) seen.add("peer-created");
+    else {
+      mark(seen.has("created") ? "created-again" : "created");
+      lastOwn = index;
+    }
+  });
+  const rows = protocol.effects?.db?.[table] ?? [];
+  if (canonical(rows) !== canonical(created)) fail(where, `effects.db.${table} for ${actorName} lists exactly the rows the create saves made, ${JSON.stringify(created)} (D160)`);
+  const writer = (actor.abilities ?? []).includes(form.save);
+  const need = writer ? ["400", "422", "load", "created", "created-again"] : ["400", "403"];
+  if (required) need.push("peer-created");
+  const missing = need.filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the created-secret case pins every create outcome for ${actorName}; missing ${JSON.stringify(missing)} (D160)`);
+  if (writer && lastOwn >= 0) for (const tag of ["400", "422", "load"]) if (seen.has(tag) && !(at.get(tag) > lastOwn)) fail(where, `the created-secret case has a ${tag} step for ${actorName} after its last create, so a later answer is scanned for every secret (D160)`);
+  if (required && actorName === manifest.actors?.[0]) {
+    const may = (name) => (actors?.[name]?.abilities ?? []).includes(form.save);
+    if (!manifest.actors.some(may) || manifest.actors.every(may)) fail(where, "the required case access/created-secret runs an actor who may create and one who may not (D160)");
+  }
+}
+
+let secretVarNames = new Set();
 const childSeen = new Map();
 /**
  * D73, D131: a parent handle is captured from the parent form's load exactly for actors who may
@@ -3592,7 +3682,10 @@ function lintVars(where, request, actorName, protocol, files, manifest) {
     for (const [name, from] of Object.entries(answer.capture ?? {})) {
       captured.add(name);
       if (!Object.hasOwn(vars, name)) fail(where, `step ${answer.id}: captured ${name} for ${actorName} is not declared in vars (D126)`);
-      if (!(used.get(name) > index.get(answer.id))) fail(where, `step ${answer.id}: captured ${name} for ${actorName} is used by no later step (D126)`);
+      // D160: a created secret is captured to be scanned for in later answers, not sent again.
+      const shownOnce = from === "/secret/value" && secretVarNames.has(name);
+      if (!shownOnce && !(used.get(name) > index.get(answer.id))) fail(where, `step ${answer.id}: captured ${name} for ${actorName} is used by no later step (D126)`);
+      if (shownOnce && used.has(name)) fail(where, `step ${answer.id}: a created secret ${name} is sent by no step; the runner only scans for it (D160)`);
       if (!from.startsWith("/")) continue;
       const pinned = answer.body !== undefined ? answer.body : answer.bodyFile ? files.get(answer.bodyFile) : undefined;
       if (pinned === undefined) {
@@ -3614,7 +3707,7 @@ function lintVars(where, request, actorName, protocol, files, manifest) {
     else if (!(used.get(mail.capture) > index.get(mail.step))) fail(where, `effects.mail: captured ${mail.capture} is used by no step after ${mail.step} (D158)`);
   }
   for (const name of Object.keys(vars)) {
-    if (!used.has(name) && !captured.has(name)) fail(where, `vars.${name} is neither used nor captured (D126)`);
+    if (!used.has(name) && !captured.has(name) && !secretVarNames.has(name)) fail(where, `vars.${name} is neither used nor captured (D126)`);
   }
 }
 
@@ -5311,7 +5404,7 @@ function submittedPasswords(form, request) {
  * actors, the case is not a sign-in case, the step carries none of the session or URL modifiers,
  * and its answer is the same in every actor's protocol file.
  */
-const PEER_CASES = ["access/upload-token", "access/child-handle", "access/action-per-row-policy", "access/signed-media", "access/signed-media-redirect", "access/detail-activity", "access/palette-scope"];
+const PEER_CASES = ["access/upload-token", "access/created-secret", "access/child-handle", "access/action-per-row-policy", "access/signed-media", "access/signed-media-redirect", "access/detail-activity", "access/palette-scope"];
 function lintPeers(where, manifest, request, actors, perActor, input) {
   const peers = request.steps.filter((s) => s.as);
   if (peers.length === 0) return;
@@ -5500,6 +5593,8 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   lintPeers(where, manifest, request, actors, perActor, load(join(dir, "input.json")) ?? {});
 
   lintBecomes(where, manifest, request, actors, load(join(dir, "input.json")) ?? {});
+  // D160: a created secret captured by one actor is only scanned for, so other actors leave its var unused.
+  secretVarNames = new Set(!(load(join(dir, "input.json")) ?? {}).form?.secret ? [] : [...perActor.values()].flatMap(({ protocol }) => protocol.steps.flatMap((st) => Object.entries(st.capture ?? {}).filter(([, from]) => from === "/secret/value").map(([name]) => name))));
 
   for (const [actor, { protocol, files }] of perActor) {
     runAccess = accessByStep(request, actors[actor] ?? {});
@@ -5531,6 +5626,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSecretNoStore(`${where}/expected.${actor}.protocol.json`, actor, protocol, files);
+    lintCreatedSecret(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
     lintSecurityHeaders(`${where}/expected.${actor}.protocol.json`, request, actor, protocol, manifest);
     lintSaveLock(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintRuns(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);

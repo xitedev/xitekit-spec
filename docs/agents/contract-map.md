@@ -106,7 +106,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D132 | Run polls and run channels in the access cases (XIT-252) | `schema/case-input.schema.json`, `schema/notifications.schema.json` | `fixtures/access/action-per-row-policy` | 12 |
 | D133 | Security headers and CORS in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/csp/strict` | 17 |
 | D134 | Signed media URLs (XIT-253, owner) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | `fixtures/access/signed-media` | 26 |
-| D135 | Session cookies, history clearing and secret answers in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/two-factor-challenge`, `fixtures/cookies/strict` | 14 |
+| D135 | Session cookies, history clearing and secret answers in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/created-secret`, `fixtures/access/two-factor-challenge`, `fixtures/cookies/strict` | 14 |
 | D136 | Table widget reorder in the access cases (SEC-1) | `schema/case-input.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/widget-reorder` | 14 |
 | D137 | Notifications channel authorization in the access cases (SEC-1) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 13 |
 | D138 | Two-factor remember-device in the access cases (SEC-1) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/two-factor-remember-device`, `fixtures/cookies/remember-device` | 16 |
@@ -131,3 +131,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D157 | Activity block re-checks and another block's cursor as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/detail-activity` | 23 |
 | D158 | Recorded mail and the sign-up link in the access cases (XIT-313, SEC-5) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/sign-up-link` | 36 |
 | D159 | Fresh per-request headers in the notifications twin comparison | `schema/case-request.schema.json` | – | – |
+| D160 | A created secret as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/created-secret` | 23 |

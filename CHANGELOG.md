@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.22] - 2026-12-08
+
+A created secret (XIT-312, SEC-4 part 13). Minor, additive (case-input `form.secret`, `check:cases` rules, a new required case).
+
+- **D160:** a case form with `secret {label}` creates a secret with every create save; the valid create answers it once with `no-store`, captured, so the runner scans every later answer for it; refusals, `422`s and loads carry none. New required case `access/created-secret`. Removes the created-secret **Case** row of `docs/security.md` §9.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): answer a created secret only in the JSON create answer with `no-store`, never again; the test adapter serves the `api-keys.create` form of `access/created-secret` over `api_keys` behind `keys.create`.
+
 ## [0.8.0-alpha.21] - 2026-12-08
 
 Fresh headers in twin comparisons (XIT-312, SEC-4 follow-up of D156). Minor, additive (runner rule; a `case-request` description).

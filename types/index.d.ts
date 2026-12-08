@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.21. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 0.8.0-alpha.22. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -792,6 +792,12 @@ export type CaseForm = {
   fields: [CaseFormField, ...CaseFormField[]];
   throttle?: CaseThrottle;
   twin?: Endpoint3;
+  /**
+   * D160: every create save of this plain-JSON form (`POST {endpoint}` without a key) creates a secret shown once: a valid create by an actor with `save` answers `200` `saveResponse` with `status: "created"`, the next key and `secret` `{label, value}` with this `label`; the value is the only ignored pointer and is captured, so the runner scans every later header and body for it (D126). No query on the create; only blank required fields are modelled as `422`. `400` without `X-Xitekit`, a bare `403` without `save`, a `422` for a blank required field, updates and loads carry no `secret`. Not on a page form.
+   */
+  secret?: {
+    label: string;
+  };
 };
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
