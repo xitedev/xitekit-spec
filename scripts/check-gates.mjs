@@ -1640,6 +1640,130 @@ for (const [ids, outcome] of [
   for (const f of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${SE}${f}`, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); });
 }, outcome);
 
+// D154: upload caps, the twin form, a hidden file field and list values in access/upload-token.
+const UC = "fixtures/access/upload-token/";
+const ucFiles = ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"].map((f) => `${UC}${f}`);
+const ucStep = (protocol, id) => protocol.steps.find((s) => s.id === id);
+const ucSaved = { status: 200, schema: "form.schema.json#/$defs/saveResponse", body: { model: { key: 1, label: "Alpha Widget", updatedAt: "2026-12-04T12:00:00Z" }, status: "updated" } };
+mustFail("D154: a file over maxSize is accepted", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  const s = ucStep(protocol, "upload-too-large");
+  delete s.ignore;
+  Object.assign(s, { status: 201, schema: "upload.schema.json", body: { mime: "image/png", name: "large.png", size: 2048, token: "xxxxxxxxxxxxxxxxxxxxxx" } });
+}), "over maxSize 1024");
+mustFail("D154: an upload beyond the pending cap is accepted", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  const s = ucStep(protocol, "upload-g4");
+  Object.assign(s, { status: 201, schema: "upload.schema.json", body: { mime: "image/png", name: "g4.png", size: 70, token: "xxxxxxxxxxxxxxxxxxxxxx" }, ignore: ["/token"], headers: { "Cache-Control": "no-store" } });
+}), "already wait for a save");
+mustFail("D154: the pending cap refused under an item key", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  const s = ucStep(protocol, "upload-g4");
+  Object.assign(s, { body: { errors: { "gallery.0": ["Too many files wait for a save."] } }, ignore: ["/errors/gallery.0/0"] });
+}), "429 or 422 under gallery");
+mustFail("D154: the case never shows the pending cap freed", "cases", ucFiles, () => {
+  for (const file of ucFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => !["upload-g5", "upload-g6", "upload-g7", "save-gallery-after"].includes(s.id));
+    if (doc.vars) {
+      delete doc.vars.g5;
+      delete doc.vars.g6;
+    }
+  });
+}, "upload-cap-freed");
+mustFail("D154: a refused list save frees pending places", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(ucStep(protocol, "upload-g4-held"), { status: 201, schema: "upload.schema.json", body: { mime: "image/png", name: "g4.png", size: 70, token: "xxxxxxxxxxxxxxxxxxxxxx" }, ignore: ["/token"], headers: { "Cache-Control": "no-store" } });
+}), "already wait for a save");
+mustFail("D154: the case never shows a refused list holding its places", "cases", ucFiles, () => {
+  for (const file of ucFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "upload-g4-held");
+  });
+}, "upload-cap-held");
+mustFail("D154: the case never shows the cap full again after an attach", "cases", ucFiles, () => {
+  for (const file of ucFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "upload-g7");
+  });
+}, "upload-cap-refilled");
+mustFail("D154: the case never shows a hidden field's token attached later", "cases", ucFiles, () => {
+  for (const file of ucFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "save-probe");
+  });
+}, "hidden-token-kept");
+mustFail("D154: the hidden field without an actor who may use it", "cases", [`${UC}actor.json`], () => editJson(`${UC}actor.json`, (actors) => {
+  actors.peer.abilities = actors.peer.abilities.filter((a) => a !== "items.contract.view");
+}), "unknown or hidden field");
+mustFail("D154: another field's stored media id is kept", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  const s = ucStep(protocol, "save-gallery-foreign-field");
+  delete s.ignore;
+  Object.assign(s, ucSaved);
+}), "foreign-field");
+mustFail("D154: an unknown media id is kept", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  const s = ucStep(protocol, "save-gallery-unknown-id");
+  delete s.ignore;
+  Object.assign(s, ucSaved);
+}), "unknown-id");
+mustFail("D154: a twin token of another field stands for the form cause", "cases", [`${UC}request.json`], () => editJson(`${UC}request.json`, (request) => {
+  ucStep(request, "upload-twin").url = "/_xk/form/items.create/upload/gallery";
+}), "the form is the only cause");
+mustFail("D154: a file of exactly maxSize is refused", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(ucStep(protocol, "upload-at-limit"), { status: 422, schema: "validation-error.schema.json", body: { errors: { photo: ["x"] } }, ignore: ["/errors/photo/0"] });
+}), "with /token ignored");
+mustFail("D154: a save sending two file fields", "cases", [`${UC}request.json`], () => editJson(`${UC}request.json`, (request) => {
+  ucStep(request, "save-limit").body.values.contract = null;
+}), "sends one file field");
+mustFail("D154: a kept id on a single file field", "cases", [`${UC}request.json`], () => editJson(`${UC}request.json`, (request) => {
+  ucStep(request, "save-limit").body.values.photo = { id: 13 };
+}), "null or {token}");
+mustFail("D154: upload keys on a text field", "cases", [`${UC}input.json`], () => editJson(`${UC}input.json`, (input) => {
+  input.form.fields.find((f) => f.name === "name").maxSize = 10;
+}), "belong to a file field");
+mustFail("D154: the twin is the form itself", "cases", [`${UC}input.json`], () => editJson(`${UC}input.json`, (input) => {
+  input.form.twin = input.form.endpoint;
+}), "another form's endpoint");
+mustFail("D154: stored media without the owner column", "cases", [`${UC}input.json`], () => editJson(`${UC}input.json`, (input) => {
+  input.form.fields.find((f) => f.name === "gallery").stored.foreignKey = "owner_id";
+}), "stored names a seed table");
+mustFail("D154: a single item instead of a list stands for null", "cases", [`${UC}request.json`], () => editJson(`${UC}request.json`, (request) => {
+  ucStep(request, "save-gallery-null").body.values.gallery = { token: "{{g1}}" };
+}), "list-null");
+mustFail("D154: a token of the twin form attaches", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(ucStep(protocol, "save-twin-token"), ucSaved);
+}), "a form token");
+mustFail("D154: a hidden file field answers 403 on upload", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  ucStep(protocol, "upload-hidden").status = 403;
+}), "unknown or hidden field");
+mustFail("D154: a save of a hidden file field consumes its token", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  const s = ucStep(protocol, "save-probe");
+  delete s.body.model;
+  Object.assign(s, { status: 422, schema: "validation-error.schema.json", body: { errors: { photo: ["The uploaded file is no longer available. Upload it again."] } } });
+}), "the first save attaches its token");
+mustFail("D154: the required case drops its hidden file field", "cases", [`${UC}input.json`], () => editJson(`${UC}input.json`, (input) => {
+  input.form.fields = input.form.fields.filter((f) => f.name !== "contract");
+}), "a hidden file field");
+mustFail("D154: a media id of another record is kept", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  const s = ucStep(protocol, "save-gallery-foreign-id");
+  delete s.ignore;
+  Object.assign(s, ucSaved);
+}), "foreign-id");
+mustFail("D154: a forged list item refused under the list", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  ucStep(protocol, "save-gallery-forged").body = { errors: { gallery: ["The uploaded file is no longer available. Upload it again."] } };
+}), "a forged token");
+mustFail("D154: a list over maxFiles is saved", "cases", [`${UC}expected.admin.protocol.json`], () => editJson(`${UC}expected.admin.protocol.json`, (protocol) => {
+  const s = ucStep(protocol, "save-gallery-too-many");
+  delete s.ignore;
+  Object.assign(s, ucSaved);
+}), "too-many");
+mustFail("D154: a refused list value with two causes", "cases", [`${UC}request.json`], () => editJson(`${UC}request.json`, (request) => {
+  ucStep(request, "save-gallery-null").body.values.gallery = [{ token: "{{g1}}" }, { token: "{{g1}}" }, { id: 12 }];
+}), "has one cause");
+mustFail("D154: a list save reuses an attached token", "cases", [`${UC}request.json`], () => editJson(`${UC}request.json`, (request) => {
+  ucStep(request, "save-gallery-after").body.values.gallery = [{ id: 11 }, { token: "{{g1}}" }];
+}), "a reused token");
+mustFail("D154: maxFiles on a single file field", "cases", [`${UC}input.json`], () => editJson(`${UC}input.json`, (input) => {
+  input.form.fields.find((f) => f.name === "photo").maxFiles = 2;
+}), "belong to a multiple file field");
+mustFail("D154: a pending cap of zero", "schema", [`${UC}input.json`], () => editJson(`${UC}input.json`, (input) => {
+  input.form.fields.find((f) => f.name === "gallery").maxPending = 0;
+}), "upload-token/input.json");
+mustFail("D154: a readonly list field refuses a save", "cases", [`${UC}expected.manager.protocol.json`], () => editJson(`${UC}expected.manager.protocol.json`, (protocol) => {
+  Object.assign(ucStep(protocol, "save-gallery"), { status: 422, schema: "validation-error.schema.json", body: { errors: { gallery: ["x"] } } });
+}), "value ignored");
 // P6.2: the case DSL is frozen and closed (D139).
 mustFail("D139: request steps accept unknown keys", "schema", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-request/invalid/unknown-step-key.json");
 mustFail("D139: expected steps accept unknown keys", "schema", ["schema/case-protocol.schema.json"], () => editJson("schema/case-protocol.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-protocol/invalid/unknown-step-key.json");

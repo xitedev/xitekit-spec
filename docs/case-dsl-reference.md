@@ -211,6 +211,10 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `form.fields[].inputType` | string | – | – |
 | `form.fields[].label` | string | – | – |
 | `form.fields[].max` | integer | minimum 1, maximum 100 | D122: a repeater's row limit (default 100). |
+| `form.fields[].maxFiles` | integer | minimum 1, maximum 1000 | D154: with `multiple`, the most items of a value, kept and new together (D69 item 6). |
+| `form.fields[].maxPending` | integer | minimum 1, maximum 100 | D154: the cap on uploads not yet attached by a save, per actor, login session, form and field (D69 item 3). The test adapter configures it; beyond it an upload is refused with `429` or a `422` under the field, and a save that attaches tokens frees their places. |
+| `form.fields[].maxSize` | integer | minimum 1, maximum 104857600 | D154: the `file` field's `maxSize` in bytes (D69 item 3). The upload oracle refuses a synthetic part of an accepted type larger than it with a `422` under the field, whatever its `mime` or file name, and accepts one of exactly `maxSize` bytes; a refused upload has one cause. |
+| `form.fields[].multiple` | boolean | – | D154: a `file` field with `multiple: true` (D69 item 6): its value is a list of `{id}` and `{token}` items, refused per item under `<name>.<index>` and per list under `<name>`. |
 | `form.fields[].name` | `common.schema.json#/$defs/name` | – | – |
 | `form.fields[].options` | array | – | – |
 | `form.fields[].required` | boolean | – | – |
@@ -224,6 +228,9 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `form.fields[].source.excludeSelf` | boolean | – | D149: with a `key`, the record itself is not an option (a parent picker; D94 item 4 narrowing by identity). Default `false`. |
 | `form.fields[].source.filter` | object | – | D150: dependency field name → the column of the case resource its value must equal. Names exactly the field's `dependsOn`; each dependency is a `text` or `select` field of the form, stored in the column of its own name. |
 | `form.fields[].source.label` | `common.schema.json#/$defs/name` | – | – |
+| `form.fields[].stored` | object | – | D154: where the field's stored media live in the seed: rows of `table` with an `id`, the owning record key in `foreignKey` and a `field` column naming the field. A kept `{id}` item is valid only for such a row of the saved record and field; the adapter seeds the rows as media records without file bytes. |
+| `form.fields[].stored.foreignKey` | string | pattern `^[a-z_]+$` | – |
+| `form.fields[].stored.table` | string | pattern `^[a-z_]+$` | – |
 | `form.fields[].type` | string | pattern `^[a-z_]+$` | – |
 | `form.fields[].update` | Ability | – | Ability required to edit; without it the field is `readonly: true`. |
 | `form.fields[].visibleWhen` | object | – | displayIf: the field is visible only when another field's value is in the list. |
@@ -237,6 +244,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `form.throttle.key` | string | pattern `^[A-Za-z_][A-Za-z0-9_-]*(\.([A-Za-z_][A-Za-z0-9_]*\|[0-9]+))*$` | Error key of the message on the Inertia path (D27). On a form: default `email`, the key of the `auth.*` presets; a form without a preset names the key its backend chooses. On a command the key is always the command key (D40): `key` defaults to it, and `check:cases` rejects any other value. |
 | `form.throttle.maxAttempts` | integer | minimum 1, maximum 1000 | – |
 | `form.title` | string | – | – |
+| `form.twin` | `common.schema.json#/$defs/endpoint` | – | D154: the endpoint of another form with the same fields and abilities. An upload there is issued for that form, and the case presents its token to this form's save, which refuses it like any unusable token (D69 item 5, D128). |
 | `form.url` | `common.schema.json#/$defs/localHref` | – | Page URL that shows a `mode: "page"` form; required for page forms. A failed submit answers 303 back to it and the next visit carries the errors (D20). |
 | `media` | CaseMedia | – | D130 (`subject: "media"`): stored files of the case resource, served by `GET <url>` with `{id}` the media id, outside `/_xk/` (an `<img>` or a download link cannot send `X-Xitekit`). The seed `table` has the columns `id`, `<foreignKey>` (the record key), `name` (an ASCII file name without `"` or `\`), `mime` and `kind` (the synthetic file the test adapter stores, D126). A media is served only when its record is inside the actor's scope and the actor holds `see`; every other id, unknown ones included, is the same bare `404`. D134: with `signed` the case is a form case (`subject: "form"`): the form load lists the record's media in the `existing` of `field` (a `file` or `media_gallery` field) as `{id, name, mime, url}` in id order, with no value for that field (D69 item 7) and `Cache-Control: no-store`, and `url` is a signed URL of at most `ttlMinutes` minutes, bound to the media and the login session, that serves the file like the endpoint above plus `Referrer-Policy: no-referrer`; the test adapter issues it with the server's own signer as a local path outside `/_xk/` whose path names the media and whose query carries the grant. |
 | `media.field` | `common.schema.json#/$defs/name` | – | – |

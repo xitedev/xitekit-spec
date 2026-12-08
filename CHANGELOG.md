@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.16] - 2026-12-08
+
+Upload caps and list values (XIT-312, SEC-4 part 9). Minor, additive (case-input file field keys and form `twin`, `check:cases` rules, a grown required case).
+
+- **D154:** case `file` fields declare `maxSize`, `multiple`, `maxFiles`, `maxPending` and `stored`, a form `twin`; `access/upload-token` pins the size cap, the pending cap and its release on attach, a token of another form, a hidden file field, and list values refused under `<name>` or `<name>.<index>`. Removes the upload **Case** row of `docs/security.md` §9.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): cap pending uploads per actor, login session, form and field, count only accepted uploads and free places only on attach; refuse list values per list or per item index; the test adapter configures `maxPending` of `access/upload-token`, seeds its `media` rows and grants the peer `items.contract.view`.
+
 ## [0.8.0-alpha.15] - 2026-12-08
 
 A change of the running actor's access in the access cases (XIT-313, SEC-5 part 2). Minor, additive (case-request step key `becomes`, `check:cases` rules, grown required cases).
@@ -10,6 +20,7 @@ A change of the running actor's access in the access cases (XIT-313, SEC-5 part 
 
 - Runners (xitekit-rs): apply `becomes` before the step through the test adapter by the application's own path for a change of roles, abilities or attributes, writing the user store only (never sessions, signed-URL or handle stores or figure caches); keep the running actor's id, login session, cookies and CSRF token, proved by the runner's own test; for the rest of the run, afresh for each running actor; `becomes` validated as a closed key.
 - Backends (xitekit-rs): re-check ability and scope on every lazy widget load, signed media request (after the signature), child-form call (the parent record reached again) and engine search; never cache an authorization decision in the session, a URL, a handle or a figure cache that survives an access change; pass the grown cases.
+
 
 ## [0.8.0-alpha.14] - 2026-12-08
 

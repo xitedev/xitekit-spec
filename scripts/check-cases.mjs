@@ -1088,18 +1088,53 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
   const files = (form?.fields ?? []).filter((f) => f.type === "file");
   if (manifest?.id === "access/upload-token" && (files.length === 0 || !input.resource)) fail(where, "the required case access/upload-token declares a form with a file field and a resource (D128)");
   if (files.length === 0) return;
+  // D154: the required case declares every cap and value shape it pins.
+  if (manifest?.id === "access/upload-token") {
+    const list = files.find((f) => f.multiple);
+    if (!form.twin || !files.some((f) => f.maxSize) || !files.some((f) => f.see) || !list?.maxFiles || !list?.maxPending || !list?.stored) fail(where, "the required case access/upload-token declares a twin form, a maxSize, a hidden file field and a multiple file field with maxFiles, maxPending and stored media (D154)");
+  }
+  for (const f of files) {
+    if ((f.maxFiles || f.stored) && !f.multiple) fail(where, `field ${f.name}: maxFiles and stored belong to a multiple file field (D154)`);
+  }
+  for (const f of form.fields ?? []) {
+    const keys = ["maxSize", "maxFiles", "maxPending", "stored", ...(f.type === "select" ? [] : ["multiple"])].filter((k) => f[k] !== undefined);
+    if (f.type !== "file" && keys.length > 0) fail(where, `field ${f.name}: ${keys.join(", ")} belong to a file field (D154)`);
+  }
+  if (form.twin === form.endpoint) fail(where, "form twin is another form's endpoint, not this form's (D154)");
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const fieldOf = (name) => (form.fields ?? []).find((f) => f.name === name);
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
-  const uploadPrefix = `${form.endpoint}/upload/`;
+  const uploadPrefixes = [[`${form.endpoint}/upload/`, "own"], ...(form.twin ? [[`${form.twin}/upload/`, "twin"]] : [])];
   const savePrefix = `${form.endpoint}/`;
   const cache = (answer) => Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "cache-control")?.[1];
   const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+  const errorKeys = (answer) => (answer.status === 422 && answer.schema === VALIDATION_ERROR ? Object.keys(answer.body?.errors ?? {}) : []);
+  const onlyKey = (answer, key) => {
+    const keys = errorKeys(answer);
+    return keys.length === 1 && keys[0] === key && (answer.ignore ?? []).every((p) => p === `/errors/${key}/0`);
+  };
   const db = new DatabaseSync(":memory:");
   db.exec(readText(join(dir, "seed.sql")));
+  // D154: a stored media row by id, from the field's `stored` table (a `field` column names the field).
+  const storedRow = (f, id) => {
+    try {
+      return db.prepare(`SELECT "${f.stored.foreignKey}" AS owner, field FROM "${f.stored.table}" WHERE id = ?`).get(/^\d+$/.test(String(id)) ? Number(id) : id);
+    } catch {
+      fail(where, `field ${f.name}: stored names a seed table with id, ${f.stored.foreignKey} and field columns (D154)`);
+      return undefined;
+    }
+  };
   const issued = new Map();
   const consumed = new Set();
   const seen = new Set();
+  // D154: tokens sent to a hidden field or in a refused list, later attached (so neither consumed them).
+  const keptVars = new Map();
+  const holding = new Set();
+  const freed = new Set();
+  // D154: pending (issued, not yet attached) uploads per actor and login session, form and field.
+  const pending = new Map();
+  const slot = (sessionKey, formName, field) => `${sessionKey}|${formName}|${field}`;
+  const capped = new Set();
   // D151: tokens refused to the running actor as another actor's, and that actor's own use of them afterwards.
   const refusedPeer = peerOwnTracker();
   const peerRefusedKeys = new Set();
@@ -1113,10 +1148,12 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
     const has = (ability) => !ability || (me.abilities ?? []).includes(ability);
     const who = step.as ?? actorName;
     const expect = (ok, what, tag) => {
-      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${who}, is ${answer.status} (D69, D128)`);
+      if (!ok) fail(where, `step ${step.id}: answers ${what} to ${who}, is ${answer.status} (D69, D128, D154)`);
       if (!step.as) seen.add(tag);
     };
-    if (step.method === "POST" && path.startsWith(uploadPrefix)) {
+    const upload = step.method === "POST" ? uploadPrefixes.find(([prefix]) => path.startsWith(prefix)) : undefined;
+    if (upload) {
+      const [uploadPrefix, formName] = upload;
       const name = decodeURIComponent(path.slice(uploadPrefix.length));
       const field = fieldOf(name);
       if (!sendsXitekit(step)) {
@@ -1125,6 +1162,7 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
       }
       if (!field || field.type !== "file" || !has(field.see)) {
         expect(answer.status === 404 && bare(answer), "a bare 404 (unknown or hidden field, D69 item 2)", "upload-404");
+        if (field?.type === "file" && !step.as) seen.add("upload-404-hidden");
         continue;
       }
       if (!has(form.save) || !has(field.update)) {
@@ -1139,29 +1177,65 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
       const [part] = parts;
       const detected = UPLOAD_KINDS[part.kind];
       const accepted = (field.accept ?? ["*/*"]).some((a) => a === detected || a === "*/*" || (a.endsWith("/*") && detected.startsWith(a.slice(0, -1))));
-      if (!accepted) {
-        const keys = Object.keys(answer.body?.errors ?? {});
-        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && keys.length === 1 && keys[0] === name, `422 under ${name} (detected ${detected} is outside accept, D69 item 3)`, "upload-422-type");
+      const size = part.size ?? { png: 70, text: 23, "svg-script": 72, html: 41 }[part.kind];
+      const tooLarge = field.maxSize !== undefined && size > field.maxSize;
+      const place = slot(sessionOf(step, session), formName, name);
+      const full = field.maxPending !== undefined && (pending.get(place) ?? 0) >= field.maxPending;
+      if ([!accepted, tooLarge, full].filter(Boolean).length > 1) {
+        fail(where, `step ${step.id}: a refused upload has one cause: the type, the size or the pending cap (D154)`);
         continue;
       }
-      const size = part.size ?? { png: 70, text: 23, "svg-script": 72, html: 41 }[part.kind];
+      if (!accepted) {
+        expect(onlyKey(answer, name), `422 under ${name} (detected ${detected} is outside accept, D69 item 3)`, "upload-422-type");
+        continue;
+      }
+      if (tooLarge) {
+        expect(onlyKey(answer, name), `422 under ${name} (${size} bytes is over maxSize ${field.maxSize}, D69 item 3, D154)`, "upload-422-size");
+        continue;
+      }
+      if (full) {
+        expect((answer.status === 429 && answer.capture === undefined) || onlyKey(answer, name), `429 or 422 under ${name} (${field.maxPending} uploads already wait for a save, D69 item 3, D154)`, "upload-cap");
+        if (!step.as) {
+          capped.add(place);
+          if (holding.has(place)) seen.add("upload-cap-held");
+          if (freed.has(place)) seen.add("upload-cap-refilled");
+        }
+        continue;
+      }
       const want = { token: answer.body?.token, name: part.filename, mime: detected, size };
       const captures = Object.entries(answer.capture ?? {}).filter(([, from]) => from === "/token");
       expect(answer.status === 201 && answer.schema === "upload.schema.json" && canonical(answer.body) === canonical(want) && canonical(answer.ignore ?? []) === canonical(["/token"]) && cache(answer) === "no-store" && captures.length === 1, `201 ${JSON.stringify({ ...want, token: "…" })} with /token ignored and captured, and Cache-Control: no-store (D128)`, "upload-201");
+      if (capped.has(place) && !step.as) {
+        seen.add("upload-cap-freed");
+        freed.add(place);
+      }
+      if (field.maxSize !== undefined && size === field.maxSize && !step.as) seen.add("upload-at-limit");
       for (const [var_] of captures) {
-        issued.set(var_, { session: sessionOf(step, session), field: name });
+        issued.set(var_, { session: sessionOf(step, session), field: name, form: formName, place });
         consumed.delete(var_);
+        pending.set(place, (pending.get(place) ?? 0) + 1);
       }
       continue;
     }
     const saving = (step.method === "PUT" && path.startsWith(savePrefix) && !path.slice(savePrefix.length).includes("/")) || (step.method === "POST" && path === form.endpoint);
     if (!saving) continue;
-    const tokens = files.flatMap((f) => {
-      const v = step.body?.values?.[f.name];
-      return v && typeof v === "object" && !Array.isArray(v) && typeof v.token === "string" ? [[f, v.token]] : [];
-    });
-    if (tokens.length !== 1) continue;
-    const [[field, token]] = tokens;
+    const sent = files.filter((f) => step.body?.values && Object.hasOwn(step.body.values, f.name));
+    if (sent.length === 0) continue;
+    if (sent.length > 1) {
+      fail(where, `step ${step.id}: a save sends one file field, so each outcome has one cause (D154)`);
+      continue;
+    }
+    const [field] = sent;
+    const sentValue = step.body.values[field.name];
+    if (!field.multiple && sentValue === null) continue;
+    if (!field.multiple && !(sentValue && typeof sentValue === "object" && !Array.isArray(sentValue) && Object.keys(sentValue).length === 1 && typeof sentValue.token === "string")) {
+      fail(where, `step ${step.id}: a single file value in a case is null or {token} (a kept {id} is not judged yet, D154)`);
+      continue;
+    }
+    if (step.as && field.multiple) {
+      fail(where, `step ${step.id}: the list oracle runs as the case's own actor (D154)`);
+      continue;
+    }
     if (!sendsXitekit(step)) {
       expect(answer.status === 400, "400 first (D24)", "save-400");
       continue;
@@ -1174,18 +1248,93 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
       continue;
     }
     const saved = answer.status === 200 && answer.schema === "form.schema.json#/$defs/saveResponse";
+    const varOf = (token) => /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(token)?.[1];
     if (!has(field.see) || !has(field.update)) {
-      expect(saved, "200 with the file value ignored (readonly field, D69 item 10)", "save-ignored");
+      const hidden = !has(field.see);
+      const live = !field.multiple && varOf(sentValue.token) && issued.has(varOf(sentValue.token)) && !consumed.has(varOf(sentValue.token)) && !bindingCause(issued.get(varOf(sentValue.token)).session, step, session);
+      expect(saved, `200 with the file value ignored (${hidden ? "hidden" : "readonly"} field, D69 item 10)`, hidden ? (live ? "save-hidden" : "save-hidden-dead") : "save-ignored");
+      if (hidden && live && !step.as) keptVars.set(varOf(sentValue.token), "hidden-token-kept");
+      if (hidden && !step.as) seen.add("save-hidden-any");
       continue;
     }
-    const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(token);
-    const var_ = whole?.[1];
-    const binding = var_ && issued.has(var_) ? bindingCause(issued.get(var_).session, step, session) : undefined;
-    const cause = !var_ || !issued.has(var_) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(token) ? "forged" : "malformed") : consumed.has(var_) ? "reused" : binding ?? (issued.get(var_).field !== field.name ? "field" : undefined);
-    if (binding === "peer" && (consumed.has(var_) || issued.get(var_).field !== field.name)) fail(where, `step ${step.id}: another actor's token is presented unused and for its own field, so the actor is the only cause (D151)`);
+    const causeOf = (token) => {
+      const var_ = varOf(token);
+      if (!var_ || !issued.has(var_)) return /^[A-Za-z0-9._~-]{22,256}$/.test(token) ? "forged" : "malformed";
+      if (consumed.has(var_)) return "reused";
+      const binding = bindingCause(issued.get(var_).session, step, session);
+      if (binding) return binding;
+      if (issued.get(var_).form !== "own") return "form";
+      return issued.get(var_).field !== field.name ? "field" : undefined;
+    };
+    const attach = (vars) => {
+      for (const v of vars) {
+        if (keptVars.has(v) && !step.as) seen.add(keptVars.get(v));
+        consumed.add(v);
+        const place = issued.get(v).place;
+        pending.set(place, Math.max(0, (pending.get(place) ?? 0) - 1));
+        holding.delete(place);
+      }
+    };
+    const message = EN["form.validation.upload_invalid"];
+    if (field.multiple) {
+      // D154: a list value is refused per list under <name> and per item under <name>.<index>; one cause per refused step.
+      const value = sentValue;
+      const problems = [];
+      if (!Array.isArray(value)) problems.push([field.name, value === null ? "null" : "not-list"]);
+      else {
+        if (field.maxFiles !== undefined && value.length > field.maxFiles) problems.push([field.name, "too-many"]);
+        const ids = value.map((item) => (item && typeof item === "object" && !Array.isArray(item) ? (typeof item.token === "string" ? `t:${item.token}` : `i:${String(item.id)}`) : canonical(item)));
+        if (new Set(ids).size !== ids.length) problems.push([field.name, "repeated"]);
+        value.forEach((item, i) => {
+          const at = `${field.name}.${i}`;
+          if (!item || typeof item !== "object" || Array.isArray(item) || Object.keys(item).length !== 1) problems.push([at, "item"]);
+          else if (Object.hasOwn(item, "id")) {
+            if (!field.stored) fail(where, `step ${step.id}: a kept {id} item needs the field's stored media declared (D154)`);
+            const row = field.stored ? storedRow(field, item.id) : undefined;
+            if (!row) problems.push([at, "unknown-id"]);
+            else if (row.field !== field.name) problems.push([at, "foreign-field"]);
+            else if (String(row.owner) !== String(key)) problems.push([at, "foreign-id"]);
+          } else if (typeof item.token !== "string") problems.push([at, "item"]);
+          else {
+            const cause = causeOf(item.token);
+            if (cause) problems.push([at, cause]);
+          }
+        });
+      }
+      if (problems.length === 0) {
+        const vars = value.filter((item) => typeof item.token === "string").map((item) => varOf(item.token));
+        attach(vars);
+        expect(saved, "200 (every item kept or attached, D69 item 6)", vars.length > 0 ? "list-attached" : "list-kept-only");
+        if (value.some((item) => Object.hasOwn(item, "id"))) seen.add("list-kept");
+        continue;
+      }
+      // D154: a refused list keeps its live tokens unconsumed and its places held.
+      for (const item of (Array.isArray(value) ? value : []).filter((item) => item && typeof item.token === "string")) {
+        const v = varOf(item.token);
+        if (v && issued.has(v) && !consumed.has(v) && !bindingCause(issued.get(v).session, step, session) && issued.get(v).form === "own" && issued.get(v).field === field.name) {
+          keptVars.set(v, "list-refused-kept");
+          if ((pending.get(issued.get(v).place) ?? 0) >= (field.maxPending ?? Infinity)) holding.add(issued.get(v).place);
+        }
+      }
+      if (problems.length > 1) {
+        fail(where, `step ${step.id}: a refused list value has one cause, has ${JSON.stringify(problems)} (D154)`);
+        continue;
+      }
+      const [[at, cause]] = problems;
+      const tokenCause = !["null", "not-list", "too-many", "repeated", "item", "unknown-id", "foreign-id", "foreign-field"].includes(cause);
+      if (tokenCause) expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.ignore === undefined && canonical(answer.body) === canonical({ errors: { [at]: [message] } }), `422 {errors: {${at}: [form.validation.upload_invalid]}} (a ${cause} token, D69 item 8, D128, D154)`, `list-422-${cause}`);
+      else expect(onlyKey(answer, at), `422 under ${at} only (${cause}, D69 items 6 and 8, D154)`, `list-${cause}`);
+      continue;
+    }
+    const token = sentValue.token;
+    const var_ = varOf(token);
+    const cause = causeOf(token);
+    if (cause === "form" && issued.get(var_).field !== field.name) fail(where, `step ${step.id}: the twin form's token is presented unused, in its login session and for its own field, so the form is the only cause (D154)`);
+    if (!cause && step.as && field.see && !(actor.abilities ?? []).includes(field.see)) seen.add("hidden-peer-own");
+    if (cause === "peer" && (consumed.has(var_) || issued.get(var_).field !== field.name || issued.get(var_).form !== "own")) fail(where, `step ${step.id}: another actor's token is presented unused and for its own field, so the actor is the only cause (D151)`);
     if (step.as && cause && cause !== "peer") fail(where, `step ${step.id}: a step as another actor uses only that actor's own live token (D151)`);
     if (!cause) {
-      consumed.add(var_);
+      attach([var_]);
       if (step.as) refusedPeer.own(var_);
       expect(saved, "200 (the first save attaches its token, D69 item 5)", "save-attached");
       continue;
@@ -1194,7 +1343,6 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
       refusedPeer.refuse(var_);
       if (key !== undefined) peerRefusedKeys.add(key);
     }
-    const message = EN["form.validation.upload_invalid"];
     expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.ignore === undefined && canonical(answer.body) === canonical({ errors: { [field.name]: [message] } }), `422 {errors: {${field.name}: [form.validation.upload_invalid]}} (a ${cause} token, D69 item 8, D128)`, `save-422-${cause}`);
   }
   if (refusedPeer.ok()) seen.add("peer-own");
@@ -1208,12 +1356,29 @@ function lintUpload(where, dir, input, request, actorName, actor, protocol, mani
   }
   db.close();
   const need = ["upload-400", "upload-404"];
-  const writer = files.some((f) => has(form.save) && has(f.see) && has(f.update));
+  const writable = (f) => has(form.save) && has(f.see) && has(f.update);
+  const writer = files.some(writable);
+  const hiddenFiles = files.filter((f) => !has(f.see));
+  if (hiddenFiles.length > 0) need.push("upload-404-hidden");
+  if (manifest?.id === "access/upload-token" && writer && hiddenFiles.length === 0) fail(where, `the required case access/upload-token has a file field hidden from ${actorName} (D154)`);
   if (!has(form.save)) need.push("upload-403", "save-403");
-  else if (!writer) need.push(...(files.some((f) => has(f.see)) ? ["upload-403"] : []), "save-ignored");
-  else need.push("upload-201", "upload-422-type", "save-attached", "save-422-reused", "save-422-forged", "save-422-malformed", "save-422-session", ...(manifest?.id === "access/upload-token" ? ["save-422-peer", "peer-own"] : []));
-  const missing = need.filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the upload case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D128)`);
+  else if (!writer) need.push(...(files.some((f) => has(f.see)) ? ["upload-403", "save-ignored"] : []), ...(hiddenFiles.length > 0 ? ["save-hidden-any"] : []));
+  else {
+    need.push("upload-201", "upload-422-type", "save-attached", "save-422-reused", "save-422-forged", "save-422-malformed", "save-422-session", ...(manifest?.id === "access/upload-token" ? ["save-422-peer", "peer-own"] : []));
+    // D154: the caps, the twin form, a hidden file field and list values, as far as the case declares them.
+    if (files.some((f) => writable(f) && f.maxSize)) need.push("upload-422-size");
+    if (form.twin) need.push("save-422-form");
+    if (files.some((f) => writable(f) && f.maxSize)) need.push("upload-at-limit");
+    if (hiddenFiles.length > 0) need.push("save-hidden", "hidden-token-kept", ...(manifest?.id === "access/upload-token" ? ["hidden-peer-own"] : []));
+    for (const f of files.filter((f) => writable(f) && f.multiple)) {
+      need.push("list-attached", "list-null", "list-repeated", "list-422-forged", "list-422-field", "list-422-reused", "list-item", "list-refused-kept");
+      if (f.maxFiles) need.push("list-too-many");
+      if (f.stored) need.push("list-kept", "list-foreign-id", "list-foreign-field", "list-unknown-id");
+      if (f.maxPending) need.push("upload-cap", "upload-cap-held", "upload-cap-freed", "upload-cap-refilled");
+    }
+  }
+  const missing = [...new Set(need)].filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the upload case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D128, D154)`);
 }
 
 /** D67: an update of a record whose resource has an optimistic-lock column sends the lock it loaded; a save without it is never an unlocked write. */
