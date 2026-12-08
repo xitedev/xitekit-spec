@@ -37,7 +37,7 @@ Order on every call: `400` without `X-Xitekit` (plain-JSON calls), session and C
 | Selection (`selection`) | table ability; state keyed by table id and actor; `all` counts only the scope | Q17, D66 |
 | Row, global and bulk commands (`buttons/{key}`, `actions/{key}`) | command ability **per row** (S3), scope of every key, the locked state | D39, D40, D66 |
 | Run progress (`actions/runs/{runId}`) and its broadcast channel | `runId` is unguessable (at least 128 bits); the run belongs to the actor and login session; a foreign or unknown run is the same `404` or channel denial; the `xk.run.progress` payload carries counts only and HTTP stays the authority | §3, D82 |
-| Notifications channel (Reverb or polling) | private per actor, authorized against actor and login session, closed on every actor change; the `xk.notifications.changed` payload is always `{}`, so content, counts and badges come only through the scoped poll | §8.9, D82 |
+| Notifications channel (Reverb or polling) | private per actor, authorized against actor and login session, closed on every actor change; a plain private channel, never `private-encrypted-` and never in the `private-xk.run.` namespace (D137); the `xk.notifications.changed` payload is always `{}`, so content, counts and badges come only through the scoped poll | §8.9, D82 |
 | Reorder | model policy, scope of every key, body shape before anything (D52); renderers move only on-screen rows in the default order (D92, D93) | S4, D34, D52, D92, D93 |
 | Reveal | `revealable` right, scope of the key, an audit entry per call | §6a.5 |
 | Form load (`GET {endpoint}?key=`) | form ability; the record through the scope; fill allowlist (§6a.6) | D59 |
@@ -121,6 +121,8 @@ Inertia restores a page from `history.state` without a request, so `no-store` do
 - Fail closed on payloads that break the contract (D51): render an error, not a partial form. Unknown keys are ignored except on commands and row `confirms` (D115); unknown discriminator values never render as something else (D115 item 2).
 
 ## 9. Conformance
+
+Schema `pattern`s are ECMA-262 regular expressions, some with lookahead, matched against the whole string. An implementation whose engine lacks lookaround (the Rust `regex` crate) MUST apply an equivalent check, and MUST treat a pattern it cannot apply as a validation failure, never as a pass; the invalid fixtures are the test.
 
 Machine-checked today:
 

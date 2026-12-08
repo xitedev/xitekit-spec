@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0-alpha.0] - 2026-12-08
+
+Open question 33, closed before 1.0 on the owner's word. **BREAKING**: the item below rejects JSON that validated before. Every implementation repins to 0.8.0-alpha.0.
+
+### Breaking
+
+- **D137 amendment (open question 33):** `notifications.schema.json#/$defs/settings` `channel` matches `^private-(?!encrypted-|xk\.run\.)[a-z0-9_.-]+$`, so a notifications channel in the run namespace of D132 (`private-xk.run.…`) or an encrypted one (`private-encrypted-…`) is invalid; `input.json` `realtime.notifications` follows. New invalid fixtures `fixtures/notifications/defs/settings/invalid/run-namespace-channel.json` and `encrypted-channel.json`. Migration: name the notifications channel as a plain private channel outside `xk.run.` (for example `private-xk.notifications.{id}`). Renderers already refuse such a channel; servers that send one must rename it.
+
 ## [0.7.0-alpha.35] - 2026-12-08
 
 SEC-1 deferred item (two-factor remember-device). Minor, additive (case-input field, expected step key, case kind, vectors, required case).

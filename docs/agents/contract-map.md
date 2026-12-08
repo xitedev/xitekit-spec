@@ -103,7 +103,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D129 | Catalog locales en and uk (XIT-273) | – | – | – |
 | D130 | Media access (XIT-252) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/media-access` | 19 |
 | D131 | Child-form handles in the access cases (XIT-252) | `schema/case-input.schema.json` | `fixtures/access/child-handle` | 17 |
-| D132 | Run polls and run channels in the access cases (XIT-252) | `schema/case-input.schema.json` | `fixtures/access/action-per-row-policy` | 12 |
+| D132 | Run polls and run channels in the access cases (XIT-252) | `schema/case-input.schema.json`, `schema/notifications.schema.json` | `fixtures/access/action-per-row-policy` | 12 |
 | D133 | Security headers and CORS in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/csp/strict` | 17 |
 | D134 | Signed media URLs (XIT-253, owner) | `schema/case-input.schema.json`, `schema/case-request.schema.json` | `fixtures/access/signed-media` | 26 |
 | D135 | Session cookies, history clearing and secret answers in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/two-factor-challenge`, `fixtures/cookies/strict` | 14 |
