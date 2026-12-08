@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.0-alpha.14] - 2026-12-08
+
+Engine-backed options (XIT-312, SEC-4 part 8). Minor, additive (case-input `source.engine`, `check:cases` rules, a grown required case).
+
+- **D152:** `source.engine` runs a picker's `search` through the case engine; `check:cases` applies the D140 rules (word prefix over stale documents, document scope pre-filter, current-row re-check, current labels). `access/search-engine-scope` gains an engine-backed picker and six options searches. Removes the last options **Case** row of `docs/security.md` §9.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): engine-backed options re-check every candidate against the current row inside the scope and label it from the database; the test adapter builds `related_id` of `access/search-engine-scope` with the engine.
+
 ## [0.8.0-alpha.13] - 2026-12-08
 
 Values obtained by another actor in the access cases (XIT-313, SEC-5 part 1). Minor, additive (case-request step key `as`, `check:cases` rules, grown required cases).

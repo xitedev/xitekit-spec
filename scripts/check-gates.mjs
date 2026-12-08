@@ -1604,6 +1604,41 @@ mustFail("D140: the required case without stale documents", "cases", [`${SE}inpu
 mustFail("D140: an engine step without an explicit sort", "cases", [`${SE}request.json`], () => editJson(`${SE}request.json`, (r) => { r.steps[0].url = "/items?search=widget"; }), "sends exactly one search= and sort=id");
 mustFail("D140: engine documents on an SQL-searched table", "cases", [`${SE}input.json`], () => editJson(`${SE}input.json`, (input) => { input.table.search.driver = "sql"; }), "engine is only for a table whose search.driver is engine");
 mustFail("D140: the required case is missing", "cases", [`${SE}case.json`], () => rmSync(at(`${SE}case.json`)), "search-engine-scope");
+// D152: engine-backed options follow the engine outcomes of D140.
+const seOpt = (actor, id, items) => () => editJson(`${SE}expected.${actor}.protocol.json`, (p) => { p.steps.find((x) => x.id === id).body.items = items; });
+mustFail("D152: options from a stale document of a row that left the scope", "cases", [`${SE}expected.manager.protocol.json`], seOpt("manager", "options-part", [{ label: "Delta Part", value: 4 }]), "step options-part: options of related_id for manager must be exactly");
+mustFail("D152: options for a deleted row", "cases", [`${SE}expected.admin.protocol.json`], seOpt("admin", "options-crate", [{ label: "Omicron Crate", value: 7 }]), "step options-crate: options of related_id for admin must be exactly");
+mustFail("D152: options of another team by the engine", "cases", [`${SE}expected.manager.protocol.json`], seOpt("manager", "options-tool", [{ label: "Gamma Tool", value: 3 }]), "step options-tool: options of related_id for manager must be exactly");
+mustFail("D152: an option labelled from the stale index", "cases", [`${SE}expected.manager.protocol.json`], seOpt("manager", "options-gizmo", [{ label: "Beta Gizmo", value: 2 }]), "step options-gizmo: options of related_id for manager must be exactly");
+mustFail("D152: options from an unscoped engine query", "cases", [`${SE}expected.manager.protocol.json`], seOpt("manager", "options-epsilon", [{ label: "Epsilon Kit", value: 5 }]), "step options-epsilon: options of related_id for manager must be exactly");
+mustFail("D152: an options term a typo-tolerant engine may widen", "cases", [`${SE}request.json`], () => editJson(`${SE}request.json`, (r) => { r.steps.find((x) => x.id === "options-tool").url = "/_xk/form/items.edit/options/related_id?search=tol"; }), "within 2 edits of the indexed word");
+mustFail("D152: the engine case without an engine picker", "cases", [`${SE}input.json`], () => editJson(`${SE}input.json`, (i) => { delete i.form.fields[0].source.engine; }), "declares an engine-backed options picker");
+mustFail("D152: an engine picker with excludeSelf", "cases", [`${SE}input.json`], () => editJson(`${SE}input.json`, (i) => { i.form.fields[0].source.excludeSelf = true; }), "an engine-backed picker (D152) has no filter or excludeSelf");
+mustFail("D152: an engine picker in a case without engine", "cases", ["fixtures/access/options-scope/input.json"], () => editJson("fixtures/access/options-scope/input.json", (i) => { i.form.fields.find((f) => f.name === "related_id").source.engine = true; }), "an engine-backed picker (D152) has no filter or excludeSelf");
+mustFail("D152: the engine case without a form", "cases", [`${SE}input.json`, `${SE}request.json`, `${SE}expected.admin.protocol.json`, `${SE}expected.manager.protocol.json`, `${SE}expected.readonly.protocol.json`], () => {
+  editJson(`${SE}input.json`, (i) => { delete i.form; });
+  for (const f of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${SE}${f}`, (r) => { r.steps = r.steps.filter((x) => !x.id.startsWith("options-")); });
+}, "declares a form with an engine-backed options picker");
+mustFail("D152: options search reads a hidden column", "cases", [`${SE}expected.manager.protocol.json`], seOpt("manager", "options-code", [{ label: "Alpha Widget", value: 1 }]), "step options-code: options of related_id for manager must be exactly");
+mustFail("D152: a blank engine search served from the index", "cases", [`${SE}expected.manager.protocol.json`], seOpt("manager", "options-blank", [{ label: "Alpha Widget", value: 1 }, { label: "Beta Gadget", value: 2 }, { label: "Delta Part", value: 4 }, { label: "Omicron Crate", value: 7 }]), "step options-blank: options of related_id for manager must be exactly");
+mustFail("D152: an engine search with an out-of-scope key", "cases", [`${SE}expected.manager.protocol.json`], () => editJson(`${SE}expected.manager.protocol.json`, (p) => { Object.assign(p.steps.find((x) => x.id === "options-key-scope"), { status: 200, schema: "options.schema.json", body: { hasMore: false, items: [{ label: "Alpha Widget", value: 1 }] } }); }), "must answer a bare 404 for manager before the ability");
+mustFail("D152: a short engine options term", "cases", [`${SE}request.json`], () => editJson(`${SE}request.json`, (r) => { r.steps.find((x) => x.id === "options-tool").url = "/_xk/form/items.edit/options/related_id?search=to"; }), "an engine options term is one word of 3 or more");
+for (const [ids, outcome] of [
+  [["options-widget", "options-epsilon", "options-key", "options-key-scope"], "\"engine-match\""],
+  [["options-gizmo"], "\"engine-stale-value\""],
+  [["options-tool"], "\"engine-scope\""],
+  [["options-part"], "\"engine-stale-scope\""],
+  [["options-epsilon"], "\"engine-stale-in\""],
+  [["options-crate"], "\"engine-deleted\""],
+  [["options-code", "options-phone"], "\"engine-hidden\""],
+  [["options-all"], "\"engine-none\""],
+  [["options-blank"], "\"engine-blank\""],
+  [["options-key-scope"], "\"404-key-scope\""],
+  [["options-key", "options-key-scope"], "\"key-search\""],
+  [["options-widget", "options-tool", "options-part", "options-epsilon", "options-gizmo", "options-crate", "options-code", "options-phone", "options-all", "options-blank", "options-key-scope", "options-key"], "missing [\"403\"]"],
+]) mustFail(`D152: ${outcome}`, "cases", ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"].map((f) => `${SE}${f}`), () => {
+  for (const f of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${SE}${f}`, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); });
+}, outcome);
 
 // P6.2: the case DSL is frozen and closed (D139).
 mustFail("D139: request steps accept unknown keys", "schema", ["schema/case-request.schema.json"], () => editJson("schema/case-request.schema.json", (schema) => { delete schema.$defs.step.additionalProperties; }), "case-request/invalid/unknown-step-key.json");

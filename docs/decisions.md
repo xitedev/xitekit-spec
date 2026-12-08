@@ -2555,6 +2555,18 @@ D58 makes dependency values (`values[<field>]=`) untrusted input of an options r
 
 **Behaviour to adopt.** Runners keep a separate signed-in session per running actor for `as` steps, share one placeholder store between the running actor and its `as` steps, and never send a fallback for a name an `as` step captured; a runner's own tests show the running actor sends the value an `as` step captured. Servers bind every value of item 3 to the actor and login session that obtained it, as D82, D99, D128, D131, D134 and D148 already require.
 
+### D152. Engine-backed options as a required access case (XIT-312, SEC-4)
+
+D124 item 6 lets an `async_select` search use the search engine under the options scope (D101), and D140 pinned the engine rules for tables only. Additive: one `case-input` key, `check:cases` rules and a grown required case; nothing on the wire changes.
+
+1. **DSL.** `source.engine` (boolean): the picker's `search` runs through the case's engine (`engine.stale`), not SQL; not with `filter` or `excludeSelf`.
+2. **Oracle.** As D140 for tables, over the label column only: candidates are the engine documents (the seed with `engine.stale` laid over it) whose label has a word starting with the term and whose own scope values fit the actor; options are the keys whose current row is inside the actor's scope, with the current label, ordered by key, `hasMore: false`. A term is one word of 3 or more ASCII letters or digits and stays more than 2 edits away from every other indexed label word, so a typo-tolerant engine answers the same. Without `search`, or with a blank one, the options are the SQL ones (D101); a `key` is loaded through the scope first (D94, D149).
+3. **Case.** `access/search-engine-scope` gains a form with an engine-backed `related_id` and options steps: searches for `widget`, `tool`, `part`, `epsilon`, `gizmo` and `crate`, a code and a phone number found only in other indexed columns, no and a blank `search`, and `widget` with an own and another team's `key`. Required for each actor with `save`: a match, a stale old name served with the current label, a deleted row, a term found only in other columns (no options: the picker searches its label), no and blank `search` (the SQL list, never the index), a keyed search; for a scoped actor also another team's row, a row that left the scope (stale document still in it), a row that moved in (stale document outside, so the engine misses it) and another team's key (`404`); the readonly actor gets `403`. The case must keep its form. Gated: each of those served wrongly, a term a typo-tolerant engine may widen or shorter than 3 characters, the case without a form or an engine picker, an engine picker with `excludeSelf` or in a case without `engine`.
+
+**Not yet checked.** Order by key among several engine results (every term here finds at most one row).
+
+**Behaviour to adopt.** Backends that back options with the engine re-check every candidate against the current row inside the scope and label it from the database; the test adapter builds `related_id` of `access/search-engine-scope` with the engine.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

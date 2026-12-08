@@ -2929,6 +2929,7 @@ function lintNestedForm(where, dir, input, request, actorName, actor, protocol, 
 
 function lintOptions(where, dir, input, request, actorName, actor, protocol, manifest) {
   const form = input.form;
+  if (!form && manifest?.id === "access/search-engine-scope") fail(where, "the search engine case declares a form with an engine-backed options picker (D152)");
   if (!form) return;
   const fields = form.fields ?? [];
   const secretNames = new Set(fields.filter((f) => f.sensitive || f.inputType === "password").map((f) => f.name));
@@ -2940,6 +2941,7 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
       fail(where, `field ${f.name}: source.label ${f.source.label} is not resource.label, so the field declares the see ability that guards that column (D101)`);
     }
     // D150: dependsOn and source.filter name the same fields; each is a plain field stored in its own column.
+    if (f.source.engine && (f.source.filter || f.source.excludeSelf || !input.engine)) fail(where, `field ${f.name}: an engine-backed picker (D152) has no filter or excludeSelf, in a case that declares engine`);
     const filterNames = Object.keys(f.source.filter ?? {});
     if (canonical([...(f.dependsOn ?? [])].sort()) !== canonical([...filterNames].sort())) fail(where, `field ${f.name}: dependsOn and source.filter name the same fields (D150)`);
     for (const dep of filterNames) {
@@ -3105,8 +3107,36 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
         if (all.some((row) => !inKeys.has(row[key]) && depOk(row))) optionsSeen(dir, actorName).add("dep-scope");
       }
       if (filter.length > 0 && !blocked && !anyForced && narrowed.length === 0 && all.some((row) => !inKeys.has(row[key]) && depOk(row))) tag("dep-scope-only");
-      const found = inScope.filter((row) => (term === "" || contains(row)) && (filter.length === 0 || depOk(row)));
+      let found = inScope.filter((row) => (term === "" || contains(row)) && (filter.length === 0 || depOk(row)));
+      if (field.source.engine && term !== "") {
+        // D124 item 6, D152: the engine finds candidates by word prefix in its (possibly stale) documents,
+        // pre-filtered by the document's scope values; only keys whose current row is in scope are listed.
+        const docs = new Map(all.map((row) => [row[key], row]));
+        for (const stale of input.engine?.stale ?? []) docs.set(stale[key], stale);
+        const fitsDoc = (doc) => !input.scope || (input.scope.bypass && actor.abilities?.includes(input.scope.bypass)) || input.scope.where.every(({ column, actor: attribute }) => doc[column] === (attribute === "id" ? actor.id : actor.attributes?.[attribute] ?? null));
+        const hit = (doc) => words(doc[field.source.label]).some((w) => w.startsWith(term.toLowerCase()));
+        if (!/^[A-Za-z0-9]{3,}$/.test(term)) fail(where, `step ${step.id}: an engine options term is one word of 3 or more ASCII letters or digits (D140, D152)`);
+        const near = [...docs.values()].flatMap((doc) => words(doc[field.source.label])).find((w) => !w.startsWith(term.toLowerCase()) && editDistance(term.toLowerCase(), w) <= 2);
+        if (near) fail(where, `step ${step.id}: term ${term} is within 2 edits of the indexed word ${near}, so a typo-tolerant engine may find more rows (D152)`);
+        const staleKeys = new Set((input.engine?.stale ?? []).map((d) => d[key]));
+        const candidates = [...docs.values()].filter((doc) => hit(doc) && fitsDoc(doc));
+        found = inScope.filter((row) => candidates.some((doc) => doc[key] === row[key]));
+        const bypassing = input.scope?.bypass && actor.abilities?.includes(input.scope.bypass);
+        const engineSeen = optionsSeen(dir, actorName);
+        if (found.some((row) => !staleKeys.has(row[key]))) engineSeen.add("engine-match");
+        if (found.some((row) => staleKeys.has(row[key]) && !hit(row))) engineSeen.add("engine-stale-value");
+        if (candidates.some((doc) => !all.some((row) => row[key] === doc[key]))) engineSeen.add("engine-deleted");
+        // A term found only in other indexed columns of reachable rows: the picker searches its label only.
+        const otherColumns = (input.table?.search?.fields ?? []).filter((c) => c !== field.source.label);
+        if (found.length === 0 && inScope.some((row) => otherColumns.some((c) => words(row[c]).some((w) => w.startsWith(term.toLowerCase()))))) engineSeen.add("engine-hidden");
+        if (!bypassing) {
+          if (candidates.some((doc) => staleKeys.has(doc[key]) && docs.has(doc[key]) && all.some((row) => row[key] === doc[key] && !inKeys.has(row[key])))) engineSeen.add("engine-stale-scope");
+          if ([...docs.values()].some((doc) => staleKeys.has(doc[key]) && hit(doc) && !fitsDoc(doc) && inKeys.has(doc[key]))) engineSeen.add("engine-stale-in");
+          if (all.some((row) => !inKeys.has(row[key]) && !staleKeys.has(row[key]) && hit(row))) engineSeen.add("engine-scope");
+        }
+      }
       const listed = found.filter((row) => !(selfOut && row[key] === record[key]));
+      if (field.source.engine && term === "" && !record) optionsSeen(dir, actorName).add(searchRaw === undefined ? "engine-none" : "engine-blank");
       const seen = optionsSeen(dir, actorName);
       const outside = term !== "" && all.some((row) => !inKeys.has(row[key]) && contains(row));
       if (searchRaw !== undefined && !record) {
@@ -3131,6 +3161,16 @@ function lintOptions(where, dir, input, request, actorName, actor, protocol, man
     } finally {
       db.close();
     }
+  }
+  if (fields.some((f) => f.source?.engine) || manifest?.id === "access/search-engine-scope") {
+    // D152: engine-backed options pin the engine outcomes of D140 for every actor with save.
+    const seen = optionsSeen(dir, actorName);
+    const saves = !form.save || actor.abilities?.includes(form.save);
+    const bypass = input.scope?.bypass && actor.abilities?.includes(input.scope.bypass);
+    if (!fields.some((f) => f.source?.engine)) fail(where, "the search engine case declares an engine-backed options picker (D152)");
+    const need = saves ? ["engine-match", "engine-stale-value", "engine-deleted", "engine-hidden", "engine-none", "engine-blank", "key-search", ...(bypass ? [] : ["engine-scope", "engine-stale-scope", "engine-stale-in", "404-key-scope"])] : ["403"];
+    const missing = need.filter((k) => !seen.has(k));
+    if (missing.length > 0) fail(where, `the engine options steps pin every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D152)`);
   }
   if (manifest?.id === "access/options-scope") {
     const seen = optionsSeen(dir, actorName);
