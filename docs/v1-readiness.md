@@ -2,7 +2,7 @@
 
 **Released as `1.0.0` on 2026-12-08.** This file is kept as the record of the gate; items it lists as open or deferred are 1.x work (`docs/security.md` §9 rows marked 1.1, `docs/backlog.md`).
 
-What stands between the current `SPEC_VERSION` (see `SPEC_VERSION`; written at `0.6.0-alpha.15`) and `1.0.0`, with a proposed resolution for each item and who decides it. This is a working checklist (XIT-194), not part of the contract; `docs/decisions.md` stays the record of what is decided, and an item leaves this file when a decision or a merged change closes it.
+It recorded what stood between the alpha line (the file was started at `0.6.0-alpha.15`) and `1.0.0`, with a proposed resolution for each item and who decided it. It was a working checklist (XIT-194), not part of the contract; `docs/decisions.md` is the record of what is decided. Text below keeps the wording it had while the gate was open.
 
 **Exit rule (owner, 2026-12-07).** The spec leaves alpha when the whole xitekit plan is done for **xitekit-spec, xitekit-rs and xitekit-vue**: the task indexes of their `docs/backlog.md`, the open items of this document (§1 to §6), a green run of every required access case against xitekit-rs (the reference backend), and green renderer tests in xitekit-vue. **xitekit-php is not part of the 1.0 gate**: it is deferred and conforms to 1.x later by running the same cases. Its gaps are fixed in 1.x as additive changes; a gap that needs a rejected-JSON change waits for 2.0. After `1.0.0` every change that rejects previously valid JSON is a major bump (`docs/versioning.md`), so every such change should land before it.
 

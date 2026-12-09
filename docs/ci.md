@@ -15,8 +15,20 @@ Rules for self-hosted runners on this public repository:
 1. Ephemeral runners (one job, clean machine or container), no state between jobs.
 2. Fork pull requests never run here: the workflow has no `pull_request` or `pull_request_target` trigger, and outside collaborators need approval (repository setting).
 3. `permissions: contents: read`, `persist-credentials: false`, no secrets.
-4. Third-party actions pinned by full commit SHA (`actions/checkout` v4.3.1) and the container image by digest; an organisation allowlist of actions is an owner setting.
+4. Third-party actions pinned by full commit SHA (`actions/checkout` v4.3.1; Pages: `actions/upload-pages-artifact` v5.0.0, `actions/deploy-pages` v5.0.1) and the container image by digest; an organisation allowlist of actions is an owner setting.
 5. Docker on the runner host (`container:` jobs need it). The runner mounts the Docker socket into every job container, so a job can control the host's Docker: only maintainers start runs (rule 2), and the owner should run the runner with rootless Docker or one throwaway VM per job. The runner user has no sudo. Egress only to the hosts the jobs need: the Docker Hub registry (registry-1.docker.io, auth.docker.io, production.cloudflare.docker.com), registry.npmjs.org, github.com, api.github.com, objects.githubusercontent.com, release-assets.githubusercontent.com and codeload.github.com (actions, ripgrep and gitleaks release assets).
 6. `timeout-minutes` on every job, `concurrency` cancels a superseded run.
 
-The host needs only the runner and Docker. To move to another Node.js release, change the image tag and digest together and re-record the format vectors if ICU or CLDR changed.
+## Pages
+
+`.github/workflows/pages.yml` (manual only, same runners and container) publishes the schemas at their `$id`, `https://xitedev.github.io/xitekit-spec/<version>/schema/<file>`, with an index page at the site root. `scripts/build-pages.mjs` (`npm run build:pages`) takes every `v<major>.<minor>.<patch>` tag and the `SPEC_VERSION` of `main` when it is a release without a tag yet; pre-releases are not published. Files are copied byte for byte. The build fails when a schema's `$id` is not its URL, a tag's `SPEC_VERSION` differs from its name, or `main` carries a tagged version whose schemas differ from the tag. Each run replaces the whole site, so every release needs its tag (`docs/versioning.md`). Only the `deploy` job gets `pages: write` and `id-token: write`, and it runs only on `main`; the `build` job reads only.
+
+Owner steps, once:
+
+1. Tag the release: `git tag -a v<version> <release commit> -m "xitekit-spec <version>" && git push origin v<version>` (after every release, before `SPEC_VERSION` moves on).
+2. Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+3. Settings → Environments → `github-pages` (create it if it is not listed): Deployment branches and tags → **Selected branches and tags**, add the rule `main`. Required reviewers are optional.
+4. If the organisation allowlists actions, also allow `actions/upload-pages-artifact`, `actions/deploy-pages` and `actions/upload-artifact` (used inside upload-pages-artifact v5.0.0). deploy-pages v5.0.1 needs a runner version with the node24 runtime.
+5. Actions → Pages → Run workflow on `main`, and again after each later release tag.
+
+Extra egress, needed only while the Pages workflow runs: the artifact and Pages services (`*.actions.githubusercontent.com`, `*.blob.core.windows.net`) and `api.github.com`.

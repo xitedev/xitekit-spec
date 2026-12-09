@@ -21,6 +21,7 @@
     "check:links": "node scripts/check-links.mjs",
     "check:agents": "node scripts/gen-agents.mjs --check",
     "check:all": "sh scripts/check-all.sh",
+    "build:pages": "node scripts/build-pages.mjs",
     "gen:types": "node scripts/gen-types.mjs",
     "gen:agents": "node scripts/gen-agents.mjs",
     "fix:canonical": "node scripts/check-canonical.mjs --write"

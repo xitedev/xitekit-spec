@@ -2,7 +2,7 @@
 
 The file `SPEC_VERSION` is the source of truth for the contract version. It uses [Semantic Versioning 2.0.0](https://semver.org/). This repository is not published as a language package; backends and the Vue renderer pin the spec version themselves (for example via `spec.lock`).
 
-Do not infer the version from git tags. This repo may be tagged later; until then, `SPEC_VERSION` and `CHANGELOG.md` are the only version records.
+Every release from `1.0.0` on gets an annotated tag `v<major>.<minor>.<patch>` on its release commit, pushed by the owner before `SPEC_VERSION` moves on. GitHub Pages publishes the schemas of every such tag at their `$id` (`docs/ci.md`), so a missing tag makes that version's `$id` URLs disappear at the next Pages run. Pre-releases are not tagged.
 
 This document is the versioning source of truth. For the 0.x line it **replaces** the “major = breaking” sentence in `docs/02-schema-contract.md` §8.17. After 1.0.0 the two agree: a breaking schema change is a major bump.
 

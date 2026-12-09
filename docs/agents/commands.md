@@ -17,6 +17,7 @@ All commands run from the repository root after `npm ci` (Node.js 22.13 or later
 | `npm run check:agents` | `scripts/gen-agents.mjs --check` | `docs/agents/contract-map.md` or `docs/case-dsl-reference.md` is stale (run `npm run gen:agents`), a case DSL key is used by no valid fixture (D139), a decision from D35 on has no heading, `AGENTS.md` is over 200 lines or names a missing path, or `llms.txt` links a missing file. |
 | `sh scripts/check-scrub.sh` | forbidden-term scan | a private name or a term on the forbidden list is in the tree: replace it with "Acme" or "a downstream app". |
 | `npm run check:licenses` | `scripts/check-licenses.mjs` | a dependency licence is not on the allowlist. |
+| `npm run build:pages` | `scripts/build-pages.mjs` | a published schema whose `$id` is not the URL it would be served at, a release tag whose `SPEC_VERSION` differs from its name, `schema/` that differs from the tag of the same version, or no released version to publish. Builds `_site/` for `.github/workflows/pages.yml`. |
 | `npm run check:all` | `scripts/check-all.sh` | any of the above with `XK_STRICT_DATA=1`, the `LICENSE` checksum, the changelog guard (a contract path changed against `origin/main` without `CHANGELOG.md`), or gitleaks when installed. |
 
 ## Fast loops
