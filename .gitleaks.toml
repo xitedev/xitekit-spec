@@ -21,3 +21,25 @@ paths = [
 ]
 regexTarget = "secret"
 regexes = ['''^Synthetic-Pass-7781$''']
+
+# Access cases and auth fixtures (D91, D106, D107, D111, D138, D155, D158): made-up
+# credentials of the case actors and synthetic TOTP keys, which the runners must send to the
+# servers under test. Same AND rule: a fixture or the gates script, and a secret that is exactly
+# one of these synthetic values. The base32 keys decode to "Hello!...", "TestSecret..." and
+# "This is a synthetic ..."; "rt-7c1d9e4a2b8f6035" is a synthetic reset token. The keys are only repeats of the known
+# blocks, so a real key pasted after a known prefix still fails.
+[[allowlists]]
+description = "Synthetic actor passwords, TOTP keys and tokens in fixtures"
+condition = "AND"
+paths = [
+  '''^fixtures/(access|auth|case-actors)/''',
+  '''^scripts/check-gates\.mjs$''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^Synthetic-(Pass|Wrong)-[0-9]{4}$''',
+  '''^(Join|Other)-Pass-[0-9]{4}$''',
+  '''^(JBSWY3DPEHPK3PXP|KRSXG5CTMVRXEZLU)+(KRSX(G5C)?|JBSWY3DPEHPK3PX[A-H]|A)?$''',
+  '''^KRUGS4ZANFZSAYJAON4W45DIMV2GSYZA$''',
+  '''^rt-7c1d9e4a2b8f6035$''',
+]
