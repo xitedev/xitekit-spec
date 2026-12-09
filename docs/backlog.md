@@ -6,7 +6,7 @@ Related package repositories: [xitekit-vue](https://github.com/xitedev/xitekit-v
 
 ## Current state
 
-Read `SPEC_VERSION`, `CHANGELOG.md` and `docs/v1-readiness.md` for the current version and what 1.0 still needs. The task index below marks which briefs are done.
+`1.0.0` is released (2026-12-08, tag `v1.0.0`, schemas on Pages). Read `SPEC_VERSION` and `CHANGELOG.md` for the current version; `docs/v1-readiness.md` is the record of the 1.0 gate, and its open or deferred items are 1.x work. The task index below marks which briefs are done.
 
 Task ids recorded after the fact (2026-12-08; `main` history is not rewritten): D136–D138 (`dc58720`, `b31adc7`, `a6752ff`) are XIT-306; the agent docs of roadmap P5.1 (`128bb3e`) are XIT-307; the case DSL freeze D139 (`43f2204`, with the follow-up `5f5d823`) is XIT-308; the breaking notifications-channel fix (`b441e5b`, `0.8.0-alpha.0`) belongs to XIT-296 with open question 33. Every commit title carries its `XIT-NNN` from now on.
 
@@ -70,8 +70,6 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 | — | xitekit-php | — | — | **Deferred, not part of the 1.0 gate** (owner 2026-12-07, `docs/v1-readiness.md` exit rule): it conforms to 1.x later by running the same cases. Do not start package work. Keep this repo's docs accurate if a contract change mentions language packages; no PHP code here. |
 
 Priority: **P0** is what a downstream Rust app needs to launch the auth flow and the dashboard (for the spec, that work is XIT-077). **P1** is the next contract slice those apps already workaround. **P2** can wait.
-
-The `git+ssh` record that npm writes into a consumer `package-lock.json` is already documented in xitekit-vue's README. It is not a spec task.
 
 ## Open questions and their status
 

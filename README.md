@@ -4,6 +4,10 @@ Language-neutral contract for server-driven tables, forms, dashboards and record
 
 Status: stable, 1.x (`SPEC_VERSION` is `1.0.0`). Within 1.x no change rejects previously valid JSON; new keys and schemas, and required cases for rules already in `docs/security.md` or a decision, arrive as minor releases with `### Behaviour to adopt`; a required case that adds a new requirement is a major (`docs/versioning.md`), and a backend conforms to 1.N when it passes every required case whose `since` is at most 1.N. See `CONTRIBUTING.md` and `SECURITY.md`.
 
+The released schemas are served at their `$id`: https://xitedev.github.io/xitekit-spec/1.0.0/ (one directory per release, `docs/ci.md` "Pages").
+
+Reference packages on 1.x: [xitekit-rs](https://github.com/xitedev/xitekit-rs) (crates `xitekit-core`, `xitekit-laravel-rust` and the facade `xitekit` on crates.io, 1.1.0) and [xitekit-vue](https://github.com/xitedev/xitekit-vue) (`@xitedev/xitekit` on npm, 1.0.1).
+
 This repository holds **formats, JSON Schema, and fixtures only**. Which validator or HTTP library each language uses lives in the package repositories, not here.
 
 Related repositories:
@@ -30,7 +34,7 @@ Related repositories:
 - `docs/versioning.md` — semver rules for the contract
 - `docs/canonical-json.md` — byte-stable JSON rules for fixtures
 - `docs/backlog.md` — planned work, as self-sufficient briefs for the next tasks
-- `docs/v1-readiness.md` — what the 1.0 release still needs
+- `docs/v1-readiness.md` — the record of the 1.0 gate (released 2026-12-08)
 - `docs/ci.md` — the local `check:all` run and the manual CI workflow
 - `docs/proposals/` — drafts that are not part of the contract
 - `scripts/` — the checks below; `tests/` — inputs those checks must accept or reject
