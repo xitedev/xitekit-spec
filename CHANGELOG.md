@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0] - 2026-12-09
+
+The 1.1 set of `docs/security.md` §9, first batch (XIT-330). Minor: required cases grown for rules already written (D116), additive case DSL (`case-input` `notifications.page`, `media.signed.ttlMinutes` up to 1440; `case-request` `anonymous` on one step of `access/security-headers`); no payload schema change.
+
+- **D168:** an Inertia visit and a full page load with the signed-out session's cookies answer a bare `302` to the sign-in page, with the security headers (`access/security-headers`).
+- **D169:** a credentialed `/_xk/` `POST` with `Origin: null` answers like a foreign one (`200` or `403`, no grant); a cookieless plain-JSON `POST` that requires a signed-in actor answers a bare `401` (session before CSRF there; guest endpoints keep CSRF).
+- **D170:** `notifications.page`: an Inertia visit names the actor's own channel in `props.xk.notifications.channel` (`access/notifications-scope`).
+- **D171:** a signed media URL is served at most 15 minutes whatever the signer is configured for; `access/signed-media` configures 20.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): redirect page requests of an ended login session to the sign-in page with the D163 headers; check the session before CSRF on `/_xk/` calls that require a signed-in actor (guest endpoints keep CSRF) and never grant the `null` origin; send the signed-in actor's channel as `props.xk.notifications.channel`, built from the template the channel authorization checks; clamp a configured signed-URL lifetime to 15 minutes in the signer (D134 item 1).
+- Test adapters declare `notifications.page` and a signer lifetime of 20 minutes for `access/signed-media`; runners send the cookieless `anonymous` step of `access/security-headers` without a cookie and without a CSRF token. `docs/versioning.md`: conformance to 1.N is judged against the fixtures of 1.N.
+
 ## [1.0.0] - 2026-12-08
 
 The first stable release (D118: the first version without a suffix). The content is `0.8.0-alpha.24`: no schema change and no validation or expected-output change, only the version in `SPEC_VERSION`, `package.json` and every schema `$id`, and one corrected case description (`access/dashboard-widgets` now says `no-store`, as D167 requires). From here on `docs/versioning.md` holds for 1.x: a change that rejects previously valid JSON, or a required case that adds a new requirement, is a major; new keys, schemas and required cases for existing rules are minors with `### Behaviour to adopt`.

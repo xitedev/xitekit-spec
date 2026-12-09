@@ -2768,6 +2768,64 @@ D78 item 8 makes a chart derived from values the actor would see masked or not a
 
 **Behaviour to adopt.** Servers derive a widget's visibility from its own `see` and from every column its figures read, and cache refreshing figures on the server side (D110 item 3) with `Cache-Control: no-store` on the wire.
 
+## The 1.1 set, first batch (1.1.0)
+
+The 1.1 rows of `docs/security.md` §9 whose case DSL already exists, one decision each. They check rules that were already written (D162, D163, D137, D134), so each is a minor with a behaviour to adopt (D116), not a breaking change. The grown cases keep `since: "1.0.0"`; `docs/versioning.md` now says that a backend's conformance to 1.N is judged against the fixtures of 1.N, so the new steps count from 1.1 on.
+
+### D168. A page visit with the signed-out session's cookies (XIT-330, 1.1 set)
+
+D162 refused every call made with the signed-out session's cookies but pinned no page visit: a server that kept a page readable after sign-out passed. Additive: `check:cases` rules and a grown `access/security-headers`; no wire change.
+
+1. **Rule.** An Inertia visit and a full page load of an app page with the cookies of a login session ended by sign-out answer a bare `302` to the sign-in page (`signOut.redirect`), with the security headers of every answer (D163), exactly as for a visitor who never signed in.
+2. **Cases.** `access/security-headers` visits its table page with those cookies after its sign-out, once as an Inertia visit with a foreign `Origin` and once as a full page load; each repeats a visit of the same kind and URL that answered `200` earlier in the session, so the sign-out is the only cause. Required for every actor; gated: a `200`, another target, a body, a dropped step, a page not read before, a step of neither kind.
+
+**Security.** A page left readable after sign-out shows data to the next person at a shared computer; with `Clear-Site-Data` (D162) this covers the server side of sign-out for the table page.
+
+**Not yet checked.** A page visit after a password change or "sign out other sessions" (1.1 rows of §9); a session ended by idle expiry (D161 covers its widgets and one page); a remember-me cookie in the pre-sign-out jar, which must not sign the visitor back in; pages other than the table page.
+
+**Behaviour to adopt.** Backends treat a page request of an ended login session like any signed-out request: the redirect to the sign-in page, with the headers of D163.
+
+### D169. A `null` origin and a cookieless plain-JSON call (XIT-330, 1.1 set)
+
+D163 pinned a credentialed `POST` from a foreign origin, but not from the opaque `null` origin (a sandboxed frame, a `data:` URL, some redirects), and no `/_xk/` call without any cookie. Additive: `anonymous` widened to one step of `access/security-headers`, `check:cases` rules; no wire change.
+
+1. **`Origin: null`.** A credentialed plain-JSON `POST` under `/_xk/` with `Origin: null` answers like one from a foreign origin: `200` or `403` (`statusIn`, no body), never an `Access-Control-Allow-Origin` or `-Credentials` grant, with the security headers.
+2. **Cookieless.** A plain-JSON `POST` under `/_xk/` that requires a signed-in actor, sent with `X-Xitekit` and without any cookie or CSRF token (`anonymous`), answers a bare `401`: on such calls the session is checked before CSRF, as the signed-out session's `401` of D163 already pinned, so it never reaches a handler. It carries the security headers. Guest endpoints (the `auth.*` preset submits under `/_xk/auth/`) and the channel authorization endpoint have no session to check and verify CSRF without one (`419`, login CSRF); CSRF verification is never moved behind the session check on them, nor dropped anywhere.
+3. **Cases.** `access/security-headers` adds both steps for every actor; `anonymous` is allowed there on exactly one `/_xk/` `POST`, and the runner sends it without a cookie and without a CSRF token. Gated: a granted `null` origin, a `null`-origin step sent from another origin, a cookieless `200`, `403` or body, either step dropped, a second or an `OPTIONS` cookieless step, `anonymous` on another case's `/_xk/` call.
+
+**Security.** `null` is the origin an attacker can most easily send from a page the victim opens; a server that echoes it into `Access-Control-Allow-Origin` hands out the actor's data.
+
+**Not yet checked.** A cookieless channel subscription (D137, Case + DSL: `419`). CSRF enforcement itself: the runner sends a valid token on every other step and `419` is outside the DSL, so a backend without CSRF checks is not caught by a case (§9 row, Case + DSL).
+
+**Behaviour to adopt.** Backends check the session before CSRF on `/_xk/` calls that require a signed-in actor, keep CSRF verification on guest endpoints and the channel authorization endpoint, and never grant `null` or any other origin.
+
+### D170. `settings.channel` on the page equals the authorized channel (XIT-330, 1.1 set)
+
+D137 authorizes only the actor's own notifications channel, but no case checked that the page tells the renderer that channel: a server whose shared props named another actor's channel, or a stale one, passed. Additive: one `case-input` key (`notifications.page`), `check:cases` rules and a grown `access/notifications-scope`; no wire change.
+
+1. **Input.** `notifications.page` names a signed-in app page of the actor.
+2. **Rule.** An Inertia visit of it answers `200` with `props.xk.notifications.channel` equal to the actor's name from `realtime.notifications` (`bodyValues`).
+3. **Cases.** `access/notifications-scope` visits `/dashboard` first, for both actors. Required; gated: another actor's channel, a missing page or step.
+
+**Security.** The renderer subscribes to what the page names; the server's channel authorization (D137) refuses any other name, so this pins that the two agree and the actor gets its own events.
+
+**Not yet checked.** The channel in the page object of a full page load and after a `restart`; the channel after an actor change without a full page load (renderer review, D82).
+
+**Behaviour to adopt.** Backends send the channel of the signed-in actor as `props.xk.notifications.channel` on every page, built from the same template the channel authorization checks.
+
+### D171. A signed URL lives at most 15 minutes, whatever is configured (XIT-330, 1.1 set)
+
+D134 caps signed media URLs at 15 minutes, but `media.signed.ttlMinutes` could only declare 1 to 15, so no case configured a longer lifetime to see the cap hold. Additive: `ttlMinutes` widened to 1440 in `case-input`, `check:cases` rules; no wire change.
+
+1. **Rule.** `ttlMinutes` is the signer's configured lifetime; a URL is served for `min(ttlMinutes, 15)` minutes and then answers the bare `404` with `no-store` like every other refusal.
+2. **Cases.** `access/signed-media` configures 20 minutes and presents a URL in the last minute before 15 (served) and in the first minute after it (refused); `access/signed-media-redirect` keeps 5 minutes, so the pair pins `min(configured, 15)` from both sides. `check:cases` requires the first to configure more than 15 and the second less. Gated: a URL served after 15 minutes, either case configured on the wrong side of 15.
+
+**Security.** A misconfigured lifetime must not turn a leaked URL (a log, a proxy, a shared screen) into a long-lived grant.
+
+**Not yet checked.** Nothing further for this rule.
+
+**Behaviour to adopt.** As D134 item 1 already asks, backends clamp the configured lifetime to 15 minutes in code (the signer), and honour a shorter one.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

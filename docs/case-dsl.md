@@ -69,7 +69,7 @@ The request rules are in `schema/case-request.schema.json` and `docs/fixtures.md
   - on a `GET` of any other page URL, an Inertia visit with `X-Inertia: true` and `X-Inertia-Version` (D30, D48).
 
   With `headers`, it sends exactly those headers plus the session cookie (and `X-Inertia-Version` on an Inertia `GET`). An `OPTIONS` step sends only its `headers`, with no cookie and no CSRF token.
-- **CSRF and content type.** Every other step gets the body's `Content-Type` and the session's CSRF token.
+- **CSRF and content type.** Every other step except an `anonymous` one gets the body's `Content-Type` and the session's CSRF token.
 - **Placeholders.** Substitute `{{name}}` in one pass from earlier `capture` values of the same actor (its `as` steps included), else from `vars`, but never the fallback of a name an `as` step captured (fail the step instead, D151); a value inside a URL is inserted with `encodeURIComponent`, a URL that is exactly one placeholder is inserted raw and must be a `localHref` outside `/_xk/`, and a body string that is exactly one placeholder keeps the captured JSON type.
 - **Bodies.** Send `body` as JSON. Build `multipart` bodies with the synthetic files of `kind`, in order, sending the declared `filename` and `mime` as written.
 - **`restart`.** End the browser session:
@@ -77,7 +77,7 @@ The request rules are in `schema/case-request.schema.json` and `docs/fixtures.md
   - outside `auth`, drop every cookie, leave the old server session alive and sign the same actor in again through the test adapter; captured values survive it (D126);
   - in `auth` cases, drop only cookies without `Expires` or `Max-Age` and keep persistent ones (D91).
 - **`jarFrom`.** Send the step with the cookies the jar held just before the named sign-in step, discard the answer's `Set-Cookie`, and fail the step if that snapshot holds no cookie (D135).
-- **`tamper`, `queryFrom`, `anonymous`.** Follow the schema descriptions exactly (D134). A `tamper` step sends one request per alteration, and every one gets the expected answer. `anonymous` sends no cookie for that step only.
+- **`tamper`, `queryFrom`, `anonymous`.** Follow the schema descriptions exactly (D134). A `tamper` step sends one request per alteration, and every one gets the expected answer. `anonymous` sends no cookie and no CSRF token for that step only (D169).
 - **Idle sessions.** In a case with `idleSession`, keep and send the session cookie whatever its `Expires` or `Max-Age` says, until a `restart` or the server sets a new session cookie (a line that clears it is ignored), so only the server's own check ends an idle session (D161).
 - **Remember-device.** In a case with `auth.rememberDevice`, keep the last issued device cookie until the case ends, ignoring its expiry and every line that clears it (D138).
 - **`as`.** Send the step as the named other actor, in a separate login session of its own: a real server sign-in through the test adapter before its first `as` step, its own cookie jar and CSRF token, never restarted (a `restart` of the running actor does not touch it), set up afresh with the database for each running actor, at the current case time. Default headers as for any step, or exactly its `headers` plus that session's cookies and CSRF token. Its captures feed the running actor's placeholders; the running actor's leak scan skips its answer; `effects` include its writes (D151).

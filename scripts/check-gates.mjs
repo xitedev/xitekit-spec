@@ -491,7 +491,7 @@ mustFail("notifications-scope: another actor's title not a declared leak", "case
 mustFail("notifications-scope: hidden menu entry not a declared leak", "cases", [`${NS}/case.json`],
   () => editJson(`${NS}/case.json`, (c) => { c.leaks.pop(); }), "menu entry internal-review, which manager may not see, is not a declared leak");
 mustFail("notifications-scope: query on a list step", "cases", [`${NS}/request.json`],
-  () => editJson(`${NS}/request.json`, (r) => { r.steps[0].url += "?page=1&x=1"; }), "only a list step one page parameter");
+  () => editJson(`${NS}/request.json`, (r) => { r.steps.find((s) => s.id === "list").url += "?page=1&x=1"; }), "only a list step one page parameter");
 mustFail("notifications-scope: unknown notifications call", "cases", NS_ALL, () => {
   editJson(`${NS}/request.json`, (r) => { r.steps.push({ id: "delete", method: "DELETE", url: "/_xk/notifications/n1" }); });
   for (const a of ["admin", "manager"]) editJson(`${NS}/expected.${a}.protocol.json`, (p) => { p.steps.push({ id: "delete", status: 204 }); });
@@ -2118,7 +2118,7 @@ mustFail("D134: another record's media listed", "cases", [`${SM}expected.manager
 }), "existing");
 mustFail("D134: the expired step a day late", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-expired").at = 86400; }), "expired-near");
 mustFail("D134: tamper on a fixed URL", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((s) => s.id === "signed-values").url = "/media/1"; }), "are only on a step whose url is one placeholder");
-mustFail("D134: a lifetime over 15 minutes", "schema", [`${SM}input.json`], () => editJson(`${SM}input.json`, (input) => { input.media.signed.ttlMinutes = 60; }), "signed-media/input.json");
+mustFail("D134: a lifetime over a day", "schema", [`${SM}input.json`], () => editJson(`${SM}input.json`, (input) => { input.media.signed.ttlMinutes = 1441; }), "signed-media/input.json");
 mustFail("D134: at outside auth without signed media", "cases", ["fixtures/access/media-access/request.json"], () => editJson("fixtures/access/media-access/request.json", (request) => { request.steps[1].at = 10; }), "at also to signed media");
 mustFail("D134: a signed URL served without a session", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-guest", (s) => Object.assign(s, smOk)), "(guest)");
 mustFail("D134: a signature that does not cover the path", "cases", [`${SM}expected.manager.protocol.json`], () => smStep("expected.manager.protocol.json", "signed-spliced", (s) => Object.assign(s, smOk)), "(spliced)");
@@ -2256,7 +2256,7 @@ mustFail("D163: the page after sign-out asked without a foreign Origin", "cases"
 mustFail("D163: the second full page load dropped", "cases", SH_ALL, shDrop("document-again"), "document-again");
 mustFail("D163: the unknown endpoint dropped", "cases", SH_ALL, shDrop("json-unknown"), "json-404");
 mustFail("D163: the foreign-origin POST dropped", "cases", SH_ALL, shDrop("json-foreign-origin"), "json-foreign-origin");
-mustFail("D163: the signed-out call dropped", "cases", SH_ALL, shDrop("json-signed-out"), "come a step with its cookies (jarFrom)");
+mustFail("D163: the signed-out call dropped", "cases", SH_ALL, shDrop("json-signed-out"), "\"json-signed-out\"");
 mustFail("D163: the security headers case without signOut", "cases", [`${SH}input.json`], () => editJson(`${SH}input.json`, (input) => {
   delete input.signOut;
 }), "declares signOut");
@@ -4756,6 +4756,88 @@ mustFail("D161: idleSession outside access/idle-session", "cases", ["fixtures/ac
 mustFail("D161: a 401 with a body file", "cases", LIS_ALL, lisAnswer("chart-ended", (s) => {
   s.bodyFile = "expected.admin.schema.json";
 }), "step chart-ended: a widget load of an ended session answers 401");
+
+// XIT-330: the 1.1 set, first batch (D168-D171).
+const shAnswer = (actor, id, edit) => () => editJson(SHP(actor), (protocol) => edit(protocol.steps.find((s) => s.id === id)));
+mustFail("D168: a page visit after sign-out answered 200", "cases", [SHP("admin")], shAnswer("admin", "page-signed-out", (s) => {
+  s.status = 200;
+  delete s.location;
+}), "answers a bare 302 to /login");
+mustFail("D168: a full page load after sign-out sent elsewhere", "cases", [SHP("manager")], shAnswer("manager", "document-signed-out", (s) => {
+  s.location = "/items";
+}), "answers a bare 302 to /login");
+mustFail("D168: a page visit after sign-out with a body", "cases", [SHP("readonly")], shAnswer("readonly", "page-signed-out", (s) => {
+  s.schema = "page.schema.json";
+}), "answers a bare 302 to /login");
+mustFail("D168: the Inertia visit after sign-out dropped", "cases", SH_ALL, shDrop("page-signed-out"), "page-signed-out");
+mustFail("D168: the full page load after sign-out dropped", "cases", SH_ALL, shDrop("document-signed-out"), "document-signed-out");
+mustFail("D168: a page visit after sign-out without nosniff", "cases", [SHP("admin")], shAnswer("admin", "document-signed-out", (s) => {
+  delete s.headers["X-Content-Type-Options"];
+}), "X-Content-Type-Options: nosniff");
+mustFail("D169: the null origin granted", "cases", [SHP("admin")], shAnswer("admin", "json-null-origin", (s) => {
+  s.headers["Access-Control-Allow-Origin"] = "null";
+}), "Access-Control-Allow-Origin and Access-Control-Allow-Credentials absent");
+mustFail("D169: the null-origin POST pinned to 200", "cases", [SHP("manager")], shAnswer("manager", "json-null-origin", (s) => {
+  delete s.statusIn;
+  s.status = 200;
+}), "pins statusIn");
+mustFail("D169: the null-origin POST dropped", "cases", SH_ALL, shDrop("json-null-origin"), "json-null-origin");
+mustFail("D169: a cookieless call answered 200", "cases", [SHP("readonly")], shAnswer("readonly", "json-cookieless", (s) => {
+  s.status = 200;
+}), "answers a bare 401 (D169)");
+mustFail("D169: a cookieless call answered 403", "cases", [SHP("admin")], shAnswer("admin", "json-cookieless", (s) => {
+  s.status = 403;
+}), "answers a bare 401 (D169)");
+mustFail("D169: a cookieless call with a body", "cases", [SHP("manager")], shAnswer("manager", "json-cookieless", (s) => {
+  s.body = { count: 0, showSelected: false };
+  s.schema = "selection.schema.json";
+}), "answers a bare 401 (D169)");
+mustFail("D169: the cookieless call dropped", "cases", SH_ALL, shDrop("json-cookieless"), "json-cookieless");
+mustFail("D169: a second cookieless step in the headers case", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  request.steps.find((s) => s.id === "json").anonymous = true;
+}), "exactly one cookieless step (D169)");
+mustFail("D169: a cookieless preflight in the headers case", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  delete request.steps.find((s) => s.id === "json-cookieless").anonymous;
+  request.steps.find((s) => s.id === "preflight-xk").anonymous = true;
+}), "a cookieless step in the security headers case is a plain-JSON POST");
+mustFail("D169: the null-origin POST sent from another origin", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  request.steps.find((s) => s.id === "json-null-origin").headers.Origin = "https://evil.example";
+}), "\"json-null-origin\"");
+mustFail("D169: anonymous on a table step outside the headers case", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => {
+  request.steps.find((s) => s.url.startsWith("/_xk/")).anonymous = true;
+}), "and to one plain-JSON call of access/security-headers (D169)");
+const NSC = "fixtures/access/notifications-scope/";
+mustFail("D170: the page names another actor's channel", "cases", [`${NSC}expected.admin.protocol.json`], () => editJson(`${NSC}expected.admin.protocol.json`, (protocol) => {
+  const manager = JSON.parse(readFileSync(at(`${NSC}actor.json`), "utf8")).manager;
+  protocol.steps.find((s) => s.id === "page").bodyValues["/props/xk/notifications/channel"] = `private-xk.notifications.${manager.id}`;
+}), "(D170)");
+mustFail("D170: the page without the channel pinned", "cases", [`${NSC}expected.manager.protocol.json`], () => editJson(`${NSC}expected.manager.protocol.json`, (protocol) => {
+  protocol.steps.find((s) => s.id === "page").bodyValues = { "/encryptHistory": true };
+}), "(D170)");
+mustFail("D170: the page visit dropped", "cases", NS_OUT, () => {
+  for (const file of NS_OUT) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "page");
+  });
+}, "visits it as");
+mustFail("D170: the notifications case without notifications.page", "cases", NS_OUT.concat([`${NSC}input.json`]), () => editJson(`${NSC}input.json`, (input) => {
+  delete input.notifications.page;
+}), "declares notifications.page");
+mustFail("D171: a URL served after 15 minutes of a longer lifetime", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => {
+  request.steps.find((s) => s.id === "signed-late").at = 961;
+  request.steps.find((s) => s.id === "signed-expired").at = 962;
+}), "step signed-late: answers a bare 404");
+mustFail("D168: a signed-out visit of a page not read before", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  request.steps.find((s) => s.id === "document-signed-out").url = "/items/1";
+}), "repeats a visit of the same kind and URL");
+mustFail("D168: a signed-out page step of neither kind", "cases", [`${SH}request.json`], () => editJson(`${SH}request.json`, (request) => {
+  request.steps.find((s) => s.id === "document-signed-out").headers = { Accept: "application/json" };
+}), "is an Inertia visit or a full page load (D168)");
+mustFail("D171: access/signed-media-redirect configured at 15 minutes", "cases", ["fixtures/access/signed-media-redirect/input.json"], () => editJson("fixtures/access/signed-media-redirect/input.json", (input) => {
+  input.media.signed.ttlMinutes = 15;
+}), "configures ttlMinutes below 15");
+mustFail("D171: access/signed-media configured at 15 minutes", "cases", [`${SM}input.json`], () => editJson(`${SM}input.json`, (input) => {
+  input.media.signed.ttlMinutes = 15;
+}), "configures ttlMinutes above 15");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

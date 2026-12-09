@@ -40,7 +40,7 @@ Before the first release without a suffix it may stay on the patch sequence of t
 - every SEC case known before 1.0 lands before the `1.0.0` tag, so 1.x carries no known security debt in this category;
 - a new required case or a behaviour change that checks a rule already in `docs/security.md` or an existing decision is a **minor** (`x.Y.0`) with a `### Behaviour to adopt` section, never a patch;
 - a required case that adds a **new requirement**, one not in `docs/security.md` or any decision before, is **breaking** (a major), because it fails backends that conformed before;
-- every required access case carries `since`, the spec version that first required it (`1.0.0` for the 1.0 baseline; `check:cases` fails without it from 1.0.0 on and warns before). A backend claims "conforms to 1.N" when it passes every required case whose `since` is at most 1.N.
+- every required access case carries `since`, the spec version that first required it (`1.0.0` for the 1.0 baseline; `check:cases` fails without it from 1.0.0 on and warns before). A backend claims "conforms to 1.N" when it passes every required case whose `since` is at most 1.N, in the fixtures of 1.N (the version it pins). A later minor may grow a required case with steps for a rule already written; the case keeps its `since`, and the new steps count from that minor on, because they are not in the fixtures of the earlier one.
 
 The patch expectation "a patch must not require implementation code changes" below does not apply to a pre-release behaviour change. A behaviour change or required case for an existing rule is not Breaking, because no JSON validity and no existing fixture expectation changes; one that adds a new requirement is (above).
 

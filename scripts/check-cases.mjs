@@ -1840,7 +1840,7 @@ const SIGNED_ALTERED = ["values", "truncate", "append", "repeat"];
  * D134: with `media.signed` the form load lists the record's media in `media.field` `existing`,
  * each with a signed URL (ignored, captured, `no-store` on the load); the URL serves the file with
  * the D130 headers and `Referrer-Policy: no-referrer` only to the login session it was issued in,
- * within `ttlMinutes`, unaltered and unspliced; every other use is the same bare `404` with
+ * within `min(ttlMinutes, 15)` minutes (D171), unaltered and unspliced; every other use is the same bare `404` with
  * `no-store`, and an actor without `see` gets no URL. An altered, spliced or cookieless step counts
  * only when the URL would otherwise still serve, so each refusal has one cause.
  */
@@ -1848,6 +1848,9 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   const vars = request.vars ?? {};
   for (const step of request.steps) {
     const unsignedMedia = manifest?.subject === "media" && input.media && !input.media.signed;
+    // D169: the headers case sends one cookieless plain-JSON call.
+    const cookielessCall = step.anonymous && manifest?.id === "access/security-headers" && step.method === "POST" && step.url.startsWith("/_xk/");
+    if (cookielessCall) continue;
     if ((step.tamper || step.queryFrom || (step.anonymous && !unsignedMedia)) && !/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url)) fail(where, `step ${step.id}: tamper, queryFrom and anonymous are only on a step whose url is one placeholder (D134), anonymous also on a media step of subject media (D164)`);
     if (step.method === "HEAD" && !(unsignedMedia && pathOf(step.url).startsWith(input.media.url.split("{id}")[0])) && !(input.media?.signed && /^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url))) fail(where, `step ${step.id}: HEAD is only on media steps: the media endpoint of a subject media case or a signed URL placeholder (D164)`);
     if (!["GET", "HEAD"].includes(step.method) && (step.anonymous || step.tamper || step.queryFrom)) fail(where, `step ${step.id}: tamper, queryFrom and anonymous are on GET or HEAD media steps (D134, D164)`);
@@ -1861,7 +1864,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     if (answer.temporaryLocation && !media?.signed?.redirect) fail(where, `step ${answer.id}: temporaryLocation belongs to redirect mode (media.signed.redirect, D143)`);
   }
   if (!media?.signed) {
-    if (request.steps.some((s) => s.tamper || s.queryFrom || (s.anonymous && !(manifest?.subject === "media" && media)))) fail(where, "tamper, queryFrom and anonymous belong to cases with media.signed (D134); anonymous also to subject media (D164)");
+    if (request.steps.some((s) => s.tamper || s.queryFrom || (s.anonymous && !(manifest?.subject === "media" && media) && !(manifest?.id === "access/security-headers" && s.method === "POST" && s.url.startsWith("/_xk/"))))) fail(where, "tamper, queryFrom and anonymous belong to cases with media.signed (D134); anonymous also to subject media (D164) and to one plain-JSON call of access/security-headers (D169)");
     return;
   }
   const form = input.form;
@@ -1872,7 +1875,10 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   }
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const sees = has(field.see) && has(media.see);
-  const ttl = media.signed.ttlMinutes * 60;
+  // D171: a lifetime configured above 15 minutes is served for 15 at most.
+  const ttl = Math.min(media.signed.ttlMinutes, 15) * 60;
+  if (manifest?.id === "access/signed-media" && media.signed.ttlMinutes <= 15) fail(where, "access/signed-media configures ttlMinutes above 15, so its expired step tests the 15-minute cap (D171)");
+  if (manifest?.id === "access/signed-media-redirect" && media.signed.ttlMinutes >= 15) fail(where, "access/signed-media-redirect configures ttlMinutes below 15, so a signer that ignores a shorter configured lifetime fails (D171)");
   const redirect = media.signed.redirect;
   if (redirect) {
     const host = new URL(redirect.origin).hostname;
@@ -2034,7 +2040,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   if (refusedPeer.ok()) seen.add("peer-own");
   const need = [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out"] : [])] : ["no-url", "404-unissued"])];
   const missing = need.filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after ttlMinutes, count as late, issued-later and expired-near, D134)`);
+  if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after min(ttlMinutes, 15), count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();
   signedSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
@@ -2513,7 +2519,7 @@ const FOREIGN_POST_STATUSES = [200, 403];
  * the full load) the strict CSP, the Inertia page `encryptHistory: true` (§7), no answer grants a
  * foreign origin, and preflights from a foreign or `null` origin allow nothing.
  */
-function lintSecurityHeaders(where, request, actorName, protocol, manifest) {
+function lintSecurityHeaders(where, input, request, actorName, protocol, manifest) {
   const steps = new Map(request.steps.map((s) => [s.id, s]));
   const lower = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   for (const answer of protocol.steps) {
@@ -2534,11 +2540,18 @@ function lintSecurityHeaders(where, request, actorName, protocol, manifest) {
   }
   if (manifest?.id !== "access/security-headers") return;
   const seen = new Set();
+  if (request.steps.filter((s) => s.anonymous).length !== 1) fail(where, "the security headers case sends exactly one cookieless step (D169)");
+  // D168: a signed-out visit counts only for a page this actor read live before, so the sign-out is the only cause.
+  const liveVisits = new Set();
   for (const answer of protocol.steps) {
     const step = steps.get(answer.id);
     if (!step) continue;
     const pinned = lower(answer.headers);
     const like = lower(answer.headersLike);
+    if (step.anonymous && step.method === "OPTIONS") {
+      fail(where, `step ${answer.id}: a cookieless step in the security headers case is a plain-JSON POST under /_xk/ with X-Xitekit and answers a bare 401 (D169)`);
+      continue;
+    }
     if (step.method === "OPTIONS") {
       const origin = headerOf(step, "Origin");
       const asked = (headerOf(step, "Access-Control-Request-Headers") ?? "").toLowerCase();
@@ -2560,13 +2573,34 @@ function lintSecurityHeaders(where, request, actorName, protocol, manifest) {
     if (bad.length > 0) fail(where, `step ${answer.id}: the security headers case pins ${bad.join(", ")} for ${actorName} exactly as docs/security.md §6 and §7 say (D133)`);
     // D163: every status and kind carries the headers: redirects, errors, the signed-out session and a foreign Origin.
     const xk = pathOf(step.url).startsWith("/_xk/") && sendsXitekit(step) && !step.anonymous;
-    const tag = answer.document ? (seen.has("document") ? "document-again" : "document") : step.jarFrom !== undefined ? (xk ? "json-signed-out" : "other") : answer.status >= 300 && answer.status < 400 ? "redirect" : inertia ? "page" : FOREIGN_ORIGINS.includes(headerOf(step, "Origin")) && step.method === "POST" ? (xk ? "json-foreign-origin" : "other") : answer.status === 400 ? "json-400" : answer.status === 404 ? (xk ? "json-404" : "other") : "json";
-    if (tag === "json-foreign-origin" && canonical(answer.statusIn ?? []) !== canonical(FOREIGN_POST_STATUSES)) fail(where, `step ${answer.id}: a credentialed POST from a foreign origin pins statusIn ${JSON.stringify(FOREIGN_POST_STATUSES)} and no body: the server may refuse it (D163)`);
+    const visit = step.method === "GET" && !pathOf(step.url).startsWith("/_xk/") && (inertia || /text\/html/.test(headerOf(step, "Accept") ?? ""));
+    if (step.anonymous) {
+      // D169: a plain-JSON call without any cookie has no session: 401, with the same headers.
+      const ok = pathOf(step.url).startsWith("/_xk/") && sendsXitekit(step) && step.method === "POST" && answer.status === 401 && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.bodyValues === undefined && answer.has === undefined;
+      if (!ok) fail(where, `step ${answer.id}: a cookieless step in the security headers case is a plain-JSON POST under /_xk/ with X-Xitekit and answers a bare 401 (D169)`);
+      seen.add("json-cookieless");
+      continue;
+    }
+    if (step.jarFrom !== undefined && step.method === "GET" && !pathOf(step.url).startsWith("/_xk/") && !visit) {
+      fail(where, `step ${answer.id}: a page step with the signed-out session's cookies is an Inertia visit or a full page load (D168)`);
+      continue;
+    }
+    if (step.jarFrom === undefined && visit && answer.status === 200) liveVisits.add(`${inertia ? "inertia" : "document"} ${step.url}`);
+    if (step.jarFrom !== undefined && visit) {
+      // D168: a page visit with the signed-out session's cookies is sent to the sign-in page.
+      const login = input.signOut?.redirect;
+      if (!liveVisits.has(`${inertia ? "inertia" : "document"} ${step.url}`)) fail(where, `step ${answer.id}: a page visit with the signed-out session's cookies repeats a visit of the same kind and URL that answered 200 earlier in the session (D168)`);
+      if (!(answer.status === 302 && answer.location === login && answer.body === undefined && answer.schema === undefined && answer.bodyFile === undefined && !answer.document)) fail(where, `step ${answer.id}: ${inertia ? "an Inertia" : "a full"} page visit with the signed-out session's cookies answers a bare 302 to ${login} for ${actorName} (D168)`);
+      seen.add(inertia ? "page-signed-out" : "document-signed-out");
+      continue;
+    }
+    const tag = answer.document ? (seen.has("document") ? "document-again" : "document") : step.jarFrom !== undefined ? (xk ? "json-signed-out" : "other") : answer.status >= 300 && answer.status < 400 ? "redirect" : inertia ? "page" : FOREIGN_ORIGINS.includes(headerOf(step, "Origin")) && step.method === "POST" ? (xk ? (headerOf(step, "Origin") === "null" ? "json-null-origin" : "json-foreign-origin") : "other") : answer.status === 400 ? "json-400" : answer.status === 404 ? (xk ? "json-404" : "other") : "json";
+    if ((tag === "json-foreign-origin" || tag === "json-null-origin") && canonical(answer.statusIn ?? []) !== canonical(FOREIGN_POST_STATUSES)) fail(where, `step ${answer.id}: a credentialed POST from a foreign origin pins statusIn ${JSON.stringify(FOREIGN_POST_STATUSES)} and no body: the server may refuse it (D163)`);
     if (tag === "json-signed-out" && answer.status !== 401) fail(where, `step ${answer.id}: a plain-JSON call with the signed-out session's cookies answers 401 (D163)`);
     seen.add(tag);
   }
-  const missing = ["page", "document", "document-again", "json", "json-400", "json-404", "json-foreign-origin", "redirect", "json-signed-out", "preflight-xk", "preflight-page", "preflight-null"].filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the security headers case pins every answer kind for ${actorName}; missing ${JSON.stringify(missing)} (D133, D163)`);
+  const missing = ["page", "document", "document-again", "json", "json-400", "json-404", "json-foreign-origin", "json-null-origin", "json-cookieless", "redirect", "json-signed-out", "page-signed-out", "document-signed-out", "preflight-xk", "preflight-page", "preflight-null"].filter((k) => !seen.has(k));
+  if (missing.length > 0) fail(where, `the security headers case pins every answer kind for ${actorName}; missing ${JSON.stringify(missing)} (D133, D163, D168, D169)`);
 }
 
 function lintValidate(where, dir, input, request, actorName, actor, protocol, manifest) {
@@ -2915,6 +2949,17 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
       }
       // D162: the sign-out and the page after it are checked by lintSignOut and change no notification.
       if (input.signOut && (path === input.signOut.endpoint || path === input.signOut.redirect)) return;
+      if (n.page !== undefined && step.method === "GET" && path === n.page) {
+        // D170: the page names exactly the channel the server authorizes for this actor.
+        const answer = answers.get(step.id);
+        const template = input.realtime?.notifications;
+        const name = template ? template.replace("{id}", String(actor.id)) : undefined;
+        const values = answer?.bodyValues ?? {};
+        const ok = answer && step.url === n.page && headerOf(step, "X-Inertia") === "true" && !step.jarFrom && !step.as && !step.restart && answer.status === 200 && answer.schema === "page.schema.json" && answer.body === undefined && name !== undefined && values["/props/xk/notifications/channel"] === name;
+        if (!ok) fail(where, `step ${step.id}: an Inertia visit of ${n.page} answers 200 with bodyValues {"/props/xk/notifications/channel": ${JSON.stringify(name ?? "realtime.notifications")}} for ${actorName} (D170)`);
+        seen.add("page-channel");
+        return;
+      }
       if (path !== "/_xk/notifications" && !path.startsWith("/_xk/notifications/")) {
         // The oracle replays only notifications calls; any other step could change what badges count.
         fail(where, `step ${step.id}: a notifications case has only notifications steps, not ${step.method} ${path} (D104)`);
@@ -3024,6 +3069,7 @@ function lintNotifications(where, dir, input, request, actorName, actor, protoco
   if (required) {
     for (const k of ["list", "read-own", "read-other", "read-unknown", "read-all", "read-twin", "page-later", "page-beyond", "page-full-last", "page-zero", "page-padded", "page-text"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} step for ${actorName} (D104, D156)`);
     if (!n.perPage) fail(where, "the notifications case declares perPage (D156)");
+    if (!n.page || !seen.has("page-channel")) fail(where, `the notifications case declares notifications.page and visits it as ${actorName} (D170)`);
     if (!input.realtime?.notifications) fail(where, "the notifications case declares realtime.notifications (D137)");
     else for (const k of ["channel-own", "channel-actor", "channel-id", "channel-kind", "channel-other", "channel-signed-out", "channel-signed-out-other"]) if (!seen.has(k)) fail(where, `the notifications case has no ${k} subscription step for ${actorName} (D137)`);
     if (lastList < lastWrite) fail(where, "the notifications case lists again after its last read call (D104)");
@@ -6143,7 +6189,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintSecretNoStore(`${where}/expected.${actor}.protocol.json`, actor, protocol, files);
     lintSignOut(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol, manifest);
     lintCreatedSecret(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);
-    lintSecurityHeaders(`${where}/expected.${actor}.protocol.json`, request, actor, protocol, manifest);
+    lintSecurityHeaders(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol, manifest);
     lintSaveLock(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, protocol);
     lintRuns(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintChild(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);

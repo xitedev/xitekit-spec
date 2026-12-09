@@ -139,3 +139,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D165 | Detail blocks and media payloads in the access cases (XIT-312, SEC-4, 1.0 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks`, `fixtures/access/media-cells` | 21 |
 | D166 | Child-form handles on every call, edit handles, sibling forms and the depth limit (XIT-312, SEC-4, 1.0 set) | `schema/case-input.schema.json` | `fixtures/access/child-depth`, `fixtures/access/child-handle` | 19 |
 | D167 | Lazy figures over hidden or masked values, and `no-store` on refreshing figures (XIT-312, SEC-4, 1.0 set) | – | `fixtures/access/dashboard-widgets`, `fixtures/access/idle-session` | 10 |
+| D168 | A page visit with the signed-out session's cookies (XIT-330, 1.1 set) | – | `fixtures/access/security-headers` | 8 |
+| D169 | A `null` origin and a cookieless plain-JSON call (XIT-330, 1.1 set) | `schema/case-request.schema.json` | `fixtures/access/security-headers` | 11 |
+| D170 | `settings.channel` on the page equals the authorized channel (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 4 |
+| D171 | A signed URL lives at most 15 minutes, whatever is configured (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 3 |
