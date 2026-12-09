@@ -23,7 +23,7 @@ Rules for self-hosted runners on this public repository:
 
 `.github/workflows/pages.yml` (manual only, same runners and container) publishes the schemas at their `$id`, `https://xitedev.github.io/xitekit-spec/<version>/schema/<file>`, with an index page at the site root. `scripts/build-pages.mjs` (`npm run build:pages`) takes every `v<major>.<minor>.<patch>` tag and the `SPEC_VERSION` of `main` when it is a release without a tag yet; pre-releases are not published. Files are copied byte for byte. The build fails when a schema's `$id` is not its URL, a tag's `SPEC_VERSION` differs from its name, or `main` carries a tagged version whose schemas differ from the tag. Each run replaces the whole site, so every release needs its tag (`docs/versioning.md`). Only the `deploy` job gets `pages: write` and `id-token: write`, and it runs only on `main`; the `build` job reads only.
 
-Owner steps, once:
+Done for `1.0.0` (tag `v1.0.0`, Pages enabled, site live at https://xitedev.github.io/xitekit-spec/1.0.0/). Steps 1 and 5 repeat after every later release; steps 2 to 4 were one-time owner settings:
 
 1. Tag the release: `git tag -a v<version> <release commit> -m "xitekit-spec <version>" && git push origin v<version>` (after every release, before `SPEC_VERSION` moves on).
 2. Settings → Pages → Build and deployment → Source: **GitHub Actions**.
