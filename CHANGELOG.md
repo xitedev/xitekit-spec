@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.11.0] - 2026-12-10
+
+Part of the D165 rest of `docs/security.md` §9 (XIT-372). Minor: `case-input` allows money and phone columns in a detail fields block, the required case grows and `check:cases` requires their cell shape, which D77 and the table data schema already state; no wire change.
+
+- **D181:** a detail `fields` block lists money columns as `{format: "money", formatted, v: {amount, currency}}` and phone columns as `{format: "phone", formatted, v: {country, number}}`, a masked one as the mask only; `access/detail-blocks` adds both. Other formats, signed URLs in blocks and the header `status` and `meta` stay a 1.1 row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): build a detail item's value as the table cell of its column, masked first, and an empty one as `{v: null}` without `format`.
+- Runners: none beyond running the grown case.
+
 ## [1.10.0] - 2026-12-10
 
 Part of the D160 rest of `docs/security.md` §9 (XIT-370). Minor: a grown required case and a `check:cases` rule for a requirement D160 already states; no wire or schema change.

@@ -2740,7 +2740,7 @@ D77 item 6 asks every detail block to carry only what the actor may see and to b
 4. **Absent blocks.** A block whose `see` the actor lacks is absent, and the page holds no block the case does not declare.
 5. **Cases.** Required `access/detail-blocks` (`subject: "detail"`: fields blocks with a masked, a hidden and an all-hidden column, a block with its own `see`, a media block on a record with and one without files, a component block with filtered props, a record outside the scope) and `access/media-cells` (`subject: "table"`: a media column for actors with both abilities, and for an actor with either one alone; each absence counts only with the other ability held). Gated: a hidden or raw masked value in an item or a prop, a media block or cell for an actor without the abilities, another record's file, a URL off the endpoint, an empty media block, a block without its `see`, an undeclared block, a page outside the scope answered, a block over a formatted or undeclared column, the media column hidden from an actor by both abilities at once, the record without files dropped, and both cases deleted.
 
-**Not yet checked.** Signed URLs in cells and blocks (the case uses the endpoint; D134 binds a signed URL the same way wherever it appears), formatted, money and phone columns in fields blocks, and the header `status` and `meta` (1.1 rows of `docs/security.md` §9).
+**Not yet checked.** Signed URLs in cells and blocks (the case uses the endpoint; D134 binds a signed URL the same way wherever it appears), formatted, money and phone columns in fields blocks (*amended by D181*: money and phone are pinned), and the header `status` and `meta` (1.1 rows of `docs/security.md` §9).
 
 **Behaviour to adopt.** Servers build fields, media and component blocks and media cells from the actor's visible, unmasked values, and leave out a block or column the actor may not see or that would be empty.
 
@@ -2955,6 +2955,21 @@ D160 allows a created secret only in the JSON answer of the create that made it 
 **Not yet checked.** A table or detail page of the created rows; a keyed load; the secret's entropy, how it is stored and logged; an Inertia submit of such a form and its flash or `xk.notify`.
 
 **Behaviour to adopt.** Backends generate every secret afresh on each create, whatever the body, and never answer it again in any login session. Runners: none beyond running the grown case.
+
+### D181. Money and phone columns in a detail fields block (XIT-372, 1.11 set)
+
+D77 puts a detail item's value in the cell shape, so a money column's item carries `{format: "money", formatted, v: {amount, currency}}` and a phone column's `{format: "phone", formatted, v: {country, number}}`, masked like any cell (D113), but D165's case DSL allowed only text columns without `format` in a fields block. A backend that sent a money item without its display text or its currency, or a phone item unformatted, passed. `docs/security.md` §9 kept "formatted, money and phone columns in fields blocks" in the D165 rest. Minor: the cell shape is D77's and the table data schema's; `case-input` allows the two formats in a fields block, and the required case grows.
+
+1. **Columns.** A `fields` block may list a `text` column with `format: "money"` (its `source` the amount, `currency` a database column of the row, not a table column) or `format: "phone"` (`source` allowed). A component block's props stay text columns without `format` or `source`.
+2. **Items.** The item of a visible money column is `{format: "money", formatted, v: {amount, currency}}`: `amount` the stored decimal, `currency` the row's code, `formatted` a non-empty display string (the server's, in the actor's locale; `check:cases` pins only its presence, and runners compare the expected text under the case's `data` versions like other formatted strings). The stored amount is a decimal string at its currency's scale, without `precision`. The item of a visible phone column is `{format: "phone", formatted, v: {country, number}}` with the E.164 number, its region and the international format. A column masked for the actor is `{masked: true, v: <mask>}` with no `format` or `formatted`; an empty value is `{v: null}` without `format` (D165 item 1), unlike an empty table cell.
+3. **Case.** `access/detail-blocks` adds a money column (behind the cost ability) and a phone column over the masked phone, so the admin gets both formatted, the manager the money and the mask, readonly the mask only, and a record without a phone `{v: null}`. Required across its actors: a money item and a phone item.
+4. **Gates.** A money item without `formatted`, as a plain value or in another currency; a stored amount off its currency's scale; a phone item as a plain value, unmasked for an actor without `unmask`, masked with its `format`, or empty with its `format`; a money currency naming a table column; a phone column with `currency`; a component prop on a money column; the money or the phone column dropped.
+
+**Security.** A masked phone that keeps `format` or `formatted` gives away what the mask hides; a money item read from the wrong row's currency misstates a figure.
+
+**Not yet checked.** Other formats (`date`, `number`, …); signed URLs in media cells and blocks; the header `status` and `meta`; the text of `formatted`.
+
+**Behaviour to adopt.** Backends build a detail item's value as the table cell of its column (xitekit-rs: the same cell builder), masked first, and an empty one as `{v: null}` without `format`. Runners: none beyond running the grown case.
 
 ## Still open
 

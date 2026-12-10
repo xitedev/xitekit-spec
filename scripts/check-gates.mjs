@@ -5095,5 +5095,27 @@ mustFail("D180: the case without a load in a new login session", "cases", csFile
   delete request.steps.find((s) => s.id === "open-new-session").restart;
 }), "\"load-new-session\"");
 
+// XIT-372: the 1.11 set, money and phone columns in a detail fields block (D181).
+const dbItem = (file, block, name, change) => editJson(`${DB}${file}`, (page) => change(page.blocks.find((b) => b.id === block).items.find((i) => i.name === name)));
+mustFail("D181: a money item without its display text", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "costs", "cost", (item) => { delete item.value.formatted; }), "the money item cost carries formatted");
+mustFail("D181: a money item as a plain value", "cases", [`${DB}expected.manager.schema.json`], () => dbItem("expected.manager.schema.json", "costs", "cost", (item) => { item.value = { v: "12.50" }; }), "step page: the detail blocks for manager are");
+mustFail("D181: a money item in another currency", "cases", [`${DB}expected.admin.five.schema.json`], () => dbItem("expected.admin.five.schema.json", "costs", "cost", (item) => { item.value.v.currency = "USD"; }), "step page-five: the detail blocks for admin are");
+mustFail("D181: a phone item as a plain value", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "facts", "contact", (item) => { item.value = { v: "+380501234567" }; }), "step page: the detail blocks for admin are");
+mustFail("D181: a phone item unmasked for an actor without unmask", "cases", [`${DB}expected.readonly.schema.json`], () => dbItem("expected.readonly.schema.json", "facts", "contact", (item) => { item.value = { format: "phone", formatted: "+380 50 123 4567", v: { country: "UA", number: "+380501234567" } }; }), "step page: the detail blocks for readonly are");
+mustFail("D181: a masked phone item keeping its format", "cases", [`${DB}expected.manager.schema.json`], () => dbItem("expected.manager.schema.json", "facts", "contact", (item) => { item.value.format = "phone"; }), "step page: the detail blocks for manager are");
+mustFail("D181: a money column whose currency is a table column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "cost").currency = "status"; }), "a money column (its currency a database column");
+mustFail("D181: a component prop on a money column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.blocks.find((b) => b.id === "card").props.cost = "cost"; }), "block card: cost is a text column of table without format or source");
+mustFail("D181: an empty phone item with its format", "cases", [`${DB}expected.admin.five.schema.json`], () => dbItem("expected.admin.five.schema.json", "facts", "contact", (item) => { item.value = { format: "phone", v: null }; }), "step page-five: the detail blocks for admin are");
+mustFail("D181: a stored amount off its currency's scale", "cases", [`${DB}seed.sql`], () => writeFileSync(at(`${DB}seed.sql`), readFileSync(at(`${DB}seed.sql`), "utf8").replace("'12.50', 'USD'", "'12.5', 'USD'")), "is a stored decimal string at its currency's scale");
+mustFail("D181: a phone column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "contact").currency = "cost_currency"; }), "or a phone column (D165, D181)");
+mustFail("D181: the case without a phone column", "cases", [`${DB}input.json`, ...["admin", "admin.five", "admin.outside", "manager", "manager.five", "readonly", "readonly.five"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
+  editJson(`${DB}input.json`, (input) => { const facts = input.detail.blocks.find((b) => b.id === "facts"); facts.fields = facts.fields.filter((f) => f !== "contact"); });
+  for (const f of ["admin", "admin.five", "admin.outside", "manager", "manager.five", "readonly", "readonly.five"]) editJson(`${DB}expected.${f}.schema.json`, (page) => { const facts = page.blocks.find((b) => b.id === "facts"); facts.items = facts.items.filter((i) => i.name !== "contact"); });
+}, "\"fields-phone\"");
+mustFail("D181: the case without a money column", "cases", [`${DB}input.json`, ...["admin", "admin.five", "admin.outside", "manager", "manager.five"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
+  editJson(`${DB}input.json`, (input) => { const costs = input.detail.blocks.find((b) => b.id === "costs"); costs.fields = costs.fields.filter((f) => f !== "cost"); });
+  for (const f of ["admin", "admin.five", "admin.outside", "manager", "manager.five"]) editJson(`${DB}expected.${f}.schema.json`, (page) => { const costs = page.blocks.find((b) => b.id === "costs"); costs.items = costs.items.filter((i) => i.name !== "cost"); });
+}, "\"fields-money\"");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

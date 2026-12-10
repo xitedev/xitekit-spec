@@ -1840,8 +1840,10 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
     const names = block.type === "fields" ? block.fields ?? [] : block.type === "component" ? Object.values(block.props ?? {}) : [];
     for (const name of names) {
       const column = columns.get(name);
-      if (!column || column.type !== "text" || column.format !== undefined || column.source !== undefined) {
-        fail(where, `block ${block.id}: ${name} is a text column of table without format or source (D165)`);
+      // D181: a fields block also lists money and phone columns, as cells of their format.
+      const formatted = block.type === "fields" && column?.type === "text" && ((column.format === "money" && column.currency !== undefined && columns.get(column.currency) === undefined) || (column.format === "phone" && column.currency === undefined));
+      if (!column || column.type !== "text" || (!formatted && (column.format !== undefined || column.source !== undefined))) {
+        fail(where, `block ${block.id}: ${name} is a text column of table without format or source, or in a fields block a money column (its currency a database column, not a table column) or a phone column (D165, D181)`);
         usable = false;
       }
     }
@@ -1885,11 +1887,25 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
       if (block.type === "fields") {
         const items = block.fields.filter(sees).map((name) => {
           const column = columns.get(name);
-          const raw = record.row[name] ?? null;
+          const raw = record.row[column.source ?? name] ?? null;
           // An empty value is {v: null}, masked or not (D113).
           const hide = masked(name) && raw !== null;
           if (hide) seen.add("fields-masked");
-          return { label: column.title ?? name, name, value: hide ? { masked: true, v: applyMask(column.sensitive.mask, raw) } : { v: raw } };
+          if (hide) return { label: column.title ?? name, name, value: { masked: true, v: applyMask(column.sensitive.mask, raw) } };
+          if (raw === null || column.format === undefined) return { label: column.title ?? name, name, value: { v: raw } };
+          // D181: the cell of the column's format; `formatted` is the server's display text, checked apart.
+          if (column.format === "money") {
+            const currency = record.row[column.currency];
+            const scale = /^[A-Z]{3}$/.test(currency ?? "") ? new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits : undefined;
+            const amount = typeof raw === "string" ? raw : "";
+            if (column.precision !== undefined || scale === undefined || !/^(?!-0(\.0+)?$)-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(amount) || (amount.split(".")[1] ?? "").length !== scale) fail(where, `block ${block.id}: ${name} of record ${key} is a stored decimal string at its currency's scale, with an ISO 4217 code and no precision (money.schema.json, D181)`);
+            seen.add("fields-money");
+            return { label: column.title ?? name, name, value: { format: "money", v: { amount, currency } } };
+          }
+          const parsed = parsePhoneNumberFromString(String(raw));
+          if (!parsed) fail(where, `block ${block.id}: ${name} ${raw} of record ${key} is not a phone number (D181)`);
+          else seen.add("fields-phone");
+          return { label: column.title ?? name, name, value: parsed ? { format: "phone", formatted: parsed.formatInternational(), v: { country: parsed.country ?? null, number: parsed.number } } : { v: raw } };
         });
         if (items.length < block.fields.length) seen.add(items.length === 0 ? "fields-empty" : "fields-hidden-item");
         if (items.length > 0) want.push({ ...base, items });
@@ -1910,7 +1926,14 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
       seen.add("component");
       want.push({ ...base, component: block.component, props });
     }
-    const got = (body.blocks ?? []).filter((b) => !reserved.has(b.id)).map(({ span, description, ...rest }) => (rest.type === "fields" ? { ...rest, columns: undefined, items: rest.items?.map(({ span: s, ...item }) => item) } : rest));
+    const moneyText = (item) => {
+      // D181: a money cell carries the server's display text, in the actor's locale; only its presence is pinned.
+      if (item?.value?.format !== "money") return item;
+      const { formatted, ...value } = item.value;
+      if (typeof formatted !== "string" || formatted.trim() === "") fail(where, `step ${step.id}: the money item ${item.name} carries formatted, the server's display text (D181)`);
+      return { ...item, value };
+    };
+    const got = (body.blocks ?? []).filter((b) => !reserved.has(b.id)).map(({ span, description, ...rest }) => (rest.type === "fields" ? { ...rest, columns: undefined, items: rest.items?.map(({ span: s, ...item }) => moneyText(item)) } : rest));
     if (canonical(got) !== canonical(want)) fail(where, `step ${step.id}: the detail blocks for ${actorName} are ${JSON.stringify(want)} (span, description and a fields block's columns aside): a block without its see, or empty, is absent, items and props only for columns ${actorName} may see, masked ones masked, and no undeclared block (D77 item 6, D165)`);
   }
   db.close();
@@ -1922,8 +1945,8 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   detailBlocksSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/detail-blocks" && actorName === manifest.actors.at(-1)) {
-    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
-    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165)`);
+    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181)`);
   }
 }
 
