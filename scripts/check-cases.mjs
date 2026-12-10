@@ -4,7 +4,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { fixturesDir, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk, applyMask } from "./lib.mjs";
+import { fixturesDir, headText, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk, applyMask } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
@@ -643,21 +643,60 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
  * D125 item 5 say; the required cases with such visits must pin at least one.
  */
 const AUTH_ROBOTS_CASES = ["access/account-enumeration", "access/phone-enumeration", "access/two-factor-challenge"];
-function lintAuthRobots(where, manifest, input, request, protocol) {
+// D177: the cases that must pin a challenge page title, a sign-in page redirect, and one sent as a full page load.
+const CHALLENGE_TITLE_CASES = ["access/two-factor-challenge", "access/two-factor-throttle"];
+const SIGN_IN_REDIRECT_CASES = ["access/two-factor-attempt-cap", "access/two-factor-expiry"];
+const SIGN_IN_REDIRECT_DOCUMENT_CASES = ["access/two-factor-expiry"];
+const REDIRECTS = [301, 302, 303, 307, 308];
+const CATALOGS = new Map();
+const catalogOf = (locale) => {
+  if (!CATALOGS.has(locale)) {
+    const path = join(root, `i18n/${locale}.json`);
+    CATALOGS.set(locale, existsSync(path) ? JSON.parse(readText(path)) : {});
+  }
+  return CATALOGS.get(locale);
+};
+function lintAuthRobots(where, manifest, input, request, protocol, actorData) {
+  for (const answer of protocol.steps) {
+    if (typeof answer.pageTitle === "string" && headText(answer.pageTitle, 200) !== answer.pageTitle) fail(where, `step ${answer.id}: pageTitle is a title cleaned as D125 item 2 says, or no page title could equal it (D177)`);
+  }
   if (manifest.subject !== "auth" || !input.auth) return;
   const auth = input.auth;
   const pages = ["login", "forgot", "reset", "register", "challenge", "codeLogin", "code"].map((k) => auth[k]?.url).filter((u) => typeof u === "string");
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   let documents = 0;
+  let titles = 0;
+  let redirects = 0;
+  let redirectDocuments = 0;
   for (const step of request.steps) {
     const answer = answers.get(step.id);
-    if (step.method !== "GET" || !pages.includes(pathOf(step.url)) || answer?.status !== 200) continue;
-    const rule = Object.entries(answer.headersLike ?? {}).find(([h]) => h.toLowerCase() === "x-robots-tag")?.[1];
+    if (step.method !== "GET" || !pages.includes(pathOf(step.url))) continue;
+    const rule = Object.entries(answer?.headersLike ?? {}).find(([h]) => h.toLowerCase() === "x-robots-tag")?.[1];
+    if (REDIRECTS.includes(answer?.status)) {
+      // A redirect is an answer of the sign-in page too (§6 headers on every answer, D162).
+      if (rule !== SECURITY_RULES["X-Robots-Tag"]) fail(where, `step ${step.id}: a redirect from a sign-in page pins headersLike {"X-Robots-Tag": ${JSON.stringify(SECURITY_RULES["X-Robots-Tag"])}} (D125 item 5, D177)`);
+      else {
+        redirects += 1;
+        if (headerOf(step, "X-Inertia") === undefined && /text\/html/i.test(headerOf(step, "Accept") ?? "")) redirectDocuments += 1;
+      }
+      continue;
+    }
+    if (answer?.status !== 200) continue;
     if (rule !== SECURITY_RULES["X-Robots-Tag"]) fail(where, `step ${step.id}: a sign-in page answered 200 pins headersLike {"X-Robots-Tag": ${JSON.stringify(SECURITY_RULES["X-Robots-Tag"])}} (D125 item 5, D174)`);
     else if (answer.document === true) documents += 1;
+    // The challenge page names no account in its title: the page's own title, if any, is the preset's.
+    if (auth.challenge && pathOf(step.url) === auth.challenge.url && answer.document !== true) {
+      const want = catalogOf(actorData.locale ?? "en")["auth.twofactor.title"];
+      if (typeof want !== "string") fail(where, `step ${step.id}: no auth.twofactor.title in the catalog of locale ${JSON.stringify(actorData.locale ?? "en")} (D177)`);
+      else if (answer.pageTitle !== want) fail(where, `step ${step.id}: a visit of the two-factor challenge page pins pageTitle ${JSON.stringify(want)}, the preset title of the actor's locale (D125 item 5, D177)`);
+      else titles += 1;
+    }
   }
   // A crawler fetches the HTML document, not the Inertia JSON visit.
   if (AUTH_ROBOTS_CASES.includes(manifest.id) && documents === 0) fail(where, "the case loads a sign-in page as a document (`document: true`) answered 200 and pins its X-Robots-Tag (D174)");
+  if (CHALLENGE_TITLE_CASES.includes(manifest.id) && titles === 0) fail(where, "the case visits the two-factor challenge page and pins its pageTitle (D177)");
+  if (SIGN_IN_REDIRECT_CASES.includes(manifest.id) && redirects === 0) fail(where, "the case pins X-Robots-Tag on a redirect from a sign-in page (D177)");
+  if (SIGN_IN_REDIRECT_DOCUMENT_CASES.includes(manifest.id) && redirectDocuments === 0) fail(where, "the case pins X-Robots-Tag on a redirect from a sign-in page loaded as a full page (Accept: text/html, no X-Inertia; D177)");
 }
 
 function lintTwoFactorNoStore(where, input, request, protocol) {
@@ -6414,7 +6453,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     lintAuth(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     lintTwoFactorNoStore(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, protocol);
-    lintAuthRobots(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, protocol);
+    lintAuthRobots(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, protocol, actors[actor] ?? {});
     lintEnumeration(`${where}/expected.${actor}.protocol.json`, dir, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     if (manifest.subject === "detail") {
       lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);

@@ -96,7 +96,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D122 | Repeater (XIT-254) | `schema/case-input.schema.json`, `schema/command.schema.json`, `schema/field.schema.json` | – | 2 |
 | D123 | Wizard forms (XIT-254) | `schema/form.schema.json` | `fixtures/access/form-nested-scope` | 2 |
 | D124 | External search engines (XIT-255) | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json`, `schema/search.schema.json` | `fixtures/access/search-engine-scope` | – |
-| D125 | Document head metadata (XIT-227) | `schema/case.schema.json`, `schema/shared-props.schema.json` | `fixtures/head/title/case.json` | 11 |
+| D125 | Document head metadata (XIT-227) | `schema/case-protocol.schema.json`, `schema/case.schema.json`, `schema/shared-props.schema.json` | `fixtures/head/title/case.json` | 11 |
 | D126 | Case DSL for the security cases (XIT-250) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | – | 5 |
 | D127 | Error page props (XIT-266) | `schema/page.schema.json` | – | – |
 | D128 | Upload tokens in the access cases (XIT-252) | `schema/case-input.schema.json` | `fixtures/access/upload-token` | 8 |
@@ -148,3 +148,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D174 | Sign-in page head, robots and twin cookie names (XIT-358, 1.4 set) | `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/cookies/twin-names` | 7 |
 | D175 | An activity block that becomes unseen, and its 404 against an unknown block (XIT-360, 1.5 set) | `schema/case-request.schema.json` | `fixtures/access/detail-activity` | 11 |
 | D176 | The media endpoint's refusals pin no-store (XIT-362, 1.6 set) | – | `fixtures/access/media-access` | 9 |
+| D177 | The two-factor challenge page's title, and robots on redirects from sign-in pages (XIT-364, 1.7 set) | `schema/case-protocol.schema.json` | – | 11 |

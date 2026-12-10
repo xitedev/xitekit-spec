@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.7.0] - 2026-12-10
+
+The D125 row of `docs/security.md` §9 (XIT-364). Minor: an optional expected key `pageTitle` and a `check:cases` rule; no wire or payload schema change.
+
+- **D177:** an expected schema-only `200` page step may pin `pageTitle`, the page's own title: every non-empty source of it (`head.title`, the last title of the shared, the payload's and a form page's breadcrumbs, the payload title), cleaned as D125 item 2, must equal it; a page without one conforms. Every Inertia visit of the two-factor challenge page in an `auth` case pins the preset title `auth.twofactor.title` of the actor's locale, and every redirect of a sign-in page `GET` pins `X-Robots-Tag` like a `200` does; `two-factor-expiry` adds a full page load of the expired challenge page. The challenge page's application name, template and description, the title of a first load's HTML and a signed-in visit of a sign-in page stay a 1.1 row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): give the challenge page no title of its own (or the preset title) and send `X-Robots-Tag` on redirects from sign-in pages.
+- Runners: compare `pageTitle` against every source of the page's own title, cleaned as D125 item 2.
+
 ## [1.6.0] - 2026-12-10
 
 Part of the D164 rest of `docs/security.md` §9 (XIT-362). Minor: grown fixtures and a `check:cases` rule; no wire or payload schema change.

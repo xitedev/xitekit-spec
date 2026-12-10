@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.6.0. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.7.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1142,6 +1142,10 @@ export type CaseProtocolStep = {
    * D133: JSON pointer → the exact JSON value the body holds there, on a schema-only `200` page step (like `has`), e.g. `{"/encryptHistory": true}`.
    */
   bodyValues?: {};
+  /**
+   * D177: the page's own title on a schema-only `200` page step. Each of `props.xk.head.title`, the title of the last entry of `props.xk.page.breadcrumbs`, of `props.schema.breadcrumbs` (table and detail payloads), of `props.schema.page.breadcrumbs` (forms) and `props.schema.title` that is non-empty after the cleaning of D125 item 2 must equal this value, itself a cleaned title; a page with none of them conforms, since its document title is then the dictionary title. The application name is not compared.
+   */
+  pageTitle?: string;
   /**
    * D130: the body is the synthetic file of `kind` (`docs/fixtures.md`, D126), byte for byte, as the test adapter stored it from the seed. Only on a `200` step without `body`, `bodyFile` or `schema`.
    */

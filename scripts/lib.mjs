@@ -1091,7 +1091,7 @@ export function chromeProblems(xk) {
 
 const HEAD_UNSAFE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu;
 
-function headText(value, limit) {
+export function headText(value, limit) {
   if (typeof value !== "string") return null;
   const text = value.replace(HEAD_UNSAFE, " ").replace(/\p{White_Space}+/gu, " ").trim();
   if (text === "") return null;

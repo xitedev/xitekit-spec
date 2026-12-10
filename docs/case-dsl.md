@@ -99,6 +99,7 @@ The comparison rules are in `schema/case-protocol.schema.json` and `docs/fixture
 - **Bodies.**
   - Validate a body against `schema` and compare it with `body` or `bodyFile` as canonical JSON, byte for byte, after removing the `ignore` pointers. Every `ignore` pointer must exist in the answer.
   - On a schema-only `200` page step, `has` asks only that the pointers exist, and `bodyValues` compares the values at its pointers.
+  - `pageTitle` (D177) cleans each source of the page's own title as D125 item 2 says (`props.xk.head.title`, the last title of `props.xk.page.breadcrumbs`, of `props.schema.breadcrumbs` and of `props.schema.page.breadcrumbs`, `props.schema.title`) and requires every non-empty one to equal `pageTitle`; a page without one conforms.
   - `document` accepts an HTML page without comparing it.
   - `file` requires the served bytes to equal, byte for byte, the synthetic file of that `kind` (D130).
   - `temporaryLocation` parses the `Location` of a `302` as an absolute URL without userinfo or fragment and requires its origin to be `origin`, its path to be `path`, `expiresParam` exactly once as Unix seconds after the step's case time and at most `maxSeconds` after it, `dispositionParam` exactly once equal to `disposition` when given and absent otherwise, and no value of the request's own query in it; the runner does not follow it (D143).
