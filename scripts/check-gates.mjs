@@ -4908,5 +4908,35 @@ mustFail("D172: a password change without the password", "schema", [`${RD}reques
 mustFail("D172: an unknown account change", "schema", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "login-after-other-sessions").account.change = "admin-reset"; }), "/account/change");
 mustFail("D172: the new password comes back", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("home-after-password-change", (s) => { s.location = "/login?p=Synthetic-Pass-2468"; }), "comes back");
 
+// XIT-356: the 1.3 set, two-factor (D173).
+const tfDir = (name) => `fixtures/access/two-factor-${name}/`;
+const tfExpected = (name, id, change) => editJson(`${tfDir(name)}expected.member.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id)));
+const tfRequest = (name, id, change) => editJson(`${tfDir(name)}request.json`, (request) => change(request.steps.find((s) => s.id === id)));
+const tfDrop = (name, ids) => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) editJson(`${tfDir(name)}${file}`, (doc) => { doc.steps = doc.steps.filter((s) => !ids.includes(s.id)); });
+};
+mustFail("D173: a replayed session resets the attempt count", "cases", [`${tfDir("attempt-cap")}expected.member.protocol.json`], () => tfExpected("attempt-cap", "valid-after-cap-replayed", (s) => { delete s.ignore; delete s.headers; s.status = 200; s.schema = "auth.schema.json#/$defs/response"; s.body = { redirect: "/dashboard" }; s.setCookies = "strict"; }), "an expired, exhausted or invalidated challenge");
+mustFail("D173: a replayed submit names the login", "cases", [`${tfDir("attempt-cap")}request.json`], () => tfRequest("attempt-cap", "valid-after-cap-replayed", (s) => { s.jarFrom = "login"; }), "names an earlier submit on it sent while it lived");
+mustFail("D173: a replayed submit names a later step", "cases", [`${tfDir("attempt-cap")}request.json`], () => tfRequest("attempt-cap", "valid-after-cap-replayed", (s) => { s.jarFrom = "valid-after-cap"; }), "sent while it lived");
+mustFail("D173: a replayed submit before the cap", "cases", [`${tfDir("attempt-cap")}request.json`], () => tfRequest("attempt-cap", "wrong-3", (s) => { s.jarFrom = "wrong-1"; }), "comes after the challenge's cap");
+mustFail("D173: a replayed submit with a wrong code", "cases", [`${tfDir("attempt-cap")}request.json`], () => tfRequest("attempt-cap", "valid-after-cap-replayed", (s) => { s.factor = { type: "wrong" }; s.body.values.code = "000000"; }), "would be valid on a live challenge");
+mustFail("D173: no replayed submit after the cap", "cases", [`${tfDir("attempt-cap")}request.json`, `${tfDir("attempt-cap")}expected.member.protocol.json`], () => tfDrop("attempt-cap", ["valid-after-cap-replayed"]), "replayed-session-capped");
+mustFail("D173: the lock's 429 without Retry-After", "cases", [`${tfDir("throttle")}expected.member.protocol.json`], () => tfExpected("throttle", "valid-throttled", (s) => { delete s.headersLike; }), "Retry-After");
+mustFail("D173: the lock's Retry-After pinned loosely", "cases", [`${tfDir("throttle")}expected.member.protocol.json`], () => tfExpected("throttle", "valid-throttled", (s) => { s.headersLike["Retry-After"] = ".*"; }), "Retry-After");
+mustFail("D173: a throttled confirm without Retry-After", "cases", [`${tfDir("setup")}expected.member.protocol.json`], () => tfExpected("setup", "confirm-c-throttled", (s) => { delete s.headersLike; }), "Retry-After");
+mustFail("D173: the challenge document cacheable", "cases", [`${tfDir("challenge")}expected.member.protocol.json`], () => tfExpected("challenge", "challenge-document", (s) => { s.headers["Cache-Control"] = "private, max-age=60"; }), "no-store");
+mustFail("D173: the challenge document pinned as Inertia", "cases", [`${tfDir("challenge")}expected.member.protocol.json`], () => tfExpected("challenge", "challenge-document", (s) => { delete s.document; }), "document: true");
+mustFail("D173: no challenge document", "cases", [`${tfDir("challenge")}request.json`, `${tfDir("challenge")}expected.member.protocol.json`], () => tfDrop("challenge", ["challenge-document"]), "challenge-document");
+mustFail("D173: the confirm only at offset 0", "cases", [`${tfDir("setup")}request.json`], () => {
+  tfRequest("setup", "confirm-d", (s) => { s.factor.offset = 0; });
+  tfRequest("setup", "challenge-replayed-step", (s) => { s.factor.offset = 0; });
+}, "confirm-step-after");
+mustFail("D173: no confirm one step back", "cases", [`${tfDir("enrollment-guard")}request.json`], () => tfRequest("enrollment-guard", "confirm-c", (s) => { s.factor.offset = 0; }), "confirm-step-before");
+mustFail("D173: the guard shown lifted on the settings page only", "cases", [`${tfDir("enrollment-guard")}request.json`], () => tfRequest("enrollment-guard", "home-enrolled", (s) => { s.url = "/profile/two-factor"; }), "guard-lifted");
+mustFail("D173: the guard stays after the confirm", "cases", [`${tfDir("enrollment-guard")}expected.member.protocol.json`], () => tfExpected("enrollment-guard", "home-enrolled", (s) => { delete s.schema; s.status = 302; s.location = "/profile/two-factor"; }), "a signed-in visit is answered 200");
+mustFail("D173: another setup's codes do not count", "cases", [`${tfDir("enrollment-guard")}expected.member.protocol.json`], () => tfExpected("enrollment-guard", "confirm-b-capped", (s) => { delete s.ignore; s.status = 200; s.schema = "auth.schema.json#/$defs/twoFactorResponse"; s.body = { recoveryCodes: ["k7m2q-x9p4t"] }; s.ignore = ["/recoveryCodes"]; }), "confirm without a live pending setup answers 409");
+mustFail("D173: the cap reached by own wrong codes only", "cases", [`${tfDir("enrollment-guard")}request.json`], () => tfRequest("enrollment-guard", "confirm-b-with-a-3", (s) => { s.factor = { type: "wrong" }; s.body.values.code = "000000"; }), "capped-by-other-setup");
+mustFail("D173: a replayed challenge submit as an Inertia visit", "cases", [`${tfDir("attempt-cap")}request.json`], () => tfRequest("attempt-cap", "valid-after-cap-replayed", (s) => { s.headers = { "X-Inertia": "true" }; }), "plain-JSON submit");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

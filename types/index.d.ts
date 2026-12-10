@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.2.0. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.3.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1208,7 +1208,7 @@ export type CaseRequestStep = {
    */
   restart?: true;
   /**
-   * D162: in a case with `signOut`, the step names the sign-out step of the current login session and is sent with the cookies as they stood just before it (the signed-out session's), discarding the answer's `Set-Cookie`; it must be refused (never `2xx`). D135, `subject: "auth"` cases only: the runner sends this step with the cookies as they stood just before the sign-in step named here (the step that signed the actor in, who is still signed in on that session), discards the answer's `Set-Cookie` (neither jar changes) and goes on with the current cookies; it fails the step if that snapshot holds no cookie. A visit of the home page with them must be signed out (the redirect to the login page), which shows the session id changed at sign-in (no session fixation).
+   * D162: in a case with `signOut`, the step names the sign-out step of the current login session and is sent with the cookies as they stood just before it (the signed-out session's), discarding the answer's `Set-Cookie`; it must be refused (never `2xx`). D135, `subject: "auth"` cases only: the runner sends this step with the cookies as they stood just before the sign-in step named here (the step that signed the actor in, who is still signed in on that session), discards the answer's `Set-Cookie` (neither jar changes) and goes on with the current cookies; it fails the step if that snapshot holds no cookie. A visit of the home page with them must be signed out (the redirect to the login page), which shows the session id changed at sign-in (no session fixation). D173, also in `auth` cases: on a plain-JSON submit of `auth.challenge.endpoint` after the challenge's cap, the step names an earlier submit on it sent while it lived, below the cap, and is sent with the cookies as they stood just before that submit (a replayed client-side session), discarding the answer's `Set-Cookie` as above; it sends a code that would be valid on a live challenge, and the challenge stays dead.
    */
   jarFrom?: string;
   /**

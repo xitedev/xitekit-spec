@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.0] - 2026-12-10
+
+The 1.1 rows of `docs/security.md` §9 on two-factor counts and locks (XIT-356). Minor: required cases grown for D76 items 2, 3 and 8, which already ask for all of it (D116), and `jarFrom` widened to a challenge submit; no payload schema change.
+
+- **D173:** `two-factor-attempt-cap` replays an old client-side session (`jarFrom` on a challenge submit) after the cap, and the challenge stays dead; every JSON `429` of the two-factor lock pins `Retry-After` (whole seconds, `headersLike`); `two-factor-challenge` pins the challenge page's full document load with exactly `Cache-Control: no-store`; `two-factor-setup` confirms with a code one step ahead and `two-factor-enrollment-guard` with one step back; `two-factor-enrollment-guard` caps a setup with another live setup's codes and lifts the guard by a confirm. One lock shared by confirm and challenge codes stays a 1.1 row (D76 leaves open whether success clears the count).
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): none beyond D76; keep the attempt count and lock on the server, send `Retry-After` on the lock's `429` (challenge and confirm), answer the challenge document with `no-store`, accept confirm codes one step either side, and count another live setup's codes against the pending one.
+- Runners send a challenge submit's `jarFrom` with the cookies from just before the named submit, discarding the answer's `Set-Cookie`.
+
 ## [1.2.0] - 2026-12-10
 
 The 1.1 rows of `docs/security.md` §9 on the remember-device cookie (XIT-354). Minor: a required case grown for D76 item 5, which already asks for all of it (D116), and additive case DSL (`case-request` `deviceOf`, `account`; `sameAs` widened to a device pair); no payload schema change.

@@ -2,7 +2,7 @@
 
 Language-neutral contract for server-driven tables, forms, dashboards and record (detail) pages: JSON Schema and shared fixtures.
 
-Status: stable, 1.x (`SPEC_VERSION` is `1.2.0`). Within 1.x no change rejects previously valid JSON; new keys and schemas, and required cases for rules already in `docs/security.md` or a decision, arrive as minor releases with `### Behaviour to adopt`; a required case that adds a new requirement is a major (`docs/versioning.md`), and a backend conforms to 1.N when it passes every required case whose `since` is at most 1.N. See `CONTRIBUTING.md` and `SECURITY.md`.
+Status: stable, 1.x (`SPEC_VERSION` is `1.3.0`). Within 1.x no change rejects previously valid JSON; new keys and schemas, and required cases for rules already in `docs/security.md` or a decision, arrive as minor releases with `### Behaviour to adopt`; a required case that adds a new requirement is a major (`docs/versioning.md`), and a backend conforms to 1.N when it passes every required case whose `since` is at most 1.N. See `CONTRIBUTING.md` and `SECURITY.md`.
 
 The released schemas are served at their `$id`: https://xitedev.github.io/xitekit-spec/1.0.0/ (one directory per release, `docs/ci.md` "Pages").
 

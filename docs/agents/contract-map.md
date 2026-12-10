@@ -144,3 +144,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D170 | `settings.channel` on the page equals the authorized channel (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 4 |
 | D171 | A signed URL lives at most 15 minutes, whatever is configured (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 3 |
 | D172 | Remember-device validity, actor binding and revocations (XIT-354, 1.2 set) | `schema/case-request.schema.json` | `fixtures/access/two-factor-remember-device` | 25 |
+| D173 | Two-factor counts, locks and the challenge document (XIT-356, 1.3 set) | `schema/case-request.schema.json` | – | 19 |

@@ -4645,6 +4645,9 @@ function lintBlankFilters(where, input, request, actorName, protocol) {
 }
 
 /** Expected response header of a protocol step, by case-insensitive name: a string, `null` (must be absent) or undefined (not compared). */
+// D173: a two-factor lock's 429 pins Retry-After as whole seconds; how long is the server's (it SHOULD lengthen on repeated lockouts).
+const RETRY_AFTER_LIKE = "^[1-9][0-9]*$";
+const pinsRetryAfter = (answer) => Object.entries(answer.headersLike ?? {}).find(([h]) => h.toLowerCase() === "retry-after")?.[1] === RETRY_AFTER_LIKE;
 const expectedHeader = (step, name) => {
   const entry = Object.entries(step.headers ?? {}).find(([key]) => key.toLowerCase() === name.toLowerCase());
   return entry?.[1];
@@ -5441,6 +5444,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   };
   const everEnrolled = new Set();
   const setupSeen = new Set();
+  const twoFactorSeen = new Set();
   let cappedUri = null;
   // D155: the setup the last pending one ended as, other than by its cap: its login session or its lifetime.
   let setupEnded = null;
@@ -5468,8 +5472,14 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   let challenge = null;
   let pendingSetup = null;
   const failures = [];
+  // D173: the submits on the latest challenge, by id: whether the challenge lived when each was sent and its failure count before it.
+  let challengeSteps = new Map();
+  // D173: the login session of the confirm that turned two-factor on.
+  let confirmSession = null;
+  let stepNow = null;
   const settingsPath = auth.settings ? (action) => `${auth.settings.endpoint}/${action}` : () => undefined;
   const openChallenge = (time, remember) => {
+    challengeSteps = new Map();
     lastSignIn = null;
     challenge = { issued: time, failures: 0, credentials, remember };
     signedIn = false;
@@ -5652,6 +5662,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   request.steps.forEach((step, i) => {
     const answer = answers.get(step.id);
     const time = times[i];
+    stepNow = step.id;
     if (step.restart) {
       if (device) device.restarted = true;
       if (actorChanged) fail(where, `step ${step.id}: restart before a page visit after the sign-in; the case visits a page after every sign-in (D135)`);
@@ -5700,7 +5711,20 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       expect(step, answer.rememberDevice === "none", `${why} pins rememberDevice "none" (D76 item 5, D138)`);
       if (values.remember_device === true) deviceSeen.add("refused");
     };
-    if (step.jarFrom !== undefined) {
+    // D173: a challenge submit with the cookies from before an earlier step of the same challenge is answered from the server's own count.
+    const replayedChallenge = step.jarFrom !== undefined && step.method === "POST" && path === auth.challenge.endpoint;
+    if (replayedChallenge) {
+      // D76 does not say whether a failed code rotates the guest session, so a replay is modelled only after the cap, where both answers are a refusal.
+      const named = challengeSteps.get(step.jarFrom);
+      const capped = challenge !== null && challenge.failures >= auth.maxAttempts;
+      if (!named || !named.alive || named.failures >= auth.maxAttempts || !capped) fail(where, `step ${step.id}: a challenge submit with jarFrom comes after the challenge's cap and names an earlier submit on it sent while it lived, below the cap (D173)`);
+      if (inertia) fail(where, `step ${step.id}: a challenge submit with jarFrom is a plain-JSON submit (D173)`);
+      const f = step.factor;
+      const accepted = f?.type === "totp" ? Math.floor(time / 30) + f.offset : null;
+      if (f?.type !== "totp" || Math.abs(f.offset) > 1 || (f.uri ?? null) !== enrolledUri || accepted <= lastStep || values.code === undefined || values.code === "") fail(where, `step ${step.id}: a replayed challenge submit sends a code that would be valid on a live challenge, so only the server's count refuses it (D173)`);
+      else if (named && named.alive && named.failures < auth.maxAttempts && capped) twoFactorSeen.add("replayed-session-capped");
+    }
+    if (step.jarFrom !== undefined && !replayedChallenge) {
       if (!signedIn || lastSignIn?.id !== step.jarFrom) fail(where, `step ${step.id}: jarFrom names the sign-in step that signed the actor in, while it is still signed in on that session (D135)`);
       if (step.method !== "GET" || !inertia || path !== auth.home) fail(where, `step ${step.id}: a jarFrom step is an Inertia visit of ${auth.home} (D135)`);
       expect(step, redirectsTo(step, answer, auth.login.url), `the cookies from before the sign-in are signed out: the session id changed at sign-in, so the visit redirects to ${auth.login.url} (D76 item 2, D135)`);
@@ -5797,6 +5821,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (step.method === "GET" && path === auth.challenge.url) {
       if (live(step, time)) {
         expect(step, answer.status === 200, "the challenge page shows while the challenge lives (D76 item 2)");
+        // D173: the first load of the challenge page is a full HTML document, as cacheable as any other answer of the challenge.
+        if (!inertia) {
+          expect(step, answer.document === true, "a challenge page visit without X-Inertia is a full page load, pinned document: true (D173)");
+          twoFactorSeen.add("challenge-document");
+        }
       } else {
         challenge = null;
         expect(step, redirectsTo(step, answer, auth.login.url), `without a live challenge the challenge page redirects to ${auth.login.url} (D76 item 2)`);
@@ -5807,6 +5836,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (step.method === "POST" && path === auth.challenge.endpoint) {
       const alive = live(step, time);
       const locked = throttled(step, time);
+      if (challenge !== null) challengeSteps.set(step.id, { alive, failures: challenge.failures });
       if (!alive) {
         deviceNone("a submit on a dead challenge");
         if (locked) ambiguous(step, "a dead challenge while the actor is locked (422 or 429)");
@@ -5817,8 +5847,9 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       if (locked) {
         deviceNone("a submit refused by the lock");
         // A check refused by the lock is not a failure: it neither counts nor extends the window (D91).
-        const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) && expectedHeader(answer, "Retry-After") === null : answer.status === 429;
-        expect(step, ok, `the actor has ${auth.throttle.maxFailures} failed codes within ${auth.throttle.windowSeconds} s: every second-factor check is refused, ${inertia ? `303 to ${auth.challenge.url} pinning "Retry-After": null` : "429"}, a valid code included (D76 item 2, D26)`);
+        const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) && expectedHeader(answer, "Retry-After") === null : answer.status === 429 && pinsRetryAfter(answer);
+        expect(step, ok, `the actor has ${auth.throttle.maxFailures} failed codes within ${auth.throttle.windowSeconds} s: every second-factor check is refused, ${inertia ? `303 to ${auth.challenge.url} pinning "Retry-After": null` : `429 pinning headersLike {"Retry-After": ${JSON.stringify(RETRY_AFTER_LIKE)}}`}, a valid code included (D76 item 2, D26, D173)`);
+        if (!inertia) twoFactorSeen.add("locked-retry-after");
         if (inertia) {
           const next = request.steps[i + 1];
           const visit = next && answers.get(next.id);
@@ -5912,11 +5943,15 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
           if (throttled(step, time)) ambiguous(step, "a confirm without a live setup while the actor is locked (409 or 429)");
           expect(step, answer.status === 409, "confirm without a live pending setup answers 409 (D76 item 3)");
           const uri = step.factor?.uri;
-          if (uri !== undefined && uri === cappedUri && setupLive(step, uri, time)) setupSeen.add("capped-valid-code");
+          if (uri !== undefined && uri === cappedUri && setupLive(step, uri, time)) {
+            setupSeen.add("capped-valid-code");
+            // D173: the cap counts another live setup's codes as failures of the pending one.
+            if (setupUris.get(uri).cappedByOther) twoFactorSeen.add("capped-by-other-setup");
+          }
           if (uri !== undefined && uri === setupEnded?.uri && (setupEnded.why === "lifetime" || setupLive(step, uri, time))) setupSeen.add(setupEnded.why === "session" ? "setup-other-session" : "setup-expired");
           if (refusedEnable) setupSeen.add("refused-enable-no-setup");
         } else if (throttled(step, time)) {
-          expect(step, answer.status === 429, "a throttled confirm answers 429 (D76 item 2)");
+          expect(step, answer.status === 429 && pinsRetryAfter(answer), `a throttled confirm answers 429 pinning headersLike {"Retry-After": ${JSON.stringify(RETRY_AFTER_LIKE)}} (D76 item 2, D173)`);
           if (step.factor?.uri !== undefined && step.factor.uri === pendingSetup.uri) setupSeen.add("throttled-valid-code");
         } else if (step.factor?.uri !== undefined && step.factor.uri === pendingSetup.uri && field === "code") {
           // D155: the runner computed the code from the pending setup's own secret.
@@ -5928,6 +5963,10 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
           if (device && !device.revoked) device.revoked = "revoked-confirm";
           lastStep = Math.floor(time / 30) + step.factor.offset;
           confirmStep = lastStep;
+          if (step.factor.offset !== 0) twoFactorSeen.add(step.factor.offset < 0 ? "confirm-step-before" : "confirm-step-after");
+          // D76 leaves open whether a successful check clears the failure count; a later lock never depends on it.
+          lastSuccess = time;
+          confirmSession = loginSession;
           recoveryReplaced = true;
           if (pendingSetup.survived) setupSeen.add("refused-enable-kept-setup");
           setupSeen.add(enrolledAgain ? "re-enabled" : "confirmed");
@@ -5939,9 +5978,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
           if (step.factor?.uri === undefined && step.factor?.type !== "wrong") fail(where, `step ${step.id}: a confirm code is \`factor: {type: "wrong"}\` or a totp with uri of a captured setup (D155)`);
           failures.push(time);
           pendingSetup.failures += 1;
+          if (other !== undefined && step.factor.uri !== pendingSetup.uri && field === "code" && other.session === loginSession && !other.capped && setupLive(step, step.factor.uri, time)) pendingSetup.otherCodes = (pendingSetup.otherCodes ?? 0) + 1;
           if (pendingSetup.failures >= auth.maxAttempts) {
             cappedUri = pendingSetup.uri ?? null;
             if (cappedUri !== null) setupUris.get(cappedUri).capped = true;
+            if (cappedUri !== null && pendingSetup.otherCodes === pendingSetup.failures) setupUris.get(cappedUri).cappedByOther = true;
             pendingSetup = null;
           }
           expect(step, answer.status === 422 && answer.body?.errors?.code !== undefined, "a confirm code that does not match the pending secret answers 422 under code and counts toward the per-actor throttle (D76 item 3)");
@@ -5989,6 +6030,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         expect(step, redirectsTo(step, answer, auth.settings?.url), `the actor must enroll: every page but the two-factor settings redirects to ${auth.settings?.url} (D76 item 7)`);
       } else {
         expect(step, answer.status === 200, "a signed-in visit is answered 200");
+        if (actor.twoFactorRequired === true && enrolled && confirmSession === loginSession && path !== auth.settings?.url) twoFactorSeen.add("guard-lifted");
         if (actorChanged) {
           actorChanged = false;
           for (const leak of manifest.leaks ?? []) {
@@ -6030,6 +6072,16 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const missing = ["issued", "refused", "skipped", "wrong-password", "wrong-password-alike", "wrong-password-alike-revoked", "other-actor-own-valid", "revoked-reset", "revoked-recovery-codes", "revoked-password-change", "revoked-other-sessions", "expired", "recovery", "plain"].filter((k) => !deviceSeen.has(k));
     if (missing.length > 0) fail(where, `the remember-device case pins every outcome; missing ${JSON.stringify(missing)} (D138, D172)`);
   }
+  // D173: the 1.3 two-factor rows of docs/security.md §9.
+  const twoFactorNeed = {
+    "access/two-factor-attempt-cap": ["replayed-session-capped"],
+    "access/two-factor-throttle": ["locked-retry-after"],
+    "access/two-factor-challenge": ["challenge-document"],
+    "access/two-factor-setup": ["confirm-step-after"],
+    "access/two-factor-enrollment-guard": ["capped-by-other-setup", "guard-lifted", "confirm-step-before"],
+  }[manifest.id];
+  const twoFactorMissing = (twoFactorNeed ?? []).filter((k) => !twoFactorSeen.has(k));
+  if (twoFactorMissing.length > 0) fail(where, `the case pins every two-factor outcome of D173; missing ${JSON.stringify(twoFactorMissing)}`);
   const jarNeed = { "access/two-factor-challenge": ["code", "a valid code"], "access/account-enumeration": ["password", "a correct password"] }[manifest.id];
   if (jarNeed && !jarChecks.has(jarNeed[0])) fail(where, `the case sends the cookies from before ${jarNeed[1]} sign-in (jarFrom) and expects the sign-in redirect, so a session id that never changes fails (D135)`);
 }

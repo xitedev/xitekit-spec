@@ -76,7 +76,7 @@ The request rules are in `schema/case-request.schema.json` and `docs/fixtures.md
   - a `restart` step with `at` moves the clock first, then signs in again;
   - outside `auth`, drop every cookie, leave the old server session alive and sign the same actor in again through the test adapter; captured values survive it (D126);
   - in `auth` cases, drop only cookies without `Expires` or `Max-Age` and keep persistent ones (D91).
-- **`jarFrom`.** Send the step with the cookies the jar held just before the named sign-in step, discard the answer's `Set-Cookie`, and fail the step if that snapshot holds no cookie (D135).
+- **`jarFrom`.** Send the step with the cookies the jar held just before the named sign-in step, discard the answer's `Set-Cookie`, and fail the step if that snapshot holds no cookie (D135). A plain-JSON challenge submit with `jarFrom` (D173, after the challenge's cap) names an earlier submit on it and is sent the same way, with the cookies from before that submit.
 - **`tamper`, `queryFrom`, `anonymous`.** Follow the schema descriptions exactly (D134). A `tamper` step sends one request per alteration, and every one gets the expected answer. `anonymous` sends no cookie and no CSRF token for that step only (D169).
 - **Idle sessions.** In a case with `idleSession`, keep and send the session cookie whatever its `Expires` or `Max-Age` says, until a `restart` or the server sets a new session cookie (a line that clears it is ignored), so only the server's own check ends an idle session (D161).
 - **Remember-device.** In a case with `auth.rememberDevice`, keep the last issued device cookie until the case ends, ignoring its expiry and every line that clears it (D138).
