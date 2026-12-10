@@ -4351,7 +4351,7 @@ mustFail("D153: a child handle loads after the parent left the scope", "cases", 
 mustFail("D153: a child save after the parent left the scope", "cases", [`${BEC("child-handle")}/expected.admin.protocol.json`], () => editJson(`${BEC("child-handle")}/expected.admin.protocol.json`, (protocol) => {
   Object.assign(becStep(protocol, "child-save-moved"), { body: { model: { key: 99, label: "Team Fifty" }, status: "created" }, headers: { "Cache-Control": "no-store" }, ignore: undefined, schema: "form.schema.json#/$defs/saveResponse", status: 200 });
 }), "step child-save-moved: answers 422 (validation-error.schema.json");
-mustFail("D153: the child case without an access change", "cases", [`${BEC("child-handle")}/request.json`, ...["admin", "creator", "editor", "manager"].map((a) => `${BEC("child-handle")}/expected.${a}.protocol.json`)], dropSteps("child-handle", ["admin", "creator", "editor", "manager"], ["child-load-kept", "child-load-demoted", "child-save-demoted", "child-load-moved", "child-save-moved", "child-load-restored"]), "missing [\"404-revoked-scope\",\"404-revoked-form\",\"422-save-revoked-scope\",\"422-save-revoked-form\",\"200-after-change\",\"200-restored\"]");
+mustFail("D153: the child case without an access change", "cases", [`${BEC("child-handle")}/request.json`, ...["admin", "creator", "editor", "manager"].map((a) => `${BEC("child-handle")}/expected.${a}.protocol.json`)], dropSteps("child-handle", ["admin", "creator", "editor", "manager"], ["child-load-kept", "child-load-demoted", "child-save-demoted", "child-load-moved", "child-save-moved", "child-load-restored", ...["options", "resolve", "validate", "generate", "upload"].flatMap((o) => [`child-${o}-kept`, `child-${o}-demoted`, `child-${o}-moved`])]), "missing [\"404-revoked-scope\",\"404-revoked-form\",\"422-save-revoked-scope\",\"422-save-revoked-form\",\"200-after-change\",\"200-restored\",\"op-after-change:resolve\"");
 mustFail("D153: a handle with key after a change", "cases", [`${BEC("child-handle")}/request.json`], () => editJson(`${BEC("child-handle")}/request.json`, (request) => {
   request.steps.find((s) => s.id === "child-load-moved").url = "/_xk/form/teams.create?key=10";
 }), "step child-load-moved: after an access change a handle is sent live, without key and in its own login session");
@@ -5024,6 +5024,31 @@ mustFail("D178: the JSON refusal dropped", "cases", LT_ALL, () => ltDrop(["corre
 mustFail("D178: the Inertia refusal dropped", "cases", LT_ALL, () => ltDrop(["inertia-refused", "login-page-throttled"]), "\"locked-inertia\"");
 mustFail("D178: the sign-in after the window dropped", "cases", LT_ALL, () => ltDrop(["login-after-window", "home-after-window"]), "\"decayed\"");
 mustFail("D178: the clearing sign-in dropped", "cases", LT_ALL, () => editJson(`${LT}request.json`, (r) => { r.steps.find((x) => x.id === "login-clears").body.values.password = "Wrong-Pass-0000"; }), "step login-clears");
+
+// XIT-368: the 1.9 set, every refusal cause on every child call (D179).
+const CH_ACTORS = ["admin", "manager", "creator", "editor"];
+const CH_ALL = [`${CH}request.json`, ...CH_ACTORS.map((a) => `${CH}expected.${a}.protocol.json`)];
+const chStep179 = (actor, id, change) => editJson(`${CH}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id)));
+const chDrop179 = (ids) => dropSteps("child-handle", CH_ACTORS, ids)();
+const LIVE_RESOLVE = { body: { fields: [], values: {} }, ignore: ["/fields", "/values"], schema: "form.schema.json#/$defs/resolveResponse", status: 200 };
+mustFail("D179: a child call served with a peer's handle", "cases", CH_ALL, () => chStep179("admin", "child-resolve-peer", (s) => Object.assign(s, LIVE_RESOLVE)), "step child-resolve-peer: answers a bare 404 with no-store (a peer handle on resolve");
+mustFail("D179: a child call served with an earlier session's handle", "cases", CH_ALL, () => chStep179("manager", "child-resolve-new-session", (s) => Object.assign(s, LIVE_RESOLVE)), "(a session handle on resolve");
+mustFail("D179: a child call served after the parent field was taken away", "cases", CH_ALL, () => chStep179("admin", "child-resolve-demoted", (s) => Object.assign(s, LIVE_RESOLVE)), "(a revoked-form handle on resolve");
+mustFail("D179: a child call served after the parent left the scope", "cases", CH_ALL, () => chStep179("manager", "child-resolve-moved", (s) => Object.assign(s, LIVE_RESOLVE)), "(a revoked-scope handle on resolve");
+mustFail("D179: a revoked child call without no-store", "cases", CH_ALL, () => chStep179("admin", "child-upload-moved", (s) => { delete s.headers; }), "step child-upload-moved: answers a bare 404 with no-store");
+mustFail("D179: a peer refusal with a body", "cases", CH_ALL, () => chStep179("manager", "child-options-peer", (s) => { s.body = { message: "Not found." }; }), "step child-options-peer: answers a bare 404");
+mustFail("D179: a child call without X-Xitekit answered", "cases", CH_ALL, () => chStep179("editor", "child-generate-no-xitekit", (s) => { s.status = 403; }), "step child-generate-no-xitekit: answers 400 first (D24)");
+mustFail("D179: a child call without the child's ability answered 404", "cases", CH_ALL, () => chStep179("editor", "child-validate-forged", (s) => { s.status = 404; s.headers = { "Cache-Control": "no-store" }; }), "step child-validate-forged: answers a bare 403");
+mustFail("D179: an edit handle answering an unknown key apart", "cases", CH_ALL, () => chStep179("manager", "child-edit-unknown-key", (s) => { s.status = 422; }), "step child-edit-unknown-key: answers a bare 404 with no-store (an edit handle with the key of no child row");
+for (const [cause, suffix] of [["peer", "peer"], ["session", "new-session"], ["revoked-form", "demoted"], ["revoked-scope", "moved"]]) {
+  mustFail(`D179: the case without the ${cause} handle on generate`, "cases", CH_ALL, () => chDrop179([`child-generate-${suffix}`]), `"404-op:generate:${cause}"`);
+}
+mustFail("D179: a live child call refused after a change that keeps the access", "cases", CH_ALL, () => chStep179("manager", "child-validate-kept", (s) => { for (const k of ["body", "ignore", "schema"]) delete s[k]; s.status = 404; }), "step child-validate-kept: answers 200");
+mustFail("D179: the case without a live call after a change", "cases", CH_ALL, () => chDrop179(["child-validate-kept"]), "\"op-after-change:validate\"");
+mustFail("D179: the case without the 400 on options", "cases", CH_ALL, () => chDrop179(["child-options-no-xitekit"]), "\"400-op:options\"");
+mustFail("D179: the case without the 403 on upload", "cases", CH_ALL, () => chDrop179(["child-upload", "child-upload-forged", "child-upload-peer", "child-upload-new-session"]), "for editor; missing [\"403-op:upload\"]");
+mustFail("D179: the case without an unknown key", "cases", CH_ALL, () => chDrop179(["child-edit-unknown-key"]), "\"404-edit-unknown-key\"");
+mustFail("D179: an edit handle loading a key with no row", "cases", CH_ALL, () => chStep179("admin", "child-edit-unknown-key", (s) => Object.assign(s, { bodyFile: "expected.admin.edit.schema.json", schema: "form.schema.json", status: 200 })), "step child-edit-unknown-key: answers a bare 404 with no-store (an edit handle with the key of no child row");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

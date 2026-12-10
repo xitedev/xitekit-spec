@@ -150,3 +150,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D176 | The media endpoint's refusals pin no-store (XIT-362, 1.6 set) | – | `fixtures/access/media-access` | 9 |
 | D177 | The two-factor challenge page's title, and robots on redirects from sign-in pages (XIT-364, 1.7 set) | `schema/case-protocol.schema.json` | – | 11 |
 | D178 | The login submit limit as a case (XIT-366, 1.8 set) | `schema/case-input.schema.json` | `fixtures/access/login-throttle`, `fixtures/access/rate-limited-submit` | 23 |
+| D179 | Every refusal cause on every child call, and an edit key with no row (XIT-368, 1.9 set) | – | `fixtures/access/child-handle` | 15 |

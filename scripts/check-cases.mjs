@@ -2336,6 +2336,8 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const revokedHandles = new Set();
   const seen = new Set();
   const refusedPeer = peerOwnTracker();
+  // D179: the edit handle never binds the key (D73 items 1 and 4); a key with no child row is the 404 of D73 item 5.
+  const childKeys = new Set(db.prepare(`SELECT id FROM "${child.table}"`).all().map((r) => String(r.id)));
   let session = 0;
   for (const step of request.steps) {
     if (step.restart) session += 1;
@@ -2384,16 +2386,19 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       }
       continue;
     }
-    if (!sendsXitekit(step)) {
-      expect(answer.status === 400, "400 first (D24)", "400");
-      continue;
-    }
     const rest = path.startsWith(`${child.endpoint}/`) ? path.slice(child.endpoint.length + 1) : undefined;
     const op = rest === undefined ? undefined : rest.split("/")[0];
+    const spec = rest !== undefined && Object.hasOwn(CHILD_OPS, op) ? CHILD_OPS[op] : undefined;
+    const name = rest?.split("/")[1];
+    const callShape = Boolean(spec) && step.method === spec[0] && (spec[1] === undefined ? name === undefined : name === spec[1] && rest.split("/").length === 2) && query.size === 0;
+    if (!sendsXitekit(step)) {
+      expect(answer.status === 400, "400 first (D24)", "400");
+      // D179: the 400 comes first on every child call too.
+      if (!step.as && answer.status === 400 && callShape) seen.add(`400-op:${op}`);
+      continue;
+    }
     if (rest !== undefined) {
-      const spec = Object.hasOwn(CHILD_OPS, op) ? CHILD_OPS[op] : undefined;
-      const name = rest.split("/")[1];
-      if (!spec || step.method !== spec[0] || (spec[1] === undefined ? name !== undefined : name !== spec[1] || rest.split("/").length !== 2) || query.size > 0) {
+      if (!callShape) {
         fail(where, `step ${step.id}: a child call with X-Xitekit-Parent is GET options/{child.options}, POST resolve, validate, generate/{child.generate} or upload/{child.upload} under ${child.endpoint}, without a query (D131, D166)`);
         continue;
       }
@@ -2411,6 +2416,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     }
     if (!has(child.ability)) {
       expect(answer.status === 403 && bare, `a bare 403 (no ${child.ability}; the child's ability comes before the handle, D73 item 5)`, "403");
+      if (!step.as && answer.status === 403 && bare && rest !== undefined) seen.add(`403-op:${op}`);
       continue;
     }
     const whole = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(handle);
@@ -2419,7 +2425,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     const binding = whole && issued.has(whole[1]) ? bindingCause(issued.get(whole[1]).session, step, session) : undefined;
     const kind = whole && issued.get(whole[1])?.ref;
     // D166: an edit handle loads with key and never saves a create; a create handle never loads with key.
-    const misuse = rest !== undefined ? undefined : kind === "edit" ? (step.method === "POST" ? "edit-save" : keyed ? undefined : "edit-no-key") : keyed ? "key" : undefined;
+    const misuse = rest !== undefined ? undefined : kind === "edit" ? (step.method === "POST" ? "edit-save" : keyed ? (childKeys.has(query.get("key")) ? undefined : "edit-unknown-key") : "edit-no-key") : keyed ? "key" : undefined;
     const early = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : binding ?? misuse;
     // D73 item 7, D153: the parent record is reached again with the access the actor has now.
     const parentKey = whole && issued.get(whole[1])?.key;
@@ -2445,7 +2451,11 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
         expect(answer.status === 404 && bare && noStore, `a bare 404 with no-store (a ${cause} handle on ${op}: one answer for every cause, D73 item 7, D166)`, `404-op:${op}`);
         if (!step.as) seen.add(`404-op:${op}:${cause}`);
       }
-      else expect(answer.status === status && answer.schema === schema && noStore, `${status} (${schema}) with no-store, as for a standalone form (D166)`, `op:${op}`);
+      else {
+        expect(answer.status === status && answer.schema === schema && noStore, `${status} (${schema}) with no-store, as for a standalone form (D166)`, `op:${op}`);
+        // D179: the positive control, a live handle served on the call after a change that keeps the access.
+        if (accessChanged(step) && answer.status === status) seen.add(`op-after-change:${op}`);
+      }
       continue;
     }
     if (step.method === "POST") {
@@ -2454,12 +2464,13 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
         continue;
       }
       const want = { model: { key: nextKey + [...seen].filter((t) => t === "200-save").length, label: step.body?.values?.[child.label] }, status: "created" };
+      if (answer.status === 200) childKeys.add(String(want.model.key));
       expect(answer.status === 200 && answer.schema === "form.schema.json#/$defs/saveResponse" && canonical(answer.body) === canonical(want) && noStore, `200 ${JSON.stringify(want)} with no-store (D73 item 8)`, "200-save");
       if (!step.as && issued.get(whole[1]).depth === 3) seen.add("200-save-depth-3");
       continue;
     }
     if (cause) {
-      expect(answer.status === 404 && bare && noStore, `a bare 404 with no-store (a ${cause} handle: one answer for every cause, D73 item 7)`, `404-${cause}`);
+      expect(answer.status === 404 && bare && noStore, cause === "edit-unknown-key" ? "a bare 404 with no-store (an edit handle with the key of no child row, D73 item 5)" : `a bare 404 with no-store (a ${cause} handle: one answer for every cause, D73 item 7)`, `404-${cause}`);
       continue;
     }
     served.add(whole[1]);
@@ -2491,9 +2502,9 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const need = child.nested ? [...(offered ? ["ref", "depth-2", "depth-3", "depth-limit", "200-save-depth-3"] : ["no-ref"]), ...(has(child.ability) ? [] : ["403"])] : ["400", "404-other-form", ...(offered ? ["ref"] : ["no-ref"])];
   if (child.nested) {
     // D166: the depth case pins only the chain of handles.
-  } else if (!has(child.ability)) need.push("403");
-  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `404-op:${o}:forged`]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save"] : []), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
-  else need.push("404-forged", "422-save", ...(required ? ops.map((o) => `404-op:${o}:forged`) : []));
+  } else if (!has(child.ability)) need.push("403", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `403-op:${o}`]) : []));
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key"] : []), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
+  else need.push("404-forged", "422-save", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `404-op:${o}:forged`]) : []));
   const rows = protocol.effects?.db?.[child.table];
   const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);
   const wantRows = saves.map((s, i) => ({ id: nextKey + i, [child.label]: s.body?.values?.[child.label] }));
@@ -2507,7 +2518,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   if (manifest?.id === "access/child-handle" && (!child.edit || !child.sibling || !child.options || !child.generate || !child.upload)) fail(where, "the required case access/child-handle declares child options, generate, upload, edit and sibling (D166)");
   if (manifest?.id === "access/child-depth" && !child.nested) fail(where, "the required case access/child-depth declares a nested child (D166)");
   if (manifest?.id === "access/child-handle" && actorName === manifest.actors.at(-1)) {
-    const absent = ["ref", "no-ref", "403", "200-save", "404-forged"].filter((k) => !caseSeen.has(k));
+    const absent = ["ref", "no-ref", "403", "200-save", "404-forged", ...["resolve", "validate", "options", "generate", "upload"].map((o) => `403-op:${o}`)].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the child case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D131)`);
   }
 }
@@ -6316,7 +6327,12 @@ const BECOMES_CASES = {
   "access/signed-media": (step, input) => step.method === "GET" && (/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url) || pathOf(step.url) === input.form?.endpoint),
   "access/signed-media-redirect": (step, input) => step.method === "GET" && (/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url) || pathOf(step.url) === input.form?.endpoint),
   "access/search-engine-scope": (step, input) => step.method === "GET" && [input.table?.url, input.table?.endpoint].filter(Boolean).includes(pathOf(step.url)) && new URLSearchParams(step.url.split("?")[1] ?? "").has("search"),
-  "access/child-handle": (step, input) => headerOf(step, "X-Xitekit-Parent") !== undefined && pathOf(step.url) === (input.form?.fields ?? []).find((f) => f.child)?.child.endpoint,
+  // D179: the child's load, save and calls (options, resolve, validate, generate, upload).
+  "access/child-handle": (step, input) => {
+    const endpoint = (input.form?.fields ?? []).find((f) => f.child)?.child.endpoint;
+    const path = pathOf(step.url);
+    return headerOf(step, "X-Xitekit-Parent") !== undefined && endpoint !== undefined && (path === endpoint || path.startsWith(`${endpoint}/`));
+  },
   // D175: the activity calls of the page, known and unknown blocks, re-checked after the change.
   "access/detail-activity": (step, input) => {
     const act = input.detail?.activity;

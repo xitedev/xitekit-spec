@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.9.0] - 2026-12-10
+
+Part of the D166 rest of `docs/security.md` §9 (XIT-368). Minor: a grown required case and `check:cases` rules for requirements D73 and D166 already state; no wire or schema change.
+
+- **D179:** `access/child-handle` sends every child call (options, resolve, validate, generate, upload) with another actor's handle, an earlier login session's handle, after the parent field's abilities are taken away and after the parent record leaves the scope (each the bare `404` with `no-store`), without `X-Xitekit` (`400`) and, for the actor without the child's ability, the bare `403`; the edit handle with the key of no child row loads the bare `404`. A key outside a scoped child resource, the call bodies, the edit save and the edit ref's ability stay a 1.1 row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): resolve the handle and re-check the parent on every child call, as on the load, and load the edited child through the scope.
+- Runners: none beyond running the grown case.
+
 ## [1.8.0] - 2026-12-10
 
 The login half of a `docs/security.md` §9 row (XIT-366). Minor: an optional `case-input` key, a `check:cases` model and a case that is not required; no wire or payload schema change.
