@@ -1869,11 +1869,11 @@ mustFail("D157: another block's cursor sent where no entries follow its position
   step.url = "/_xk/detail/admin.items.show/1/activity/notes?cursor={{history}}";
 }), "\"other-block\"");
 mustFail("D157: the case without the Notes positive control", "cases", darFiles, darDrop(["notes-more"]), "\"continue:notes\"");
-mustFail("D157: the case without a call to a block the actor may not see", "cases", darFiles, darDrop(["notes-more", "history-cross"]), "\"404-block\"");
+mustFail("D157: the case without a call to a block the actor may not see", "cases", darFiles, darDrop(["notes-more", "history-cross", "notes-unseen", "unknown-unseen"]), "\"404-block\"");
 mustFail("D157: an unknown block answers an empty page", "cases", [`${DAR}expected.admin.protocol.json`], () => editJson(`${DAR}expected.admin.protocol.json`, (protocol) => {
   Object.assign(darStep(protocol, "unknown-block"), { body: { cursor: null, items: [] }, schema: "detail.schema.json#/$defs/activityPage", status: 200 });
 }), "unknown block answers a bare 404");
-mustFail("D157: the case without an unknown block", "cases", darFiles, darDrop(["unknown-block"]), "\"404-unknown-block\"");
+mustFail("D157: the case without an unknown block", "cases", darFiles, darDrop(["unknown-block", "unknown-unseen"]), "\"404-unknown-block\"");
 mustFail("D157: an unseen block answers 403", "cases", [`${DAR}expected.readonly.protocol.json`], () => editJson(`${DAR}expected.readonly.protocol.json`, (protocol) => {
   darStep(protocol, "notes-more").status = 403;
 }), "which readonly may not see, answers a bare 404");
@@ -4949,6 +4949,22 @@ mustFail("D174: no sign-in document load pinned", "cases", [`${AEN}expected.memb
 const PEN = "fixtures/access/phone-enumeration/";
 mustFail("D174: a phone code page without X-Robots-Tag", "cases", [`${PEN}expected.member.protocol.json`], () => editJson(`${PEN}expected.member.protocol.json`, (p) => { delete p.steps.find((x) => x.id === "code-login-known-inertia-visit").headersLike; }), "step code-login-known-inertia-visit: a sign-in page answered 200 pins");
 mustFail("D174: a cleared cookie read as set", "vectors", ["fixtures/cookies/twin-names/case.json"], () => editJson("fixtures/cookies/twin-names/case.json", (c) => { c.vectors.find((v) => v.note === "Max-Age=0 clears").expected = ["laravel_session", "remember_web"]; }), "cookies/twin-names");
+
+// XIT-360: the 1.5 set, an activity block that becomes unseen (D175).
+const DAC = "fixtures/access/detail-activity/";
+const dacExpected = (actor, id, edit) => editJson(`${DAC}expected.${actor}.protocol.json`, (p) => edit(p.steps.find((x) => x.id === id)));
+const dacRequest = (id, edit) => editJson(`${DAC}request.json`, (r) => edit(r.steps.find((x) => x.id === id)));
+mustFail("D175: the unseen block continues its own cursor", "cases", [`${DAC}expected.admin.protocol.json`], () => dacExpected("admin", "notes-unseen", (s) => { s.status = 200; s.schema = "detail.schema.json#/$defs/activityPage"; s.headers = { "Cache-Control": "no-store" }; s.body = { items: [], cursor: null }; }), "which admin may not see, answers a bare 404");
+mustFail("D175: the unseen block's own cursor not captured", "cases", [`${DAC}expected.admin.protocol.json`], () => dacExpected("admin", "third-page", (s) => { delete s.capture; }), "404-unseen-issued");
+mustFail("D175: the unknown block not paired", "cases", [`${DAC}request.json`], () => dacRequest("unknown-unseen", (s) => { delete s.sameAs; }), "404-twin");
+mustFail("D175: a twin of another status", "cases", [`${DAC}request.json`], () => dacRequest("unknown-unseen", (s) => { s.sameAs = "notes-more"; }), "sameAs in a detail case names an earlier call");
+mustFail("D175: sameAs on a known block", "cases", [`${DAC}request.json`], () => dacRequest("notes-more", (s) => { s.sameAs = "more"; }), "sameAs in a detail case is only on an activity call to an unknown block");
+mustFail("D175: the unseen block answers 403", "cases", [`${DAC}expected.manager.protocol.json`], () => dacExpected("manager", "notes-unseen", (s) => { s.status = 403; }), "which manager may not see, answers a bare 404");
+mustFail("D175: the unseen block's 404 with a header", "cases", [`${DAC}expected.manager.protocol.json`], () => dacExpected("manager", "notes-unseen", (s) => { s.headers = { "X-Block": "notes" }; }), "which manager may not see, answers a bare 404");
+mustFail("D175: a twin of another record", "cases", [`${DAC}request.json`], () => dacRequest("unknown-unseen", (s) => { s.url = "/_xk/detail/admin.items.show/2/activity/nope?cursor={{thirdNotes}}"; }), "sameAs in a detail case names an earlier call");
+mustFail("D175: a twin with another query", "cases", [`${DAC}request.json`], () => dacRequest("unknown-unseen", (s) => { s.url = "/_xk/detail/admin.items.show/1/activity/nope"; }), "sameAs in a detail case names an earlier call");
+mustFail("D175: the positive control dropped", "cases", [`${DAC}request.json`], () => editJson(`${DAC}request.json`, (r) => { r.steps = r.steps.filter((x) => x.id !== "history-reach"); }), "reach-after-change");
+mustFail("D175: a page load after the access change", "cases", [`${DAC}request.json`], () => dacRequest("unknown-unseen", (s) => { delete s.sameAs; s.url = "/items/1"; delete s.headers; }), "models only the re-checked calls");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

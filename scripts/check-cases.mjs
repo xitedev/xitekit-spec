@@ -387,6 +387,10 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   // D157: any other last segment under the blocks' common prefix names an unknown block.
   const unknownRe = pattern(act.url.replace(/\/[^/]+$/, "/{block}")).source.replace("{block}", "[^/]+");
   const unknownBlockRe = new RegExp(unknownRe);
+  for (const step of request.steps) {
+    const path = pathOf(step.url);
+    if (step.sameAs !== undefined && (step.method !== "GET" || !unknownBlockRe.test(path) || activityRes.some(([, re]) => re.test(path)))) fail(where, `step ${step.id}: sameAs in a detail case is only on an activity call to an unknown block (D175)`);
+  }
   const pageAbility = has(detail.ability);
   const bare = (answer) => answer.body === undefined && answer.bodyFile === undefined && Object.entries(answer.headers ?? {}).every(([name, value]) => name.toLowerCase() === "cache-control" && value === "no-store");
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
@@ -411,6 +415,8 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   };
   let sessionStart = times[0] ?? 0;
   const lateNames = new Set();
+  // D175: calls refused because the block became unseen after it issued their cursor.
+  const unseenIssued = new Set();
   // D161: live pages each captured cursor answered; an expiring cursor must have answered two.
   const uses = new Map();
   for (const step of request.steps) {
@@ -506,27 +512,41 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       }
       continue;
     }
+    // D175: after a `becomes` the activity calls are checked against the access the step runs with.
+    const me = stepActor(step, actor);
+    const hasNow = (ability) => !ability || (me.abilities ?? []).includes(ability);
+    const pageNow = hasNow(detail.ability);
     const hit = activityRes.find(([, re]) => re.test(path));
     if (!hit) {
       const unknown = path.match(unknownBlockRe);
       if (!unknown) continue;
-      const record = recordOf(db, input, actor, Number(unknown[1]));
-      const status = !sendsXitekit(step) ? 400 : !pageAbility ? 403 : 404;
+      const record = recordOf(db, input, me, Number(unknown[1]));
+      const status = !sendsXitekit(step) ? 400 : !pageNow ? 403 : 404;
       if (answer.status !== status || (status !== 400 && !bare(answer))) fail(where, `step ${step.id}: an activity call to an unknown block answers a bare ${status} to ${actorName}, like a block ${actorName} may not see, is ${answer.status} (D99 item 4, D157)`);
       if (status === 404 && record.inScope) seen.add("404-unknown-block");
+      if (step.sameAs !== undefined) {
+        // D175: the unknown block's 404 is byte for byte the 404 of a block that became unseen.
+        const twin = request.steps.find((s) => s.id === step.sameAs);
+        const twinHit = twin ? activityRes.find(([, re]) => re.test(pathOf(twin.url))) : undefined;
+        const twinMatch = twinHit ? pathOf(twin.url).match(twinHit[1]) : null;
+        const taken = request.steps.some((s) => s !== step && s.sameAs === step.sameAs);
+        const queryOf = (url) => (url.includes("?") ? url.slice(url.indexOf("?")) : "");
+        if (!twinMatch || taken || status !== 404 || request.steps.indexOf(twin) >= request.steps.indexOf(step) || Number(twinMatch[1]) !== Number(unknown[1]) || answers.get(twin.id)?.status !== status || headerOf(twin, "X-Xitekit") !== headerOf(step, "X-Xitekit") || queryOf(twin.url) !== queryOf(step.url) || twin.as || step.as) fail(where, `step ${step.id}: sameAs in a detail case names an earlier call of a known activity block of the same record with the same query, both answered 404, and this step calls an unknown block (D175)`);
+        else if (status === 404 && unseenIssued.has(twin.id)) seen.add("404-twin");
+      }
       continue;
     }
     const [block] = hit;
     const activityMatch = path.match(hit[1]);
     const key = Number(activityMatch[1]);
     const query = new URLSearchParams(step.url.includes("?") ? step.url.slice(step.url.indexOf("?") + 1) : "");
-    const record = recordOf(db, input, actor, key);
+    const record = recordOf(db, input, me, key);
     if (!sendsXitekit(step)) {
       if (answer.status !== 400) fail(where, `step ${step.id}: an activity page without X-Xitekit answers 400 first, is ${answer.status} (D99 item 4)`);
       seen.add(record.row && !record.inScope ? "400-outside" : "400");
       continue;
     }
-    if (!pageAbility) {
+    if (!pageNow) {
       if (answer.status !== 403 || !bare(answer)) fail(where, `step ${step.id}: an activity page answers a bare 403 to ${actorName}, who lacks ${detail.ability}, before the record, is ${answer.status} (D99 item 4, D157)`);
       seen.add(record.row && !record.inScope ? "403-activity-outside" : "403-activity");
       continue;
@@ -536,14 +556,19 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       if (record.row) seen.add("404-scope");
       continue;
     }
-    if (!has(block.see)) {
+    const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(query.get("cursor") ?? "");
+    const issued = placeholder ? captured.get(placeholder[1]) : undefined;
+    if (!hasNow(block.see)) {
       // D157: a block the actor may not see answers like an unknown one, after the record.
       if (answer.status !== 404 || !bare(answer)) fail(where, `step ${step.id}: the activity block ${block.id}, which ${actorName} may not see, answers a bare 404 after the record check, is ${answer.status} (D99 item 4, D157)`);
       seen.add("404-block");
+      // D175: a cursor the block issued in this login session, with entries beyond it, before the actor lost the block's see.
+      if (accessChanged(step) && issued && (issued.block ?? blocks[0].id) === block.id && issued.key === key && issued.session === session && !expiredAt(step, issued) && has(block.see) && entries(key, actor, block).length > issued.offset) {
+        seen.add("404-unseen-issued");
+        unseenIssued.add(step.id);
+      }
       continue;
     }
-    const placeholder = /^\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}$/.exec(query.get("cursor") ?? "");
-    const issued = placeholder ? captured.get(placeholder[1]) : undefined;
     let want = { items: [], cursor: null };
     let allowIgnore = [];
     const expired = expiredAt(step, issued);
@@ -561,7 +586,9 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       // Only a target block with visible entries beyond the cursor's position tests the binding.
       if (issued.key === key && issued.session === session && entries(key, actor, block).length > issued.offset) seen.add("other-block");
     } else if (issued && issued.key === key && issued.session === session) {
-      const all = entries(key, actor, block);
+      // D175: after an access change a cursor issued under the old access may continue only where both see the same entries.
+      if (accessChanged(step) && canonical(entries(key, me, block)) !== canonical(entries(key, actor, block))) fail(where, `step ${step.id}: after an access change a cursor continues a block only where the new access sees the same entries, so the answer is one (D175)`);
+      const all = entries(key, me, block);
       const next = issued.offset + block.pageSize;
       want = { items: all.slice(issued.offset, next), cursor: next < all.length ? answer.body?.cursor : null };
       if (next < all.length) {
@@ -585,6 +612,8 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
       if (entries(key).length > issued.offset) seen.add("other-record");
     } else {
       seen.add(issued ? "other-session" : "not-issued");
+      // D175: the positive control: after the change the actor still reaches the record and a block it sees.
+      if (!issued && accessChanged(step) && answer.status === 200) seen.add("reach-after-change");
     }
     if ((answer.ignore ?? []).some((p) => !allowIgnore.includes(p))) fail(where, `step ${step.id}: an activity page ignores only the next opaque cursor (D99)`);
     if (answer.status === 200) noStore(step, answer);
@@ -592,7 +621,7 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
   }
   db.close();
   if (refusedPeer.ok()) seen.add("peer-own");
-  const need = !pageAbility ? ["403-page", "403-page-outside", "403-activity", "403-activity-outside", "400-outside"] : [...(lifetime ? ["expired", "late", "late-issued"] : []), "continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"]), ...(blocks.some((b) => !has(b.see)) ? ["404-block"] : []), ...(blocks.filter((b) => has(b.see)).length > 1 ? ["other-block"] : []), "404-unknown-block", ...blocks.filter((b) => has(b.see)).map((b) => `continue:${b.id}`)];
+  const need = !pageAbility ? ["403-page", "403-page-outside", "403-activity", "403-activity-outside", "400-outside"] : [...(lifetime ? ["expired", "late", "late-issued"] : []), "continue", "end", "other-record", "not-issued", "other-session", "other-actor", "peer-own", ...(bypass ? ["400"] : ["404-scope", "400-outside"]), ...(blocks.some((b) => !has(b.see)) ? ["404-block"] : []), ...(blocks.filter((b) => has(b.see)).length > 1 ? ["other-block"] : []), "404-unknown-block", ...blocks.filter((b) => has(b.see)).map((b) => `continue:${b.id}`), ...(manifest?.id === "access/detail-activity" && blocks.some((b) => b.see && has(b.see)) ? ["404-unseen-issued", "404-twin", "reach-after-change"] : [])];
   if (manifest?.id === "access/detail-activity" && actorName === manifest.actors?.[0]) {
     const holds = (name, ability) => (actors?.[name]?.abilities ?? []).includes(ability);
     const runs = manifest.actors ?? [];
@@ -4868,7 +4897,7 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
   const pairs = request.steps.filter((step) => step.sameAs !== undefined && manifest.subject === "auth" && isDevicePair(step, request.steps, input));
   if (pairs.length > 0) lintDevicePairs(where, input, request.steps, actor, protocol, pairs);
   const twins = request.steps.filter((step) => step.sameAs !== undefined && !pairs.includes(step));
-  if (twins.length > 0 && manifest.subject !== "auth" && manifest.subject !== "notifications") fail(where, "sameAs belongs to subject \"auth\" and \"notifications\" cases (D106, D156)");
+  if (twins.length > 0 && !["auth", "notifications", "detail"].includes(manifest.subject)) fail(where, "sameAs belongs to subject \"auth\", \"notifications\" and \"detail\" cases (D106, D156, D175)");
   if (protocol.effects?.sms !== undefined && input.auth?.identifier !== "phone") fail(where, "effects.sms belongs to phone cases (auth.identifier phone, D111)");
   if (manifest.subject !== "auth") return;
   const auth = input.auth ?? {};
@@ -6168,6 +6197,13 @@ const BECOMES_CASES = {
   "access/signed-media-redirect": (step, input) => step.method === "GET" && (/^\{\{[a-z][a-zA-Z0-9]*\}\}$/.test(step.url) || pathOf(step.url) === input.form?.endpoint),
   "access/search-engine-scope": (step, input) => step.method === "GET" && [input.table?.url, input.table?.endpoint].filter(Boolean).includes(pathOf(step.url)) && new URLSearchParams(step.url.split("?")[1] ?? "").has("search"),
   "access/child-handle": (step, input) => headerOf(step, "X-Xitekit-Parent") !== undefined && pathOf(step.url) === (input.form?.fields ?? []).find((f) => f.child)?.child.endpoint,
+  // D175: the activity calls of the page, known and unknown blocks, re-checked after the change.
+  "access/detail-activity": (step, input) => {
+    const act = input.detail?.activity;
+    if (step.method !== "GET" || !act || !sendsXitekit(step)) return false;
+    const under = act.url.replace(/\/[^/]+$/, "/").replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("{key}", "[1-9][0-9]*");
+    return new RegExp(`^${under}[^/]+$`).test(pathOf(step.url));
+  },
 };
 function lintBecomes(where, manifest, request, actors, input) {
   const first = request.steps.findIndex((s) => s.becomes);

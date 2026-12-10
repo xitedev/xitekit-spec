@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.5.0] - 2026-12-10
+
+The D157 rest of `docs/security.md` §9 (XIT-360). Minor: `becomes` and `sameAs` reach `access/detail-activity`; no wire or payload schema change.
+
+- **D175:** after a `becomes` that takes a block's `see` away, the block refuses the cursor it issued with the bare `404` of an unseen block; an unknown block call may name that call with `sameAs` and the runner compares them like D156 twins (status, headers as D159, `twinCookieNames`, body bytes). `access/detail-activity` gains the profile `noteless` and three steps.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): check the block's `see` on every activity call whatever its cursor, and answer an unseen and an unknown block alike.
+- Runners: run `becomes` in `access/detail-activity` and compare `sameAs` twins in detail cases like notifications twins.
+
 ## [1.4.0] - 2026-12-10
 
 The 1.1 rows of `docs/security.md` §9 on sign-in page heads and twin cookies (XIT-358). Minor: required cases pin `X-Robots-Tag` on sign-in pages (already a MUST of D125), and runners compare more of each `sameAs` pair; no payload schema change.
