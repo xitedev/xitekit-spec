@@ -1515,7 +1515,9 @@ mustFail("D138: a remember-device vector flipped", "vectors", ["fixtures/cookies
 mustFail("D138: a wrong code remembers the device", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("code-wrong-remember", (s) => { s.rememberDevice = "issued"; }), "a wrong code pins rememberDevice");
 mustFail("D138: recovery-code regeneration keeps the token", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-after-codes", (s) => { s.body.redirect = "/dashboard"; }), "opens the challenge");
 mustFail("D138: an expired token still skips the challenge", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-expired", (s) => { s.body.redirect = "/dashboard"; }), "opens the challenge");
-mustFail("D138: the case loses its restart before the skip", "cases", [`${RD}request.json`], () => editJson(`${RD}request.json`, (request) => { delete request.steps.find((s) => s.id === "login-device").restart; }), "skipped");
+mustFail("D138: the case loses its restart before the skip", "cases", [`${RD}request.json`], () => editJson(`${RD}request.json`, (request) => {
+  for (const step of request.steps) if (step.account === undefined) delete step.restart;
+}), "skipped");
 mustFail("D138: rememberDevice pinned on a login", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-device", (s) => { s.rememberDevice = "none"; }), "only on challenge submits");
 mustFail("D138: the device cookie counted as the session cookie", "vectors", ["fixtures/cookies/strict/case.json"], () => editJson("fixtures/cookies/strict/case.json", (c) => { delete c.vectors.find((v) => v.input.deviceCookie).input.deviceCookie; }), "cookies/strict");
 mustFail("D138: two-factor-remember-device directory deleted", "cases", ["fixtures/access/two-factor-remember-device"], () => {
@@ -4838,6 +4840,73 @@ mustFail("D171: access/signed-media-redirect configured at 15 minutes", "cases",
 mustFail("D171: access/signed-media configured at 15 minutes", "cases", [`${SM}input.json`], () => editJson(`${SM}input.json`, (input) => {
   input.media.signed.ttlMinutes = 15;
 }), "configures ttlMinutes above 15");
+
+// XIT-354: the 1.2 set, remember-device (D172).
+const rdRequest = (change) => editJson(`${RD}request.json`, (request) => change(request.steps));
+const rdStepOf = (steps, id) => steps.find((s) => s.id === id);
+mustFail("D172: another actor's token skips the challenge", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-other-device", (s) => { s.body.redirect = "/dashboard"; }), "another actor's remember-device token");
+mustFail("D172: a password change keeps the token", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-after-password-change", (s) => { s.body.redirect = "/dashboard"; }), "opens the challenge");
+mustFail("D172: log out other sessions keeps the token", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-after-other-sessions", (s) => { s.body.redirect = "/dashboard"; }), "opens the challenge");
+mustFail("D172: a wrong password with the token answers otherwise", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-device-wrong-password-twin", (s) => { s.body.errors.email = ["Wrong password."]; }), "with and without a remember-device token alike");
+mustFail("D172: the device pair compares through ignore", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-device-wrong-password-twin", (s) => { s.ignore = ["/errors/email/0"]; }), "no ignore");
+mustFail("D172: a device pair points at a step sent with a token", "cases", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "login-device-wrong-password-twin").sameAs = "login-device-wrong-password"; }), "a step of a device pair carries no");
+mustFail("D172: the device pair without a token", "cases", [`${RD}request.json`, `${RD}expected.member.protocol.json`], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) {
+    editJson(`${RD}${file}`, (doc) => {
+      const twin = doc.steps.find((s) => s.id === "login-device-wrong-password-twin");
+      doc.steps.splice(doc.steps.indexOf(twin), 1);
+      doc.steps.splice(doc.steps.findIndex((s) => s.id === "login") + 1, 0, twin);
+    });
+  }
+}, "a device pair sends the wrong password with a remember-device token in the jar");
+mustFail("D172: a revoked token answers a wrong password otherwise", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("login-revoked-wrong-password", (s) => { s.status = 429; }), "with and without a remember-device token alike");
+mustFail("D172: no device pair with a revoked token", "cases", [`${RD}request.json`, `${RD}expected.member.protocol.json`], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) {
+    editJson(`${RD}${file}`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "login-revoked-wrong-password"); });
+  }
+}, "wrong-password-alike-revoked");
+mustFail("D172: deviceOf names the running actor", "cases", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "login-other-device").deviceOf = "member"; }), "names an actor of actor.json that the case does not run");
+mustFail("D172: deviceOf on a page visit", "cases", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "home-after-other-device").deviceOf = "other"; }), "deviceOf is only on a login submit");
+mustFail("D172: deviceOf only after the actor's own token ended", "cases", [`${RD}request.json`, `${RD}expected.member.protocol.json`], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) {
+    editJson(`${RD}${file}`, (doc) => {
+      const moved = doc.steps.filter((s) => ["login-other-device", "home-after-other-device"].includes(s.id));
+      doc.steps = doc.steps.filter((s) => !moved.includes(s));
+      doc.steps.splice(doc.steps.findIndex((s) => s.id === "home-after-other-sessions") + 1, 0, ...moved);
+    });
+  }
+  rdRequest((steps) => { rdStepOf(steps, "login-other-device").at = 86950; });
+}, "other-actor-own-valid");
+mustFail("D172: a foreign-token login between the skips and the change", "cases", [`${RD}request.json`, `${RD}expected.member.protocol.json`], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) {
+    editJson(`${RD}${file}`, (doc) => {
+      const moved = doc.steps.filter((s) => ["login-other-device", "home-after-other-device"].includes(s.id));
+      doc.steps = doc.steps.filter((s) => !moved.includes(s));
+      doc.steps.splice(doc.steps.findIndex((s) => s.id === "login-after-other-sessions"), 0, ...moved);
+    });
+  }
+  rdRequest((steps) => { rdStepOf(steps, "login-other-device").at = 86900; });
+}, "revoked-other-sessions");
+mustFail("D172: deviceOf on a device pair", "cases", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "login-device-wrong-password-twin").deviceOf = "other"; }), "deviceOf is on a login with the actor's correct password");
+mustFail("D172: deviceOf with an account change", "cases", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "login-after-other-sessions").deviceOf = "other"; }), "an account change comes with restart on a login submit, without deviceOf");
+mustFail("D172: deviceOf with a wrong password", "cases", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "login-other-device").body.values.password = "Synthetic-Pass-0000"; }), "deviceOf is on a login with the actor's correct password");
+mustFail("D172: an account change without restart", "cases", [`${RD}request.json`], () => rdRequest((steps) => { delete rdStepOf(steps, "login-after-other-sessions").restart; }), "an account change comes with restart");
+mustFail("D172: a password change to the same password", "cases", [`${RD}request.json`], () => rdRequest((steps) => { const s = rdStepOf(steps, "login-after-password-change"); s.account.password = "Synthetic-Pass-7390"; s.body.values.password = "Synthetic-Pass-7390"; }), "sets a new non-empty password");
+mustFail("D172: log out other sessions proven by one skip only", "cases", [`${RD}request.json`, `${RD}expected.member.protocol.json`], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) {
+    editJson(`${RD}${file}`, (doc) => { doc.steps = doc.steps.filter((s) => !["login-device-new-password-again", "home-device-new-password-again"].includes(s.id)); });
+  }
+}, "revoked-other-sessions");
+mustFail("D172: a password change proven by one skip only", "cases", [`${RD}request.json`, `${RD}expected.member.protocol.json`], () => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) {
+    editJson(`${RD}${file}`, (doc) => { doc.steps = doc.steps.filter((s) => !["login-device-fresh-again", "home-device-fresh-again"].includes(s.id)); });
+  }
+}, "revoked-password-change");
+mustFail("D172: account outside a sign-in case", "cases", ["fixtures/access/scoping/request.json"], () => editJson("fixtures/access/scoping/request.json", (request) => { request.steps[0].account = { change: "other-sessions" }; }), "deviceOf and account belong to subject");
+mustFail("D172: account.password with other-sessions", "schema", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "login-after-other-sessions").account.password = "Synthetic-Pass-1357"; }), "/account");
+mustFail("D172: a password change without the password", "schema", [`${RD}request.json`], () => rdRequest((steps) => { delete rdStepOf(steps, "login-after-password-change").account.password; }), "/account");
+mustFail("D172: an unknown account change", "schema", [`${RD}request.json`], () => rdRequest((steps) => { rdStepOf(steps, "login-after-other-sessions").account.change = "admin-reset"; }), "/account/change");
+mustFail("D172: the new password comes back", "cases", [`${RD}expected.member.protocol.json`], () => rdStep("home-after-password-change", (s) => { s.location = "/login?p=Synthetic-Pass-2468"; }), "comes back");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

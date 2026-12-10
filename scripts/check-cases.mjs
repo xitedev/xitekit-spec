@@ -4801,9 +4801,47 @@ function guestWide(leak, request, protocol) {
   return request.steps.every((s) => leak.steps.includes(s.id) !== signedInPage.has(s.id));
 }
 
+/**
+ * D172: a device pair is a `sameAs` pair of one wrong-password login of the actor's own email,
+ * sent before any remember-device token was issued and again with a valid one; both answer alike.
+ */
+function isDevicePair(step, steps, input) {
+  const twin = steps.find((s) => s.id === step.sameAs);
+  return Boolean(input.auth?.rememberDevice) && twin !== undefined && step.method === "POST" && pathOf(step.url) === input.auth.login?.endpoint && canonical(step.body ?? {}) === canonical(twin.body ?? {});
+}
+
+function lintDevicePairs(where, input, request, actor, protocol, pairs) {
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const strip = ({ id, ...rest }) => rest;
+  for (const step of pairs) {
+    const twin = request.find((s) => s.id === step.sameAs);
+    if (request.indexOf(twin) >= request.indexOf(step)) fail(where, `step ${step.id}: sameAs names an earlier step (D106)`);
+    for (const s of [step, twin]) {
+      const modifiers = ["at", "restart", "factor", "deviceOf", "account", "jarFrom"].filter((k) => s[k] !== undefined);
+      if (modifiers.length > 0) fail(where, `step ${s.id}: a step of a device pair carries no ${modifiers.join(", ")}, so the token is the only difference (D172)`);
+    }
+    if (twin.sameAs !== undefined) fail(where, `step ${step.id}: sameAs names a step that is itself a twin`);
+    if (step.url !== twin.url || canonical(step.headers ?? {}) !== canonical(twin.headers ?? {})) fail(where, `step ${step.id}: a device pair repeats the method, URL, headers and body of ${twin.id} (D172)`);
+    const values = step.body?.values ?? {};
+    if (values.email !== actor.email || typeof values.password !== "string" || values.password === "") fail(where, `step ${step.id}: a device pair sends the actor's email with a non-empty password, wrong as its own login checks (D172)`);
+    const inertia = headerOf(step, "X-Inertia") === "true";
+    const want = inertia ? { status: 303, location: input.auth.login.url } : { status: 422, schema: VALIDATION_ERROR, body: { errors: { email: [EN["auth.failed"]] } } };
+    for (const answer of [answers.get(twin.id), answers.get(step.id)]) {
+      if (!answer) continue;
+      if (answer.ignore !== undefined) fail(where, `step ${answer.id}: a device pair compares whole answers, no ignore (D172)`);
+      const got = { status: answer.status, location: answer.location, schema: answer.schema, body: answer.body };
+      if (canonical(got) !== canonical(want)) fail(where, `step ${answer.id}: a wrong password answers ${JSON.stringify(want)} with and without a remember-device token alike (D76 item 5, D172)`);
+    }
+    const [a, b] = [answers.get(twin.id), answers.get(step.id)];
+    if (a && b && canonical(strip(a)) !== canonical(strip(b))) fail(where, `step ${step.id}: the device pair answers unlike ${twin.id} (D172)`);
+  }
+}
+
 function lintEnumeration(where, dir, manifest, input, request, actorName, actor, protocol) {
   const required = manifest?.id === "access/account-enumeration";
-  const twins = request.steps.filter((step) => step.sameAs !== undefined);
+  const pairs = request.steps.filter((step) => step.sameAs !== undefined && manifest.subject === "auth" && isDevicePair(step, request.steps, input));
+  if (pairs.length > 0) lintDevicePairs(where, input, request.steps, actor, protocol, pairs);
+  const twins = request.steps.filter((step) => step.sameAs !== undefined && !pairs.includes(step));
   if (twins.length > 0 && manifest.subject !== "auth" && manifest.subject !== "notifications") fail(where, "sameAs belongs to subject \"auth\" and \"notifications\" cases (D106, D156)");
   if (protocol.effects?.sms !== undefined && input.auth?.identifier !== "phone") fail(where, "effects.sms belongs to phone cases (auth.identifier phone, D111)");
   if (manifest.subject !== "auth") return;
@@ -5298,6 +5336,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (protocol.effects?.mail !== undefined) fail(where, "effects.mail is predicted only in a case that declares auth.register.linkMinutes (D158)");
     if (manifest.session !== undefined) fail(where, `session belongs to subject "auth" cases (D91)`);
     for (const step of request.steps) {
+      if (step.deviceOf !== undefined || step.account !== undefined) fail(where, `step ${step.id}: deviceOf and account belong to subject "auth" cases with auth.rememberDevice (D172)`);
       if (step.jarFrom !== undefined && !input?.signOut) fail(where, `step ${step.id}: jarFrom belongs to subject "auth" cases (D135) and to cases with signOut (D162)`);
       if ((step.at !== undefined && !input?.media?.signed && !input?.detail?.cursorMinutes && !input?.palette?.cursorMinutes && !input?.idleSession) || step.factor !== undefined) {
         fail(where, `step ${step.id}: at and factor belong to subject "auth" cases (D91), at also to signed media (D134) and to cases with a cursor or idle lifetime (D161)`);
@@ -5416,6 +5455,8 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   // D138: a remember-device token, bound to the credentials it was issued under.
   let device = null;
   const deviceSeen = new Set();
+  // D172: whether a valid token was in the jar at each wrong-password login, for the device pair of sameAs.
+  const wrongWithDevice = new Map();
   const remembers = auth.rememberDevice;
   const deviceValid = (step, time) => {
     if (device === null || device.revoked || device.credentials !== credentials) return false;
@@ -5629,6 +5670,27 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const path = pathOf(step.url);
     const inertia = headerOf(step, "X-Inertia") === "true";
     const values = step.body?.values ?? {};
+    if (step.deviceOf !== undefined && (step.method !== "POST" || path !== auth.login.endpoint)) fail(where, `step ${step.id}: deviceOf is only on a login submit (D172)`);
+    if (step.account !== undefined) {
+      // D172: a change of the account between two browser sessions, made through the application's own path.
+      if (!remembers || phone || mailing) fail(where, `step ${step.id}: account belongs to an email case that declares auth.rememberDevice and no mail (D172)`);
+      if (!step.restart || step.method !== "POST" || path !== auth.login.endpoint || step.deviceOf !== undefined || step.sameAs !== undefined) fail(where, `step ${step.id}: an account change comes with restart on a login submit, without deviceOf or sameAs, so the change is made between browser sessions and the login alone shows its effect (D172)`);
+      if (rememberCookie) fail(where, `step ${step.id}: an account change after a remember-me sign-in is not modelled; sign in without remember before it (D172)`);
+      if (!enrolled) fail(where, `step ${step.id}: an account change is modelled for an actor with two-factor only, where the token decides the challenge (D172)`);
+      // The token skipped the challenge twice, each time from a new browser session, so it is neither single-use nor a session cookie.
+      const before = device !== null && deviceValid(step, time) && (device.skips ?? 0) >= 2;
+      if (step.account.change === "password") {
+        const next = step.account.password;
+        if (typeof next !== "string" || next === "" || next === password || next === actor.password) fail(where, `step ${step.id}: a password change sets a new non-empty password (D172)`);
+        password = next;
+        credentials += 1;
+        if (device) Object.assign(device, { revoked: "revoked-password-change", proven: before });
+      } else if (step.account.change === "other-sessions") {
+        if (device) Object.assign(device, { revoked: "revoked-other-sessions", proven: before });
+      } else {
+        fail(where, `step ${step.id}: account.change is "password" or "other-sessions" (D172)`);
+      }
+    }
     if (values.remember_device !== undefined && (!remembers || step.method !== "POST" || path !== auth.challenge.endpoint || typeof values.remember_device !== "boolean")) fail(where, `step ${step.id}: remember_device is a boolean on the challenge, only in a case that declares auth.rememberDevice (D76 item 5, D138)`);
     const challengeSubmit = step.method === "POST" && path === auth.challenge?.endpoint;
     if (answer.rememberDevice !== undefined && (!remembers || !challengeSubmit)) fail(where, `step ${step.id}: rememberDevice is pinned only on challenge submits of a case that declares auth.rememberDevice (D138)`);
@@ -5662,15 +5724,37 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
 
     if (step.method === "POST" && path === auth.login.endpoint) {
       const correct = sameAccount(values) && values.password === password;
+      if (step.deviceOf !== undefined) {
+        const owner = caseActors[step.deviceOf];
+        if (!remembers || !correct || !enrolled || step.sameAs !== undefined) fail(where, `step ${step.id}: deviceOf is on a login with the actor's correct password, in a case that declares auth.rememberDevice, while the actor has two-factor, so only the token decides the challenge (D172)`);
+        if (!owner || manifest.actors.includes(step.deviceOf)) fail(where, `step ${step.id}: deviceOf ${step.deviceOf} names an actor of actor.json that the case does not run (D172)`);
+        else if (!owner.password || !owner.twoFactor?.secret || owner.email === actor.email || owner.id === actor.id) fail(where, `step ${step.id}: deviceOf ${step.deviceOf} is another account with a password and a two-factor secret, so the runner can earn its token (D172)`);
+      }
       if (!correct) {
-        if (remembers && deviceValid(step, time)) deviceSeen.add("wrong-password");
+        const presented = remembers && deviceValid(step, time);
+        wrongWithDevice.set(step.id, { presented, never: device === null });
+        if (step.sameAs !== undefined && isDevicePair(step, request.steps, input)) {
+          const twin = wrongWithDevice.get(step.sameAs);
+          if (device === null || !twin || !twin.never) fail(where, `step ${step.id}: a device pair sends the wrong password with a remember-device token in the jar, and its twin ${step.sameAs} the same before any token was issued (D172)`);
+          else deviceSeen.add(presented ? "wrong-password-alike" : device.revoked !== undefined && time - device.issued < remembers.maxDays * 86400 ? "wrong-password-alike-revoked" : "wrong-password-alike-ended");
+        }
+        if (presented) deviceSeen.add("wrong-password");
         expect(step, inertia ? redirectsTo(step, answer, auth.login.url) : answer.status === 422, `a wrong password answers ${inertia ? `303 to ${auth.login.url}` : "422"}, never the challenge (D20, D76)`);
         return;
       }
       rotates(step, answer, "a correct password");
       // D158: a link refused for the actor's email left the actor's own password working.
       if (mailing && actorNamedByOtherLink) mailSeen.add("actor-kept");
-      if (enrolled && deviceValid(step, time)) {
+      if (step.deviceOf !== undefined) {
+        // D172: a token issued to another actor never skips this actor's challenge.
+        // The actor's own token is not presented on this step; one still valid on the server shows the token is checked against the actor, not against "this actor has a remembered device".
+        deviceSeen.add(deviceValid(step, time) ? "other-actor-own-valid" : "other-actor");
+        // A revocation counts only for skips right before the change: a login in between could be what ended the token.
+        if (device !== null) device.skips = 0;
+        openChallenge(time, values.remember === true);
+        const ok = inertia ? redirectsTo(step, answer, auth.challenge.url) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.challenge.url;
+        expect(step, ok, `another actor's remember-device token with this actor's correct password opens the challenge: ${inertia ? `303 to ${auth.challenge.url}` : `200 with redirect ${auth.challenge.url}`} (D76 item 5, D172)`);
+      } else if (enrolled && deviceValid(step, time)) {
         if (throttled(step, time)) ambiguous(step, "a remembered device while the actor is locked");
         // D76 item 5: a valid token, checked only after the password, skips only the challenge.
         challenge = null;
@@ -5681,13 +5765,18 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         rememberCookie = values.remember === true;
         if (device.restarted) deviceSeen.add("skipped");
         device.skipped = true;
+        if (step.restart) device.skips = (device.skips ?? 0) + 1;
         const ok = inertia ? redirectsTo(step, answer, auth.home) : answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.home;
         expect(step, ok, `a correct password with a valid remember-device token skips only the challenge: ${inertia ? `303 to ${auth.home}` : `200 with redirect ${auth.home}`} (D76 item 5, D138)`);
       } else if (enrolled) {
         if (remembers && device !== null) {
           // D155: a disable revocation counts only for a device that skipped the challenge and is still inside its lifetime.
-          const proven = device.revoked !== "revoked-disable" || (device.skipped === true && time - device.issued < remembers.maxDays * 86400);
+          const proven =
+            device.revoked === "revoked-password-change" || device.revoked === "revoked-other-sessions"
+              ? device.proven === true && time - device.issued < remembers.maxDays * 86400
+              : device.revoked !== "revoked-disable" || (device.skipped === true && time - device.issued < remembers.maxDays * 86400);
           deviceSeen.add(proven ? device.revoked ?? "expired" : "revoked-unproven");
+          device.skips = 0;
         }
         if (refusedDisable) setupSeen.add("refused-disable-kept");
         openChallenge(time, values.remember === true);
@@ -5938,8 +6027,8 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   }
   if (manifest.id === "access/two-factor-remember-device") {
     if (!remembers) fail(where, "the remember-device case declares auth.rememberDevice (D138)");
-    const missing = ["issued", "refused", "skipped", "wrong-password", "revoked-reset", "revoked-recovery-codes", "expired", "recovery", "plain"].filter((k) => !deviceSeen.has(k));
-    if (missing.length > 0) fail(where, `the remember-device case pins every outcome; missing ${JSON.stringify(missing)} (D138)`);
+    const missing = ["issued", "refused", "skipped", "wrong-password", "wrong-password-alike", "wrong-password-alike-revoked", "other-actor-own-valid", "revoked-reset", "revoked-recovery-codes", "revoked-password-change", "revoked-other-sessions", "expired", "recovery", "plain"].filter((k) => !deviceSeen.has(k));
+    if (missing.length > 0) fail(where, `the remember-device case pins every outcome; missing ${JSON.stringify(missing)} (D138, D172)`);
   }
   const jarNeed = { "access/two-factor-challenge": ["code", "a valid code"], "access/account-enumeration": ["password", "a correct password"] }[manifest.id];
   if (jarNeed && !jarChecks.has(jarNeed[0])) fail(where, `the case sends the cookies from before ${jarNeed[1]} sign-in (jarFrom) and expects the sign-in redirect, so a session id that never changes fails (D135)`);
@@ -6237,6 +6326,8 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     if (manifest.subject === "auth") {
       for (const step of request.steps) {
         if (step.factor && step.factor.type !== "wrong") secrets.push(step.body?.values?.code, step.body?.values?.recovery_code);
+        // D172: a password set by an account change is the actor's password from then on.
+        if (step.account?.password) secrets.push(step.account.password);
       }
     }
     for (const value of secrets) {

@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.0] - 2026-12-10
+
+The 1.1 rows of `docs/security.md` §9 on the remember-device cookie (XIT-354). Minor: a required case grown for D76 item 5, which already asks for all of it (D116), and additive case DSL (`case-request` `deviceOf`, `account`; `sameAs` widened to a device pair); no payload schema change.
+
+- **D172:** `access/two-factor-remember-device` pins that a wrong password answers alike with and without a token, valid or revoked (`sameAs` device pairs), that another actor's token with the member's correct password opens the challenge even while the member's own token is valid (`deviceOf`), and that a password change and "log out other sessions" (`account`, made through the test adapter) each revoke a token that skipped the challenge twice just before. A device pair lifts the D26 submit limits for the whole case, as every `auth` `sameAs` does. An administrator's reset becomes an Accepted row: its revocation cannot be told apart from the re-enrolling `confirm`'s.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): none beyond D76 item 5; bind the token to its actor, answer a wrong password the same with or without it, and revoke every token on a password change and on "log out other sessions".
+- Test adapters change an actor's password and end its other login sessions by the application's own paths; runners earn the other actor's token for `deviceOf` in a separate jar and show it skipping that actor's challenge before presenting it, add an `account` password to the automatic leak values, and compare a device pair's status, `Location` and body.
+
 ## [1.1.0] - 2026-12-09
 
 The 1.1 set of `docs/security.md` §9, first batch (XIT-330). Minor: required cases grown for rules already written (D116), additive case DSL (`case-input` `notifications.page`, `media.signed.ttlMinutes` up to 1440; `case-request` `anonymous` on one step of `access/security-headers`); no payload schema change.

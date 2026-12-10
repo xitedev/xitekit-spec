@@ -109,7 +109,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D135 | Session cookies, history clearing and secret answers in the access cases (XIT-253) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/created-secret`, `fixtures/access/two-factor-challenge`, `fixtures/cookies/strict` | 14 |
 | D136 | Table widget reorder in the access cases (SEC-1) | `schema/case-input.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/widget-reorder` | 14 |
 | D137 | Notifications channel authorization in the access cases (SEC-1) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 13 |
-| D138 | Two-factor remember-device in the access cases (SEC-1) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case.schema.json` | `fixtures/access/two-factor-remember-device`, `fixtures/cookies/remember-device` | 16 |
+| D138 | Two-factor remember-device in the access cases (SEC-1) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/two-factor-remember-device`, `fixtures/cookies/remember-device` | 16 |
 | D139 | The case DSL is frozen at version 1 (open question 15, P6.2) | `schema/case-input.schema.json`, `schema/case.schema.json` | `fixtures/case-actors/valid`, `fixtures/case-input/valid` | 8 |
 | D140 | External search engine scope in the access cases (XIT-300) | `schema/case-input.schema.json` | `fixtures/access/search-engine-scope` | 13 |
 | D141 | `include=` scope in the access cases (XIT-301) | `schema/case-input.schema.json` | `fixtures/access/include-scope` | 11 |
@@ -143,3 +143,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D169 | A `null` origin and a cookieless plain-JSON call (XIT-330, 1.1 set) | `schema/case-request.schema.json` | `fixtures/access/security-headers` | 11 |
 | D170 | `settings.channel` on the page equals the authorized channel (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 4 |
 | D171 | A signed URL lives at most 15 minutes, whatever is configured (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 3 |
+| D172 | Remember-device validity, actor binding and revocations (XIT-354, 1.2 set) | `schema/case-request.schema.json` | `fixtures/access/two-factor-remember-device` | 25 |
