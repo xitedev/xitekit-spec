@@ -147,3 +147,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D173 | Two-factor counts, locks and the challenge document (XIT-356, 1.3 set) | `schema/case-request.schema.json` | – | 19 |
 | D174 | Sign-in page head, robots and twin cookie names (XIT-358, 1.4 set) | `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/cookies/twin-names` | 7 |
 | D175 | An activity block that becomes unseen, and its 404 against an unknown block (XIT-360, 1.5 set) | `schema/case-request.schema.json` | `fixtures/access/detail-activity` | 11 |
+| D176 | The media endpoint's refusals pin no-store (XIT-362, 1.6 set) | – | `fixtures/access/media-access` | 9 |

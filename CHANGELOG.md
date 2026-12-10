@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.6.0] - 2026-12-10
+
+Part of the D164 rest of `docs/security.md` §9 (XIT-362). Minor: grown fixtures and a `check:cases` rule; no wire or payload schema change.
+
+- **D176:** every refusal of the media endpoint in a `subject: "media"` case pins exactly `Cache-Control: no-store` (unknown id, outside the scope, without `see`, without a session; `GET`, `HEAD` and `Range`), as a signed URL's refusals do (D134); `access/media-access` adds a cookieless `Range` on a file the actor is served. A served range and a signed-in `Range` on a stored id stay a 1.1 row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): answer every media refusal with `Cache-Control: no-store` and check the session before any range handling.
+- Runners: nothing new (they already compare the listed expected headers).
+
 ## [1.5.0] - 2026-12-10
 
 The D157 rest of `docs/security.md` §9 (XIT-360). Minor: `becomes` and `sameAs` reach `access/detail-activity`; no wire or payload schema change.

@@ -1682,27 +1682,30 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
     const row = rows.find((r) => String(r.id) === id);
     const record = row ? recordOf(db, input, actor, row[media.foreignKey]) : undefined;
     const expect = (ok, what, tag) => {
-      if (!ok) fail(where, `step ${step.id}: media ${id} answers ${what} to ${actorName}, is ${answer.status} (D130)`);
+      if (!ok) fail(where, `step ${step.id}: media ${id} answers ${what} to ${actorName}, is ${answer.status} (D130, D176)`);
       seen.add(tag);
     };
-    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
+    // D176: a refusal of the media endpoint is bare and pins exactly Cache-Control: no-store, as a signed URL's (D134).
+    const refusalHeaders = Object.entries(answer.headers ?? {});
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined && refusalHeaders.length === 1 && refusalHeaders[0][0].toLowerCase() === "cache-control" && refusalHeaders[0][1] === "no-store";
+    const bareServed = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
     // D164: HEAD runs the same checks and sends the same headers without the file; a Range never skips a check.
     const headOnly = step.method === "HEAD";
     const ranged = headerOf(step, "Range") !== undefined;
     if (headOnly && ranged) fail(where, `step ${step.id}: HEAD or Range, not both, so each method is seen on its own (D164)`);
     if (step.anonymous && row && record.inScope && has(media.see)) {
-      expect(answer.status === 404 && bare, "a bare 404 without a session, as for an unknown id (D164)", "404-anonymous");
+      expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store without a session, as for an unknown id (D164, D176)", headOnly ? "head-404-anonymous" : ranged ? "range-404-anonymous" : "404-anonymous");
       continue;
     }
     if (!row || !record.inScope || !has(media.see)) {
       if (step.anonymous) {
         // D164: without a session the refusal has two causes, so it pins none of the signed-in outcomes.
-        if (answer.status !== 404 || !bare) fail(where, `step ${step.id}: media ${id} answers a bare 404 without a session to ${actorName}, is ${answer.status} (D164)`);
+        if (answer.status !== 404 || !bare) fail(where, `step ${step.id}: media ${id} answers a bare 404 with exactly Cache-Control: no-store without a session to ${actorName}, is ${answer.status} (D164, D176)`);
         continue;
       }
       // A HEAD or Range refusal pins its own method, never stands in for the GET outcome.
       const cause = !row ? "unknown" : !record.inScope ? "scope" : "see";
-      expect(answer.status === 404 && bare, "a bare 404 (unknown, outside the scope or without see: one answer)", headOnly ? (row ? `head-404-${cause}` : "head-404") : ranged ? "range-404" : `404-${cause}`);
+      expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store (unknown, outside the scope or without see: one answer, D176)", headOnly ? (row ? `head-404-${cause}` : "head-404") : ranged ? "range-404" : `404-${cause}`);
       continue;
     }
     if (ranged) fail(where, `step ${step.id}: a Range step names an id refused to ${actorName}; a served range (200 or 206) stays a review item (D164)`);
@@ -1710,13 +1713,13 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
     const inline = INLINE_MEDIA.has(row.mime);
     const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
     if (headOnly) seen.add("head-200");
-    expect(answer.status === 200 && (headOnly ? bare : answer.file?.kind === row.kind) && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && disposition, `200 with the stored ${row.kind} file, Content-Type ${row.mime}, nosniff, no-store, Content-Security-Policy: ${MEDIA_CSP}, Cross-Origin-Resource-Policy: same-origin, no Access-Control-Allow-Origin${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}${headOnly ? ", and no body (HEAD, D164)" : ""}`, headOnly ? "head-200" : inline ? "200-inline" : "200-attachment");
+    expect(answer.status === 200 && (headOnly ? bareServed : answer.file?.kind === row.kind) && headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && disposition, `200 with the stored ${row.kind} file, Content-Type ${row.mime}, nosniff, no-store, Content-Security-Policy: ${MEDIA_CSP}, Cross-Origin-Resource-Policy: same-origin, no Access-Control-Allow-Origin${inline ? "" : ` and Content-Disposition: attachment; filename="${row.name}"`}${headOnly ? ", and no body (HEAD, D164)" : ""}`, headOnly ? "head-200" : inline ? "200-inline" : "200-attachment");
   }
   db.close();
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
   const need = ["404-unknown", ...(manifest?.id === "access/media-access" ? ["head-404", "range-404"] : [])];
   if (!has(media.see)) need.push("404-see");
-  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope"]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous"] : []));
+  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope"]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous", "range-404-anonymous"] : []));
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D130)`);
   const caseSeen = mediaSeen.get(dir) ?? new Set();

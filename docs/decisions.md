@@ -2885,6 +2885,18 @@ D157 left two rests of the activity block to review: a block that the actor stop
 
 **Behaviour to adopt.** Backends check the block's `see` on every activity call, whatever cursor it carries, and answer an unseen and an unknown block from one code path; runners compare `sameAs` twins in detail cases like notifications twins.
 
+### D176. The media endpoint's refusals pin no-store (XIT-362, 1.6 set)
+
+D130 made every refusal of the media endpoint one bare `404`, D163 asked the §6 headers of every answer, errors included, and `docs/security.md` §9 has listed since 1.0.0 "`no-store` pinned on the media endpoint's refusals, the cookieless one included" as a case row (as D134 pins it on every refusal of a signed URL), but `access/media-access` pinned no header on its refusals, so a refusal a proxy or the browser could cache, and replay to the next user of the device after the media became visible, passed; `docs/security.md` §9 kept it, and a `Range` on a stored id, as a 1.1 row. Additive: grown fixtures and a `check:cases` rule; no wire change.
+
+1. **Refusals.** In a `subject: "media"` case every `404` of the media endpoint (an unknown id, a record outside the scope, without `see`, without a session; `GET`, `HEAD` and `Range` alike) pins `headers: {"Cache-Control": "no-store"}` (the fixture lists no other header), as a signed URL's refusals do (D134). Expected headers compare only those listed, so other headers that differ by cause stay review-only (§9, Accepted: refusals alike across causes beyond status).
+2. **Range without a session.** `access/media-access` sends a `Range` without cookies for an id the actor would be served; it answers the same bare `404` (D164 item 3), so the range path is seen to check the session first.
+3. **Case.** Required in `access/media-access`: the pinned refusals for every actor, and the cookieless `Range` for each actor who is served the file. A cookieless `HEAD` counts apart from the cookieless `GET`. Gated: a refusal without `no-store` (also on a `Range`), with another value or with a header listed besides it, the cookieless `Range` answered `200` or dropped, and a cookieless `HEAD` standing in for the `GET`.
+
+**Not yet checked.** A served range (`200` with the whole file or `206`), and a `Range` on a stored id refused while signed in (outside the scope or without `see`): the case's steps are shared by actors who are served that id, so it waits for the served range (§9).
+
+**Behaviour to adopt.** Backends answer every refusal of the media endpoint with `Cache-Control: no-store` (the bare `404` of D130 with the header D134 gives a signed URL's refusals), and check the session before any range handling.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

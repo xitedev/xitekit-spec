@@ -2444,12 +2444,12 @@ mustFail("D164: a HEAD answer without nosniff", "cases", [`${MA}expected.admin.p
 }), "and no body (HEAD, D164)");
 mustFail("D164: a HEAD of an unknown id answered 200", "cases", [`${MA}expected.readonly.protocol.json`], () => editJson(`${MA}expected.readonly.protocol.json`, (protocol) => {
   maStep(protocol, "head-unknown").status = 200;
-}), "a bare 404 (unknown");
+}), "a bare 404 with exactly Cache-Control: no-store (unknown");
 mustFail("D164: the media case without a HEAD that serves", "cases", MA_ALL, maDrop("head-png"), "head-200");
 mustFail("D164: the media case without a refused HEAD", "cases", MA_ALL, maDrop("head-unknown"), "head-404");
 mustFail("D164: a media step without cookies served", "cases", [`${MA}expected.admin.protocol.json`], () => editJson(`${MA}expected.admin.protocol.json`, (protocol) => {
   Object.assign(maStep(protocol, "anonymous-png"), maStep(protocol, "media-png"), { id: "anonymous-png" });
-}), "a bare 404 without a session");
+}), "a bare 404 with exactly Cache-Control: no-store without a session");
 mustFail("D164: the media case without a step without cookies", "cases", MA_ALL, maDrop("anonymous-png"), "404-anonymous");
 mustFail("D164: a Range step on a served id", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => {
   maStep(request, "range-unknown").url = "/media/1";
@@ -2650,7 +2650,7 @@ mustFail("D164: a refused HEAD of a stored id answered", "cases", [`${MA}expecte
 }), "media 2 answers a bare 404");
 mustFail("D164: a cookieless step on a refused id served", "cases", [`${MA}expected.readonly.protocol.json`], () => editJson(`${MA}expected.readonly.protocol.json`, (protocol) => {
   maStep(protocol, "anonymous-png").status = 200;
-}), "a bare 404 without a session to readonly");
+}), "no-store without a session to readonly");
 const SIGNED_ALL = (dir) => ["request.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"].map((f) => `${dir}${f}`);
 const signedDrop = (dir, id) => () => {
   for (const file of SIGNED_ALL(dir)) editJson(file, (doc) => {
@@ -4965,6 +4965,19 @@ mustFail("D175: a twin of another record", "cases", [`${DAC}request.json`], () =
 mustFail("D175: a twin with another query", "cases", [`${DAC}request.json`], () => dacRequest("unknown-unseen", (s) => { s.url = "/_xk/detail/admin.items.show/1/activity/nope"; }), "sameAs in a detail case names an earlier call");
 mustFail("D175: the positive control dropped", "cases", [`${DAC}request.json`], () => editJson(`${DAC}request.json`, (r) => { r.steps = r.steps.filter((x) => x.id !== "history-reach"); }), "reach-after-change");
 mustFail("D175: a page load after the access change", "cases", [`${DAC}request.json`], () => dacRequest("unknown-unseen", (s) => { delete s.sameAs; s.url = "/items/1"; delete s.headers; }), "models only the re-checked calls");
+
+// XIT-362: the 1.6 set, media refusals pin no-store (D176).
+const MAC = "fixtures/access/media-access/";
+const macExpected = (actor, id, edit) => editJson(`${MAC}expected.${actor}.protocol.json`, (p) => edit(p.steps.find((x) => x.id === id)));
+mustFail("D176: a media refusal without no-store", "cases", [`${MAC}expected.manager.protocol.json`], () => macExpected("manager", "media-unknown", (s) => { delete s.headers; }), "exactly Cache-Control: no-store");
+mustFail("D176: a media refusal with another Cache-Control", "cases", [`${MAC}expected.manager.protocol.json`], () => macExpected("manager", "media-other-team", (s) => { s.headers = { "Cache-Control": "private, no-store" }; }), "exactly Cache-Control: no-store");
+mustFail("D176: a media refusal with one more header", "cases", [`${MAC}expected.readonly.protocol.json`], () => macExpected("readonly", "head-png", (s) => { s.headers["X-Media"] = "refused"; }), "exactly Cache-Control: no-store");
+mustFail("D176: a cookieless refusal without no-store", "cases", [`${MAC}expected.admin.protocol.json`], () => macExpected("admin", "anonymous-png", (s) => { delete s.headers; }), "exactly Cache-Control: no-store without a session");
+mustFail("D176: the cookieless Range dropped", "cases", MA_ALL, maDrop("range-anonymous"), "range-404-anonymous");
+mustFail("D176: the cookieless Range without no-store", "cases", [`${MAC}expected.manager.protocol.json`], () => macExpected("manager", "range-anonymous", (s) => { delete s.headers; }), "exactly Cache-Control: no-store without a session");
+mustFail("D176: the cookieless Range served", "cases", [`${MAC}expected.admin.protocol.json`], () => macExpected("admin", "range-anonymous", (s) => { s.status = 200; delete s.headers; }), "exactly Cache-Control: no-store without a session");
+mustFail("D176: a refused Range without no-store", "cases", [`${MAC}expected.readonly.protocol.json`], () => macExpected("readonly", "range-unknown", (s) => { delete s.headers; }), "exactly Cache-Control: no-store (unknown");
+mustFail("D176: a cookieless HEAD for the cookieless GET", "cases", [`${MAC}request.json`], () => editJson(`${MAC}request.json`, (r) => { r.steps.find((x) => x.id === "anonymous-png").method = "HEAD"; }), "\"404-anonymous\"");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
