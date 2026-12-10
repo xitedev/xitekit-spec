@@ -1940,9 +1940,12 @@ mustFail("D160: a create that writes no row", "cases", [`${CS}expected.admin.pro
 }), "lists exactly the rows the create saves made");
 mustFail("D160: the case without a second create", "cases", csFiles, () => {
   for (const file of csFiles) editJson(file, (doc) => {
-    doc.steps = doc.steps.filter((s) => s.id !== "save-again");
-    if (doc.effects) doc.effects.db.api_keys = doc.effects.db.api_keys.filter((r) => r.id !== 5);
-    if (doc.vars) delete doc.vars.secondKey;
+    doc.steps = doc.steps.filter((s) => s.id !== "save-again" && s.id !== "save-replayed");
+    if (doc.effects) doc.effects.db.api_keys = doc.effects.db.api_keys.filter((r) => r.id < 5);
+    if (doc.vars) {
+      delete doc.vars.secondKey;
+      delete doc.vars.replayedKey;
+    }
   });
 }, "\"created-again\"");
 mustFail("D160: the required case without an actor who may not create", "cases", [`${CS}case.json`, `${CS}expected.readonly.protocol.json`], () => {
@@ -5049,6 +5052,48 @@ mustFail("D179: the case without the 400 on options", "cases", CH_ALL, () => chD
 mustFail("D179: the case without the 403 on upload", "cases", CH_ALL, () => chDrop179(["child-upload", "child-upload-forged", "child-upload-peer", "child-upload-new-session"]), "for editor; missing [\"403-op:upload\"]");
 mustFail("D179: the case without an unknown key", "cases", CH_ALL, () => chDrop179(["child-edit-unknown-key"]), "\"404-edit-unknown-key\"");
 mustFail("D179: an edit handle loading a key with no row", "cases", CH_ALL, () => chStep179("admin", "child-edit-unknown-key", (s) => Object.assign(s, { bodyFile: "expected.admin.edit.schema.json", schema: "form.schema.json", status: 200 })), "step child-edit-unknown-key: answers a bare 404 with no-store (an edit handle with the key of no child row");
+
+// XIT-370: the 1.10 set, a created secret after a replayed create and in a new login session (D180).
+mustFail("D180: a replayed create answering the first row", "cases", csFiles, () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "save-replayed").body.model.key = 4;
+  protocol.effects.db.api_keys = protocol.effects.db.api_keys.filter((r) => r.id !== 6);
+}), "step save-replayed: the create answers exactly");
+mustFail("D180: a replayed create refused", "cases", csFiles, () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  Object.assign(csStep(protocol, "save-replayed"), { body: { errors: { name: ["x"] } }, ignore: ["/errors"], schema: "validation-error.schema.json", status: 422 });
+  delete csStep(protocol, "save-replayed").capture;
+  delete csStep(protocol, "save-replayed").headers;
+}), "step save-replayed: a valid create answers 200 saveResponse");
+mustFail("D180: the load in a new login session answers the secret", "cases", csFiles, () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+  csStep(protocol, "open-new-session").has = ["/secret/value"];
+}), "step open-new-session: only a create save answers secret");
+mustFail("D180: a replay of another body", "cases", csFiles, () => editJson(`${CS}request.json`, (request) => {
+  request.steps.find((s) => s.id === "save-replayed").body.values.name = "Deploy key ";
+}), "\"created-replayed\"");
+mustFail("D180: the load in a new login session before the last create", "cases", csFiles, () => {
+  for (const file of csFiles) editJson(file, (doc) => {
+    const moved = doc.steps.find((s) => s.id === "open-new-session");
+    doc.steps = doc.steps.filter((s) => s !== moved);
+    doc.steps.splice(doc.steps.findIndex((s) => s.id === "save-replayed"), 0, moved);
+  });
+}, "has a load-new-session step");
+mustFail("D180: two creates under one capture name", "cases", csFiles, () => {
+  editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
+    csStep(protocol, "save-replayed").capture = { firstKey: "/secret/value" };
+  });
+  editJson(`${CS}request.json`, (request) => {
+    delete request.vars.replayedKey;
+  });
+}, "captures its secret under its own name, not firstKey again");
+mustFail("D180: the case without a replayed create", "cases", csFiles, () => {
+  for (const file of csFiles) editJson(file, (doc) => {
+    doc.steps = doc.steps.filter((s) => s.id !== "save-replayed");
+    if (doc.effects) doc.effects.db.api_keys = doc.effects.db.api_keys.filter((r) => r.id !== 6);
+    if (doc.vars) delete doc.vars.replayedKey;
+  });
+}, "\"created-replayed\"");
+mustFail("D180: the case without a load in a new login session", "cases", csFiles, () => editJson(`${CS}request.json`, (request) => {
+  delete request.steps.find((s) => s.id === "open-new-session").restart;
+}), "\"load-new-session\"");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

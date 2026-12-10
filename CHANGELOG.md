@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.10.0] - 2026-12-10
+
+Part of the D160 rest of `docs/security.md` §9 (XIT-370). Minor: a grown required case and a `check:cases` rule for a requirement D160 already states; no wire or schema change.
+
+- **D180:** `access/created-secret` replays the writer's first create (a new row with the next key and a new secret, distinct from every earlier one) and loads the form in a new login session after the last create, with no secret in any later answer. A table or detail page of the created rows, a keyed load, storage and logs and an Inertia submit stay a 1.1 row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): generate every secret afresh on each create, whatever the body, and never answer it again in any login session.
+- Runners: none beyond running the grown case.
+
 ## [1.9.0] - 2026-12-10
 
 Part of the D166 rest of `docs/security.md` §9 (XIT-368). Minor: a grown required case and `check:cases` rules for requirements D73 and D166 already state; no wire or schema change.
