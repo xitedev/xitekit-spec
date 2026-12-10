@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.8.0] - 2026-12-10
+
+The login half of a `docs/security.md` §9 row (XIT-366). Minor: an optional `case-input` key, a `check:cases` model and a case that is not required; no wire or payload schema change.
+
+- **D178:** `auth.loginThrottle {maxAttempts, decaySeconds}` declares a backend's per-email login limit (D26); `check:cases` counts failed logins per email and requires every login of a locked email to be refused in any session, the correct password included (`429` with `Retry-After` to JSON, `303` to the login page with the message under `email` to Inertia), refused attempts neither to count nor to extend the lock, and a sign-in to clear the count. New case `access/login-throttle`, not required: D26 leaves the limit and its key to the backend, so requiring it would be breaking. The palette throttle and the limit for an unknown email stay a 1.1 row.
+
+### Behaviour to adopt
+
+- None required. Backends with a per-email login limit (xitekit-rs) run `access/login-throttle` and let the test adapter set the limit.
+- Runners: pass `auth.loginThrottle` to the backend.
+
 ## [1.7.0] - 2026-12-10
 
 The D125 row of `docs/security.md` §9 (XIT-364). Minor: an optional expected key `pageTitle` and a `check:cases` rule; no wire or payload schema change.

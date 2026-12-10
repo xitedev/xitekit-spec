@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.7.0. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.8.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -712,6 +712,13 @@ export type CaseAuth = {
   [k: string]: unknown | undefined;
 } & {
   login: CaseAuthPage;
+  /**
+   * D178: the backend's login submit limit (D26), as its test adapter configures it: after `maxAttempts` failed logins for one email within `decaySeconds`, every login of that email is refused until the window ends, a correct password included (`429` with `Retry-After` to a JSON client, `303` back to `login.url` with the message under `email` to an Inertia visit). A refused attempt does not count; a correct password clears the count. `check:cases` models it only in a case that declares it; cases without it stay under any limit (or lift it, D106).
+   */
+  loginThrottle?: {
+    maxAttempts: number;
+    decaySeconds: number;
+  };
   challenge: CaseAuthPage1;
   forgot?: CaseAuthPage2;
   register?: CaseAuthRegister;

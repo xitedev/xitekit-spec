@@ -149,3 +149,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D175 | An activity block that becomes unseen, and its 404 against an unknown block (XIT-360, 1.5 set) | `schema/case-request.schema.json` | `fixtures/access/detail-activity` | 11 |
 | D176 | The media endpoint's refusals pin no-store (XIT-362, 1.6 set) | – | `fixtures/access/media-access` | 9 |
 | D177 | The two-factor challenge page's title, and robots on redirects from sign-in pages (XIT-364, 1.7 set) | `schema/case-protocol.schema.json` | – | 11 |
+| D178 | The login submit limit as a case (XIT-366, 1.8 set) | `schema/case-input.schema.json` | `fixtures/access/login-throttle`, `fixtures/access/rate-limited-submit` | 23 |

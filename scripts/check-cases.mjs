@@ -5539,6 +5539,43 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   const everEnrolled = new Set();
   const setupSeen = new Set();
   const twoFactorSeen = new Set();
+  // D178: the declared login submit limit per email, failures only, cleared by a correct password.
+  const loginFailures = new Map();
+  const loginCleared = new Map();
+  const loginSeen = new Set();
+  const loginRefusals = new Map();
+  let restartSinceFailure = false;
+  const loginAmbiguous = (step, what) => fail(where, `step ${step.id}: ${what} is left open by D178; move the step off the boundary`);
+  if (auth.loginThrottle && (auth.identifier === "phone" || request.steps.some((s) => s.sameAs !== undefined) || auth.register?.linkMinutes !== undefined)) fail(where, "auth.loginThrottle is declared only in an email case without sameAs pairs or recorded mail, which lift the limits (D106, D158, D178)");
+  const loginLocked = (step, key, time) => {
+    const limit = auth.loginThrottle;
+    const all = loginFailures.get(key) ?? [];
+    // Three limiters are common: a window that opens at the first failure (Laravel's), a sliding window over the last decaySeconds, and a bucket that gets one attempt back every decaySeconds / maxAttempts (GCRA). Cases stay where all three agree.
+    let start = null;
+    let count = 0;
+    for (const at of all) {
+      if (start === null || at >= start + limit.decaySeconds) {
+        start = at;
+        count = 0;
+      }
+      count += 1;
+    }
+    if (all.some((at) => at === time - limit.decaySeconds) || (start !== null && time === start + limit.decaySeconds)) loginAmbiguous(step, `a login ${limit.decaySeconds} s after a failure`);
+    const fixed = start !== null && time < start + limit.decaySeconds && count >= limit.maxAttempts;
+    const recent = all.filter((at) => at > time - limit.decaySeconds);
+    const sliding = recent.length >= limit.maxAttempts;
+    // GCRA in units of 1/maxAttempts s: each failure moves the full time by decaySeconds units; an attempt fits while the bucket would be full again within decaySeconds.
+    const units = (seconds) => seconds * limit.maxAttempts;
+    let full = 0;
+    for (const at of all) full = Math.max(full, units(at)) + limit.decaySeconds;
+    const bucketWait = Math.max(full, units(time)) + limit.decaySeconds - units(time) - units(limit.decaySeconds);
+    const bucket = bucketWait > 0;
+    if (fixed !== sliding || fixed !== bucket) loginAmbiguous(step, "a login limit that depends on how the limiter refills");
+    if (!fixed) return false;
+    // The remaining wait, when all three give the same one (D26: whole seconds, rounded up).
+    const waits = [start + limit.decaySeconds - time, recent[recent.length - limit.maxAttempts] + limit.decaySeconds - time, Math.ceil(bucketWait / limit.maxAttempts)];
+    return { wait: waits.every((w) => w === waits[0]) ? waits[0] : null };
+  };
   let cappedUri = null;
   // D155: the setup the last pending one ended as, other than by its cap: its login session or its lifetime.
   let setupEnded = null;
@@ -5758,6 +5795,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const time = times[i];
     stepNow = step.id;
     if (step.restart) {
+      restartSinceFailure = true;
       if (device) device.restarted = true;
       if (actorChanged) fail(where, `step ${step.id}: restart before a page visit after the sign-in; the case visits a page after every sign-in (D135)`);
       lastSignIn = null;
@@ -5842,6 +5880,41 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
 
     if (step.method === "POST" && path === auth.login.endpoint) {
       const correct = sameAccount(values) && values.password === password;
+      if (auth.loginThrottle) {
+        const limit = auth.loginThrottle;
+        const key = String(values.email ?? "").toLowerCase();
+        if (values.password === password && values.email !== actor.email && key === String(actor.email).toLowerCase()) loginAmbiguous(step, "the correct password with the email in other letter case (whether it signs in)");
+        const lock = loginLocked(step, key, time);
+        if (lock) {
+          loginRefusals.set(key, [...(loginRefusals.get(key) ?? []), time]);
+          deviceNone("a login refused by the limit");
+          // A refused attempt is not a failure: it neither counts nor clears (D26, D178).
+          const retry = lock.wait === null ? pinsRetryAfter(answer) : expectedHeader(answer, "Retry-After") === String(lock.wait);
+          const ok = inertia ? redirectsTo(step, answer, auth.login.url) && expectedHeader(answer, "Retry-After") === null : answer.status === 429 && retry && answer.body === undefined && answer.schema === undefined;
+          expect(step, ok, `${limit.maxAttempts} failed logins for ${key} within ${limit.decaySeconds} s: every login of that email is refused, ${inertia ? `303 to ${auth.login.url} pinning "Retry-After": null` : `429 {message} pinning ${lock.wait === null ? `headersLike {"Retry-After": ${JSON.stringify(RETRY_AFTER_LIKE)}}` : `"Retry-After": "${lock.wait}"`}`}, a correct password included (D26, D178)`);
+          if (inertia) {
+            const next = request.steps[i + 1];
+            const visit = next && answers.get(next.id);
+            const shows = next?.method === "GET" && pathOf(next.url) === auth.login.url && headerOf(next, "X-Inertia") === "true" && visit?.status === 200 && (visit.has ?? []).includes("/props/errors/email");
+            expect(step, shows, `a refused Inertia login is followed by the visit of ${auth.login.url} that shows the message under email (has /props/errors/email; D26, D27, D178)`);
+            loginSeen.add("locked-inertia");
+          } else if (correct && restartSinceFailure) loginSeen.add("locked-correct");
+          return;
+        }
+        if (correct) {
+          if ((loginFailures.get(key) ?? []).length >= limit.maxAttempts) loginSeen.add("decayed");
+          // A refusal inside the last window would have locked the email again had refusals counted or restarted the lock.
+          if ((loginRefusals.get(key) ?? []).some((at) => at > (loginFailures.get(key) ?? []).at(-1) && time < at + limit.decaySeconds)) loginSeen.add("refused-not-counted");
+          loginCleared.set(key, [...(loginCleared.get(key) ?? []), ...(loginFailures.get(key) ?? [])]);
+          loginFailures.set(key, []);
+        } else {
+          loginFailures.set(key, [...(loginFailures.get(key) ?? []), time]);
+          restartSinceFailure = false;
+          if (values.email !== actor.email && key === String(actor.email).toLowerCase()) loginSeen.add("other-case");
+          const before = (loginCleared.get(key) ?? []).filter((at) => at > time - limit.decaySeconds).length;
+          if (before + loginFailures.get(key).length > limit.maxAttempts) loginSeen.add("cleared");
+        }
+      }
       if (step.deviceOf !== undefined) {
         const owner = caseActors[step.deviceOf];
         if (!remembers || !correct || !enrolled || step.sameAs !== undefined) fail(where, `step ${step.id}: deviceOf is on a login with the actor's correct password, in a case that declares auth.rememberDevice, while the actor has two-factor, so only the token decides the challenge (D172)`);
@@ -6175,6 +6248,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     "access/two-factor-enrollment-guard": ["capped-by-other-setup", "guard-lifted", "confirm-step-before"],
   }[manifest.id];
   const twoFactorMissing = (twoFactorNeed ?? []).filter((k) => !twoFactorSeen.has(k));
+  if (manifest.id === "access/login-throttle") {
+    if (!auth.loginThrottle) fail(where, "the login throttle case declares auth.loginThrottle (D178)");
+    const loginMissing = ["locked-correct", "locked-inertia", "cleared", "decayed", "refused-not-counted", "other-case"].filter((k) => !loginSeen.has(k));
+    if (loginMissing.length > 0) fail(where, `the login throttle case pins every outcome of D178; missing ${JSON.stringify(loginMissing)}`);
+  }
   if (twoFactorMissing.length > 0) fail(where, `the case pins every two-factor outcome of D173; missing ${JSON.stringify(twoFactorMissing)}`);
   const jarNeed = { "access/two-factor-challenge": ["code", "a valid code"], "access/account-enumeration": ["password", "a correct password"] }[manifest.id];
   if (jarNeed && !jarChecks.has(jarNeed[0])) fail(where, `the case sends the cookies from before ${jarNeed[1]} sign-in (jarFrom) and expects the sign-in redirect, so a session id that never changes fails (D135)`);

@@ -4992,5 +4992,38 @@ mustFail("D177: the challenge visit dropped", "cases", [`${tfDir("challenge")}re
 mustFail("D177: the redirect dropped", "cases", [`${tfDir("attempt-cap")}request.json`, `${tfDir("attempt-cap")}expected.member.protocol.json`, `${tfDir("attempt-cap")}case.json`], () => { tfDrop("attempt-cap", ["challenge-page-after-cap"]); editJson(`${tfDir("attempt-cap")}case.json`, (c) => { for (const l of c.leaks ?? []) l.steps = l.steps.filter((x) => x !== "challenge-page-after-cap"); }); }, "pins X-Robots-Tag on a redirect from a sign-in page (D177)");
 mustFail("D177: the redirect's full page load sent as an Inertia visit", "cases", [`${tfDir("expiry")}request.json`], () => tfRequest("expiry", "challenge-document-late", (s) => { s.headers = { "X-Inertia": "true" }; }), "loaded as a full page");
 
+// XIT-366: the 1.8 set, the login submit limit (D178).
+const LT = "fixtures/access/login-throttle/";
+const ltExpected = (id, edit) => editJson(`${LT}expected.member.protocol.json`, (p) => edit(p.steps.find((x) => x.id === id)));
+const ltRequest = (id, edit) => editJson(`${LT}request.json`, (r) => edit(r.steps.find((x) => x.id === id)));
+const ltDrop = (ids) => {
+  for (const file of ["request.json", "expected.member.protocol.json"]) editJson(`${LT}${file}`, (doc) => { doc.steps = doc.steps.filter((x) => !ids.includes(x.id)); });
+  editJson(`${LT}case.json`, (c) => { for (const l of c.leaks) l.steps = l.steps.filter((x) => !ids.includes(x)); });
+};
+const LT_ALL = [`${LT}request.json`, `${LT}expected.member.protocol.json`, `${LT}case.json`, `${LT}input.json`];
+mustFail("D178: the correct password accepted while locked", "cases", LT_ALL, () => ltExpected("correct-refused", (s) => { delete s.headersLike; s.status = 200; s.schema = "auth.schema.json#/$defs/response"; s.body = { redirect: "/dashboard" }; }), "a correct password included (D26, D178)");
+mustFail("D178: a 429 without Retry-After", "cases", LT_ALL, () => ltExpected("correct-refused", (s) => { delete s.headersLike; }), "429 {message} pinning headersLike");
+mustFail("D178: an exact wait where the limiters differ", "cases", LT_ALL, () => ltExpected("correct-refused", (s) => { delete s.headersLike; s.headers = { "Retry-After": "55" }; }), "429 {message} pinning headersLike");
+mustFail("D178: a refusal where a bucket would have refilled", "cases", LT_ALL, () => { ltRequest("correct-refused", (s) => { s.at = 30; }); ltRequest("inertia-refused", (s) => { s.at = 30; }); }, "depends on how the limiter refills");
+mustFail("D178: an Inertia refusal without the Retry-After pin", "cases", LT_ALL, () => ltExpected("inertia-refused", (s) => { delete s.headers; }), "pinning \"Retry-After\": null");
+mustFail("D178: an Inertia refusal redirected elsewhere", "cases", LT_ALL, () => ltExpected("inertia-refused", (s) => { s.location = "/dashboard"; }), "a correct password included (D26, D178)");
+mustFail("D178: an Inertia refusal not followed by the login visit", "cases", LT_ALL, () => ltDrop(["login-page-throttled"]), "shows the message under email");
+mustFail("D178: the refusal in the session that failed", "cases", LT_ALL, () => ltRequest("correct-refused", (s) => { delete s.restart; }), "\"locked-correct\"");
+mustFail("D178: no failure in other letter case", "cases", LT_ALL, () => ltRequest("wrong-again-3", (s) => { s.body.values.email = "member@example.com"; }), "\"other-case\"");
+mustFail("D178: the correct password in other letter case", "cases", LT_ALL, () => ltRequest("login-clears", (s) => { s.body.values.email = "Member@Example.com"; }), "left open by D178");
+mustFail("D178: refusals that could not delay the sign-in", "cases", LT_ALL, () => { ltRequest("correct-refused", (s) => { s.at = 10; }); ltRequest("inertia-refused", (s) => { s.at = 10; }); }, "\"refused-not-counted\"");
+mustFail("D178: the clearing sign-in dropped from the outcomes", "cases", LT_ALL, () => ltDrop(["wrong-1", "wrong-2", "wrong-3", "wrong-4", "login-clears", "home-after-login"]), "\"cleared\"");
+mustFail("D178: a limit beside sameAs pairs", "cases", LT_ALL, () => ltRequest("wrong-2", (s) => { s.sameAs = "wrong-1"; }), "declared only in an email case without sameAs");
+mustFail("D178: an Inertia refusal with Retry-After", "cases", LT_ALL, () => ltExpected("inertia-refused", (s) => { s.headers = { "Retry-After": "60" }; }), "pinning \"Retry-After\": null");
+mustFail("D178: the visit after an Inertia refusal without the message", "cases", LT_ALL, () => ltExpected("login-page-throttled", (s) => { delete s.has; }), "shows the message under email");
+mustFail("D178: a refused attempt counted", "cases", LT_ALL, () => ltExpected("login-after-window", (s) => { s.status = 429; delete s.body; delete s.schema; delete s.setCookies; s.headersLike = { "Retry-After": "^[1-9][0-9]*$" }; }), "step login-after-window");
+mustFail("D178: a count the sign-in did not clear", "cases", LT_ALL, () => ltExpected("wrong-again-2", (s) => { s.status = 429; delete s.body; delete s.schema; s.headersLike = { "Retry-After": "^[1-9][0-9]*$" }; }), "step wrong-again-2");
+mustFail("D178: a step on the window's end", "cases", LT_ALL, () => ltRequest("login-after-window", (s) => { s.at = 70; }), "left open");
+mustFail("D178: no limit declared", "cases", LT_ALL, () => editJson(`${LT}input.json`, (i) => { delete i.auth.loginThrottle; }), "declares auth.loginThrottle");
+mustFail("D178: the JSON refusal dropped", "cases", LT_ALL, () => ltDrop(["correct-refused"]), "\"locked-correct\"");
+mustFail("D178: the Inertia refusal dropped", "cases", LT_ALL, () => ltDrop(["inertia-refused", "login-page-throttled"]), "\"locked-inertia\"");
+mustFail("D178: the sign-in after the window dropped", "cases", LT_ALL, () => ltDrop(["login-after-window", "home-after-window"]), "\"decayed\"");
+mustFail("D178: the clearing sign-in dropped", "cases", LT_ALL, () => editJson(`${LT}request.json`, (r) => { r.steps.find((x) => x.id === "login-clears").body.values.password = "Wrong-Pass-0000"; }), "step login-clears");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
