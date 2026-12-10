@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.12.0] - 2026-12-10
+
+Part of the D165 rest of `docs/security.md` §9 (XIT-374). Minor: `case-input` allows date, datetime and number columns in a detail fields block, the required case grows and `check:cases` requires their cell shape, which `docs/detail.md` (values are cells), the client formats of `column.schema.json`, D68 and the canonical JSON rules already state; no wire change.
+
+- **D182:** a detail `fields` block lists date, datetime and number columns as `{format, v}` with the stored `YYYY-MM-DD`, UTC instant, or safe integer or decimal string, an optional `formatted`, a masked one as the mask only and an empty one as `{v: null}`; `access/detail-blocks` adds a "Timeline" block with all three and a masked date. The other formats, signed URLs in blocks and the header `status` and `meta` stay a 1.1 row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): build date, datetime and number items as the table cell of their column, with `format` and the canonical value in `v`.
+- Runners: none beyond running the grown case.
+
 ## [1.11.0] - 2026-12-10
 
 Part of the D165 rest of `docs/security.md` §9 (XIT-372). Minor: `case-input` allows money and phone columns in a detail fields block, the required case grows and `check:cases` requires their cell shape, which D77 and the table data schema already state; no wire change.

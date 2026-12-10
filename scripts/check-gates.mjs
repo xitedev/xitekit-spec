@@ -5107,7 +5107,7 @@ mustFail("D181: a money column whose currency is a table column", "cases", [`${D
 mustFail("D181: a component prop on a money column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.blocks.find((b) => b.id === "card").props.cost = "cost"; }), "block card: cost is a text column of table without format or source");
 mustFail("D181: an empty phone item with its format", "cases", [`${DB}expected.admin.five.schema.json`], () => dbItem("expected.admin.five.schema.json", "facts", "contact", (item) => { item.value = { format: "phone", v: null }; }), "step page-five: the detail blocks for admin are");
 mustFail("D181: a stored amount off its currency's scale", "cases", [`${DB}seed.sql`], () => writeFileSync(at(`${DB}seed.sql`), readFileSync(at(`${DB}seed.sql`), "utf8").replace("'12.50', 'USD'", "'12.5', 'USD'")), "is a stored decimal string at its currency's scale");
-mustFail("D181: a phone column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "contact").currency = "cost_currency"; }), "or a phone column (D165, D181)");
+mustFail("D181: a phone column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "contact").currency = "cost_currency"; }), "or a phone, date, datetime or number column (D165, D181, D182)");
 mustFail("D181: the case without a phone column", "cases", [`${DB}input.json`, ...["admin", "admin.five", "admin.outside", "manager", "manager.five", "readonly", "readonly.five"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
   editJson(`${DB}input.json`, (input) => { const facts = input.detail.blocks.find((b) => b.id === "facts"); facts.fields = facts.fields.filter((f) => f !== "contact"); });
   for (const f of ["admin", "admin.five", "admin.outside", "manager", "manager.five", "readonly", "readonly.five"]) editJson(`${DB}expected.${f}.schema.json`, (page) => { const facts = page.blocks.find((b) => b.id === "facts"); facts.items = facts.items.filter((i) => i.name !== "contact"); });
@@ -5116,6 +5116,48 @@ mustFail("D181: the case without a money column", "cases", [`${DB}input.json`, .
   editJson(`${DB}input.json`, (input) => { const costs = input.detail.blocks.find((b) => b.id === "costs"); costs.fields = costs.fields.filter((f) => f !== "cost"); });
   for (const f of ["admin", "admin.five", "admin.outside", "manager", "manager.five"]) editJson(`${DB}expected.${f}.schema.json`, (page) => { const costs = page.blocks.find((b) => b.id === "costs"); costs.items = costs.items.filter((i) => i.name !== "cost"); });
 }, "\"fields-money\"");
+
+// XIT-374: the 1.12 set, date, datetime and number columns in a detail fields block (D182).
+const DB_PAGES = ["admin", "admin.five", "admin.outside", "manager", "manager.five", "readonly", "readonly.five"];
+const dbSeed = (from, to) => writeFileSync(at(`${DB}seed.sql`), readFileSync(at(`${DB}seed.sql`), "utf8").replace(from, to));
+const dbDropTimeline = (name) => {
+  editJson(`${DB}input.json`, (input) => { const timeline = input.detail.blocks.find((b) => b.id === "timeline"); timeline.fields = timeline.fields.filter((f) => f !== name); });
+  for (const f of DB_PAGES) editJson(`${DB}expected.${f}.schema.json`, (page) => { const timeline = page.blocks.find((b) => b.id === "timeline"); timeline.items = timeline.items.filter((i) => i.name !== name); });
+};
+const DB_TOUCHED = [`${DB}input.json`, ...DB_PAGES.map((f) => `${DB}expected.${f}.schema.json`)];
+mustFail("D182: a date item as a plain value", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "timeline", "due", (item) => { item.value = { v: "2026-12-15" }; }), "step page: the detail blocks for admin are");
+mustFail("D182: a datetime item off the instant form", "cases", [`${DB}expected.manager.schema.json`], () => dbItem("expected.manager.schema.json", "timeline", "updated", (item) => { item.value.v = "2026-12-01 09:00:00"; }), "step page: the detail blocks for manager are");
+mustFail("D182: an integer number item as a string", "cases", [`${DB}expected.manager.five.schema.json`], () => dbItem("expected.manager.five.schema.json", "timeline", "weight", (item) => { item.value.v = "12"; }), "step page-five: the detail blocks for manager are");
+mustFail("D182: a decimal number item as a JSON fraction", "cases", [`${DB}expected.readonly.schema.json`], () => dbItem("expected.readonly.schema.json", "timeline", "weight", (item) => { item.value.v = 0.75; }), "step page: the detail blocks for readonly are");
+mustFail("D182: an empty date item with its format", "cases", [`${DB}expected.admin.five.schema.json`], () => dbItem("expected.admin.five.schema.json", "timeline", "due", (item) => { item.value = { format: "date", v: null }; }), "step page-five: the detail blocks for admin are");
+mustFail("D182: a date item from another record", "cases", [`${DB}expected.admin.outside.schema.json`], () => dbItem("expected.admin.outside.schema.json", "timeline", "due", (item) => { item.value.v = "2026-12-15"; }), "step page-outside: the detail blocks for admin are");
+mustFail("D182: a display text on a number item that is no string", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "timeline", "weight", (item) => { item.value.formatted = 0.75; }), "carries formatted only as a display string");
+mustFail("D182: a masked date item keeping its format", "cases", [`${DB}expected.readonly.schema.json`], () => dbItem("expected.readonly.schema.json", "timeline", "due", (item) => { item.value.format = "date"; }), "step page: the detail blocks for readonly are");
+mustFail("D182: a date item unmasked for an actor without unmask", "cases", [`${DB}expected.readonly.schema.json`], () => dbItem("expected.readonly.schema.json", "timeline", "due", (item) => { item.value = { format: "date", v: "2026-12-15" }; }), "step page: the detail blocks for readonly are");
+mustFail("D182: a stored whole number past the safe range", "cases", [`${DB}seed.sql`], () => dbSeed("NULL, '12', ", "NULL, '9007199254740993', "), "is a stored number");
+mustPass("D182: a display text on a date item", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "timeline", "due", (item) => { item.value.formatted = "Dec 15, 2026"; }));
+mustPass("D182: a display text on a datetime item", "cases", [`${DB}expected.manager.schema.json`], () => dbItem("expected.manager.schema.json", "timeline", "updated", (item) => { item.value.formatted = "Dec 1, 2026, 9:00 AM"; }));
+mustFail("D182: a stored date that is no calendar day", "cases", [`${DB}seed.sql`], () => dbSeed("'2026-12-15'", "'2026-02-30'"), "is a stored date");
+mustFail("D182: a stored datetime off the instant form", "cases", [`${DB}seed.sql`], () => dbSeed("'AC-005', NULL, NULL, '12', '2026-12-01T09:00:00Z'", "'AC-005', NULL, NULL, '12', '2026-12-01 09:00:00'"), "is a stored datetime");
+mustFail("D182: a stored number off the canonical form", "cases", [`${DB}seed.sql`], () => dbSeed("'0.75'", "'0.750'"), "is a stored number");
+mustFail("D182: a date column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "due").currency = "cost_currency"; }), "or a phone, date, datetime or number column (D165, D181, D182)");
+mustFail("D182: a component prop on a date column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.blocks.find((b) => b.id === "card").props.due = "due"; }), "block card: due is a text column of table without format or source");
+mustFail("D182: the case without a date column", "cases", DB_TOUCHED, () => dbDropTimeline("due"), "\"fields-date\"");
+mustFail("D182: the case without a datetime column", "cases", DB_TOUCHED, () => dbDropTimeline("updated"), "\"fields-datetime\"");
+mustFail("D182: the case without a number column", "cases", DB_TOUCHED, () => dbDropTimeline("weight"), "\"fields-number-integer\"");
+mustFail("D182: the case without a whole number", "cases", [`${DB}seed.sql`, ...DB_PAGES.filter((f) => f.endsWith("five")).map((f) => `${DB}expected.${f}.schema.json`)], () => {
+  dbSeed("NULL, '12', ", "NULL, '12.5', ");
+  for (const f of DB_PAGES.filter((p) => p.endsWith("five"))) dbItem(`expected.${f}.schema.json`, "timeline", "weight", (item) => { item.value.v = "12.5"; });
+}, "\"fields-number-integer\"");
+mustFail("D182: the case without a fraction", "cases", [`${DB}seed.sql`, ...DB_PAGES.filter((f) => !f.endsWith("five")).map((f) => `${DB}expected.${f}.schema.json`)], () => {
+  dbSeed("'0.75'", "'1'");
+  dbSeed("'3.5'", "'3'");
+  for (const f of DB_PAGES.filter((p) => !p.endsWith("five"))) dbItem(`expected.${f}.schema.json`, "timeline", "weight", (item) => { item.value.v = f === "admin.outside" ? 3 : 1; });
+}, "\"fields-number-decimal\"");
+mustFail("D182: the case without a masked date", "cases", [`${DB}input.json`, `${DB}expected.readonly.schema.json`], () => {
+  editJson(`${DB}input.json`, (input) => { delete input.table.columns.find((c) => c.name === "due").sensitive; });
+  dbItem("expected.readonly.schema.json", "timeline", "due", (item) => { item.value = { format: "date", v: "2026-12-15" }; });
+}, "\"fields-masked-date\"");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
