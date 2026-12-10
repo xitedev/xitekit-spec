@@ -4938,5 +4938,17 @@ mustFail("D173: another setup's codes do not count", "cases", [`${tfDir("enrollm
 mustFail("D173: the cap reached by own wrong codes only", "cases", [`${tfDir("enrollment-guard")}request.json`], () => tfRequest("enrollment-guard", "confirm-b-with-a-3", (s) => { s.factor = { type: "wrong" }; s.body.values.code = "000000"; }), "capped-by-other-setup");
 mustFail("D173: a replayed challenge submit as an Inertia visit", "cases", [`${tfDir("attempt-cap")}request.json`], () => tfRequest("attempt-cap", "valid-after-cap-replayed", (s) => { s.headers = { "X-Inertia": "true" }; }), "plain-JSON submit");
 
+// XIT-358: the 1.4 set, sign-in page head and twin cookies (D174).
+const AEN = "fixtures/access/account-enumeration/";
+const aenLoginVisit = () => JSON.parse(readFileSync(at(`${AEN}request.json`), "utf8")).steps.find((s) => s.method === "GET" && s.url === "/login").id;
+mustFail("D174: a login page without X-Robots-Tag", "cases", [`${AEN}expected.member.protocol.json`], () => editJson(`${AEN}expected.member.protocol.json`, (p) => { const s = p.steps.find((x) => x.id === aenLoginVisit()); delete s.headersLike["X-Robots-Tag"]; if (Object.keys(s.headersLike).length === 0) delete s.headersLike; }), "pins headersLike {\"X-Robots-Tag\"");
+mustFail("D174: a login page with a loose X-Robots-Tag", "cases", [`${AEN}expected.member.protocol.json`], () => editJson(`${AEN}expected.member.protocol.json`, (p) => { p.steps.find((x) => x.id === aenLoginVisit()).headersLike["X-Robots-Tag"] = ".*"; }), "(D125 item 5, D174)");
+mustFail("D174: the challenge page without X-Robots-Tag", "cases", [`${tfDir("challenge")}expected.member.protocol.json`], () => tfExpected("challenge", "challenge-page", (s) => { delete s.headersLike; }), "(D125 item 5, D174)");
+mustFail("D174: the challenge document without X-Robots-Tag", "cases", [`${tfDir("challenge")}expected.member.protocol.json`], () => tfExpected("challenge", "challenge-document", (s) => { delete s.headersLike; }), "step challenge-document: a sign-in page answered 200 pins");
+mustFail("D174: no sign-in document load pinned", "cases", [`${AEN}expected.member.protocol.json`], () => editJson(`${AEN}expected.member.protocol.json`, (p) => { delete p.steps.find((x) => x.id === "login-document").document; }), "loads a sign-in page as a document");
+const PEN = "fixtures/access/phone-enumeration/";
+mustFail("D174: a phone code page without X-Robots-Tag", "cases", [`${PEN}expected.member.protocol.json`], () => editJson(`${PEN}expected.member.protocol.json`, (p) => { delete p.steps.find((x) => x.id === "code-login-known-inertia-visit").headersLike; }), "step code-login-known-inertia-visit: a sign-in page answered 200 pins");
+mustFail("D174: a cleared cookie read as set", "vectors", ["fixtures/cookies/twin-names/case.json"], () => editJson("fixtures/cookies/twin-names/case.json", (c) => { c.vectors.find((v) => v.note === "Max-Age=0 clears").expected = ["laravel_session", "remember_web"]; }), "cookies/twin-names");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

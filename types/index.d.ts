@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.3.0. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.4.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1242,7 +1242,7 @@ export type CaseRequestStep = {
   anonymous?: true;
   factor?: CaseFactor;
   /**
-   * D106, `subject: "auth"` cases, and (D156) `subject: "notifications"` cases, where a read of an unknown notification id names an earlier read of another actor's id one twin per read, and the runner compares the two actual answers' status, headers as D159 defines (except `Date` and `Set-Cookie`; `X-Request-Id` and `X-Trace-Id` fresh values of one shape; CSP and CSP Report-Only nonces of the same length read as `'nonce'`), and body bytes; no limits are lifted. In `auth` cases: this step is the unknown-account twin of the earlier step named here, a `POST` submit of `auth.login`, `auth.forgot`, `auth.register` (D107) or `auth.reset` or the Inertia visit that follows one. A twin submit has the same method, URL and headers and a body that differs only in `values.email`; a twin visit opens the same redirect. Outside a device pair, both run in the same guest session, which the runner keeps (cookies, CSRF token); the test adapter lifts the D26 submit limits for the case (not a per-account resend limit, which must answer like a success), and a run whose limits cannot be lifted fails. Besides comparing each answer with its expected step, the runner compares the two actual answers with each other after replacing, in the unknown twin's answer, every string exactly equal to its email (for a visit, the email of the submit before it) by the known email, case-sensitively: for submits the status, `Location` and whole body; for visits the status, `component`, `url`, `props.errors`, `props.schema` and `props.xk.notify` without toast `id`s. On pair visits it also checks that `props.errors` is exactly `{email: <catalog text>}` after a login or reset pair and `props.xk.notify` exactly one `success` toast with the `auth.forgot.sent` text after a forgot pair (`auth.register.sent` after an accepted sign-up pair; `{password: <catalog text>}` errors after a refused one). `Set-Cookie` and other headers are not compared. Any difference is an account-enumeration failure. D172, a device pair in an `auth` case with `auth.rememberDevice`: a wrong-password `auth.login` submit of the actor's own email sent while a remember-device token is in the jar (valid, or revoked) names an earlier submit with the same method, URL, headers and body sent before any token was issued, in the session the case had then; neither carries `at`, `restart`, `factor`, `deviceOf`, `account` or `jarFrom`. The runner compares the two answers' status, `Location` and whole body unchanged (no email to replace); the limits are lifted as for any `sameAs` in an `auth` case, for the whole case. `Set-Cookie` is not compared.
+   * D106, `subject: "auth"` cases, and (D156) `subject: "notifications"` cases, where a read of an unknown notification id names an earlier read of another actor's id one twin per read, and the runner compares the two actual answers' status, headers as D159 defines (except `Date` and `Set-Cookie`; `X-Request-Id` and `X-Trace-Id` fresh values of one shape; CSP and CSP Report-Only nonces of the same length read as `'nonce'`), `twinCookieNames` of the `Set-Cookie` lines (D174) and body bytes; no limits are lifted. In `auth` cases: this step is the unknown-account twin of the earlier step named here, a `POST` submit of `auth.login`, `auth.forgot`, `auth.register` (D107) or `auth.reset` or the Inertia visit that follows one. A twin submit has the same method, URL and headers and a body that differs only in `values.email`; a twin visit opens the same redirect. Outside a device pair, both run in the same guest session, which the runner keeps (cookies, CSRF token); the test adapter lifts the D26 submit limits for the case (not a per-account resend limit, which must answer like a success), and a run whose limits cannot be lifted fails. Besides comparing each answer with its expected step, the runner compares the two actual answers with each other after replacing, in the unknown twin's answer, every string exactly equal to its email (for a visit, the email of the submit before it) by the known email, case-sensitively: for submits the status, `Location` and whole body; for visits the status, `component`, `url`, `props.errors`, `props.schema`, `props.xk.head` (D174; absent on both sides counts as equal) and `props.xk.notify` without toast `id`s. For submits and visits alike it also compares `twinCookieNames` of the two answers' `Set-Cookie` lines (D174, vectors `fixtures/cookies/twin-names`): each line's name, followed by `; cleared` when the line clears its cookie, sorted, duplicates kept. On pair visits it also checks that `props.errors` is exactly `{email: <catalog text>}` after a login or reset pair and `props.xk.notify` exactly one `success` toast with the `auth.forgot.sent` text after a forgot pair (`auth.register.sent` after an accepted sign-up pair; `{password: <catalog text>}` errors after a refused one). Other headers and the other `Set-Cookie` attributes and values are not compared. Any difference is an account-enumeration failure. D172, a device pair in an `auth` case with `auth.rememberDevice`: a wrong-password `auth.login` submit of the actor's own email sent while a remember-device token is in the jar (valid, or revoked) names an earlier submit with the same method, URL, headers and body sent before any token was issued, in the session the case had then; neither carries `at`, `restart`, `factor`, `deviceOf`, `account` or `jarFrom`. The runner compares the two answers' status, `Location`, whole body unchanged (no email to replace) and `twinCookieNames` of their `Set-Cookie` lines (D174); the limits are lifted as for any `sameAs` in an `auth` case, for the whole case.
    */
   sameAs?: string;
   multipart?: CaseMultipart;
@@ -1291,7 +1291,7 @@ export type CaseFactor =
  */
 export type Name17 = string;
 /**
- * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain. `cspStrict` cases are D133 vectors of the strict Content-Security-Policy rule. `cookieStrict` cases are D135 vectors of the strict `Set-Cookie` rule. `cookieRememberDevice` cases are D138 vectors of the remember-device cookie rule.
+ * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain. `cspStrict` cases are D133 vectors of the strict Content-Security-Policy rule. `cookieStrict` cases are D135 vectors of the strict `Set-Cookie` rule. `cookieRememberDevice` cases are D138 vectors of the remember-device cookie rule. `cookieTwinNames` cases are D174 vectors of the cookie names a `sameAs` pair compares.
  */
 export type ConformanceCase =
   | ScenarioCase
@@ -1303,7 +1303,8 @@ export type ConformanceCase =
   | DocumentTitleCase
   | CspStrictCase
   | CookieStrictCase
-  | CookieRememberDeviceCase;
+  | CookieRememberDeviceCase
+  | CookieTwinNamesCase;
 /**
  * Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`. A `dashboard` subject declares `dashboard` in `input.json`; its expected schema files are `kind: "dashboard"`. An `auth` subject declares `auth` in `input.json` and runs one actor with credentials (D76).
  */
@@ -1769,6 +1770,45 @@ export type CookieRememberDeviceCase = CaseHead & {
         };
       };
       expected: boolean;
+    }[],
+  ];
+};
+/**
+ * D174: vectors of the cookie names a `sameAs` pair compares (`docs/fixtures.md`); `check:vectors` runs `twinCookieNames(input.setCookie, input.now)` and compares the list it returns.
+ */
+export type CookieTwinNamesCase = CaseHead & {
+  kind?: "cookieTwinNames";
+  /**
+   * @minItems 1
+   */
+  vectors: [
+    {
+      note?: string;
+      input: {
+        /**
+         * The `Set-Cookie` header lines of one answer, one cookie each, as the application sent them.
+         */
+        setCookie: string[];
+        now: string;
+      };
+      /**
+       * The names in code-unit order, one per line, each followed by `; cleared` when that line clears its cookie.
+       */
+      expected: string[];
+    },
+    ...{
+      note?: string;
+      input: {
+        /**
+         * The `Set-Cookie` header lines of one answer, one cookie each, as the application sent them.
+         */
+        setCookie: string[];
+        now: string;
+      };
+      /**
+       * The names in code-unit order, one per line, each followed by `; cleared` when that line clears its cookie.
+       */
+      expected: string[];
     }[],
   ];
 };
@@ -21141,7 +21181,8 @@ export interface CaseHead {
     | "documentTitle"
     | "cspStrict"
     | "cookieStrict"
-    | "cookieRememberDevice";
+    | "cookieRememberDevice"
+    | "cookieTwinNames";
   /**
    * Short human title of the case.
    */

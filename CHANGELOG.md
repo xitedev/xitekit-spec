@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.4.0] - 2026-12-10
+
+The 1.1 rows of `docs/security.md` §9 on sign-in page heads and twin cookies (XIT-358). Minor: required cases pin `X-Robots-Tag` on sign-in pages (already a MUST of D125), and runners compare more of each `sameAs` pair; no payload schema change.
+
+- **D174:** every sign-in page visit answered `200` in an `auth` case pins `X-Robots-Tag` (`headersLike`, the `access/security-headers` rule); D106 pair visits also compare `props.xk.head`; every `sameAs` pair (D106, D156, D172) compares the cookie names of its `Set-Cookie` lines, with whether each line clears its cookie (`twinCookieNames`, vectors `fixtures/cookies/twin-names`, case kind `cookieTwinNames`). `account-enumeration` and `phone-enumeration` start with a signed-out document load of the login page, and each required case pins robots on at least one document load.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): send `X-Robots-Tag: noindex, nofollow` on sign-in pages, document loads included, and the same head and the same cookie names (set or cleared) whatever the account or notification; renew the session and CSRF cookies on every refused login whatever the session's state, and never clear a remember-device cookie on a refused password.
+- Runners compare `props.xk.head` in pair visits and `twinCookieNames` in every pair, and run the `cookieTwinNames` vectors.
+
 ## [1.3.0] - 2026-12-10
 
 The 1.1 rows of `docs/security.md` §9 on two-factor counts and locks (XIT-356). Minor: required cases grown for D76 items 2, 3 and 8, which already ask for all of it (D116), and `jarFrom` widened to a challenge submit; no payload schema change.

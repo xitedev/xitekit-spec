@@ -608,6 +608,29 @@ function lintDetail(where, dir, input, request, actorName, actor, protocol, file
  * D76 item 8 (XIT-251 h): every answer of the two-factor challenge endpoint, the challenge page and
  * the settings endpoints carries Cache-Control: no-store (the D24 400 guard and 401/419 session handling aside).
  */
+/**
+ * D174: every sign-in page a visitor sees (login, reset request, reset, sign-up, phone code pages
+ * and the two-factor challenge) answered `200` pins `X-Robots-Tag` as `docs/security.md` §6 and
+ * D125 item 5 say; the required cases with such visits must pin at least one.
+ */
+const AUTH_ROBOTS_CASES = ["access/account-enumeration", "access/phone-enumeration", "access/two-factor-challenge"];
+function lintAuthRobots(where, manifest, input, request, protocol) {
+  if (manifest.subject !== "auth" || !input.auth) return;
+  const auth = input.auth;
+  const pages = ["login", "forgot", "reset", "register", "challenge", "codeLogin", "code"].map((k) => auth[k]?.url).filter((u) => typeof u === "string");
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  let documents = 0;
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (step.method !== "GET" || !pages.includes(pathOf(step.url)) || answer?.status !== 200) continue;
+    const rule = Object.entries(answer.headersLike ?? {}).find(([h]) => h.toLowerCase() === "x-robots-tag")?.[1];
+    if (rule !== SECURITY_RULES["X-Robots-Tag"]) fail(where, `step ${step.id}: a sign-in page answered 200 pins headersLike {"X-Robots-Tag": ${JSON.stringify(SECURITY_RULES["X-Robots-Tag"])}} (D125 item 5, D174)`);
+    else if (answer.document === true) documents += 1;
+  }
+  // A crawler fetches the HTML document, not the Inertia JSON visit.
+  if (AUTH_ROBOTS_CASES.includes(manifest.id) && documents === 0) fail(where, "the case loads a sign-in page as a document (`document: true`) answered 200 and pins its X-Robots-Tag (D174)");
+}
+
 function lintTwoFactorNoStore(where, input, request, protocol) {
   const auth = input.auth;
   if (!auth?.challenge && !auth?.settings) return;
@@ -6352,6 +6375,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintFilterDefaults(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, schema, protocol, files);
     lintAuth(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     lintTwoFactorNoStore(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, protocol);
+    lintAuthRobots(`${where}/expected.${actor}.protocol.json`, manifest, load(join(dir, "input.json")) ?? {}, request, protocol);
     lintEnumeration(`${where}/expected.${actor}.protocol.json`, dir, manifest, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol);
     if (manifest.subject === "detail") {
       lintDetail(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest, actors);

@@ -1226,6 +1226,35 @@ export function setCookiesStrictProblems(lines, now, deviceCookie) {
 }
 
 /**
+ * D174: what a `sameAs` pair compares of each answer's `Set-Cookie` lines: one entry per line, the
+ * name (the text before the first `=`, trimmed, case kept; "" when the line has none), followed by
+ * `; cleared` when the line unambiguously clears its cookie (an empty value after one pair of quotes
+ * is stripped, a `Max-Age` of 0 or less, or an `Expires` HTTP-date in GMT not after `now`), sorted
+ * by UTF-16 code units. Duplicates stay, so setting a cookie twice differs from setting it once.
+ */
+export function twinCookieNames(lines, now) {
+  const start = Date.parse(now);
+  return (Array.isArray(lines) ? lines : [])
+    .map((line) => {
+      const [pair, ...rest] = String(line).split(";");
+      const eq = pair.indexOf("=");
+      const name = eq === -1 ? "" : pair.slice(0, eq).trim();
+      const raw = eq === -1 ? "" : pair.slice(eq + 1).trim();
+      const value = raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
+      const attrs = rest.map((a) => {
+        const at = a.indexOf("=");
+        return at === -1 ? [a.trim().toLowerCase(), ""] : [a.slice(0, at).trim().toLowerCase(), a.slice(at + 1).trim()];
+      });
+      const cleared =
+        value === "" ||
+        attrs.some(([k, v]) => k === "max-age" && /^-?\d+$/.test(v) && Number(v) <= 0) ||
+        attrs.some(([k, v]) => k === "expires" && / GMT$/.test(v) && Date.parse(v) <= start);
+      return cleared ? `${name}; cleared` : name;
+    })
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/**
  * D138: the remember-device cookie of one answer. `issued`: exactly one live line named `cookie`
  * (other lines of that name only clear it), persistent for at most `maxDays` (`Expires` with 60 s of
  * clock slack), a value of 22 or more cookie octets, `Secure`, `HttpOnly`, `SameSite=Lax|Strict`,
