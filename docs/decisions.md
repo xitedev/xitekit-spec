@@ -3285,6 +3285,21 @@ D201 pinned the edit save `PUT {endpoint}/{key}` refusing a `create` handle and 
 
 **Behaviour to adopt.** Backends bind the `edit` handle to its actor and login session on the edit save too.
 
+### D204. The bodies of the child calls (XIT-428)
+
+D166 says a child call with a live handle answers as the child form's own call would, but `access/child-handle` ignored the options items and the generated value of those answers: a backend whose child calls answered other options or another generated value, for instance built from the parent record although the child declares no parent scoping, passed. Wire unchanged; required case grown under D73 and D166.
+
+1. **Rule (D73 items 5 and 6, D166).** The handle never widens what the child form gives the actor. A server MAY scope a child by its parent (D73 item 6: fill a value, restrict options, bind the created record); a child that does none of that answers its calls with a live handle exactly as the child form's own calls, the same for every live handle of the same parent, field and actor (the upload's new token aside).
+2. **Steps.** `access/child-handle`'s child declares no parent scoping, so its served calls no longer ignore `/items`, `/hasMore` or `/value`: the options page (`items: []`, the case has no region rows), the generated slug (`team-x`, the D146 slug of the sent name), and the resolve, validate and upload bodies are pinned, on the first calls (the first session's `handle`) and again with `handle2` after the restart and the access change that keeps the access. Only the upload's `/token` stays ignored. D73 item 6 lets a server refuse a handle-less call to a child meaningful only with a parent, so the case does not send the calls without one.
+3. **Oracle.** A child call served with a handle pins a whole body (ignoring only `/token` on an upload); for this case's child the body is computed: `{items: [], hasMore: false}`, `{fields: [], values: {}}`, `{errors: {}}`, `{value: slug(name)}`, and the upload's name and type from the multipart. A later call of the same request with another live handle, of another login session and after an access change, answers the same status, schema, body and ignored pointers. Required for actors offered the child: `same-body:{call}` for every call.
+4. **Gates.** An ignored generated value or options page; a body dropped; an upload ignoring more than the token; the parent record among the options, a parent-suffixed slug, validation errors or another upload name on both calls; another value, options page, validation, resolve or upload answer after the kept change; no repeat, or a repeat with the same handle only.
+
+**Security.** A handle cannot widen what a child call answers: without declared parent scoping, the parent record's context adds no options, values or errors to the child form's own answers.
+
+**Not yet checked.** A child with declared parent scoping (D73 item 6), and options of a child source with rows (the case's region source is empty); a handle of another parent record, of a creating parent, of another actor (its own live handle) or an `edit` handle compared with the first `create` handle; an edit save of a key outside a scoped child resource.
+
+**Behaviour to adopt.** Backends answer a child call from the child form alone unless they scope the child by its parent on purpose (D73 item 6), and never widen it with the handle.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

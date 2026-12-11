@@ -2577,6 +2577,9 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const refusedPeerEdit = peerOwnTracker();
   // D203: rows a refused edit save named, which no later served edit save may rename (else effects.db hides a write).
   const refusedPuts = new Set();
+  // D204: the calls served with a live handle, compared per request.
+  const callKey = (step) => `${pathOf(step.url)} ${canonical(step.body ?? null)} ${canonical(step.multipart ?? null)}`;
+  const servedCalls = [];
   // D179: the edit handle never binds the key (D73 items 1 and 4); a key with no child row is the 404 of D73 item 5.
   const childKeys = new Set(db.prepare(`SELECT id FROM "${child.table}"`).all().map((r) => String(r.id)));
   // D202: rows a served edit save renamed, with their last label.
@@ -2721,9 +2724,10 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
         if (!step.as) seen.add(`404-op:${op}:${cause}`);
       }
       else {
-        expect(answer.status === status && answer.schema === schema && noStore, `${status} (${schema}) with no-store, as for a standalone form (D166)`, `op:${op}`);
+        expect(answer.status === status && answer.schema === schema && noStore, `${status} (${schema}) with no-store, the child form's own answer (D166)`, `op:${op}`);
         // D179: the positive control, a live handle served on the call after a change that keeps the access.
         if (accessChanged(step) && answer.status === status) seen.add(`op-after-change:${op}`);
+        if (!step.as) servedCalls.push({ step, op, answer, handle: whole[1], session: issued.get(whole[1]).session, changed: accessChanged(step) });
       }
       continue;
     }
@@ -2796,13 +2800,38 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   }
   if (refusedPeer.ok()) seen.add("peer-own");
   if (refusedPeerEdit.ok()) seen.add("peer-edit-own");
+  // D204: the case's child declares no parent scoping (D73 item 6), so a call served with a live handle answers the child form's own body,
+  // pinned whole, and the same request answers it again with a handle of another login session after an access change that keeps the access.
+  const slugOf = (text) => String(text ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const ownBody = (step, op) => {
+    if (op === "options") return { hasMore: false, items: [] };
+    if (op === "resolve") return { fields: [], values: {} };
+    if (op === "validate") return { errors: {} };
+    if (op === "generate") return { value: slugOf(step.body?.values?.[child.label]) };
+    return undefined;
+  };
+  const firstAnswer = new Map();
+  for (const { step, op, answer, handle, session, changed } of servedCalls) {
+    const allowed = op === "upload" ? ["/token"] : [];
+    if (answer.body === undefined || canonical(answer.ignore ?? []) !== canonical(allowed)) fail(where, `step ${step.id}: a child ${op} call served with a handle pins its whole body${op === "upload" ? " but the upload token" : ""}, ignoring ${JSON.stringify(allowed)} only (D166, D204)`);
+    const own = ownBody(step, op);
+    const part = step.multipart?.parts?.[0];
+    if (own !== undefined ? canonical(answer.body) !== canonical(own) : answer.body?.name !== part?.filename || answer.body?.mime !== part?.mime) fail(where, `step ${step.id}: a child ${op} call served with a handle answers the child form's own body ${own !== undefined ? JSON.stringify(own) : "(the uploaded name and type)"}; the case's child declares no parent scoping (D73 item 6, D204)`);
+    const same = (a) => canonical([a.status, a.schema ?? null, a.body ?? null, a.bodyFile ?? null, a.ignore ?? []]);
+    const first = firstAnswer.get(callKey(step));
+    if (!first) firstAnswer.set(callKey(step), { id: step.id, answer, handle, session });
+    else if (same(first.answer) !== same(answer)) fail(where, `step ${step.id}: a child ${op} call answers the same request with the same body for another live handle of the same parent, as ${first.id} does (D166, D204)`);
+    else if (handle !== first.handle && session !== first.session && changed) seen.add(`same-body:${op}`);
+  }
+
+
   const ops = ["resolve", "validate", ...["options", "generate", "upload"].filter((o) => child[o])];
   const required = manifest?.id === "access/child-handle";
   const need = child.nested ? [...(offered ? ["ref", "depth-2", "depth-3", "depth-limit", "200-save-depth-3"] : ["no-ref"]), ...(has(child.ability) ? [] : ["403"])] : ["400", "404-other-form", ...(offered ? ["ref"] : ["no-ref"])];
   if (child.nested) {
     // D166: the depth case pins only the chain of handles.
   } else if (!has(child.ability)) need.push("403", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `403-op:${o}`]) : []));
-  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key", "422-save-create-put", "422-save-put-forged", "400-put", "200-edit-save", "404-revoked-edit", "422-save-revoked-edit", "no-edit-ref-as", "200-edit-after-change", "200-create-without-edit", "422-save-put-peer", "422-save-put-session", "peer-edit-own", ...ops.map((o) => `404-op:${o}:revoked-edit`)] : []), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key", "422-save-create-put", "422-save-put-forged", "400-put", "200-edit-save", "404-revoked-edit", "422-save-revoked-edit", "no-edit-ref-as", "200-edit-after-change", "200-create-without-edit", "422-save-put-peer", "422-save-put-session", "peer-edit-own", ...ops.map((o) => `404-op:${o}:revoked-edit`)] : []), ...ops.map((o) => `same-body:${o}`), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
   else need.push("404-forged", "422-save", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `404-op:${o}:forged`]) : []));
   const rows = protocol.effects?.db?.[child.table];
   const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);

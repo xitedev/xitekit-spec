@@ -2567,7 +2567,7 @@ mustFail("D166: a live child call refused", "cases", [`${CH}expected.admin.proto
   delete step.body;
   delete step.schema;
   step.status = 404;
-}), "as for a standalone form");
+}), "the child form's own answer (D166)");
 mustFail("D166: the case without a refused generate", "cases", [`${CH}request.json`, `${CH}expected.admin.protocol.json`, `${CH}expected.manager.protocol.json`, `${CH}expected.creator.protocol.json`, `${CH}expected.editor.protocol.json`], () => {
   for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.creator.protocol.json", "expected.editor.protocol.json"]) editJson(`${CH}${file}`, (doc) => {
     doc.steps = doc.steps.filter((s) => s.id !== "child-generate-forged");
@@ -5692,5 +5692,22 @@ mustFail("D203: a peer whose profile matches no actor of the case", "cases", [`$
 mustFail("D203: an edit save as the peer", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { const load = doc.steps.find((s) => s.id === "rival-child-edit-load"); load.method = "PUT"; load.url = "/_xk/form/teams.create/20"; load.body = { values: { name: "Team Rival" } }; }), "an edit save as another actor is not modelled");
 mustFail("D203: a refused edit save of the row a later save renames", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-create-put").url = "/_xk/form/teams.create/10"; doc.steps.find((s) => s.id === "child-save-create-put").body.values.name = "Team Ten v9"; }), "follows a refused one of the same row");
 
+// XIT-428: the bodies of the child calls (D204).
+mustFail("D204: generate with a handle ignoring its value", "cases", CH_ALL, () => chStep179("manager", "child-generate", (s) => { s.ignore = ["/value"]; }), "pins its whole body");
+mustFail("D204: options with a handle ignoring its items", "cases", CH_ALL, () => chStep179("admin", "child-options-kept", (s) => { s.ignore = ["/items"]; }), "pins its whole body");
+mustFail("D204: upload with a handle ignoring more than the token", "cases", CH_ALL, () => chStep179("admin", "child-upload", (s) => { s.ignore = ["/size", "/token"]; }), "but the upload token");
+mustFail("D204: generate after a kept change answering another value", "cases", CH_ALL, () => chStep179("manager", "child-generate-kept", (s) => { s.body.value = "team-y"; }), "step child-generate-kept: a child generate call answers the same request with the same body");
+mustFail("D204: options after a kept change answering other items", "cases", CH_ALL, () => chStep179("admin", "child-options-kept", (s) => { s.body.items = [{ label: "North", value: "north" }]; }), "step child-options-kept: a child options call answers the same request with the same body");
+mustFail("D204: validate after a kept change answering errors", "cases", CH_ALL, () => chStep179("admin", "child-validate-kept", (s) => { s.body.errors = { name: ["x"] }; }), "a child validate call answers the same request with the same body");
+mustFail("D204: the case without a repeated resolve", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-resolve-kept").body.values.name = "Team Y"; }), "same-body:resolve");
+
+mustFail("D204: a repeat with the same handle only", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { const i = doc.steps.findIndex((s) => s.id === "child-resolve"); doc.steps.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(doc.steps[i])), id: "child-resolve-twice" }); doc.steps.find((s) => s.id === "child-resolve-kept").body.values.name = "Team Y"; }) || CH_ACTORS.forEach((a) => editJson(`${CH}expected.${a}.protocol.json`, (doc) => { const i = doc.steps.findIndex((s) => s.id === "child-resolve"); doc.steps.splice(i + 1, 0, { ...JSON.parse(JSON.stringify(doc.steps[i])), id: "child-resolve-twice" }); })), "same-body:resolve");
+mustFail("D204: a served call without a body", "cases", CH_ALL, () => chStep179("admin", "child-generate", (s) => { delete s.body; }), "pins its whole body");
+mustFail("D204: the parent record among the options on both calls", "cases", CH_ALL, () => ["child-options", "child-options-kept"].forEach((id) => chStep179("manager", id, (s) => { s.body.items = [{ label: "Alpha Widget", value: "1" }]; })), "answers the child form's own body");
+mustFail("D204: a parent-suffixed slug on both calls", "cases", CH_ALL, () => ["child-generate", "child-generate-kept"].forEach((id) => chStep179("admin", id, (s) => { s.body.value = "team-x-1"; })), "answers the child form's own body");
+mustFail("D204: validation errors on both calls", "cases", CH_ALL, () => ["child-validate", "child-validate-kept"].forEach((id) => chStep179("admin", id, (s) => { s.body.errors = { name: ["Taken."] }; })), "answers the child form's own body");
+mustFail("D204: another uploaded name on both calls", "cases", CH_ALL, () => ["child-upload", "child-upload-kept"].forEach((id) => chStep179("manager", id, (s) => { s.body.name = "parent-1.png"; })), "the uploaded name and type");
+mustFail("D204: resolve after a kept change answering values", "cases", CH_ALL, () => chStep179("manager", "child-resolve-kept", (s) => { s.body.values = { name: "Alpha Widget" }; }), "a child resolve call answers the same request with the same body");
+mustFail("D204: upload after a kept change answering another size", "cases", CH_ALL, () => chStep179("admin", "child-upload-kept", (s) => { s.body.size = 999; }), "a child upload call answers the same request with the same body");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
