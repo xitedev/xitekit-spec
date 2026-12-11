@@ -2908,7 +2908,7 @@ D125 item 5 says the two-factor challenge page's title is the generic preset tit
 
 **Security.** The title stays in the browser history after sign-out (D125 item 5); `X-Robots-Tag` on every answer keeps the panel out of search engines whichever URL a crawler reaches first.
 
-**Not yet checked.** The challenge page's `head.appName`, `titleTemplate` and `description` (a template or application name built per account would still name it; only `leaks` see them); the title of the first load's HTML (`<title>`, `data-xk-default`), which the runner does not parse beyond `leaks`; a signed-in `GET` of a sign-in page, which no case makes (whether it redirects is the app's choice); other answers of a sign-in page `GET` (a `409` with `X-Inertia-Location`, a `404` or `429`); sign-in pages visited by cases other than `auth` ones.
+**Not yet checked.** The challenge page's `head.appName`, `titleTemplate` and `description` (a template or application name built per account would still name it; only `leaks` see them; *done by D196: every key of the head but `title`*); the title of the first load's HTML (`<title>`, `data-xk-default`), which the runner does not parse beyond `leaks`; a signed-in `GET` of a sign-in page, which no case makes (whether it redirects is the app's choice); other answers of a sign-in page `GET` (a `409` with `X-Inertia-Location`, a `404` or `429`); sign-in pages visited by cases other than `auth` ones.
 
 **Behaviour to adopt.** Servers give the challenge page no title of their own, or the preset title, keep its application name, template and description the same as on the other sign-in pages, and send `X-Robots-Tag` on every answer of a sign-in page, redirects included. Runners compare `pageTitle` against every source of the page's own title, cleaned as D125 item 2.
 
@@ -3166,6 +3166,20 @@ D160 left other surfaces that could repeat a created secret unchecked, first amo
 **Not yet checked.** A detail page of a created row and a keyed load; an Inertia submit of the form and the next page's flash or `xk.notify`; storage as a hash and logs (review).
 
 **Behaviour to adopt.** Backends render the created rows without their secret on every list; the test adapter serves the `api-keys` table of `access/created-secret` at `/api-keys` to every actor of the case. Runners: none beyond the grown case.
+
+### D196. The challenge page's head is the login page's (XIT-412)
+
+D177 pinned the two-factor challenge page's own title and left its application name, template and description to the case `leaks`, which see only the account's seeded values: a template or application name built per account in another way (an id, a masked email) would stay in the browser history after sign-out. D125 item 5 makes the head of `auth` pages the same for every visitor. Additive: an optional request key and `check:cases` rules; the runner compares two actual answers.
+
+1. **`headAs`.** In an `auth` case an Inertia visit of the challenge page may name an earlier Inertia visit of the login page. Both are plain visits: `GET` of the page's URL exactly (no query), headers exactly `{"X-Inertia": "true"}`, answered `200`; the login visit is a guest one (a `guest` case, before any submit of the case), so the server cannot know the account when it builds the head it is compared with. Both expected steps pin `has: ["/props/xk/head"]`, so the comparison is never of two missing heads. The runner compares the two actual answers' `props.xk.head` with `title` left out of both: every other key equal (deep equality of canonical JSON); a key on one side only, or a step of the pair that did not run, fails. `ignore` and `has` on the expected steps do not change this comparison. The title stays D177's `pageTitle`.
+2. **Case.** `access/two-factor-challenge` adds `login-page`, a plain Inertia visit of `/login` before the sign-in, and its challenge visit names it. Required there (`check:cases`).
+3. **Gates.** The challenge visit without `headAs`; `headAs` naming another page, a later step, itself or no step; on the challenge document load; the login page loaded as a document, with a query or with `X-Inertia-Reset`; the login visit after the password submit; a locale header on the challenge visit only; either visit without `has` on the head; `headAs` outside an `auth` case; an id that breaks the pattern (`check:schema`).
+
+**Security.** A head that differs per account names it in the history entry and the tab after sign-out, whatever the title says.
+
+**Not yet checked.** The HTML head of a document load (`<title>`, `data-xk-default`, `data-xk-head` tags), which the runner does not parse beyond `leaks`; a signed-in `GET` of a sign-in page and its other answers; sign-in pages in cases other than `auth` ones.
+
+**Behaviour to adopt.** Servers send the challenge page the same head as the other sign-in pages but its title. Runners compare `headAs` pairs as item 1 says.
 
 ## Still open
 

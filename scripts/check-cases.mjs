@@ -647,6 +647,8 @@ const AUTH_ROBOTS_CASES = ["access/account-enumeration", "access/phone-enumerati
 // D177: the cases that must pin a challenge page title, a sign-in page redirect, and one sent as a full page load.
 const CHALLENGE_TITLE_CASES = ["access/two-factor-challenge", "access/two-factor-throttle"];
 const SIGN_IN_REDIRECT_CASES = ["access/two-factor-attempt-cap", "access/two-factor-expiry"];
+// D196: the cases that must compare the challenge page's head with the login page's.
+const CHALLENGE_HEAD_CASES = ["access/two-factor-challenge"];
 const SIGN_IN_REDIRECT_DOCUMENT_CASES = ["access/two-factor-expiry"];
 const REDIRECTS = [301, 302, 303, 307, 308];
 const CATALOGS = new Map();
@@ -661,7 +663,10 @@ function lintAuthRobots(where, manifest, input, request, protocol, actorData) {
   for (const answer of protocol.steps) {
     if (typeof answer.pageTitle === "string" && headText(answer.pageTitle, 200) !== answer.pageTitle) fail(where, `step ${answer.id}: pageTitle is a title cleaned as D125 item 2 says, or no page title could equal it (D177)`);
   }
-  if (manifest.subject !== "auth" || !input.auth) return;
+  if (manifest.subject !== "auth" || !input.auth) {
+    for (const step of request.steps) if (step.headAs !== undefined) fail(where, `step ${step.id}: headAs belongs to auth cases (D196)`);
+    return;
+  }
   const auth = input.auth;
   const pages = ["login", "forgot", "reset", "register", "challenge", "codeLogin", "code"].map((k) => auth[k]?.url).filter((u) => typeof u === "string");
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
@@ -669,6 +674,22 @@ function lintAuthRobots(where, manifest, input, request, protocol, actorData) {
   let titles = 0;
   let redirects = 0;
   let redirectDocuments = 0;
+  let heads = 0;
+  const inertiaVisit = (step) => step?.method === "GET" && headerOf(step, "X-Inertia") === "true" && ["X-Inertia-Partial-Data", "X-Inertia-Partial-Component", "X-Inertia-Partial-Except"].every((h) => headerOf(step, h) === undefined) && answers.get(step.id)?.status === 200 && answers.get(step.id)?.document !== true;
+  request.steps.forEach((step, index) => {
+    if (step.headAs === undefined) return;
+    const other = request.steps.findIndex((o) => o.id === step.headAs);
+    const named = request.steps[other];
+    // Exactly the plain visit both times: other headers (a locale, a reset) could make the heads differ on a
+    // conforming server, and a query or a submit before the login visit could let it know the account.
+    const plain = (s) => s?.method === "GET" && JSON.stringify(s.headers ?? null) === JSON.stringify({ "X-Inertia": "true" }) && inertiaVisit(s);
+    const headPinned = (s) => (answers.get(s.id)?.has ?? []).includes("/props/xk/head");
+    if (!auth.challenge || !auth.login || step.url !== auth.challenge.url || !plain(step)) fail(where, `step ${step.id}: headAs belongs to a plain Inertia visit (headers exactly {"X-Inertia": "true"}) of the two-factor challenge page answered 200 (D196)`);
+    else if (other < 0 || other >= index || named.url !== auth.login.url || !plain(named)) fail(where, `step ${step.id}: headAs names an earlier plain Inertia visit of the login page answered 200 (D196)`);
+    else if (manifest.session !== "guest" || request.steps.slice(0, other).some((s) => s.method !== "GET" || s.body !== undefined)) fail(where, `step ${step.id}: headAs names a guest visit of the login page, before any submit of the case (D196)`);
+    else if (!headPinned(step) || !headPinned(named)) fail(where, `step ${step.id}: both visits of a headAs pair pin has ["/props/xk/head"], so the heads cannot both be missing (D196)`);
+    else heads += 1;
+  });
   for (const step of request.steps) {
     const answer = answers.get(step.id);
     if (step.method !== "GET" || !pages.includes(pathOf(step.url))) continue;
@@ -696,6 +717,7 @@ function lintAuthRobots(where, manifest, input, request, protocol, actorData) {
   // A crawler fetches the HTML document, not the Inertia JSON visit.
   if (AUTH_ROBOTS_CASES.includes(manifest.id) && documents === 0) fail(where, "the case loads a sign-in page as a document (`document: true`) answered 200 and pins its X-Robots-Tag (D174)");
   if (CHALLENGE_TITLE_CASES.includes(manifest.id) && titles === 0) fail(where, "the case visits the two-factor challenge page and pins its pageTitle (D177)");
+  if (CHALLENGE_HEAD_CASES.includes(manifest.id) && heads === 0) fail(where, "the case compares the two-factor challenge page's head with the login page's (headAs, D196)");
   if (SIGN_IN_REDIRECT_CASES.includes(manifest.id) && redirects === 0) fail(where, "the case pins X-Robots-Tag on a redirect from a sign-in page (D177)");
   if (SIGN_IN_REDIRECT_DOCUMENT_CASES.includes(manifest.id) && redirectDocuments === 0) fail(where, "the case pins X-Robots-Tag on a redirect from a sign-in page loaded as a full page (Accept: text/html, no X-Inertia; D177)");
 }

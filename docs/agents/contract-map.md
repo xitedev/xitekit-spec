@@ -167,3 +167,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D193 | Related rows only for the parents of the page (XIT-397) | – | `fixtures/access/include-scope` | 14 |
 | D194 | A to-one relation in the include case (XIT-399) | `schema/case-input.schema.json` | `fixtures/access/include-scope` | 11 |
 | D195 | A table over the created rows in the created-secret case (XIT-410) | – | `fixtures/access/created-secret` | 14 |
+| D196 | The challenge page's head is the login page's (XIT-412) | `schema/case-request.schema.json` | `fixtures/access/two-factor-challenge` | 15 |

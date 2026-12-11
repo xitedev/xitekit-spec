@@ -5478,5 +5478,28 @@ mustFail("D195: the table loaded before any create", "cases", [`${CS}request.jso
 }, "table-after-create");
 mustFail("D195: the case without a table", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { delete doc.table; }), "declares a table over the created rows");
 
+// XIT-412: the challenge page's head is the login page's (D196).
+const TC196 = "fixtures/access/two-factor-challenge/";
+const headAs196 = (id, value) => editJson(`${TC196}request.json`, (doc) => { const step = doc.steps.find((s) => s.id === id); if (value === undefined) delete step.headAs; else step.headAs = value; });
+mustFail("D196: the challenge visit without headAs", "cases", [`${TC196}request.json`], () => headAs196("challenge-page"), "compares the two-factor challenge page's head with the login page's");
+mustFail("D196: headAs naming a page other than the login page", "cases", [`${TC196}request.json`], () => headAs196("challenge-page", "home-pending"), "names an earlier plain Inertia visit of the login page");
+mustFail("D196: headAs naming a later step", "cases", [`${TC196}request.json`], () => headAs196("challenge-page", "home-signed-in"), "names an earlier plain Inertia visit of the login page");
+mustFail("D196: headAs on the challenge document", "cases", [`${TC196}request.json`], () => { headAs196("challenge-page"); headAs196("challenge-document", "login-page"); }, "belongs to a plain Inertia visit");
+mustFail("D196: the login page loaded as a document", "cases", [`${TC196}request.json`, `${TC196}expected.member.protocol.json`], () => {
+  editJson(`${TC196}request.json`, (doc) => { doc.steps.find((s) => s.id === "login-page").headers = { Accept: "text/html" }; });
+  editJson(`${TC196}expected.member.protocol.json`, (doc) => { const step = doc.steps.find((s) => s.id === "login-page"); delete step.schema; step.document = true; });
+}, "names an earlier plain Inertia visit of the login page");
+const step196 = (id, edit) => editJson(`${TC196}request.json`, (doc) => edit(doc.steps.find((s) => s.id === id), doc));
+mustFail("D196: the login visit after the password submit", "cases", [`${TC196}request.json`], () => step196("login-page", (step, doc) => { doc.steps.splice(doc.steps.indexOf(step), 1); doc.steps.splice(doc.steps.findIndex((s) => s.id === "home-pending"), 0, step); }), "a guest visit of the login page, before any submit");
+mustFail("D196: a locale header on the challenge visit only", "cases", [`${TC196}request.json`], () => step196("challenge-page", (step) => { step.headers["Accept-Language"] = "de"; }), "belongs to a plain Inertia visit");
+mustFail("D196: the login visit with a query", "cases", [`${TC196}request.json`, `${TC196}expected.member.protocol.json`], () => step196("login-page", (step) => { step.url = "/login?email=member@example.com"; }), "names an earlier plain Inertia visit of the login page");
+mustFail("D196: the login visit with X-Inertia-Reset", "cases", [`${TC196}request.json`], () => step196("login-page", (step) => { step.headers["X-Inertia-Reset"] = "errors"; }), "names an earlier plain Inertia visit of the login page");
+mustFail("D196: the challenge visit without has /props/xk/head", "cases", [`${TC196}expected.member.protocol.json`], () => editJson(`${TC196}expected.member.protocol.json`, (doc) => { delete doc.steps.find((s) => s.id === "challenge-page").has; }), "so the heads cannot both be missing");
+mustFail("D196: the login visit without has /props/xk/head", "cases", [`${TC196}expected.member.protocol.json`], () => editJson(`${TC196}expected.member.protocol.json`, (doc) => { delete doc.steps.find((s) => s.id === "login-page").has; }), "so the heads cannot both be missing");
+mustFail("D196: headAs naming no step", "cases", [`${TC196}request.json`], () => headAs196("challenge-page", "login-first"), "names an earlier plain Inertia visit of the login page");
+mustFail("D196: headAs naming itself", "cases", [`${TC196}request.json`], () => headAs196("challenge-page", "challenge-page"), "names an earlier plain Inertia visit of the login page");
+mustFail("D196: headAs outside an auth case", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "visit").headAs = "table"; }), "headAs belongs to auth cases");
+mustFail("D196: headAs that is no step id", "schema", [`${TC196}request.json`], () => headAs196("challenge-page", "Login Page"), "must match pattern");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
