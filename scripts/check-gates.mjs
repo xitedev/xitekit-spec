@@ -5561,5 +5561,62 @@ mustFail("D199: statusIn on an exempt path", "cases", [...TC199, `${TC196}input.
 mustFail("D199: statusIn without 302", "cases", TC199, () => tc199((s) => { s.statusIn = [200, 303]; }), "statusIn is only on OPTIONS steps");
 mustFail("D199: the signed-in login visit without the robots rule", "cases", TC199, () => tc199((s) => { delete s.headersLike; }), "a signed-in visit of a sign-in page pins headersLike");
 mustFail("D199: statusIn on the signed-in visit as plain JSON", "cases", TC199, () => editJson(`${TC196}request.json`, (doc) => { doc.steps.find((s) => s.id === "login-signed-in").headers = { Accept: "application/json", "X-Xitekit": "1" }; }), "statusIn is only on OPTIONS steps");
+// XIT-420: the detail page of a created row repeats no secret (D200).
+const detailCS = (actor, id, edit) => editJson(`${CS}expected.${actor}.protocol.json`, (doc) => edit(doc.steps.find((s) => s.id === id)));
+mustFail("D200: the case without the own detail page", "cases", [`${CS}request.json`, ...allCS], () => dropCS("detail"), "detail-own-after-create");
+mustFail("D200: the case without the peer detail page", "cases", [`${CS}request.json`, ...allCS], () => dropCS("detail-peer"), "detail-peer-after-create");
+mustFail("D200: the case without a detail page", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { delete doc.detail; }), "declares a detail page of the created rows");
+mustFail("D200: the detail page only in a new login session", "cases", [`${CS}request.json`, ...allCS], () => {
+  const move = (doc) => { const step = doc.steps.find((s) => s.id === "detail"); doc.steps = doc.steps.filter((s) => s.id !== "detail"); doc.steps.push(step); };
+  editJson(`${CS}request.json`, move);
+  for (const a of ["admin", "readonly"]) editJson(`${CS}expected.${a}.protocol.json`, move);
+}, "detail-own-after-create");
+mustFail("D200: the detail page before the row is created", "cases", [`${CS}request.json`, ...allCS], () => {
+  const move = (doc) => { const step = doc.steps.find((s) => s.id === "detail"); doc.steps = doc.steps.filter((s) => s.id !== "detail"); doc.steps.splice(1, 0, step); };
+  editJson(`${CS}request.json`, move);
+  for (const a of ["admin", "readonly"]) editJson(`${CS}expected.${a}.protocol.json`, move);
+}, "a key with no row answers admin a bare 404");
+mustFail("D200: a secret item on the detail page", "cases", [`${CS}expected.admin.protocol.json`], () => detailCS("admin", "detail", (step) => { step.body.props.schema.blocks[0].items.push({ label: "Secret", name: "secret", value: { v: "masked" } }); }), "the detail page of row 6 answers admin 200");
+mustFail("D200: a secret block on the detail page", "cases", [`${CS}expected.admin.protocol.json`], () => detailCS("admin", "detail", (step) => { step.body.props.schema.blocks.push({ id: "secret", items: [{ label: "Secret", name: "secret", value: { v: "masked" } }], type: "fields" }); }), "the detail page of row 6 answers admin 200");
+mustFail("D200: an extra prop on the detail page", "cases", [`${CS}expected.admin.protocol.json`], () => detailCS("admin", "detail", (step) => { step.body.props.flash = { secret: "masked" }; }), "props exactly errors {}, schema and the xk");
+mustFail("D200: the detail page with another title", "cases", [`${CS}expected.readonly.protocol.json`], () => detailCS("readonly", "detail-peer", (step) => { step.body.props.schema.title = "Build key"; }), "the detail page of row 3 answers readonly 200");
+mustFail("D200: the created row's detail page refused", "cases", [`${CS}expected.readonly.protocol.json`], () => detailCS("readonly", "detail-peer", (step) => { for (const k of Object.keys(step)) if (k !== "id") delete step[k]; step.status = 404; }), "the detail page of row 3 answers readonly 200");
+mustFail("D200: a missing row's detail page served", "cases", [`${CS}expected.readonly.protocol.json`], () => detailCS("readonly", "detail", (step) => { step.status = 200; }), "a key with no row answers readonly a bare 404");
+mustFail("D200: a detail page as plain JSON only", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "detail").headers = { Accept: "application/json", "X-Xitekit": "1" }; }), "detail-own-after-create");
+mustFail("D200: a detail block with a sensitive column", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { doc.table.columns[1].sensitive = { mask: "last4", unmask: "keys.unmask" }; }), "only fields blocks of the key (an id column) and label table columns");
+mustFail("D200: an ignored pointer on the detail page", "cases", [`${CS}expected.admin.protocol.json`], () => detailCS("admin", "detail", (step) => { step.ignore = ["/props/schema/blocks/0/items/1/value/v"]; }), "pinned whole, without ignore");
+mustFail("D200: bodyValues on the detail page", "cases", [`${CS}expected.admin.protocol.json`], () => detailCS("admin", "detail", (step) => { step.bodyValues = { "/props/schema/title": "Deploy key" }; }), "pinned whole, without ignore");
+mustFail("D200: a notify on the detail page", "cases", [`${CS}expected.admin.protocol.json`], () => detailCS("admin", "detail", (step) => { step.body.props.xk.notify = { kind: "success", text: "Key sk-1234" }; }), "the xk of the table visit before it");
+mustFail("D200: a top-level flash on the detail page", "cases", [`${CS}expected.admin.protocol.json`], () => detailCS("admin", "detail", (step) => { step.body.flash = { secret: "sk-1234" }; }), "the whole page (component, props, url and version)");
+mustFail("D200: an error on the detail page", "cases", [`${CS}expected.readonly.protocol.json`], () => detailCS("readonly", "detail-peer", (step) => { step.body.props.errors = { secret: "sk-1234" }; }), "props exactly errors {}");
+mustFail("D200: the own detail page of an earlier create", "cases", [`${CS}request.json`, `${CS}expected.admin.protocol.json`], () => {
+  editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "detail").url = "/api-keys/4"; });
+  detailCS("admin", "detail", (step) => { step.body = JSON.parse(JSON.stringify(step.body).replaceAll("api-keys/6", "api-keys/4").replaceAll('"key":6', '"key":4').replaceAll('"v":6', '"v":4')); });
+}, "detail-own-after-create");
+mustFail("D200: the peer detail page between the creates", "cases", [`${CS}request.json`, ...allCS], () => {
+  const move = (doc) => { const step = doc.steps.find((s) => s.id === "detail-peer"); doc.steps = doc.steps.filter((s) => s.id !== "detail-peer"); doc.steps.splice(doc.steps.findIndex((s) => s.id === "save-again"), 0, step); };
+  editJson(`${CS}request.json`, move);
+  for (const a of ["admin", "readonly"]) editJson(`${CS}expected.${a}.protocol.json`, move);
+}, "detail-peer-after-create");
+mustFail("D200: a seeded row's page instead of the peer's", "cases", [`${CS}request.json`, ...allCS], () => {
+  editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "detail-peer").url = "/api-keys/1"; });
+  for (const a of ["admin", "readonly"]) detailCS(a, "detail-peer", (step) => { step.body = JSON.parse(JSON.stringify(step.body).replaceAll("Peer key", "Build key").replaceAll("api-keys/3", "api-keys/1").replaceAll('"key":3', '"key":1').replaceAll('"v":3', '"v":1')); });
+}, "detail-peer-after-create");
+mustFail("D200: the stored hash on the detail page", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { doc.table.columns.push({ name: "secret_hash", title: "Hash", type: "text" }); doc.detail.blocks[0].fields.push("secret_hash"); }), "only fields blocks of the key");
+mustFail("D200: a detail block with see", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { doc.detail.blocks[0].see = "keys.view"; }), "only fields blocks of the key");
+mustFail("D200: a detail page with a status", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { doc.detail.status = { column: "name" }; }), "without see, sensitive values, status");
+mustFail("D200: an empty detail block", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { doc.detail.blocks[0].fields = []; }), "one listing both");
+mustFail("D200: a key column without the id format", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { delete doc.table.columns[0].format; }), "the key (an id column)");
+mustFail("D200: a detail page with another title column", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { doc.detail.title = "id"; }), "the label as title");
+mustPass("D200: a detail page of a seeded row", "cases", [`${CS}request.json`, ...allCS], () => {
+  editJson(`${CS}request.json`, (doc) => { doc.steps.splice(doc.steps.findIndex((s) => s.id === "detail"), 0, { id: "detail-seeded", method: "GET", url: "/api-keys/1" }); });
+  for (const a of ["admin", "readonly"]) editJson(`${CS}expected.${a}.protocol.json`, (doc) => {
+    const peer = doc.steps.find((s) => s.id === "detail-peer");
+    const seeded = JSON.parse(JSON.stringify(peer).replaceAll("Peer key", "Build key").replaceAll("api-keys/3", "api-keys/1").replaceAll('"key":3', '"key":1').replaceAll('"v":3', '"v":1'));
+    seeded.id = "detail-seeded";
+    doc.steps.splice(doc.steps.findIndex((s) => s.id === "detail"), 0, seeded);
+  });
+});
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
