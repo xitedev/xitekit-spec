@@ -2421,7 +2421,7 @@ D120 promised the access case `access/include-scope`. Additive: one optional cas
 
 **Security.** A backend that loads to-many related rows without their own scope, leaks a hidden or masked related column, advertises or reads a relation the actor may not see, tells such a relation apart from one that does not exist, or echoes a name that is no valid name fails the case.
 
-**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit (*partial reload done by D188, full visit by D189*) or a document request (*done by D190*) in a case (the oracle reads nothing for them; steps sent since D188 to D190); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names (*done by D192*).
+**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit (*partial reload done by D188, full visit by D189*) or a document request (*done by D190*) in a case (the oracle reads nothing for them; steps sent since D188 to D190); parent rows of other pages (*done by D193*) or outside a parent scope (the case table is unscoped); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names (*done by D192*).
 
 **Behaviour to adopt.** Backends that offer `includes` pass `access/include-scope`; a backend without `includes` fails it as any case it cannot run (D139).
 
@@ -3123,6 +3123,20 @@ D141 trims `include` names but its case only pins spaces, and the oracle trimmed
 **Security.** None directly: a backend that trims only ASCII reports a relation the actor may see as unknown (a missing read, not a leak); one that strips U+FEFF reads a name the client did not send. A name of U+FEFF alone is not blank: it is a valueless `unknown` and counts toward the ten. The case keeps every backend on the one trim the filters and search terms use.
 
 **Behaviour to adopt.** Backends trim `include` names with the N3 set (Rust `str::trim`, not PHP's default `trim()`). Runners: none.
+
+### D193. Related rows only for the parents of the page (XIT-397)
+
+D120 item 3 gives related rows per row of the answer, and the include case's table fit one page, so a backend that loaded related rows for every parent and sent them all went unseen. Minor: the rule is D120's; the required case grows and its table offers `perPage` 2.
+
+1. **Oracle.** For a plain-JSON include step with `page` or `perPage`, `check:cases` requires no other parameter than `include`, at most one `page` and one `perPage`, each a positive whole number, a `perPage` among the table's `perPageOptions` (stricter than D42, which also applies the table's own `perPage`: the case names an offered size), and a plain-JSON load of the table with only `include` whose answer holds every parent. The step's rows must be that load's rows sliced by page and `perPage`; `meta.page`, `meta.perPage`, `meta.total` and `meta.lastPage` follow, with no `page` or `perPage` entry in `meta.ignored` (D42); `included` holds related rows only for those rows (D120 item 3, as for any include step). The tag needs a page after the first with a parent on it and a parent left off it, both with related rows in the actor's scope.
+2. **Case.** `access/include-scope` offers `perPageOptions` `[2, 25]` and adds `paged`, `GET /teams?include=items,audited_items&perPage=2&page=2`: teams 30 and 40 and only their related rows. Required: a page after the first whose actor has related rows in scope under a parent left off it (`parent-page`).
+3. **Gates.** The paged step dropped, on page 1 or on an empty page past the last; related rows of parents on another page (admin and manager); the parents of page 1 answered for page 2; a wrong `total` or an offered `perPage` reported in `meta.ignored`; another sort, a `perPage` that is no whole number, a repeated `perPage`, a `perPage` the table does not offer, a table without `perPageOptions`; no full load of the parents.
+
+**Security.** A backend that embeds related rows for parents outside the page sends records the answer does not list. They stay inside the relation's scope, so this is over-fetching rather than a leak across scopes, but `included` then lists parents the answer does not, and the bound of answered rows times 100 is gone.
+
+**Not yet checked.** Parents outside a parent scope: the case table is unscoped.
+
+**Behaviour to adopt.** Backends build `included` from the parents of the answered page only. Runners: none.
 
 ## Still open
 

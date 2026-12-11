@@ -5377,5 +5377,48 @@ mustFail("D192: the whitespace only on the document step", "cases", [`${IS188}re
 mustFail("D192: the U+0085 dropped from the whitespace step", "cases", [`${IS188}request.json`], () => ws192("/teams?include=%09items%0A,%C2%A0audited_items,%EF%BB%BFitems"), "a required include case pins trimmed-nel");
 mustFail("D192: the U+FEFF entry keeping a value", "cases", [`${IS188}expected.manager.whitespace.rows.json`], () => editJson(`${IS188}expected.manager.whitespace.rows.json`, (doc) => { doc.meta.ignored.at(-1).value = "\uFEFFitems"; }), "must get the include entries");
 
+// XIT-397: include on another page of parents (D193).
+const paged193 = (url) => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "paged").url = url; });
+mustFail("D193: the case without the paged step", "cases", [`${IS188}request.json`, ...allIS], () => {
+  editJson(`${IS188}request.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "paged"); });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "paged"); });
+}, "a required include case pins parent-page");
+mustFail("D193: the paged step on page 1", "cases", [`${IS188}request.json`, ...["admin", "manager", "readonly"].map((a) => `${IS188}expected.${a}.paged.rows.json`)], () => {
+  paged193("/teams?include=items,audited_items&perPage=2&page=1");
+  for (const a of ["admin", "manager", "readonly"]) {
+    const whole = readJson(`${IS188}expected.${a}.whitespace.rows.json`);
+    editJson(`${IS188}expected.${a}.paged.rows.json`, (doc) => {
+      doc.rows = whole.rows.slice(0, 2);
+      for (const name of Object.keys(doc.included ?? {})) doc.included[name] = Object.fromEntries(Object.entries(whole.included[name]).filter(([key]) => key === "10" || key === "20"));
+      doc.meta.page = 1;
+    });
+  }
+}, "a required include case pins parent-page");
+mustFail("D193: an empty page past the last", "cases", [`${IS188}request.json`, ...["admin", "manager", "readonly"].map((a) => `${IS188}expected.${a}.paged.rows.json`)], () => {
+  paged193("/teams?include=items,audited_items&perPage=2&page=3");
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.paged.rows.json`, (doc) => {
+    doc.rows = [];
+    for (const name of Object.keys(doc.included ?? {})) doc.included[name] = {};
+    doc.meta.page = 3;
+  });
+}, "a required include case pins parent-page");
+mustFail("D193: a paged step with another sort", "cases", [`${IS188}request.json`], () => paged193("/teams?include=items,audited_items&perPage=2&page=2&sort=-id"), "carries only include and at most one page and one perPage");
+mustFail("D193: a perPage that is no whole number", "cases", [`${IS188}request.json`], () => paged193("/teams?include=items,audited_items&perPage=0x2&page=2"), "carries only include and at most one page and one perPage");
+mustFail("D193: a repeated perPage", "cases", [`${IS188}request.json`], () => paged193("/teams?include=items,audited_items&perPage=25&perPage=2&page=2"), "carries only include and at most one page and one perPage");
+mustFail("D193: a wrong total on the paged step", "cases", [`${IS188}expected.manager.paged.rows.json`], () => editJson(`${IS188}expected.manager.paged.rows.json`, (doc) => { doc.meta.total = 99; doc.meta.lastPage = 50; }), "gets meta page 2, perPage 2, total 4, lastPage 2");
+mustFail("D193: an offered perPage reported as ignored", "cases", [`${IS188}expected.admin.paged.rows.json`], () => editJson(`${IS188}expected.admin.paged.rows.json`, (doc) => { doc.meta.ignored.push({ param: "perPage", reason: "not_allowed", value: "2" }); }), "no page or perPage entry in meta.ignored");
+mustFail("D193: no full load of the parents", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { for (const s of doc.steps) if (!s.headers && s.id !== "paged") s.url = s.url.replace("/teams?", "/teams?page=1&"); }), "needs a plain-JSON load of the table with only include");
+mustFail("D193: the manager's related rows of parents on another page", "cases", [`${IS188}expected.manager.paged.rows.json`], () => editJson(`${IS188}expected.manager.paged.rows.json`, (doc) => { doc.included.items = readJson(`${IS188}expected.manager.whitespace.rows.json`).included.items; }), "must get included");
+mustFail("D193: related rows of parents on another page", "cases", [`${IS188}expected.admin.paged.rows.json`], () => editJson(`${IS188}expected.admin.paged.rows.json`, (doc) => {
+  const all = readJson(`${IS188}expected.admin.whitespace.rows.json`).included;
+  for (const name of Object.keys(doc.included)) doc.included[name] = all[name];
+}), "must get included");
+mustFail("D193: the parents of page 1 answered for page 2", "cases", [`${IS188}expected.manager.paged.rows.json`], () => editJson(`${IS188}expected.manager.paged.rows.json`, (doc) => {
+  const first = readJson(`${IS188}expected.manager.whitespace.rows.json`);
+  doc.rows = first.rows.slice(0, 2);
+}), "gets the parents [30,40] of page 2");
+mustFail("D193: a perPage the table does not offer", "cases", [`${IS188}request.json`], () => paged193("/teams?include=items,audited_items&perPage=3&page=2"), "asks for a perPage the table offers");
+mustFail("D193: a table without perPageOptions", "cases", [`${IS188}input.json`], () => editJson(`${IS188}input.json`, (doc) => { delete doc.table.perPageOptions; }), "asks for a perPage the table offers");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

@@ -12,13 +12,14 @@ Minor: required cases grown for rules already in D77, D106, D120, D141, D158 and
 - **D190:** `access/include-scope` adds a document request with `include=items,audited_items` and a leak of every item name on the Inertia and document steps; every related row a read would embed must be covered by a leak of the document step.
 - **D191 (owner):** a successful second-factor check (challenge sign-in or confirm) clears the actor's failure count; the new required case `access/two-factor-shared-lock` pins it after a sign-in and after a confirm.
 - **D192:** `access/include-scope` adds a load whose `include` names carry a tab, a line feed, U+00A0, U+0085 and a leading U+FEFF; names are trimmed of Unicode White_Space (N3), so U+FEFF stays and that name is `unknown` without `value`. The oracle no longer uses a JavaScript trim.
+- **D193:** `access/include-scope` offers `perPage` 2 and adds a load of page 2 with `include=items,audited_items`; `included` holds related rows only for the two parents of that page.
 
 ### Behaviour to adopt
 
 - Backends (xitekit-rs): leave the header status out when the actor sees its column masked (D185).
 - Backends (xitekit-rs): apply the relation's scope before the include cap of 100 (D186).
 - Backends (xitekit-rs): answer a refused reset token the same for a pending, a known and an unknown email (D187).
-- Backends (xitekit-rs): read `include` only on plain-JSON calls, never on an Inertia visit, partial or full, or a document request (D188, D189, D190); trim `include` names of Unicode White_Space, not U+FEFF (D192).
+- Backends (xitekit-rs): read `include` only on plain-JSON calls, never on an Inertia visit, partial or full, or a document request (D188, D189, D190); trim `include` names of Unicode White_Space, not U+FEFF (D192); build `included` only for the parents of the answered page (D193).
 - Backends (xitekit-rs): clear the per-actor second-factor failure count on every successful check (D191).
 - Runners: none beyond running the grown cases and the new `access/two-factor-shared-lock`.
 

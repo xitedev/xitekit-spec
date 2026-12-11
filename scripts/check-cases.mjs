@@ -3868,7 +3868,7 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         const includeEntry = (e) => e.param === "include" || String(e.param).startsWith("include[");
         // The same table answered for this actor by another plain-JSON step, its include part aside.
         const baseOf = (b) => ({ rows: b.rows, meta: { ...b.meta, ignored: (b.meta?.ignored ?? []).filter((e) => !includeEntry(e)) } });
-        const other = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && answers.get(o.id)?.status === 200);
+        const other = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && !/[?&](page|perPage)=/.test(o.url) && answers.get(o.id)?.status === 200);
         const otherBody = other && (answers.get(other.id).bodyFile ? files.get(answers.get(other.id).bodyFile) : answers.get(other.id).body);
         if (answer?.status !== 200 || !body?.rows) fail(where, `step ${step.id}: a table load with only a bracketed include answers 200 with rows for ${actorName} (D184)`);
         else if (body.included !== undefined || (body.meta?.ignored ?? []).some(includeEntry)) fail(where, `step ${step.id}: include[] and include[name] are not read: no included and no include entry in meta.ignored for ${actorName} (D120 item 2, D184)`);
@@ -3906,7 +3906,7 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
           fail(where, `step ${step.id}: a document include step carries no query parameter but include, so its parents are those of a plain load (D190)`);
           continue;
         }
-        const plainStep = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && answers.get(o.id)?.status === 200);
+        const plainStep = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && !/[?&](page|perPage)=/.test(o.url) && answers.get(o.id)?.status === 200);
         const plainRows = plainStep && (answers.get(plainStep.id).bodyFile ? files.get(answers.get(plainStep.id).bodyFile) : answers.get(plainStep.id).body)?.rows;
         if (!plainRows) {
           fail(where, `step ${step.id}: a document include step needs a plain-JSON load of the table for ${actorName} (D190)`);
@@ -3985,7 +3985,7 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         // The same table as a plain-JSON load of the path, its include part aside.
         const includeEntry = (e) => e.param === "include" || String(e.param).startsWith("include[");
         const baseOf = (b) => ({ rows: b.rows, meta: { ...b.meta, ignored: (b.meta?.ignored ?? []).filter((e) => !includeEntry(e)) } });
-        const other = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && answers.get(o.id)?.status === 200);
+        const other = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && !/[?&](page|perPage)=/.test(o.url) && answers.get(o.id)?.status === 200);
         const otherBody = other && (answers.get(other.id).bodyFile ? files.get(answers.get(other.id).bodyFile) : answers.get(other.id).body);
         if (!otherBody?.rows || canonical(baseOf(body)) !== canonical(baseOf(otherBody))) fail(where, `step ${step.id}: an Inertia include step answers ${actorName} the rows and meta of a plain-JSON load of the table (D120 item 2, D188, D189)`);
         // A visit pins something only when the actor would get an included relation or an ignored name.
@@ -3999,6 +3999,42 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       if (answer?.status !== 200 || !body?.rows) {
         fail(where, `step ${step.id}: an include step answers 200 with rows for ${actorName} (D141)`);
         continue;
+      }
+      // D193: parents of another page. The case table is unscoped, so the parents of a page are
+      // the rows of a full plain load sliced by page and perPage, and only they get related rows.
+      const paging = params.filter(([k]) => k === "page" || k === "perPage");
+      if (plainJson && paging.length > 0) {
+        const raw = (name) => paging.filter(([k]) => k === name).map(([, v]) => v);
+        if (params.some(([k]) => !["include", "page", "perPage"].includes(k)) || raw("page").length > 1 || raw("perPage").length > 1 || paging.some(([, v]) => !/^[1-9][0-9]*$/.test(v))) {
+          fail(where, `step ${step.id}: a paged include step carries only include and at most one page and one perPage, each a positive whole number (D42, D193)`);
+          continue;
+        }
+        const number = Number(raw("page")[0] ?? 1);
+        const per = Number(raw("perPage")[0] ?? table.perPage);
+        if (!(table.perPageOptions ?? []).includes(per)) {
+          fail(where, `step ${step.id}: a paged include step asks for a perPage the table offers in perPageOptions (D193)`);
+          continue;
+        }
+        const onlyInclude = (o) => [...new URLSearchParams(o.url.split("?")[1] ?? "")].every(([k]) => k === "include");
+        const full = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && onlyInclude(o) && answers.get(o.id)?.status === 200);
+        const fullBody = full && (answers.get(full.id).bodyFile ? files.get(answers.get(full.id).bodyFile) : answers.get(full.id).body);
+        if (!fullBody?.rows || fullBody.meta?.lastPage !== 1 || fullBody.rows.length !== fullBody.meta?.total) {
+          fail(where, `step ${step.id}: a paged include step needs a plain-JSON load of the table with only include whose answer holds every parent for ${actorName} (D193)`);
+          continue;
+        }
+        const want = fullBody.rows.slice((number - 1) * per, number * per).map((r) => r.key);
+        const total = fullBody.meta.total;
+        const pagingEntries = (body.meta?.ignored ?? []).filter((e) => e.param === "page" || e.param === "perPage");
+        if (canonical(body.rows.map((r) => r.key)) !== canonical(want)) {
+          fail(where, `step ${step.id}: ${actorName} gets the parents ${JSON.stringify(want)} of page ${number} with perPage ${per} (D193)`);
+        } else if (body.meta?.page !== number || body.meta?.perPage !== per || body.meta?.total !== total || body.meta?.lastPage !== Math.max(1, Math.ceil(total / per)) || pagingEntries.length > 0) {
+          fail(where, `step ${step.id}: ${actorName} gets meta page ${number}, perPage ${per}, total ${total}, lastPage ${Math.max(1, Math.ceil(total / per))} and no page or perPage entry in meta.ignored (D42, D193)`);
+        } else if (number > 1 && want.length > 0 && applied.some((name) => {
+          const under = (key) => (cache.get(name) ?? []).some((x) => String(x[relations[name].foreignKey]) === String(key));
+          return want.some(under) && fullBody.rows.some((r) => !want.includes(r.key) && under(r.key));
+        })) {
+          kinds.add("parent-page");
+        }
       }
       const gotIgnored = (body.meta?.ignored ?? []).filter((e) => e.param === "include");
       if (JSON.stringify(gotIgnored) !== JSON.stringify(ignored)) fail(where, `step ${step.id}: ${actorName} must get the include entries ${JSON.stringify(ignored)} in meta.ignored (D120 item 5)`);
@@ -4035,8 +4071,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       for (const kind of kinds) seen.add(kind);
       includeKinds.set(key, seen);
       if (actorName === manifest.actors.at(-1)) {
-        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported", "document-not-read", "trimmed-nbsp", "trimmed-nel", "feff-kept"]) {
-          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189, D190, D192)`);
+        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported", "document-not-read", "trimmed-nbsp", "trimmed-nel", "feff-kept", "parent-page"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189, D190, D192, D193)`);
         }
       }
     }
