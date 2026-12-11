@@ -2364,10 +2364,17 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
       if (answer.status !== status || secretCarried(answer, files) || !extra) fail(where, `step ${step.id}: the create save answers ${status} without a secret to ${actorName}, is ${answer.status} (D160)`);
       if (!step.as) mark(tag);
     };
-    if (!sendsXitekit(step)) return no(400, "400");
-    if (!may(form.save)) return no(403, "403", answer.body === undefined && answer.bodyFile === undefined);
     const values = step.body?.values ?? {};
     const blank = form.fields.some((f) => f.required && (values[f.name] === undefined || values[f.name] === null || String(values[f.name]).trim() === ""));
+    // D197: an Inertia submit (D48: X-Inertia: true) could only carry the secret into a page, a flash or
+    // xk.notify, so it is refused before any key is made, with or without X-Xitekit. Only a valid body counts.
+    if (headerOf(step, "X-Inertia") === "true") {
+      if (answer.status !== 400 || secretCarried(answer, files)) fail(where, `step ${step.id}: an Inertia submit of a secret form answers 400 without a secret to ${actorName}, is ${answer.status} (D197)`);
+      if (!step.as && !blank) mark(sendsXitekit(step) ? "inertia-400" : "inertia-only-400");
+      return;
+    }
+    if (!sendsXitekit(step)) return no(400, "400");
+    if (!may(form.save)) return no(403, "403", answer.body === undefined && answer.bodyFile === undefined);
     if (blank) return no(422, "422", answer.schema === "validation-error.schema.json");
     const body = answer.body;
     const key = nextKey + created.length;
@@ -2405,10 +2412,10 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
   if (canonical(rows) !== canonical(created)) fail(where, `effects.db.${table} for ${actorName} lists exactly the rows the create saves made, ${JSON.stringify(created)} (D160)`);
   const writer = (actor.abilities ?? []).includes(form.save);
   const need = writer ? ["400", "422", "load", "created", "created-again"] : ["400", "403"];
-  if (required) need.push("peer-created", "table-after-create", "visit-after-create", ...(writer ? ["created-replayed", "load-new-session"] : []));
+  if (required) need.push("peer-created", "table-after-create", "visit-after-create", "inertia-400", "inertia-only-400", ...(writer ? ["created-replayed", "load-new-session"] : []));
   const missing = need.filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the created-secret case pins every create outcome for ${actorName}; missing ${JSON.stringify(missing)} (D160, D180, D195)`);
-  if (writer && lastOwn >= 0) for (const tag of ["400", "422", "load", "load-new-session", "table-after-create", "visit-after-create"]) if (seen.has(tag) && !(at.get(tag) > lastOwn)) fail(where, `the created-secret case has a ${tag} step for ${actorName} after its last create, so a later answer is scanned for every secret (D160, D195)`);
+  if (missing.length > 0) fail(where, `the created-secret case pins every create outcome for ${actorName}; missing ${JSON.stringify(missing)} (D160, D180, D195, D197)`);
+  if (writer && lastOwn >= 0) for (const tag of ["400", "inertia-400", "inertia-only-400", "422", "load", "load-new-session", "table-after-create", "visit-after-create"]) if (seen.has(tag) && !(at.get(tag) > lastOwn)) fail(where, `the created-secret case has a ${tag} step for ${actorName} after its last create, so a later answer is scanned for every secret (D160, D195, D197)`);
   if (required && actorName === manifest.actors?.[0]) {
     const may = (name) => (actors?.[name]?.abilities ?? []).includes(form.save);
     if (!manifest.actors.some(may) || manifest.actors.every(may)) fail(where, "the required case access/created-secret runs an actor who may create and one who may not (D160)");

@@ -5501,5 +5501,21 @@ mustFail("D196: headAs naming itself", "cases", [`${TC196}request.json`], () => 
 mustFail("D196: headAs outside an auth case", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "visit").headAs = "table"; }), "headAs belongs to auth cases");
 mustFail("D196: headAs that is no step id", "schema", [`${TC196}request.json`], () => headAs196("challenge-page", "Login Page"), "must match pattern");
 
+// XIT-414: an Inertia submit of a secret form is refused before any key is made (D197).
+const csStep197 = (actor, id, edit) => editJson(`${CS}expected.${actor}.protocol.json`, (doc) => edit(doc.steps.find((s) => s.id === id)));
+mustFail("D197: the case without the Inertia submit", "cases", [`${CS}request.json`, ...allCS], () => dropCS("save-inertia"), "inertia-400");
+mustFail("D197: an Inertia submit that creates a key", "cases", [`${CS}expected.admin.protocol.json`], () => csStep197("admin", "save-inertia", (s) => { s.status = 200; }), "step save-inertia: an Inertia submit of a secret form answers 400");
+mustFail("D197: an Inertia submit refused 403 to readonly", "cases", [`${CS}expected.readonly.protocol.json`], () => csStep197("readonly", "save-inertia", (s) => { s.status = 403; }), "step save-inertia: an Inertia submit of a secret form answers 400");
+mustFail("D197: the Inertia submit before the last create", "cases", [`${CS}request.json`, ...allCS], () => {
+  const move = (doc) => { const i = doc.steps.findIndex((s) => s.id === "save-inertia"); const [step] = doc.steps.splice(i, 1); doc.steps.splice(doc.steps.findIndex((s) => s.id === "save-again"), 0, step); };
+  editJson(`${CS}request.json`, move);
+  for (const a of ["admin", "readonly"]) editJson(`${CS}expected.${a}.protocol.json`, move);
+}, "has a inertia-400 step for admin after its last create");
+mustFail("D197: the case without the Inertia submit without X-Xitekit", "cases", [`${CS}request.json`, ...allCS], () => dropCS("save-inertia-only"), "inertia-only-400");
+mustFail("D197: the Inertia submit without X-Xitekit expecting a key", "cases", [`${CS}expected.admin.protocol.json`], () => csStep197("admin", "save-inertia-only", (s) => { s.status = 200; }), "step save-inertia-only: an Inertia submit of a secret form answers 400");
+mustFail("D197: the Inertia submit with a blank name", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "save-inertia").body.values.name = " "; }), "inertia-400");
+mustFail("D197: the Inertia submit with X-Inertia false", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "save-inertia-only").headers["X-Inertia"] = "false"; }), "inertia-only-400");
+mustFail("D197: a row made by the Inertia submit", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (doc) => { doc.effects.db.api_keys.push({ id: 7, name: "Inertia key" }); }), "lists exactly the rows the create saves made");
+mustFail("D197: an Inertia submit answering a secret", "cases", [`${CS}expected.admin.protocol.json`], () => csStep197("admin", "save-inertia", (s) => { s.body = { secret: { label: "API key", value: "x" } }; }), "step save-inertia: an Inertia submit of a secret form answers 400");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

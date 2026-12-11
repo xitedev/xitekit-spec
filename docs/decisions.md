@@ -2675,7 +2675,7 @@ D74 hands a created secret (an API key, a signing secret) to the actor once, in 
 3. **Runner.** A value captured from `/secret/value` is a leak value (D126) in every header and body of the running actor's later answers. Two such captures of a case are never equal, and none equals a submitted value or the created key; containment is checked only for values of at least 4 characters (a 40-character secret may hold a short key such as `3`), so two captures never contain each other and none contains a submitted value or key of 4 characters or more. Runners prove this with their own tests. (Amended in 0.8.0-alpha.24 after a runner report: containment of shorter values is not a leak.)
 4. **Case.** Required case `access/created-secret`: an API key form. Another actor of the team creates a key first (`as`); then the admin creates two keys, gets a `422` for a blank name, loads the form and gets `400` without `X-Xitekit`, all after its creates, so each later answer is scanned for every earlier secret; readonly gets a bare `403` on every save and never a secret. Required: a load, a `422` and a `400` after the writer's last create, two own creates, another actor's create, and an actor who may not create (*amended by D180*: and a replay of the first create and a load in a new login session after the last create). Gated: a secret to readonly, a body on its `403`, a secret without `no-store`, not captured, with another label, a seeded key, a `redirect`, `status: "updated"` or another ignored pointer, a secret on a load, a `422` or a `400`, a later step sending it, a query on the create, a missing row, the creates last, the case without the second create, another actor's create or readonly, `secret` on a page form or missing, a capture of `/secret/value` without it, an empty label.
 
-**Not yet checked.** Other surfaces that could repeat a secret: a table (*done by D195*) or detail page of the created rows, a keyed load, a replayed create, a new login session (the case had no table over the rows; *amended by D180*: a replayed create and a new login session are pinned); how the secret is stored (only a hash, never logged); an Inertia submit of such a form and the next page's flash or `xk.notify` (D74 allows the secret only in a JSON answer); the renderer's one-time dialog (renderer tests). `docs/security.md` §9 keeps them.
+**Not yet checked.** Other surfaces that could repeat a secret: a table (*done by D195*) or detail page of the created rows, a keyed load, a replayed create, a new login session (the case had no table over the rows; *amended by D180*: a replayed create and a new login session are pinned); how the secret is stored (only a hash, never logged); an Inertia submit of such a form and the next page's flash or `xk.notify` (D74 allows the secret only in a JSON answer; *done by D197*: refused with `400`); the renderer's one-time dialog (renderer tests). `docs/security.md` §9 keeps them.
 
 **Behaviour to adopt.** Backends answer a created secret only in the JSON create answer with `no-store` and never again; the test adapter serves the `api-keys.create` form of `access/created-secret` over `api_keys` behind `keys.create`. Runners scan headers for captured secrets and compare the captures as item 3.
 ### D161. Cursor and idle-session lifetimes in the access cases (XIT-313, SEC-5)
@@ -3163,7 +3163,7 @@ D160 left other surfaces that could repeat a created secret unchecked, first amo
 
 **Security.** A secret shown in a list of keys can be read by anyone who later sees the list, kept by a cache or a saved page; D74 hands it out once.
 
-**Not yet checked.** A detail page of a created row and a keyed load; an Inertia submit of the form and the next page's flash or `xk.notify`; storage as a hash and logs (review).
+**Not yet checked.** A detail page of a created row and a keyed load; an Inertia submit of the form and the next page's flash or `xk.notify` (*done by D197*); storage as a hash and logs (review).
 
 **Behaviour to adopt.** Backends render the created rows without their secret on every list; the test adapter serves the `api-keys` table of `access/created-secret` at `/api-keys` to every actor of the case. Runners: none beyond the grown case.
 
@@ -3180,6 +3180,20 @@ D177 pinned the two-factor challenge page's own title and left its application n
 **Not yet checked.** The HTML head of a document load (`<title>`, `data-xk-default`, `data-xk-head` tags), which the runner does not parse beyond `leaks`; a signed-in `GET` of a sign-in page and its other answers; sign-in pages in cases other than `auth` ones.
 
 **Behaviour to adopt.** Servers send the challenge page the same head as the other sign-in pages but its title. Runners compare `headAs` pairs as item 1 says.
+
+### D197. An Inertia submit of a secret form is refused (XIT-414)
+
+D74 item 3 gives a created secret only to a plain-JSON save: a page form submitted by an Inertia visit never gets one, so a form that creates a secret is a modal or drawer. Nothing said what such a form answers when an Inertia visit submits it anyway (a forged request, a misconfigured page, a renderer that falls back to a visit); a backend that saved and put the key into the next page, a flash or `xk.notify` would hand it to the browser history. D160 and D195 left this open. Decided under the owner's autonomous mode (secure by default, 2026-12-11) as a new rule in 1.x: the required case grows, and a backend that saved on such a submit, even without showing the key, now fails it.
+
+1. **Rule.** A save of a form that declares `secret` sent as an Inertia submit (`X-Inertia: true`, the D48 class) answers `400` to every actor, with no body or `{message}`, after the session and CSRF checks and before the ability check, and makes no key and no row; `X-Xitekit: 1` beside it changes nothing. Only a plain-JSON client (`X-Xitekit: 1`, no `X-Inertia: true`) reaches the create. An actor without the ability thus tells a secret form (`400`) from another form (`403`) by an Inertia submit; the form's id names it as such anyway.
+2. **Case.** `access/created-secret` adds `save-inertia` (`X-Inertia: true` and `X-Xitekit: 1`) and `save-inertia-only` (`X-Inertia: true` alone, as an Inertia client sends it), each with a valid body, after the writer's last create and before the table steps, so `effects.db` and the table over the rows (D195) show that nothing was created. Required for every actor (`inertia-400`, `inertia-only-400`: a valid body, not `as` another actor), for the writer after its last create.
+3. **Gates.** The case without either Inertia submit; one answered `200` or with a secret; one refused `403` to readonly; one before the last create; one with a blank name or `X-Inertia: false` (no longer counted); a row made by it in `effects.db`.
+
+**Security.** Every Inertia answer ends in the page object, which the browser keeps in its history; a key that reached it could be read back from a shared browser.
+
+**Not yet checked.** A detail page of a created row and a keyed load; storage as a hash and logs (review).
+
+**Behaviour to adopt.** Backends check the client class of a secret form's save first and answer `400` to anything but a plain-JSON client. Runners: none beyond the grown case.
 
 ## Still open
 
