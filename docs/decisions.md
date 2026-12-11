@@ -2421,7 +2421,7 @@ D120 promised the access case `access/include-scope`. Additive: one optional cas
 
 **Security.** A backend that loads to-many related rows without their own scope, leaks a hidden or masked related column, advertises or reads a relation the actor may not see, tells such a relation apart from one that does not exist, or echoes a name that is no valid name fails the case.
 
-**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit or a document request in a case (the oracle reads nothing for them, but no step sends one); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names.
+**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit (*done by D188*) or a document request in a case (the oracle reads nothing for them, but no step sends one); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names.
 
 **Behaviour to adopt.** Backends that offer `includes` pass `access/include-scope`; a backend without `includes` fails it as any case it cannot run (D139).
 
@@ -3054,6 +3054,20 @@ D106 answers a reset with a wrong token the same for a known and an unknown emai
 **Security.** A pending email is the newest kind of account to enumerate: the sign-up answer already hides it (D107), so the reset form must not reveal it.
 
 **Behaviour to adopt.** Backends check a reset token before telling pending, known and unknown emails apart, and answer a refused token the same for all three. Runners: none beyond running the grown case.
+
+### D188. An Inertia visit with `include` in the include case (XIT-386)
+
+D120 item 2 reads `include` only on a plain-JSON call: an Inertia visit reads nothing and reports nothing. D141's oracle applied that rule, but no step sent a visit, so "an Inertia visit … in a case" stayed in its "Not yet checked", and a backend that answered a visit with `included` (the related rows inside the page props, cached in the browser history) or reported `include` in `meta.ignored` passed. Minor: the rule is D120's; the required case grows.
+
+1. **Oracle.** An include step sent with `X-Inertia: true` is a partial reload of `data` (`X-Inertia-Partial-Data: data` with its component) and answers `200` `page.schema.json` with exactly `props.data` and `props.errors`: the data has the rows and `meta` of a plain-JSON load of the table (its include part aside), no `included` and no `include` entry in `meta.ignored`, for every actor. An Inertia step no longer counts as the actor offered no relation (`not-read` comes from plain-JSON steps only).
+2. **Case.** `access/include-scope` adds `inertia`, a partial reload (`X-Inertia-Partial-Data: data`) of `/teams?include=items`, its data equal to the table without `include`. Required: that step.
+3. **Gates.** The visit answered with `included`, with an `include` entry in `meta.ignored`, with other rows, with related rows beside the data in `props`, or with the plain table data instead of a page; a step that is not a partial reload; the visit dropped; the visit counted as the actor without relations.
+
+**Security.** Related rows in Inertia props travel into the browser's history state, outside the plain-JSON answers D141 checks.
+
+**Not yet checked.** A full Inertia visit (not a partial reload) with `include`, whose whole page props seed the history state, and a document request (`GET` without `X-Inertia` or `X-Xitekit`): the case has no oracle for a whole table page or the HTML-embedded page object yet.
+
+**Behaviour to adopt.** Backends parse `include` only for plain-JSON calls (`TableQuery::parse_json`, never for a visit). Runners: none beyond running the grown case.
 
 ## Still open
 

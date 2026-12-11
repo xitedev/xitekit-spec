@@ -3878,7 +3878,7 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       const header = (name) => Object.entries(step.headers ?? {}).find(([h]) => h.toLowerCase() === name)?.[1];
       const plainJson = !step.headers || (header("x-inertia") === undefined && header("x-xitekit") === "1");
       const mine = plainJson ? offered(actor) : [];
-      if (mine.length === 0) kinds.add("not-read");
+      if (plainJson && mine.length === 0) kinds.add("not-read");
       if (values.length > 1) kinds.add("repeated");
       const names = [];
       for (const raw of values.at(-1).split(",")) {
@@ -3903,7 +3903,25 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         }
       });
       const answer = answers.get(step.id);
-      const body = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
+      const inertia = header("x-inertia") === "true";
+      // D188: an Inertia visit (here a partial reload of the table data) reads and reports nothing.
+      const raw = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
+      const body = inertia ? raw?.props?.data : raw;
+      if (inertia) {
+        const partial = header("x-inertia-partial-data") === "data" && header("x-inertia-partial-component") !== undefined;
+        if (!partial) fail(where, `step ${step.id}: an Inertia include step is a partial reload of the table data (X-Inertia-Partial-Data: data with its component); a full visit is not modelled yet (D188)`);
+        if (answer?.status !== 200 || answer?.schema !== "page.schema.json" || !body?.rows || canonical(Object.keys(raw?.props ?? {}).sort()) !== canonical(["data", "errors"])) {
+          fail(where, `step ${step.id}: an Inertia include step answers 200 page.schema.json with exactly props.data (the table data) and props.errors for ${actorName} (D188)`);
+          continue;
+        }
+        // The same table as a plain-JSON load of the path, its include part aside.
+        const includeEntry = (e) => e.param === "include" || String(e.param).startsWith("include[");
+        const baseOf = (b) => ({ rows: b.rows, meta: { ...b.meta, ignored: (b.meta?.ignored ?? []).filter((e) => !includeEntry(e)) } });
+        const other = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && answers.get(o.id)?.status === 200);
+        const otherBody = other && (answers.get(other.id).bodyFile ? files.get(answers.get(other.id).bodyFile) : answers.get(other.id).body);
+        if (!otherBody?.rows || canonical(baseOf(body)) !== canonical(baseOf(otherBody))) fail(where, `step ${step.id}: an Inertia include step answers ${actorName} the rows and meta of a plain-JSON load of the table (D120 item 2, D188)`);
+        kinds.add("inertia-not-read");
+      }
       if (answer?.status !== 200 || !body?.rows) {
         fail(where, `step ${step.id}: an include step answers 200 with rows for ${actorName} (D141)`);
         continue;
@@ -3943,8 +3961,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       for (const kind of kinds) seen.add(kind);
       includeKinds.set(key, seen);
       if (actorName === manifest.actors.at(-1)) {
-        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope"]) {
-          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186)`);
+        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188)`);
         }
       }
     }

@@ -159,3 +159,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D185 | A status over a masked column is absent (XIT-380) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 9 |
 | D186 | The include cap counts only related rows in scope (XIT-382) | – | `fixtures/access/include-scope` | 9 |
 | D187 | A wrong-token reset for a pending email answers like an unknown one (XIT-384) | `schema/case-request.schema.json` | `fixtures/access/sign-up-link` | 7 |
+| D188 | An Inertia visit with `include` in the include case (XIT-386) | – | `fixtures/access/include-scope` | 8 |

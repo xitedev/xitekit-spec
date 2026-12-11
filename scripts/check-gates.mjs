@@ -5264,5 +5264,20 @@ mustFail("D187: a pair over a finished sign-up", "cases", [`${SU187}request.json
 mustFail("D187: a pair over the pending email in other letter case", "cases", [`${SU187}request.json`], () => su187("request.json", "finish-reset-other", (step) => { step.body.values.email = "Bob@Example.net"; }), "a sameAs twin names a link submit refused only for naming a pending email");
 mustFail("D187: a pair over an email nobody signed up with", "cases", [`${SU187}request.json`], () => su187("request.json", "finish-reset-other", (step) => { step.body.values.email = "nobody8@example.net"; }), "the known twin uses the actor's email");
 
+// XIT-386: an Inertia visit with include= reads and reports nothing (D188).
+const IS188 = "fixtures/access/include-scope/";
+const inertiaData = (actor, change) => editJson(`${IS188}expected.${actor}.protocol.json`, (doc) => change(doc.steps.find((s) => s.id === "inertia").body.props.data));
+mustFail("D188: an Inertia visit answered with included", "cases", [`${IS188}expected.admin.protocol.json`], () => inertiaData("admin", (data) => { data.included = { items: {} }; }), "admin must get included absent");
+mustFail("D188: an Inertia visit reporting include as ignored", "cases", [`${IS188}expected.manager.protocol.json`], () => inertiaData("manager", (data) => { data.meta.ignored = [{ param: "include", reason: "unknown", value: "items" }]; }), "manager must get the include entries []");
+mustFail("D188: an Inertia visit answered with the plain table data", "cases", [`${IS188}expected.readonly.protocol.json`], () => editJson(`${IS188}expected.readonly.protocol.json`, (doc) => { const step = doc.steps.find((s) => s.id === "inertia"); step.body = step.body.props.data; delete step.schema; }), "an Inertia include step answers 200 page.schema.json");
+mustFail("D188: the case without an Inertia include step", "cases", [`${IS188}request.json`, ...["admin", "manager", "readonly"].map((a) => `${IS188}expected.${a}.protocol.json`)], () => {
+  editJson(`${IS188}request.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "inertia"); });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "inertia"); });
+}, "a required include case pins inertia-not-read");
+mustFail("D188: an Inertia visit answered with other rows", "cases", [`${IS188}expected.manager.protocol.json`], () => inertiaData("manager", (data) => { data.rows.pop(); data.meta.total = 3; }), "the rows and meta of a plain-JSON load");
+mustFail("D188: an Inertia visit carrying related rows beside the data", "cases", [`${IS188}expected.admin.protocol.json`], () => editJson(`${IS188}expected.admin.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").body.props.included = { items: {} }; }), "exactly props.data");
+mustFail("D188: an Inertia include step that is not a partial reload", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers = { "X-Inertia": "true" }; }), "a full visit is not modelled yet");
+mustFail("D188: the visit counted as the actor without relations", "cases", [`${IS188}case.json`], () => editJson(`${IS188}case.json`, (c) => { c.actors = c.actors.filter((a) => a !== "readonly"); }), "pins not-read");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
