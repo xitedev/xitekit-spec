@@ -157,3 +157,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D183 | The detail header status and meta in the detail blocks case (XIT-376, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 23 |
 | D184 | Bracketed `include` forms and a masked empty related cell (XIT-378, 1.3 set) | – | `fixtures/access/include-scope` | 9 |
 | D185 | A status over a masked column is absent (XIT-380) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 9 |
+| D186 | The include cap counts only related rows in scope (XIT-382) | – | `fixtures/access/include-scope` | 9 |

@@ -5235,5 +5235,20 @@ mustFail("D184: the case without a bracketed include", "cases", [`${IS184}reques
 }, "pins bracket-not-read");
 mustFail("D184: the case without a masked empty related cell", "cases", [`${IS184}seed.sql`], () => writeFileSync(at(`${IS184}seed.sql`), readFileSync(at(`${IS184}seed.sql`), "utf8").replace("'Epsilon Kit', 'archived', NULL,", "'Epsilon Kit', 'archived', '+12025550155',")), "pins masked-null");
 
+// XIT-382: the include cap counts only rows in the relation's scope (D186).
+const IS186 = "fixtures/access/include-scope/";
+const bulk = (file, change) => editJson(`${IS186}${file}`, (page) => change(page.included.items["40"], page));
+const lot = (id) => `Lot ${String((id * 7919) % 1000).padStart(3, "0")}`;
+const bulkRow = (id, admin) => ({ cells: { id: { v: id }, ...(admin ? { internal_code: { v: `BK-${id}` } } : {}), name: { v: lot(id) }, phone: admin ? { format: "phone", formatted: "+1 202 555 0100", v: { country: "US", number: "+12025550100" } } : { masked: true, v: "•••• •• 0100" } }, key: id });
+mustFail("D186: the cap applied before the scope", "cases", [`${IS186}expected.manager.include.rows.json`], () => bulk("expected.manager.include.rows.json", (rows) => { rows.splice(70); }), "manager must get included");
+mustFail("D186: a 101st related row", "cases", [`${IS186}expected.admin.include.rows.json`], () => bulk("expected.admin.include.rows.json", (rows) => { rows.push(bulkRow(171, true)); }), "admin must get included");
+mustFail("D186: the last 100 instead of the first", "cases", [`${IS186}expected.admin.repeat.rows.json`], () => bulk("expected.admin.repeat.rows.json", (rows) => { rows.splice(0, rows.length, ...Array.from({ length: 100 }, (_, k) => bulkRow(106 + k, true))); }), "admin must get included");
+mustFail("D186: keys ordered as strings", "cases", [`${IS186}expected.admin.include.rows.json`], () => bulk("expected.admin.include.rows.json", (rows) => { rows.sort((a, b) => (String(a.key) < String(b.key) ? -1 : 1)); }), "admin must get included");
+mustFail("D186: rows outside the scope filling the cap", "cases", [`${IS186}expected.manager.repeat.rows.json`], () => bulk("expected.manager.repeat.rows.json", (rows) => { rows.splice(0, 30, ...Array.from({ length: 30 }, (_, k) => bulkRow(71 + k, false))); }), "manager must get included");
+mustFail("D186: a row outside the scope is a declared leak", "cases", [`${IS186}expected.manager.include.rows.json`], () => bulk("expected.manager.include.rows.json", (rows) => { rows.unshift(bulkRow(71, false)); }), "leak for manager");
+mustFail("D186: the capped parent dropped from included", "cases", [`${IS186}expected.manager.include.rows.json`], () => editJson(`${IS186}expected.manager.include.rows.json`, (page) => { delete page.included.items["40"]; }), "manager must get included");
+mustFail("D186: the case without a capped parent", "cases", [`${IS186}seed.sql`], () => editText(`${IS186}seed.sql`, (seed) => seed.replace(/\nINSERT INTO items [^\n]*VALUES \(20[0-5], 40,[^\n]*/g, "")), "a required include case pins cap");
+mustFail("D186: the case without rows outside the scope before the cap", "cases", [`${IS186}seed.sql`], () => editText(`${IS186}seed.sql`, (seed) => seed.replace(/VALUES \(([7-9]\d|100), 40, 1,/g, "VALUES ($1, 40, 2,")), "cap-scope");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

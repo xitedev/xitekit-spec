@@ -2421,7 +2421,7 @@ D120 promised the access case `access/include-scope`. Additive: one optional cas
 
 **Security.** A backend that loads to-many related rows without their own scope, leaks a hidden or masked related column, advertises or reads a relation the actor may not see, tells such a relation apart from one that does not exist, or echoes a name that is no valid name fails the case.
 
-**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope; a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit or a document request in a case (the oracle reads nothing for them, but no step sends one); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names.
+**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit or a document request in a case (the oracle reads nothing for them, but no step sends one); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names.
 
 **Behaviour to adopt.** Backends that offer `includes` pass `access/include-scope`; a backend without `includes` fails it as any case it cannot run (D139).
 
@@ -3029,6 +3029,18 @@ D77 item 4 leaves a `status` the actor may not see absent, and §6 lets a masked
 **Security.** The badge is the only header value that cannot carry a mask, so leaving it out is the only way a status column can be sensitive at all; a backend building the header apart from the blocks must apply the same unmask check.
 
 **Behaviour to adopt.** Backends leave the header status out when the actor sees its column masked. Runners: none beyond running the grown case.
+
+### D186. The include cap counts only related rows in scope (XIT-382)
+
+D120 item 3 caps each parent's related rows at 100, ordered by key, and item 4 keeps the relation's own scope, so the 100 are the first 100 rows the actor may see. D141 checked the order and the scope but its table had no parent with more than 100 related rows, and "the 100-record cap and that it counts only records in scope" stayed in its "Not yet checked". A backend that took the first 100 rows and then dropped those outside the scope (fewer than 100 when more are visible), sent every row, or capped at another number passed. Minor: the rules are D120's; the required case grows.
+
+1. **Oracle.** Unchanged: for every applied name and parent row, `included` holds exactly the first 100, by key, of the related rows inside the relation's scope. It now tags a parent whose in-scope related rows exceed 100 (`cap`), and one where the first 100 related rows by key, before the scope, hold fewer than 100 the actor may see (`cap-scope`, so capping before the scope shows).
+2. **Case.** `access/include-scope` adds team 40 with 135 items, keys 71 to 205 (across a digit boundary, so string order shows), inserted in reverse and named out of key order (so insertion or name order shows), the first 30 by key owned by the admin and outside the manager's scope: the admin (scope bypass) gets items 71 to 170, the manager items 101 to 200. The manager declares the names of the rows outside its scope or past the cap as leaks. Required: `cap` and `cap-scope`. The bulk items carry a phone, so the masked empty cell of D184 stays the only one.
+3. **Gates.** The cap applied before the scope; a 101st row; the last 100 instead of the first; keys ordered as strings; a row outside the scope caught as a leak; rows outside the scope filling the cap; the capped parent left out of `included`; the case without a parent past the cap, or without rows outside the scope before it.
+
+**Security.** Capping before the scope leaks nothing by itself, but it shows the actor how many hidden rows precede the visible ones (fewer than 100 while more exist), and a backend that pads the cap from outside the scope leaks rows; both now fail.
+
+**Behaviour to adopt.** Backends apply the relation's scope in the query and take the first 100 by key of what is left (a window per parent, or one query per parent). Runners: none beyond running the grown case.
 
 ## Still open
 

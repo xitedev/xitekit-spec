@@ -3918,7 +3918,12 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         expected[name] = {};
         for (const row of body.rows) {
           const mineRows = (cache.get(name) ?? []).filter((r) => String(r[relation.foreignKey]) === String(row.key)).sort(byKey);
-          if (all.filter((r) => String(r[relation.foreignKey]) === String(row.key)).length > mineRows.length) kinds.add("scope");
+          const allRows = all.filter((r) => String(r[relation.foreignKey]) === String(row.key)).sort(byKey);
+          if (allRows.length > mineRows.length) kinds.add("scope");
+          // D186: the cap of 100 counts only rows in the relation's scope, so capping before scoping shows.
+          if (mineRows.length > 100) kinds.add("cap");
+          const mineKeys = new Set(mineRows.map((r) => r.id));
+          if (mineRows.length > 100 && allRows.slice(0, 100).filter((r) => mineKeys.has(r.id)).length < 100) kinds.add("cap-scope");
           expected[name][String(row.key)] = mineRows.slice(0, 100).map((r) => ({ key: r.id, cells: cellsOf(inc, r) }));
           for (const column of inc.columns) {
             if (!holds(actor, column.see)) kinds.add("hidden");
@@ -3929,7 +3934,7 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       }
       const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
       if (applied.length === 0 ? body.included !== undefined : canon(body.included) !== canon(expected)) {
-        fail(where, `step ${step.id}: ${actorName} must get included ${applied.length === 0 ? "absent" : canon(expected)} (related rows in their own scope, by key, hidden columns absent, masked cells masked; D120 items 3-4)`);
+        fail(where, `step ${step.id}: ${actorName} must get included ${applied.length === 0 ? "absent" : canon(expected)} (related rows in their own scope, by key, at most 100 counted inside that scope, hidden columns absent, masked cells masked; D120 items 3-4, D186)`);
       }
     }
     if (REQUIRED_ACCESS_CASES.includes(manifest.id?.replace(/^access\//, ""))) {
@@ -3938,8 +3943,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       for (const kind of kinds) seen.add(kind);
       includeKinds.set(key, seen);
       if (actorName === manifest.actors.at(-1)) {
-        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh"]) {
-          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184)`);
+        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186)`);
         }
       }
     }
