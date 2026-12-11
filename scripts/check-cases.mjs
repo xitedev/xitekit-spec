@@ -1856,7 +1856,7 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   const reserved = new Set([detail.activity?.id, ...(detail.activities ?? []).map((b) => b.id), ...(detail.widgets ?? []).map((w) => w.id)].filter(Boolean));
   if (new Set(declared.map((b) => b.id)).size !== declared.length || declared.some((b) => reserved.has(b.id))) fail(where, "detail.blocks ids are unique and differ from activity blocks and widgets (D165)");
   let usable = true;
-  // D183: the header meta lists columns as a fields block does; the status reads one plain text column.
+  // D183: the header meta lists columns as a fields block does; the status reads one plain text column, sensitive or not (D185).
   const metaBlock = detail.meta ? { id: "meta", type: "fields", fields: detail.meta, header: true } : null;
   const blockNames = declared.filter((b) => b.type === "fields").flatMap((b) => b.fields ?? []);
   if (detail.meta?.some((name) => blockNames.includes(name))) {
@@ -1864,8 +1864,8 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
     usable = false;
   }
   const statusColumn = detail.status ? columns.get(detail.status.column) : undefined;
-  if (detail.status && (!statusColumn || statusColumn.type !== "text" || statusColumn.format !== undefined || statusColumn.source !== undefined || statusColumn.sensitive !== undefined)) {
-    fail(where, `detail.status: ${detail.status.column} is a text column of table without format, source or sensitive (D183)`);
+  if (detail.status && (!statusColumn || statusColumn.type !== "text" || statusColumn.format !== undefined || statusColumn.source !== undefined)) {
+    fail(where, `detail.status: ${detail.status.column} is a text column of table without format or source (D183, D185)`);
     usable = false;
   }
   for (const block of metaBlock ? [...declared, metaBlock] : declared) {
@@ -1886,7 +1886,8 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   }
   if (!usable) return;
   const sees = (name) => has(columns.get(name)?.see);
-  const masked = (name) => Boolean(columns.get(name)?.sensitive) && !has(columns.get(name).sensitive.unmask);
+  // Without `unmask` nobody unmasks the column (the plain `has` would read a missing ability as held).
+  const masked = (name) => { const unmask = columns.get(name)?.sensitive?.unmask; return Boolean(columns.get(name)?.sensitive) && !(typeof unmask === "string" && has(unmask)); };
   const pageRe = new RegExp(`^${detail.url.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace("\\{key\\}", "([1-9][0-9]*)").replace("{key}", "([1-9][0-9]*)")}$`);
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
@@ -1994,8 +1995,11 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
     let wantStatus;
     if (detail.status) {
       const raw = record.row[detail.status.column];
-      if (!has(detail.status.see)) seen.add("status-absent-see");
+      // The see is pinned on an actor who sees the column plain, so the mask alone cannot explain the absence (D185).
+      if (!has(detail.status.see)) seen.add(sees(detail.status.column) && !masked(detail.status.column) ? "status-absent-see" : "status-absent-see-masked");
       else if (!sees(detail.status.column)) seen.add("status-hidden");
+      // D185: a badge has no masked form, so a status the actor sees masked is absent, empty or not.
+      else if (masked(detail.status.column)) seen.add("status-masked");
       else if (raw === null || raw === undefined || raw === "") seen.add("status-empty");
       else {
         if ([...String(raw)].length > 32) fail(where, `detail.status: the value ${JSON.stringify(raw)} of record ${key} is a badge text of at most 32 characters (D183)`);
@@ -2004,7 +2008,7 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
         seen.add(color ? "status" : "status-no-color");
       }
     }
-    if (canonical("status" in body ? { status: body.status } : {}) !== canonical(wantStatus ? { status: wantStatus } : {})) fail(where, `step ${step.id}: the header status for ${actorName} is ${wantStatus ? JSON.stringify(wantStatus) : "absent"}: the column's value with its color, absent without the status's see or the column's, or when empty (D77 item 4, D183)`);
+    if (canonical("status" in body ? { status: body.status } : {}) !== canonical(wantStatus ? { status: wantStatus } : {})) fail(where, `step ${step.id}: the header status for ${actorName} is ${wantStatus ? JSON.stringify(wantStatus) : "absent"}: the column's value with its color, absent without the status's see or the column's, when ${actorName} sees the column masked, or when empty (D77 item 4, D183, D185)`);
   }
   db.close();
   const need = ["component"];
@@ -2015,8 +2019,8 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   detailBlocksSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/detail-blocks" && actorName === manifest.actors.at(-1)) {
-    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
-    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182, D183)`);
+    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "status-masked", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182, D183, D185)`);
   }
 }
 

@@ -154,5 +154,6 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D180 | A created secret after a replayed create and in a new login session (XIT-370, 1.3 set) | – | `fixtures/access/created-secret` | 8 |
 | D181 | Money and phone columns in a detail fields block (XIT-372, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 13 |
 | D182 | Date, datetime and number columns in a detail fields block (XIT-374, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks`, `fixtures/detail/valid/item.json` | 21 |
-| D183 | The detail header status and meta in the detail blocks case (XIT-376, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 24 |
+| D183 | The detail header status and meta in the detail blocks case (XIT-376, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 23 |
 | D184 | Bracketed `include` forms and a masked empty related cell (XIT-378, 1.3 set) | – | `fixtures/access/include-scope` | 9 |
+| D185 | A status over a masked column is absent (XIT-380) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 9 |

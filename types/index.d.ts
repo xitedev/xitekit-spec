@@ -5161,7 +5161,7 @@ export interface CaseDetail {
    */
   cursorMinutes?: number;
   /**
-   * D183: the header `status` badge (D77 item 4), read from a `table` column (`column`, a text column without `format`, `source` or `sensitive`, its values at most 32 characters): `{text: raw, color: colors[raw]}` (`color` left out when `colors` has no entry for the value). Absent (the key left out) when the actor lacks `see` or the column's `see`, and when the value is empty. Only with `blocks`; a blocks case without `status` requires the page without one.
+   * D183: the header `status` badge (D77 item 4), read from a `table` column (`column`, a text column without `format` or `source`, its values at most 32 characters; D185: it may be `sensitive`): `{text: raw, color: colors[raw]}` (`color` left out when `colors` has no entry for the value). Absent (the key left out) when the actor lacks `see` or the column's `see`, when the actor sees the column masked (D185), and when the value is empty. Only with `blocks`; a blocks case without `status` requires the page without one.
    */
   status?: {
     column: Name;

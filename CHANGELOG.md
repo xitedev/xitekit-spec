@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+Minor: a required case grown for a rule that follows from D77 item 4 and §6, and `case-input` admits a `sensitive` header status column.
+
+- **D185:** a detail header `status` over a column the actor sees masked is absent (never the raw text, a mask or `null`); `access/detail-blocks` masks its status column for actors without the internal ability and requires that outcome.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): leave the header status out when the actor sees its column masked (D185).
+- Runners: none beyond running the grown case.
+
 ## [1.3.0] - 2026-12-11
 
 The 1.1 rows of `docs/security.md` §9 passed so far (XIT-356 to XIT-378), released together. Minor: required cases grown for rules already in `docs/security.md` or a decision, optional DSL keys (`auth.loginThrottle`, `detail.status`, `detail.meta`, a wider `jarFrom` and `pageTitle`) and one optional case (`access/login-throttle`); no wire or payload schema change. Development snapshots 1.3.0 to 1.13.0 in `main` before this release were never tagged; this entry replaces them.
