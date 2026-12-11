@@ -3887,6 +3887,7 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         if (name && names.includes(name)) kinds.add("cleaned");
         if (name && !names.includes(name)) names.push(name);
       }
+      const asked = [...names];
       if (mine.length === 0) names.length = 0;
       const applied = [];
       const ignored = [];
@@ -3903,24 +3904,48 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         }
       });
       const answer = answers.get(step.id);
+      // The include pins hold only on a body compared in full.
+      const loose = ["ignore", "has", "bodyValues"].filter((k) => answer?.[k] !== undefined);
+      if (loose.length > 0) fail(where, `step ${step.id}: an include step is compared in full, without ${loose.join(", ")} (D141, D188, D189)`);
       const inertia = header("x-inertia") === "true";
       // D188: an Inertia visit (here a partial reload of the table data) reads and reports nothing.
       const raw = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
       const body = inertia ? raw?.props?.data : raw;
       if (inertia) {
-        const partial = header("x-inertia-partial-data") === "data" && header("x-inertia-partial-component") !== undefined;
-        if (!partial) fail(where, `step ${step.id}: an Inertia include step is a partial reload of the table data (X-Inertia-Partial-Data: data with its component); a full visit is not modelled yet (D188)`);
-        if (answer?.status !== 200 || answer?.schema !== "page.schema.json" || !body?.rows || canonical(Object.keys(raw?.props ?? {}).sort()) !== canonical(["data", "errors"])) {
+        const partialData = header("x-inertia-partial-data");
+        const partial = partialData !== undefined || header("x-inertia-partial-component") !== undefined || header("x-inertia-partial-except") !== undefined;
+        if (partial && !(partialData === "data" && header("x-inertia-partial-component") !== undefined && (raw?.component === undefined || header("x-inertia-partial-component") === raw.component) && header("x-inertia-partial-except") === undefined)) {
+          fail(where, `step ${step.id}: an Inertia partial include step reloads the table data (X-Inertia-Partial-Data: data with the page's component, no X-Inertia-Partial-Except) (D188)`);
+          continue;
+        }
+        if (raw?.url !== step.url) fail(where, `step ${step.id}: the Inertia page url is the step's url ${step.url} (D188, D189)`);
+        if (body && typeof body === "object" && canonical(Object.keys(body).sort()) !== canonical(["meta", "rows"])) fail(where, `step ${step.id}: an Inertia include step's props.data holds exactly rows and meta for ${actorName} (D120 item 2, D188, D189)`);
+        if (partial && (answer?.status !== 200 || answer?.schema !== "page.schema.json" || !body?.rows || canonical(Object.keys(raw?.props ?? {}).sort()) !== canonical(["data", "errors"]))) {
           fail(where, `step ${step.id}: an Inertia include step answers 200 page.schema.json with exactly props.data (the table data) and props.errors for ${actorName} (D188)`);
           continue;
         }
+        // D189: a full visit is the whole table page: the actor's table schema beside the data, and
+        // no related rows anywhere in its props, which seed the browser's history state.
+        const tableSchema = files.get(`expected.${actorName}.schema.json`);
+        if (!partial && (answer?.status !== 200 || answer?.schema !== "page.schema.json" || !body?.rows || canonical(raw?.props?.errors) !== "{}" || !tableSchema || canonical(raw.props.schema) !== canonical(tableSchema) || canonical(Object.keys(raw.props).sort()) !== canonical(["data", "errors", "schema", "xk"]))) {
+          fail(where, `step ${step.id}: a full Inertia visit with include answers 200 page.schema.json with exactly props.schema (the actor's table schema), props.data (the table data), empty props.errors and props.xk for ${actorName} (D189)`);
+          continue;
+        }
+        const holdsIncluded = (v) => Array.isArray(v) ? v.some(holdsIncluded) : v && typeof v === "object" ? Object.entries(v).some(([k, x]) => k === "included" || holdsIncluded(x)) : false;
+        if (holdsIncluded(raw)) fail(where, `step ${step.id}: an Inertia page carries no included anywhere for ${actorName} (D120 item 2, D188, D189)`);
         // The same table as a plain-JSON load of the path, its include part aside.
         const includeEntry = (e) => e.param === "include" || String(e.param).startsWith("include[");
         const baseOf = (b) => ({ rows: b.rows, meta: { ...b.meta, ignored: (b.meta?.ignored ?? []).filter((e) => !includeEntry(e)) } });
         const other = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && answers.get(o.id)?.status === 200);
         const otherBody = other && (answers.get(other.id).bodyFile ? files.get(answers.get(other.id).bodyFile) : answers.get(other.id).body);
-        if (!otherBody?.rows || canonical(baseOf(body)) !== canonical(baseOf(otherBody))) fail(where, `step ${step.id}: an Inertia include step answers ${actorName} the rows and meta of a plain-JSON load of the table (D120 item 2, D188)`);
-        kinds.add("inertia-not-read");
+        if (!otherBody?.rows || canonical(baseOf(body)) !== canonical(baseOf(otherBody))) fail(where, `step ${step.id}: an Inertia include step answers ${actorName} the rows and meta of a plain-JSON load of the table (D120 item 2, D188, D189)`);
+        // A visit pins something only when the actor would get an included relation or an ignored name.
+        if (partial) kinds.add("inertia-not-read");
+        else if (asked.some((name) => offered(actor).includes(name))) {
+          kinds.add("visit-not-read");
+          const declared = (name) => table.includes.some((inc) => inc.name === name);
+          if (asked.some((name) => !declared(name)) && asked.some((name) => declared(name) && !offered(actor).includes(name))) kinds.add("visit-not-reported");
+        }
       }
       if (answer?.status !== 200 || !body?.rows) {
         fail(where, `step ${step.id}: an include step answers 200 with rows for ${actorName} (D141)`);
@@ -3961,8 +3986,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       for (const kind of kinds) seen.add(kind);
       includeKinds.set(key, seen);
       if (actorName === manifest.actors.at(-1)) {
-        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read"]) {
-          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188)`);
+        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189)`);
         }
       }
     }

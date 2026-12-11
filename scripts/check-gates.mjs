@@ -5276,8 +5276,40 @@ mustFail("D188: the case without an Inertia include step", "cases", [`${IS188}re
 }, "a required include case pins inertia-not-read");
 mustFail("D188: an Inertia visit answered with other rows", "cases", [`${IS188}expected.manager.protocol.json`], () => inertiaData("manager", (data) => { data.rows.pop(); data.meta.total = 3; }), "the rows and meta of a plain-JSON load");
 mustFail("D188: an Inertia visit carrying related rows beside the data", "cases", [`${IS188}expected.admin.protocol.json`], () => editJson(`${IS188}expected.admin.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").body.props.included = { items: {} }; }), "exactly props.data");
-mustFail("D188: an Inertia include step that is not a partial reload", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers = { "X-Inertia": "true" }; }), "a full visit is not modelled yet");
+mustFail("D188: a partial reload of something else than the data", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers["X-Inertia-Partial-Data"] = "schema"; }), "reloads the table data");
+mustFail("D188: a partial reload without its component", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { delete doc.steps.find((s) => s.id === "inertia").headers["X-Inertia-Partial-Component"]; }), "reloads the table data");
 mustFail("D188: the visit counted as the actor without relations", "cases", [`${IS188}case.json`], () => editJson(`${IS188}case.json`, (c) => { c.actors = c.actors.filter((a) => a !== "readonly"); }), "pins not-read");
+
+// XIT-388: a full Inertia visit with include= reads and reports nothing either (D189).
+const visitPage = (actor, change) => editJson(`${IS188}expected.${actor}.protocol.json`, (doc) => change(doc.steps.find((s) => s.id === "visit").body.props));
+const allIS = ["admin", "manager", "readonly"].map((a) => `${IS188}expected.${a}.protocol.json`);
+mustFail("D189: a visit answered with included", "cases", [`${IS188}expected.admin.protocol.json`], () => visitPage("admin", (props) => { props.data.included = { items: {} }; }), "carries no included anywhere");
+mustFail("D189: a visit carrying included deep in another prop", "cases", [`${IS188}expected.manager.protocol.json`], () => visitPage("manager", (props) => { props.xk.related = { included: { items: {} } }; }), "carries no included anywhere");
+mustFail("D189: a visit carrying included beside its props", "cases", [`${IS188}expected.manager.protocol.json`], () => editJson(`${IS188}expected.manager.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "visit").body.included = { items: {} }; }), "carries no included anywhere");
+mustFail("D189: a visit carrying related rows in an extra prop", "cases", [`${IS188}expected.admin.protocol.json`], () => visitPage("admin", (props) => { props.related = { items: [] }; }), "exactly props.schema");
+mustFail("D189: a visit carrying related rows beside the rows", "cases", [`${IS188}expected.admin.protocol.json`], () => visitPage("admin", (props) => { props.data.related = { items: [] }; }), "props.data holds exactly rows and meta");
+mustFail("D189: a visit with errors", "cases", [`${IS188}expected.admin.protocol.json`], () => visitPage("admin", (props) => { props.errors = { items: "x" }; }), "empty props.errors");
+mustFail("D189: a visit compared loosely", "cases", [`${IS188}expected.admin.protocol.json`], () => editJson(`${IS188}expected.admin.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "visit").ignore = ["/props/data"]; }), "compared in full");
+mustFail("D189: a visit page of another url", "cases", [`${IS188}expected.admin.protocol.json`], () => editJson(`${IS188}expected.admin.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "visit").body.url = "/teams"; }), "the Inertia page url is the step's url");
+mustFail("D189: a visit asking only for unknown names", "cases", [`${IS188}request.json`, ...allIS], () => {
+  editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "visit").url = "/teams?include=secrets"; });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "visit").body.url = "/teams?include=secrets"; });
+}, "a required include case pins visit-not-read");
+mustFail("D189: a visit reporting include as ignored", "cases", [`${IS188}expected.manager.protocol.json`], () => visitPage("manager", (props) => { props.data.meta.ignored = [{ param: "include", reason: "unknown", value: "secrets" }]; }), "manager must get the include entries []");
+mustFail("D189: a visit answered with other rows", "cases", [`${IS188}expected.manager.protocol.json`], () => visitPage("manager", (props) => { props.data.rows.pop(); props.data.meta.total = 3; }), "the rows and meta of a plain-JSON load");
+mustFail("D189: a visit without the table schema", "cases", [`${IS188}expected.admin.protocol.json`], () => visitPage("admin", (props) => { delete props.schema; }), "props.schema (the actor's table schema)");
+mustFail("D189: a visit with another actor's table schema", "cases", [`${IS188}expected.readonly.protocol.json`], () => visitPage("readonly", (props) => { props.schema = readJson(`${IS188}expected.admin.schema.json`); }), "props.schema (the actor's table schema)");
+mustFail("D189: a visit answered with the plain table data", "cases", [`${IS188}expected.readonly.protocol.json`], () => editJson(`${IS188}expected.readonly.protocol.json`, (doc) => { const step = doc.steps.find((s) => s.id === "visit"); step.body = step.body.props.data; delete step.schema; }), "a full Inertia visit with include answers 200 page.schema.json");
+mustFail("D189: the case without a full visit", "cases", [`${IS188}request.json`, ...allIS], () => {
+  editJson(`${IS188}request.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "visit"); });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "visit"); });
+}, "a required include case pins visit-not-read");
+mustFail("D189: a visit asking only for declared relations", "cases", [`${IS188}request.json`, ...allIS], () => {
+  editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "visit").url = "/teams?include=items,audited_items"; });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "visit").body.url = "/teams?include=items,audited_items"; });
+}, "a required include case pins visit-not-reported");
+mustFail("D188: a partial reload of another component", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers["X-Inertia-Partial-Component"] = "Nope"; }), "reloads the table data");
+mustFail("D188: a partial reload with an except list", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers["X-Inertia-Partial-Except"] = "errors"; }), "reloads the table data");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
