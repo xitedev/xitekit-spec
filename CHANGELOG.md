@@ -18,6 +18,7 @@ Minor: required cases grown for rules already in D77, D106, D120, D141, D158, D1
 - **D196:** `case-request` gains `headAs`: in an `auth` case an Inertia visit of the two-factor challenge page names an earlier visit of the login page, and the runner compares their `props.xk.head` without `title`; `access/two-factor-challenge` pins it.
 - **D197 (new rule):** an Inertia submit (`X-Inertia: true`) of a form that creates a secret answers `400` to every actor before the ability check and creates nothing, with or without `X-Xitekit: 1`; `access/created-secret` adds both after the creates. A backend that saved on such a submit now fails the case.
 - **D198:** `cell.v` is defined for `percent` (percent units), `time` (`HH:MM[:SS]`), `boolean`, `email`, `uuid` (lowercase) and `id` (a safe integer); `case-input` allows them in a detail `fields` block and `access/detail-blocks` adds a block with each. `enum` stays undefined.
+- **D199:** `case-protocol` `statusIn` admits `[200, 302, 303]` on a signed-in Inertia visit of a sign-in page in an `auth` case (show the page or send the actor home, the app's choice) with the robots rule; `access/two-factor-challenge` adds one.
 
 ### Behaviour to adopt
 
@@ -26,7 +27,7 @@ Minor: required cases grown for rules already in D77, D106, D120, D141, D158, D1
 - Backends (xitekit-rs): answer a refused reset token the same for a pending, a known and an unknown email (D187).
 - Backends (xitekit-rs): read `include` only on plain-JSON calls, never on an Inertia visit, partial or full, or a document request (D188, D189, D190); trim `include` names of Unicode White_Space, not U+FEFF (D192); build `included` only for the parents of the answered page (D193); answer `null` for a to-one record outside the related scope (D194); list created rows without their secret (D195); refuse an Inertia submit of a secret form with `400` before any key is made (D197); build percent, time, boolean, email, uuid and id detail items with `v` as D198 defines; send the challenge page the sign-in pages' head but its title (D196).
 - Backends (xitekit-rs): clear the per-actor second-factor failure count on every successful check (D191).
-- Runners: compare the `props.xk.head` of a `headAs` pair without `title` (D196); otherwise run the grown cases and the new `access/two-factor-shared-lock`.
+- Runners: compare the `props.xk.head` of a `headAs` pair without `title` (D196); accept `statusIn [200, 302, 303]` on a signed-in visit of a sign-in page, comparing status and headers only (D199); otherwise run the grown cases and the new `access/two-factor-shared-lock`.
 
 ## [1.3.0] - 2026-12-11
 

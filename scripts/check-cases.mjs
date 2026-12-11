@@ -694,6 +694,11 @@ function lintAuthRobots(where, manifest, input, request, protocol, actorData) {
     const answer = answers.get(step.id);
     if (step.method !== "GET" || !pages.includes(pathOf(step.url))) continue;
     const rule = Object.entries(answer?.headersLike ?? {}).find(([h]) => h.toLowerCase() === "x-robots-tag")?.[1];
+    if (answer?.statusIn !== undefined) {
+      // D199: stays or redirects, the robots rule holds either way (D125 item 5).
+      if (rule !== SECURITY_RULES["X-Robots-Tag"]) fail(where, `step ${step.id}: a signed-in visit of a sign-in page pins headersLike {"X-Robots-Tag": ${JSON.stringify(SECURITY_RULES["X-Robots-Tag"])}} (D125 item 5, D199)`);
+      continue;
+    }
     if (REDIRECTS.includes(answer?.status)) {
       // A redirect is an answer of the sign-in page too (§6 headers on every answer, D162).
       if (rule !== SECURITY_RULES["X-Robots-Tag"]) fail(where, `step ${step.id}: a redirect from a sign-in page pins headersLike {"X-Robots-Tag": ${JSON.stringify(SECURITY_RULES["X-Robots-Tag"])}} (D125 item 5, D177)`);
@@ -2811,6 +2816,7 @@ const NO_PREFLIGHT = [...NO_GRANT, "Access-Control-Allow-Headers", "Access-Contr
 const PREFLIGHT_STATUSES = [200, 204, 400, 403, 404, 405];
 const FOREIGN_ORIGINS = ["https://evil.example", "null"];
 const FOREIGN_POST_STATUSES = [200, 403];
+const SIGNED_IN_SIGN_IN_STATUSES = [200, 302, 303];
 /**
  * D133: `headersLike` rules compile, avoid lookaround and backreferences, and never repeat a pinned
  * header; `statusIn` belongs to `OPTIONS` steps, `document` to page `GET`s. In the required case
@@ -2834,7 +2840,10 @@ function lintSecurityHeaders(where, input, request, actorName, protocol, manifes
     if (answer.csp && Object.hasOwn(lower({ ...answer.headers, ...answer.headersLike }), "content-security-policy")) fail(where, `step ${answer.id}: csp and a pinned Content-Security-Policy together (D133)`);
     const origin = headerOf(steps.get(answer.id) ?? {}, "Origin");
     const foreignPost = manifest?.id === "access/security-headers" && steps.get(answer.id)?.method === "POST" && FOREIGN_ORIGINS.includes(origin);
-    if (answer.statusIn && steps.get(answer.id)?.method !== "OPTIONS" && !(foreignPost && canonical(answer.statusIn) === canonical(FOREIGN_POST_STATUSES) && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined)) fail(where, `step ${answer.id}: statusIn is only on OPTIONS steps (D133) and, as ${JSON.stringify(FOREIGN_POST_STATUSES)} without a body, on a POST from a foreign origin in access/security-headers (D163)`);
+    // D199: a signed-in visit of a sign-in page may stay or redirect; the auth model places it.
+    const signInVisit = manifest?.subject === "auth" && steps.get(answer.id)?.method === "GET" && headerOf(steps.get(answer.id), "X-Inertia") === "true" && canonical(answer.statusIn) === canonical(SIGNED_IN_SIGN_IN_STATUSES);
+    const bodiless = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+    if (answer.statusIn && steps.get(answer.id)?.method !== "OPTIONS" && !(((foreignPost && canonical(answer.statusIn) === canonical(FOREIGN_POST_STATUSES)) || signInVisit) && bodiless)) fail(where, `step ${answer.id}: statusIn is only on OPTIONS steps (D133), as ${JSON.stringify(FOREIGN_POST_STATUSES)} without a body on a POST from a foreign origin in access/security-headers (D163), and as ${JSON.stringify(SIGNED_IN_SIGN_IN_STATUSES)} without a body on a signed-in Inertia visit of a sign-in page (D199)`);
     if (answer.document && steps.get(answer.id)?.method !== "GET") fail(where, `step ${answer.id}: document is only on GET steps (D133)`);
   }
   if (manifest?.id !== "access/security-headers") return;
@@ -5812,6 +5821,7 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
  * D76: replays a sign-in case (`input.auth`) as a small state machine and checks every expected
  * answer against it. See `case-input.schema.json#/$defs/auth` for the rules it models.
  */
+const SIGNED_IN_CASES = ["access/two-factor-challenge"];
 function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   const auth = input?.auth;
   if (input?.idleSession && manifest.subject !== "dashboard") fail(where, "input.json idleSession belongs to the dashboard case access/idle-session (D161)");
@@ -5975,6 +5985,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   let recoveryReplaced = false;
   let credentials = 0;
   let signedIn = (manifest.session ?? "actor") === "actor";
+  let signedInSignIn = false;
   let rememberCookie = false;
   // D138: a remember-device token, bound to the credentials it was issued under.
   let device = null;
@@ -6588,8 +6599,18 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       return;
     }
 
-    if (exempt.has(path)) return;
     const page = step.method === "GET" && inertia && !path.startsWith("/_xk/");
+    const signInPage = [auth.login.url, auth.reset?.url, auth.forgot?.url, auth.register?.url, auth.codeLogin?.url, auth.code?.url].includes(path);
+    // D199: whether a signed-in visit of a sign-in page stays or goes home is the app's; the case pins either.
+    // Only a plain visit (the page URL, headers exactly X-Inertia: true), so nothing else shapes the answer.
+    if (answer.statusIn !== undefined) {
+      const plain = step.url === path && JSON.stringify(step.headers ?? null) === JSON.stringify({ "X-Inertia": "true" });
+      if (!(page && plain && signInPage && !exempt.has(path) && signedIn && !confined())) fail(where, `step ${step.id}: statusIn ${JSON.stringify(SIGNED_IN_SIGN_IN_STATUSES)} goes on a signed-in plain Inertia visit of a sign-in page (D199)`);
+      else if (path === auth.login.url) signedInSignIn = true;
+      return;
+    }
+    if (exempt.has(path)) return;
+    if (page && signInPage && signedIn && !confined() && SIGNED_IN_CASES.includes(manifest.id)) fail(where, `step ${step.id}: a signed-in visit of a sign-in page pins statusIn ${JSON.stringify(SIGNED_IN_SIGN_IN_STATUSES)}: staying or going home is the app's choice (D199)`);
     if (page && ![auth.login.url, auth.reset?.url, auth.forgot?.url, auth.register?.url, auth.codeLogin?.url, auth.code?.url].includes(path)) {
       if (!signedIn) {
         expect(step, redirectsTo(step, answer, auth.login.url), `a signed-out visit (a pending challenge is not a sign-in) redirects to ${auth.login.url} (D76 item 2)`);
@@ -6620,6 +6641,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     }
   });
   if (actorChanged) fail(where, `the last sign-in has no page visit after it; the case visits a page after every sign-in so clearHistory is pinned (D135)`);
+  if (SIGNED_IN_CASES.includes(manifest.id) && !signedInSignIn) fail(where, `the case visits the login page signed in, statusIn ${JSON.stringify(SIGNED_IN_SIGN_IN_STATUSES)} (D199)`);
   for (const mail of mails ?? []) if (!predicted.has(mail.step)) fail(where, `effects.mail: step ${mail.step} sends no mail (D158)`);
   if (manifest.id === "access/sign-up-link") {
     const need = ["pending-refused", "opened-still-pending", "expired-still-pending", "replaced-password-refused", "replaced-password-after-finish", "superseded", "other-email-pending", "other-email-finished", "other-email-account", "other-email-reset", "expired", "used-twice", "reset-used-twice", "refused-not-set", "refused-not-set-expired", "finished", "finished-late", "signed-out-after-sign-up", "signed-out-after-reset", "sign-up-password-inactive", "signed-in", "latest-name", "actor-kept", "forgot-pending-no-mail", "reset-mail", "forged-host-sign-up", "forged-host-reset"];

@@ -1057,14 +1057,14 @@ export type CaseProtocolStep = {
    */
   status?: 200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 429;
   /**
-   * D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`).
+   * D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`). D199: also `[200, 302, 303]` on a signed-in Inertia visit of a sign-in page in an `auth` case, without a body: the app may show the page or send the actor home.
    *
    * @minItems 2
    */
   statusIn?: [
-    200 | 204 | 400 | 403 | 404 | 405,
-    200 | 204 | 400 | 403 | 404 | 405,
-    ...(200 | 204 | 400 | 403 | 404 | 405)[],
+    200 | 204 | 302 | 303 | 400 | 403 | 404 | 405,
+    200 | 204 | 302 | 303 | 400 | 403 | 404 | 405,
+    ...(200 | 204 | 302 | 303 | 400 | 403 | 404 | 405)[],
   ];
   location?: LocalHref10;
   /**

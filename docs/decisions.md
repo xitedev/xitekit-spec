@@ -2908,7 +2908,7 @@ D125 item 5 says the two-factor challenge page's title is the generic preset tit
 
 **Security.** The title stays in the browser history after sign-out (D125 item 5); `X-Robots-Tag` on every answer keeps the panel out of search engines whichever URL a crawler reaches first.
 
-**Not yet checked.** The challenge page's `head.appName`, `titleTemplate` and `description` (a template or application name built per account would still name it; only `leaks` see them; *done by D196: every key of the head but `title`*); the title of the first load's HTML (`<title>`, `data-xk-default`), which the runner does not parse beyond `leaks`; a signed-in `GET` of a sign-in page, which no case makes (whether it redirects is the app's choice); other answers of a sign-in page `GET` (a `409` with `X-Inertia-Location`, a `404` or `429`); sign-in pages visited by cases other than `auth` ones.
+**Not yet checked.** The challenge page's `head.appName`, `titleTemplate` and `description` (a template or application name built per account would still name it; only `leaks` see them; *done by D196: every key of the head but `title`*); the title of the first load's HTML (`<title>`, `data-xk-default`), which the runner does not parse beyond `leaks`; a signed-in `GET` of a sign-in page, which no case makes (whether it redirects is the app's choice; *done by D199*: `statusIn [200, 302, 303]`); other answers of a sign-in page `GET` (a `409` with `X-Inertia-Location`, a `404` or `429`); sign-in pages visited by cases other than `auth` ones.
 
 **Behaviour to adopt.** Servers give the challenge page no title of their own, or the preset title, keep its application name, template and description the same as on the other sign-in pages, and send `X-Robots-Tag` on every answer of a sign-in page, redirects included. Runners compare `pageTitle` against every source of the page's own title, cleaned as D125 item 2.
 
@@ -3177,7 +3177,7 @@ D177 pinned the two-factor challenge page's own title and left its application n
 
 **Security.** A head that differs per account names it in the history entry and the tab after sign-out, whatever the title says.
 
-**Not yet checked.** The HTML head of a document load (`<title>`, `data-xk-default`, `data-xk-head` tags), which the runner does not parse beyond `leaks`; a signed-in `GET` of a sign-in page and its other answers; sign-in pages in cases other than `auth` ones.
+**Not yet checked.** The HTML head of a document load (`<title>`, `data-xk-default`, `data-xk-head` tags), which the runner does not parse beyond `leaks`; a signed-in `GET` of a sign-in page (*done by D199*) and its other answers; sign-in pages in cases other than `auth` ones.
 
 **Behaviour to adopt.** Servers send the challenge page the same head as the other sign-in pages but its title. Runners compare `headAs` pairs as item 1 says.
 
@@ -3209,6 +3209,21 @@ D74 item 3 gives a created secret only to a plain-JSON save: a page form submitt
 **Not yet checked.** `enum` cells (a label from declared options); the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
 
 **Behaviour to adopt.** Backends build these items as the table cell of their column, `v` as item 1 says. Renderers: none (they already read these values). Runners: none beyond the grown case.
+
+### D199. A signed-in visit of a sign-in page (XIT-418)
+
+D125 item 5 puts `X-Robots-Tag: noindex, nofollow` on every answer of a sign-in page, and D177 pinned the challenge page and redirects of sign-in pages, but no case visited a sign-in page while signed in: whether such a visit shows the page or sends the actor home is the app's choice (Laravel's `guest` middleware redirects), so a case could not pin one status. Additive: `statusIn` gains `[200, 302, 303]` for this step; no wire change.
+
+1. **Step.** In an `auth` case a plain Inertia visit (the page URL without a query, headers exactly `{"X-Inertia": "true"}`) of a sign-in page (`auth.login`, `forgot`, `reset`, `register`, `codeLogin` or `code` URL) while the actor is signed in (and not confined to enrolment, D76 item 7) pins `statusIn: [200, 302, 303]` without a body, and `headersLike` the robots rule: the app may show the page or send the actor on, and either answer is not indexed. `statusIn` is refused on such a visit signed out, on any other step (an exempt path included), and with another set.
+2. **Case.** `access/two-factor-challenge` adds `login-signed-in` after the first sign-in's home visit. Required there (a visit of the login page itself); in that case a signed-in visit of a sign-in page must pin `statusIn`.
+3. **Runner.** As for D163's foreign `POST`: compare the status against the set and the headers; there is no body to compare.
+4. **Gates.** The step dropped; pinned as `200`; moved before the sign-in; with a query or as a partial reload; on an exempt path; `statusIn` without `302`; without the robots rule; sent as plain JSON.
+
+**Security.** A sign-in page that a signed-in actor can reach must not be indexed or cached by a crawler any more than a guest's.
+
+**Not yet checked.** The body of the `200` answer (its schema, head and whose session it shows; the leak scan of D126 still runs over it); the `Location` of the redirect; the HTML head of a document load; the `409`, `404` and `429` answers of a sign-in page `GET`; sign-in pages in cases other than `auth` ones.
+
+**Behaviour to adopt.** Backends send the robots rule on every answer of a sign-in page, signed in or not. Runners accept `statusIn` on such a step as item 3 says.
 
 ## Still open
 

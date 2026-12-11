@@ -2239,7 +2239,7 @@ mustFail("D163: the foreign-origin POST pinned to 200", "cases", [SHP("manager")
 }), "pins statusIn [200,403]");
 mustFail("D163: the foreign-origin POST with a body", "cases", [SHP("admin")], () => editJson(SHP("admin"), (protocol) => {
   soStep(protocol, "json-foreign-origin").body = { count: 6, showSelected: false };
-}), "without a body, on a POST from a foreign origin");
+}), "without a body on a POST from a foreign origin");
 mustFail("D163: the foreign-origin POST with a wider statusIn", "cases", [SHP("readonly")], () => editJson(SHP("readonly"), (protocol) => {
   soStep(protocol, "json-foreign-origin").statusIn = [200, 204, 403];
 }), "only on OPTIONS steps");
@@ -5542,5 +5542,24 @@ mustFail("D198: a stored boolean of 2", "cases", [`${DB}seed.sql`], () => dbSeed
 mustFail("D198: a stored id that is a fraction", "cases", [`${DB}seed.sql`], () => dbSeed(", 100245,", ", 1.5,"), "is a stored id");
 mustPass("D198: a display text on a percent item", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "details", "share", (item) => { item.value.formatted = "12.5%"; }));
 for (const name of ["share", "opens", "active", "contact_email", "ref", "serial"]) mustFail(`D198: the ${name} column dropped`, "cases", DB_TOUCHED, () => dbDropDetails(name), "the detail blocks case pins every outcome across its actors");
+// XIT-418: a signed-in visit of a sign-in page (D199).
+const tc199 = (edit) => editJson(`${TC196}expected.member.protocol.json`, (doc) => edit(doc.steps.find((s) => s.id === "login-signed-in")));
+const TC199 = [`${TC196}request.json`, `${TC196}expected.member.protocol.json`];
+mustFail("D199: the case without the signed-in login visit", "cases", TC199, () => {
+  for (const f of TC199) editJson(f, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "login-signed-in"); });
+}, "visits the login page signed in");
+mustFail("D199: the signed-in login visit pinning 200", "cases", TC199, () => tc199((s) => { delete s.statusIn; s.status = 200; s.schema = "page.schema.json"; }), "pins statusIn [200,302,303]");
+mustFail("D199: statusIn on a guest visit of the login page", "cases", TC199, () => {
+  for (const f of TC199) editJson(f, (doc) => { const i = doc.steps.findIndex((s) => s.id === "login-signed-in"); const [step] = doc.steps.splice(i, 1); doc.steps.splice(doc.steps.findIndex((s) => s.id === "login"), 0, step); });
+}, "goes on a signed-in plain Inertia visit of a sign-in page");
+mustFail("D199: the signed-in visit with a query", "cases", TC199, () => editJson(`${TC196}request.json`, (doc) => { doc.steps.find((s) => s.id === "login-signed-in").url = "/login?email=member@example.com"; }), "goes on a signed-in plain Inertia visit of a sign-in page");
+mustFail("D199: the signed-in visit as a partial reload", "cases", TC199, () => editJson(`${TC196}request.json`, (doc) => { doc.steps.find((s) => s.id === "login-signed-in").headers["X-Inertia-Partial-Data"] = "schema"; }), "goes on a signed-in plain Inertia visit of a sign-in page");
+mustFail("D199: statusIn on an exempt path", "cases", [...TC199, `${TC196}input.json`], () => {
+  editJson(`${TC196}input.json`, (doc) => { doc.auth.exempt = ["/locale"]; });
+  editJson(`${TC196}request.json`, (doc) => { doc.steps.find((s) => s.id === "login-signed-in").url = "/locale"; });
+}, "goes on a signed-in plain Inertia visit of a sign-in page");
+mustFail("D199: statusIn without 302", "cases", TC199, () => tc199((s) => { s.statusIn = [200, 303]; }), "statusIn is only on OPTIONS steps");
+mustFail("D199: the signed-in login visit without the robots rule", "cases", TC199, () => tc199((s) => { delete s.headersLike; }), "a signed-in visit of a sign-in page pins headersLike");
+mustFail("D199: statusIn on the signed-in visit as plain JSON", "cases", TC199, () => editJson(`${TC196}request.json`, (doc) => { doc.steps.find((s) => s.id === "login-signed-in").headers = { Accept: "application/json", "X-Xitekit": "1" }; }), "statusIn is only on OPTIONS steps");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
