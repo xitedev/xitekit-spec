@@ -165,3 +165,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D191 | A successful second-factor check clears the failure count (XIT-393, owner) | – | `fixtures/access/two-factor-shared-lock` | 7 |
 | D192 | Names in `include` trimmed of Unicode White_Space (XIT-395) | `schema/table-data.schema.json` | `fixtures/access/include-scope` | 7 |
 | D193 | Related rows only for the parents of the page (XIT-397) | – | `fixtures/access/include-scope` | 14 |
+| D194 | A to-one relation in the include case (XIT-399) | `schema/case-input.schema.json` | `fixtures/access/include-scope` | 11 |

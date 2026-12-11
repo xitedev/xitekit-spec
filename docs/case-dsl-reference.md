@@ -416,7 +416,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.filters[].title` | string | – | Filter title; defaults to the title of the column with the same name. |
 | `table.filters[].type` | "text" \\| "number" \\| "boolean" \\| "select" \\| "async_select" \\| "date" \\| "date_range" \\| "number_range" | – | – |
 | `table.id` | `common.schema.json#/$defs/identifier` | – | – |
-| `table.includes` | array | minItems 1, maxItems 10 | D120, D141: the relations a plain-JSON client may ask for with `include=`, in the order the table declares them (at most 10). `name` is a key of `resource.relations` (`has_many` only: the oracle covers lists); `see` is the ability an actor needs for the relation to be in its `includes`; `columns` are the related resource's columns, with the same `see` and `sensitive` rules as table columns. Related rows pass the relation's own `scope`. |
+| `table.includes` | array | minItems 1, maxItems 10 | D120, D141: the relations a plain-JSON client may ask for with `include=`, in the order the table declares them (at most 10). `name` is a key of `resource.relations` (`has_many`, or `belongs_to` on the related `id` for a to-one include, D194); `see` is the ability an actor needs for the relation to be in its `includes`; `columns` are the related resource's columns, with the same `see` and `sensitive` rules as table columns. Related rows pass the relation's own `scope`. |
 | `table.includes[].columns` | array | minItems 1 | – |
 | `table.includes[].columns[].colors` | object | – | `badge`: color token per raw value. |
 | `table.includes[].columns[].count` | boolean | – | `relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope. |

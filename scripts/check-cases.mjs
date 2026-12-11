@@ -3801,15 +3801,16 @@ function lintSearchEngine(where, dir, input, request, actorName, actor, protocol
  * reads the last `include` parameter, trims names, drops blanks and duplicates, tries the first
  * ten distinct names against the actor's `includes` (`unknown` otherwise) and reports every further
  * name `not_allowed`; `included` holds, for every applied name and every row, the related rows
- * inside the relation's own scope ordered by key (at most 100), with hidden columns absent and
- * masked cells masked.
+ * inside the relation's own scope ordered by key (at most 100), or for a to-one relation the one
+ * related row or `null` (D194), with hidden columns absent and masked cells masked.
  */
 function lintIncludes(where, dir, input, request, actorName, actor, protocol, files, manifest, actors) {
   const table = input.table;
   if (!table?.includes) return;
   const relations = input.resource?.relations ?? {};
-  const broken = table.includes.filter((inc) => relations[inc.name]?.kind !== "has_many");
-  for (const inc of broken) fail(where, `include ${inc.name} must name a has_many relation of resource.relations (D141)`);
+  // D194: a to-one include is a belongs_to relation keyed on the related resource's id.
+  const broken = table.includes.filter((inc) => relations[inc.name]?.kind !== "has_many" && !(relations[inc.name]?.kind === "belongs_to" && (relations[inc.name].ownerKey ?? "id") === "id"));
+  for (const inc of broken) fail(where, `include ${inc.name} must name a has_many relation, or a belongs_to relation on the related id, of resource.relations (D141, D194)`);
   if (broken.length > 0) return;
   const holds = (who, ability) => !ability || (who.abilities ?? []).includes(ability);
   const offered = (who) => table.includes.filter((inc) => holds(who, inc.see)).map((inc) => inc.name);
@@ -3832,6 +3833,17 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
     }
     const cache = new Map();
     for (const inc of table.includes) if (related.has(inc.name)) cache.set(inc.name, related.get(inc.name)(actor));
+    const parentOf = (key) => db.prepare(`SELECT * FROM "${input.resource.table}" WHERE "${input.resource.key ?? "id"}" = ?`).get(key);
+    // The related rows of a parent inside the relation's scope: by key for a to-many relation,
+    // the one row (or none) for a to-one relation (D194).
+    const relatedOf = (name, parentKey, rows = cache.get(name) ?? []) => {
+      const relation = relations[name];
+      if (relation.kind === "belongs_to") {
+        const target = parentOf(parentKey)?.[relation.foreignKey];
+        return target === null || target === undefined ? [] : rows.filter((r) => String(r.id) === String(target));
+      }
+      return rows.filter((r) => String(r[relation.foreignKey]) === String(parentKey)).sort(byKey);
+    };
     const cellsOf = (inc, row) => {
       const cells = {};
       for (const column of inc.columns) {
@@ -3919,9 +3931,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         const uncovered = [];
         for (const name of asked.slice(0, 10).filter((n) => offered(actor).includes(n))) {
           const inc = table.includes.find((i) => i.name === name);
-          const relation = relations[name];
           for (const parent of plainRows) {
-            const rowsOf = (cache.get(name) ?? []).filter((r) => String(r[relation.foreignKey]) === String(parent.key)).sort(byKey).slice(0, 100);
+            const rowsOf = relatedOf(name, parent.key).slice(0, 100);
             for (const r of rowsOf) {
               wanted++;
               const texts = Object.values(cellsOf(inc, r)).filter((c) => !c.masked && typeof c.v === "string").map((c) => c.v);
@@ -4030,7 +4041,7 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         } else if (body.meta?.page !== number || body.meta?.perPage !== per || body.meta?.total !== total || body.meta?.lastPage !== Math.max(1, Math.ceil(total / per)) || pagingEntries.length > 0) {
           fail(where, `step ${step.id}: ${actorName} gets meta page ${number}, perPage ${per}, total ${total}, lastPage ${Math.max(1, Math.ceil(total / per))} and no page or perPage entry in meta.ignored (D42, D193)`);
         } else if (number > 1 && want.length > 0 && applied.some((name) => {
-          const under = (key) => (cache.get(name) ?? []).some((x) => String(x[relations[name].foreignKey]) === String(key));
+          const under = (key) => relatedOf(name, key).length > 0;
           return want.some(under) && fullBody.rows.some((r) => !want.includes(r.key) && under(r.key));
         })) {
           kinds.add("parent-page");
@@ -4045,8 +4056,24 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         const all = scopedRows(db, { resource: { table: relation.table } }, actor);
         expected[name] = {};
         for (const row of body.rows) {
-          const mineRows = (cache.get(name) ?? []).filter((r) => String(r[relation.foreignKey]) === String(row.key)).sort(byKey);
-          const allRows = all.filter((r) => String(r[relation.foreignKey]) === String(row.key)).sort(byKey);
+          const mineRows = relatedOf(name, row.key);
+          const allRows = relatedOf(name, row.key, all);
+          if (relation.kind === "belongs_to") {
+            // D120 item 4: a to-one record outside the scope is null, exactly as when there is none.
+            expected[name][String(row.key)] = mineRows.length ? { key: mineRows[0].id, cells: cellsOf(inc, mineRows[0]) } : null;
+            const target = parentOf(row.key)?.[relation.foreignKey];
+            // The scope pin counts only beside a real row for the same actor and step.
+            const rowsFor = body.rows.filter((r) => relatedOf(name, r.key).length > 0);
+            if (mineRows.length) {
+              kinds.add("to-one");
+              for (const column of inc.columns) {
+                if (!holds(actor, column.see)) kinds.add("to-one-hidden");
+                else if (column.sensitive && !holds(actor, column.sensitive.unmask) && mineRows[0][column.source ?? column.name] !== null) kinds.add("to-one-masked");
+              }
+            } else if (allRows.length && rowsFor.length > 0) kinds.add("to-one-scope");
+            else if (target === null || target === undefined) kinds.add("to-one-none");
+            continue;
+          }
           if (allRows.length > mineRows.length) kinds.add("scope");
           // D186: the cap of 100 counts only rows in the relation's scope, so capping before scoping shows.
           if (mineRows.length > 100) kinds.add("cap");
@@ -4071,8 +4098,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       for (const kind of kinds) seen.add(kind);
       includeKinds.set(key, seen);
       if (actorName === manifest.actors.at(-1)) {
-        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported", "document-not-read", "trimmed-nbsp", "trimmed-nel", "feff-kept", "parent-page"]) {
-          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189, D190, D192, D193)`);
+        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported", "document-not-read", "trimmed-nbsp", "trimmed-nel", "feff-kept", "parent-page", "to-one", "to-one-scope", "to-one-none", "to-one-hidden", "to-one-masked"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189, D190, D192, D193, D194)`);
         }
       }
     }

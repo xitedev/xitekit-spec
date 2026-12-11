@@ -1538,7 +1538,7 @@ mustFail("D141: a relation the actor may not see applied", "cases", [`${IS}expec
 mustFail("D141: includes advertised to an actor who may see no relation", "cases", [`${IS}expected.readonly.schema.json`], () => editJson(`${IS}expected.readonly.schema.json`, (t) => { t.includes = ["items"]; }), "includes must be absent");
 mustFail("D141: an invalid name echoed as value", "cases", [`${IS}expected.admin.repeat.rows.json`], () => editJson(`${IS}expected.admin.repeat.rows.json`, (b) => { b.meta.ignored.at(-1).value = "a"; }), "admin must get the include entries");
 mustFail("D141: an eleventh name applied", "cases", [`${IS}expected.admin.eleventh.rows.json`], () => editJson(`${IS}expected.admin.eleventh.rows.json`, (b) => { b.meta.ignored.pop(); }), "admin must get the include entries");
-mustFail("D141: include on a to-one relation", "cases", [`${IS}input.json`], () => editJson(`${IS}input.json`, (i) => { i.resource.relations.items.kind = "belongs_to"; }), "must name a has_many relation");
+mustFail("D141: include on a to-one relation not keyed on the related id", "cases", [`${IS}input.json`], () => editJson(`${IS}input.json`, (i) => { i.resource.relations.items.kind = "belongs_to"; i.resource.relations.items.ownerKey = "team_id"; }), "must name a has_many relation");
 mustFail("D141: the required case pins no repeated parameter", "cases", [`${IS}request.json`], () => editJson(`${IS}request.json`, (r) => { r.steps[1].url = "/teams?include=items"; }), "pins repeated");
 mustFail("D141: the required case is missing", "cases", [`${IS}case.json`], () => rmSync(at(`${IS}case.json`)), "include-scope");
 
@@ -5419,6 +5419,32 @@ mustFail("D193: the parents of page 1 answered for page 2", "cases", [`${IS188}e
 }), "gets the parents [30,40] of page 2");
 mustFail("D193: a perPage the table does not offer", "cases", [`${IS188}request.json`], () => paged193("/teams?include=items,audited_items&perPage=3&page=2"), "asks for a perPage the table offers");
 mustFail("D193: a table without perPageOptions", "cases", [`${IS188}input.json`], () => editJson(`${IS188}input.json`, (doc) => { delete doc.table.perPageOptions; }), "asks for a perPage the table offers");
+
+// XIT-399: a to-one include (D194).
+const toOne194 = (actor, change) => editJson(`${IS188}expected.${actor}.to-one.rows.json`, (doc) => change(doc.included.flagship));
+mustFail("D194: the case without the to-one step", "cases", [`${IS188}request.json`, ...allIS], () => {
+  editJson(`${IS188}request.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "to-one"); });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "to-one"); });
+}, "a required include case pins to-one (");
+mustFail("D194: a to-one record outside the scope sent", "cases", [`${IS188}expected.manager.to-one.rows.json`], () => toOne194("manager", (flagship) => { flagship["20"] = { cells: { id: { v: 4 }, name: { v: "Delta Part" } }, key: 4 }; }), "must get included");
+mustFail("D194: a to-one record outside the scope left out instead of null", "cases", [`${IS188}expected.manager.to-one.rows.json`], () => toOne194("manager", (flagship) => { delete flagship["20"]; }), "must get included");
+mustFail("D194: a to-one relation answered as a list", "cases", [`${IS188}expected.admin.to-one.rows.json`], () => toOne194("admin", (flagship) => { for (const key of Object.keys(flagship)) flagship[key] = flagship[key] ? [flagship[key]] : []; }), "must get included");
+mustFail("D194: no to-one record outside the manager's scope", "cases", [`${IS188}seed.sql`, ...["admin", "manager"].map((a) => `${IS188}expected.${a}.to-one.rows.json`)], () => {
+  editText(`${IS188}seed.sql`, (sql) => sql.replace("(20, 'Team Twenty', 4)", "(20, 'Team Twenty', NULL)"));
+  for (const a of ["admin", "manager"]) toOne194(a, (flagship) => { flagship["20"] = null; });
+}, "a required include case pins to-one-scope");
+mustFail("D194: no team without a flagship", "cases", [`${IS188}seed.sql`, `${IS188}expected.admin.to-one.rows.json`], () => {
+  editText(`${IS188}seed.sql`, (sql) => sql.replace("(30, 'Team Thirty', NULL)", "(30, 'Team Thirty', 6)"));
+  toOne194("admin", (flagship) => { flagship["30"] = { cells: { id: { v: 6 }, name: { v: "Zeta Set" } }, key: 6 }; });
+}, "a required include case pins to-one-none");
+mustFail("D194: a dangling flagship standing for none", "cases", [`${IS188}seed.sql`], () => editText(`${IS188}seed.sql`, (sql) => sql.replace("(30, 'Team Thirty', NULL)", "(30, 'Team Thirty', 9999)")), "a required include case pins to-one-none");
+mustFail("D194: records outside the scope only beside the admin's rows", "cases", [`${IS188}seed.sql`, ...["admin", "manager"].map((a) => `${IS188}expected.${a}.to-one.rows.json`)], () => {
+  editText(`${IS188}seed.sql`, (sql) => sql.replace("(10, 'Team Ten', 5)", "(10, 'Team Ten', 6)").replace("(40, 'Team Forty', 101)", "(40, 'Team Forty', 71)"));
+  toOne194("manager", (flagship) => { flagship["10"] = null; flagship["40"] = null; });
+}, "a required include case pins to-one-scope");
+mustFail("D194: a to-one include without a masked column", "cases", [`${IS188}input.json`], () => editJson(`${IS188}input.json`, (doc) => { const f = doc.table.includes.find((i) => i.name === "flagship"); f.columns = f.columns.filter((c) => c.name !== "phone"); }), "a required include case pins to-one-masked");
+mustFail("D194: a to-one include without a hidden column", "cases", [`${IS188}input.json`], () => editJson(`${IS188}input.json`, (doc) => { const f = doc.table.includes.find((i) => i.name === "flagship"); f.columns = f.columns.filter((c) => c.name !== "internal_code"); }), "a required include case pins to-one-hidden");
+mustFail("D194: a to-one include on another owner key", "cases", [`${IS188}input.json`], () => editJson(`${IS188}input.json`, (doc) => { doc.resource.relations.flagship.ownerKey = "team_id"; }), "must name a has_many relation, or a belongs_to relation on the related id");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

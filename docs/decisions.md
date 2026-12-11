@@ -2421,7 +2421,7 @@ D120 promised the access case `access/include-scope`. Additive: one optional cas
 
 **Security.** A backend that loads to-many related rows without their own scope, leaks a hidden or masked related column, advertises or reads a relation the actor may not see, tells such a relation apart from one that does not exist, or echoes a name that is no valid name fails the case.
 
-**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit (*partial reload done by D188, full visit by D189*) or a document request (*done by D190*) in a case (the oracle reads nothing for them; steps sent since D188 to D190); parent rows of other pages (*done by D193*) or outside a parent scope (the case table is unscoped); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names (*done by D192*).
+**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none; *done by D194*); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit (*partial reload done by D188, full visit by D189*) or a document request (*done by D190*) in a case (the oracle reads nothing for them; steps sent since D188 to D190); parent rows of other pages (*done by D193*) or outside a parent scope (the case table is unscoped); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names (*done by D192*).
 
 **Behaviour to adopt.** Backends that offer `includes` pass `access/include-scope`; a backend without `includes` fails it as any case it cannot run (D139).
 
@@ -3137,6 +3137,21 @@ D120 item 3 gives related rows per row of the answer, and the include case's tab
 **Not yet checked.** Parents outside a parent scope: the case table is unscoped.
 
 **Behaviour to adopt.** Backends build `included` from the parents of the answered page only. Runners: none.
+
+### D194. A to-one relation in the include case (XIT-399)
+
+D120 item 4 makes a to-one related record outside the actor's scope `null`, exactly as when there is none, but the include case declared only `has_many` relations, so neither the shape nor the rule was checked. Minor: the rule is D120's; the case input admits a `belongs_to` include and the required case grows.
+
+1. **Input.** `table.includes` may name a `belongs_to` relation of `resource.relations` whose `ownerKey` is the related resource's `id` (absent means `id`), beside `has_many` ones.
+2. **Oracle.** For a to-one name, `check:cases` expects under every parent row the related row `{key, cells}` when the parent's `foreignKey` names a record inside the relation's scope, and `null` when it names one outside the scope or none; cells follow the same visibility and masks as to-many rows.
+3. **Case.** `access/include-scope` adds the relation `flagship` (`teams.flagship_id` to an item, the items' own scope, `see` `items.view`, the item columns of the `items` include, so with a hidden internal code and a masked phone) and the step `to-one`, `GET /teams?include=flagship,items`: team 10 points at an item both actors see, team 20 at the admin's item (`null` for the manager), team 30 at none, team 40 at the manager's item. Required: a to-one record (`to-one`), one outside the scope for an actor who gets a record under another parent in the same step (`to-one-scope`), a parent whose key is empty (`to-one-none`), and a to-one record with a hidden column (`to-one-hidden`) and with a masked cell (`to-one-masked`).
+4. **Gates.** The step dropped; the out-of-scope record sent or its entry left out; a to-one relation answered as a list; no record outside the manager's scope, or such records only beside the admin's rows; no parent without a record, or a dangling key standing for none; no hidden or masked column; a `belongs_to` on another owner key.
+
+**Security.** A backend that loads a to-one record without the related scope hands the actor a record it may not list; one that leaves the entry out instead of `null` tells "outside the scope" from "none".
+
+**Not yet checked.** A related row whose D90 relation cell would carry no `id` for the actor. A to-one include on the paged, Inertia and document steps (their branches are shared with to-many ones).
+
+**Behaviour to adopt.** Backends answer `null` for a to-one record outside the related scope, the same as none. Runners: none.
 
 ## Still open
 
