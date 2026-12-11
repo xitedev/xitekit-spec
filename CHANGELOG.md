@@ -8,14 +8,15 @@ Minor: required cases grown for rules already in D77, D106, D120, D158 and §6, 
 - **D186:** `access/include-scope` adds a parent with 135 related rows (keys 71 to 205), the first 30 outside the manager's scope, and requires the include cap of 100 to count only rows in the relation's scope (the first 100 the actor may see, by key).
 - **D187:** `access/sign-up-link` pins a reset with a wrong token for a pending email (an unfinished sign-up) answered exactly like one for an unknown email, as a `sameAs` pair; a reset pair may name such a pending email as its known twin.
 - **D188:** `access/include-scope` adds an Inertia partial reload of the table data with `include=items` and requires the plain table's rows and meta, no `included` and no `include` entry in `meta.ignored` (D120 item 2).
-- **D189:** `access/include-scope` adds a full Inertia visit with `include=items,audited_items,secrets` and requires the whole table page: the actor's table schema, the plain table's rows and meta, no other props, and no `included` anywhere in the page object; include steps are compared in full; a document request stays open.
+- **D189:** `access/include-scope` adds a full Inertia visit with `include=items,audited_items,secrets` and requires the whole table page: the actor's table schema, the plain table's rows and meta, no other props, and no `included` anywhere in the page object; include steps are compared in full.
+- **D190:** `access/include-scope` adds a document request with `include=items,audited_items` and a leak of every item name on the Inertia and document steps; every related row a read would embed must be covered by a leak of the document step.
 
 ### Behaviour to adopt
 
 - Backends (xitekit-rs): leave the header status out when the actor sees its column masked (D185).
 - Backends (xitekit-rs): apply the relation's scope before the include cap of 100 (D186).
 - Backends (xitekit-rs): answer a refused reset token the same for a pending, a known and an unknown email (D187).
-- Backends (xitekit-rs): read `include` only on plain-JSON calls, never on an Inertia visit, partial or full (D188, D189).
+- Backends (xitekit-rs): read `include` only on plain-JSON calls, never on an Inertia visit, partial or full, or a document request (D188, D189, D190).
 - Runners: none beyond running the grown case.
 
 ## [1.3.0] - 2026-12-11

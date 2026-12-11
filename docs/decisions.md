@@ -2421,7 +2421,7 @@ D120 promised the access case `access/include-scope`. Additive: one optional cas
 
 **Security.** A backend that loads to-many related rows without their own scope, leaks a hidden or masked related column, advertises or reads a relation the actor may not see, tells such a relation apart from one that does not exist, or echoes a name that is no valid name fails the case.
 
-**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit (*partial reload done by D188, full visit by D189*) or a document request in a case (the oracle reads nothing for them, but no step sends one); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names.
+**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope (*done by D186*); a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit (*partial reload done by D188, full visit by D189*) or a document request (*done by D190*) in a case (the oracle reads nothing for them; steps sent since D188 to D190); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names.
 
 **Behaviour to adopt.** Backends that offer `includes` pass `access/include-scope`; a backend without `includes` fails it as any case it cannot run (D139).
 
@@ -3079,9 +3079,23 @@ D188 checked a partial reload of the table data and left a full visit open: the 
 
 **Security.** A backend that reads `include` on a full visit puts related rows into the history state of every in-app navigation to such a URL.
 
-**Not yet checked.** A document request (`GET` without `X-Inertia` or `X-Xitekit`), whose page object is embedded in the HTML: the runner does not compare a document's body (D133 `document: true`).
+**Not yet checked.** A document request (`GET` without `X-Inertia` or `X-Xitekit`), whose page object is embedded in the HTML: the runner does not compare a document's body (D133 `document: true`). *Done by D190.*
 
 **Behaviour to adopt.** Backends parse `include` only for plain-JSON calls; a visit of any kind gets the page as a plain load answers it. Runners: none beyond running the grown case.
+
+### D190. A document request with `include` in the include case (XIT-391)
+
+D189 left a document request open: its page object is embedded in the HTML, which the runner does not compare (D133). The leak scan already reads every answer, HTML included, so the case can pin a document through step-scoped leaks. Minor: the rule is D120's; the required case grows.
+
+1. **Oracle.** An include step with `Accept: text/html` and neither `X-Inertia` nor `X-Xitekit: 1` is a document request: it carries no query parameter but `include` (so its parents are those of a plain load) and answers `200` with `document: true`. For every relation the step names (among the first ten) that the actor is offered, and every parent row of a plain-JSON load of the table, each related row a read would embed (in its scope, by key, at most 100) must have a visible, unmasked text cell that contains a value of a case leak for that actor that covers the document step (its `steps` name it, or it has none); only values of at least four letters, digits and spaces count, which no HTML or JSON escaping changes. Such leaks make the runner fail a backend that embeds the related rows anywhere in the HTML.
+2. **Case.** `access/include-scope` adds `document`, `GET /teams?include=items,audited_items` with `Accept: text/html`, and a leak for the admin and the manager on the steps `inertia`, `visit` and `document` with every item name (`Lot ` stands for the 135 lots). Required: a document step whose related rows are all covered (`document-not-read`).
+3. **Gates.** The document step dropped, asking only for unknown names, or of another page; a related row whose name is not declared, short covering values, the leak scoped to other steps or missing an actor; the document answered as JSON or with a redirect.
+
+**Security.** A backend that reads `include` on a document request puts related rows into the HTML of the first load, which any cache or a saved page keeps.
+
+**Not yet checked.** Related rows that differ from the parent page only in cells that are not text (numbers, masked cells): the oracle needs a text cell per row. A document request with `Accept: */*` or none. Phone digits in an HTML body: the digit-only leak match applies to JSON bodies.
+
+**Behaviour to adopt.** Backends parse `include` only for plain-JSON calls. Runners: none beyond running the grown case; the leak scan covers HTML bodies already.
 
 ## Still open
 

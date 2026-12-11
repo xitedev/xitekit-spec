@@ -3889,6 +3889,46 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       }
       const asked = [...names];
       if (mine.length === 0) names.length = 0;
+      // D190: a document request reads nothing either. Its HTML is not compared (D133), so the
+      // case declares, as leaks of this step, a value of every related row a read would embed.
+      const accept = header("accept") ?? "";
+      if (!plainJson && header("x-inertia") === undefined && /text\/html/i.test(accept)) {
+        const answer = answers.get(step.id);
+        if (answer?.status !== 200 || answer?.document !== true) {
+          fail(where, `step ${step.id}: a document include step answers 200 with document: true for ${actorName} (D190)`);
+          continue;
+        }
+        if (params.some(([k]) => k !== "include")) {
+          fail(where, `step ${step.id}: a document include step carries no query parameter but include, so its parents are those of a plain load (D190)`);
+          continue;
+        }
+        const plainStep = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && answers.get(o.id)?.status === 200);
+        const plainRows = plainStep && (answers.get(plainStep.id).bodyFile ? files.get(answers.get(plainStep.id).bodyFile) : answers.get(plainStep.id).body)?.rows;
+        if (!plainRows) {
+          fail(where, `step ${step.id}: a document include step needs a plain-JSON load of the table for ${actorName} (D190)`);
+          continue;
+        }
+        // A covering value is at least four characters of letters, digits and spaces, so neither
+        // HTML nor JSON escaping changes it and it cannot match by chance.
+        const leakValues = (manifest.leaks ?? []).filter((l) => l.actors.includes(actorName) && (!l.steps || l.steps.includes(step.id))).flatMap((l) => l.values).filter((v) => v.length >= 4 && /^[A-Za-z0-9 ]+$/.test(v));
+        let wanted = 0;
+        const uncovered = [];
+        for (const name of asked.slice(0, 10).filter((n) => offered(actor).includes(n))) {
+          const inc = table.includes.find((i) => i.name === name);
+          const relation = relations[name];
+          for (const parent of plainRows) {
+            const rowsOf = (cache.get(name) ?? []).filter((r) => String(r[relation.foreignKey]) === String(parent.key)).sort(byKey).slice(0, 100);
+            for (const r of rowsOf) {
+              wanted++;
+              const texts = Object.values(cellsOf(inc, r)).filter((c) => !c.masked && typeof c.v === "string").map((c) => c.v);
+              if (!texts.some((t) => leakValues.some((v) => t.includes(v)))) uncovered.push(`${name}:${r.id}`);
+            }
+          }
+        }
+        if (uncovered.length > 0) fail(where, `step ${step.id}: every related row a read of include would embed in the document has a value among ${actorName}'s leaks of this step; uncovered ${uncovered.slice(0, 5).join(", ")}${uncovered.length > 5 ? ", …" : ""} (D190)`);
+        else if (wanted > 0) kinds.add("document-not-read");
+        continue;
+      }
       const applied = [];
       const ignored = [];
       names.forEach((name, i) => {
@@ -3986,8 +4026,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       for (const kind of kinds) seen.add(kind);
       includeKinds.set(key, seen);
       if (actorName === manifest.actors.at(-1)) {
-        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported"]) {
-          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189)`);
+        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported", "document-not-read"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189, D190)`);
         }
       }
     }

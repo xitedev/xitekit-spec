@@ -161,3 +161,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D187 | A wrong-token reset for a pending email answers like an unknown one (XIT-384) | `schema/case-request.schema.json` | `fixtures/access/sign-up-link` | 7 |
 | D188 | An Inertia visit with `include` in the include case (XIT-386) | – | `fixtures/access/include-scope` | 11 |
 | D189 | A full Inertia visit with `include` in the include case (XIT-388) | – | `fixtures/access/include-scope` | 16 |
+| D190 | A document request with `include` in the include case (XIT-391) | – | `fixtures/access/include-scope` | 9 |

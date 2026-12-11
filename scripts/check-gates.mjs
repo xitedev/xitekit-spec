@@ -5308,6 +5308,20 @@ mustFail("D189: a visit asking only for declared relations", "cases", [`${IS188}
   editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "visit").url = "/teams?include=items,audited_items"; });
   for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "visit").body.url = "/teams?include=items,audited_items"; });
 }, "a required include case pins visit-not-reported");
+// XIT-391: a document request with include= reads nothing either (D190).
+const leak190 = (change) => editJson(`${IS188}case.json`, (c) => change(c.leaks.find((l) => l.steps?.includes("document"))));
+mustFail("D190: the case without a document include step", "cases", [`${IS188}request.json`, ...allIS], () => {
+  editJson(`${IS188}request.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "document"); });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "document"); });
+}, "a required include case pins document-not-read");
+mustFail("D190: a document asking only for unknown names", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "document").url = "/teams?include=secrets"; }), "a required include case pins document-not-read");
+mustFail("D190: related rows of the document not declared as its leaks", "cases", [`${IS188}case.json`], () => leak190((l) => { l.values = l.values.filter((v) => v !== "Lot "); }), "uncovered items:");
+mustFail("D190: the document leaks scoped to other steps", "cases", [`${IS188}case.json`], () => leak190((l) => { l.steps = ["visit"]; }), "uncovered items:");
+mustFail("D190: the document leaks not for the manager", "cases", [`${IS188}case.json`], () => leak190((l) => { l.actors = ["admin"]; }), "manager's leaks of this step");
+mustFail("D190: a document of another page", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "document").url = "/teams?include=items&page=2"; }), "carries no query parameter but include");
+mustFail("D190: a document covered by short leak values", "cases", [`${IS188}case.json`], () => leak190((l) => { l.values = ["e", "o", "Lot"]; }), "uncovered items:");
+mustFail("D190: a document answered with a redirect", "cases", [`${IS188}expected.manager.protocol.json`], () => editJson(`${IS188}expected.manager.protocol.json`, (doc) => { const step = doc.steps.find((s) => s.id === "document"); delete step.document; step.status = 302; step.location = "/login"; }), "answers 200 with document: true");
+mustFail("D190: a document answered as JSON", "cases", [`${IS188}expected.admin.protocol.json`], () => editJson(`${IS188}expected.admin.protocol.json`, (doc) => { const step = doc.steps.find((s) => s.id === "document"); delete step.document; step.schema = "page.schema.json"; }), "answers 200 with document: true");
 mustFail("D188: a partial reload of another component", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers["X-Inertia-Partial-Component"] = "Nope"; }), "reloads the table data");
 mustFail("D188: a partial reload with an except list", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers["X-Inertia-Partial-Except"] = "errors"; }), "reloads the table data");
 
