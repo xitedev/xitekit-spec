@@ -1845,9 +1845,23 @@ function lintMediaCells(where, dir, input, actorName, actor, schema, rowsFiles, 
 }
 
 const detailBlocksSeen = new Map();
-const FIELDS_VALUE_FORMATS = ["date", "datetime", "number"];
-/** D182: the `v` of a date, datetime or number item for its stored value; `undefined` when the stored value is not one. */
+const FIELDS_VALUE_FORMATS = ["date", "datetime", "number", "percent", "time", "boolean", "email", "uuid", "id"];
+const CELL_TIME = /^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$/;
+const CELL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/**
+ * D182: the `v` of a date, datetime or number item for its stored value; D198: a percent (a number in
+ * percent units), a wall-clock time, a boolean, an email, a lowercase UUID and an id. `undefined` when the
+ * stored value is not one.
+ */
 function fieldsPlainValue(format, raw) {
+  if (format === "time") return typeof raw === "string" && CELL_TIME.test(raw) ? raw : undefined;
+  if (format === "boolean") return raw === 1 || raw === 0 ? raw === 1 : undefined;
+  if (format === "email") return typeof raw === "string" && raw.length <= 254 && /^[^@\s]+@[^@\s]+$/.test(raw) ? raw : undefined;
+  if (format === "uuid") return typeof raw === "string" && CELL_UUID.test(raw) ? raw : undefined;
+  if (format === "id") {
+    const v = fieldsPlainValue("number", raw);
+    return typeof v === "number" && v >= 0 ? v : undefined;
+  }
   if (format === "date") {
     const day = typeof raw === "string" && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(raw) ? new Date(`${raw}T00:00:00Z`) : null;
     return day && !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === raw ? raw : undefined;
@@ -1898,7 +1912,7 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
       // D181: a fields block also lists money and phone columns, as cells of their format; D182: date, datetime and number columns.
       const formatted = block.type === "fields" && column?.type === "text" && ((column.format === "money" && column.currency !== undefined && columns.get(column.currency) === undefined) || ((column.format === "phone" || FIELDS_VALUE_FORMATS.includes(column.format)) && column.currency === undefined));
       if (!column || column.type !== "text" || (!formatted && (column.format !== undefined || column.source !== undefined))) {
-        fail(where, `block ${block.id}: ${name} is a text column of table without format or source, or in a fields block a money column (its currency a database column, not a table column) or a phone, date, datetime or number column (D165, D181, D182)`);
+        fail(where, `block ${block.id}: ${name} is a text column of table without format or source, or in a fields block a money column (its currency a database column, not a table column) or a phone, date, datetime, number, percent, time, boolean, email, uuid or id column (D165, D181, D182, D198)`);
         usable = false;
       }
     }
@@ -1964,8 +1978,9 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
           // D182: a date is YYYY-MM-DD, a datetime a UTC instant, a number a safe integer or a canonical decimal string (D68).
           if (FIELDS_VALUE_FORMATS.includes(column.format)) {
             const v = fieldsPlainValue(column.format, raw);
-            if (v === undefined) fail(where, `block ${block.id}: ${name} ${JSON.stringify(raw)} of record ${key} is a stored ${column.format} (a date YYYY-MM-DD, a UTC instant, a safe integer or a decimal; D68, D182)`);
-            else tag(column.format === "number" ? `fields-number-${typeof v === "number" ? "integer" : "decimal"}` : `fields-${column.format}`);
+            if (v === undefined) fail(where, `block ${block.id}: ${name} ${JSON.stringify(raw)} of record ${key} is a stored ${column.format} (a date YYYY-MM-DD, a UTC instant, a safe integer or a decimal, HH:MM[:SS], 0 or 1, an email, a lowercase UUID, an id; D68, D182, D198)`);
+            else if (column.format === "number" || column.format === "percent") tag(`fields-${column.format}-${typeof v === "number" ? "integer" : "decimal"}`);
+            else tag(column.format === "boolean" ? `fields-boolean-${v}` : column.format === "time" ? `fields-time-${v.length === 5 ? "minutes" : "seconds"}` : `fields-${column.format}`);
             return { label: column.title ?? name, name, value: { format: column.format, v: v ?? raw } };
           }
           const parsed = parsePhoneNumberFromString(String(raw));
@@ -1998,7 +2013,7 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
       want.push({ ...base, component: block.component, props });
     }
     const displayText = (item) => {
-      // D182: a date, datetime or number cell may carry the server's display text; the client formats `v` otherwise.
+      // D182, D198: a cell of these formats may carry the server's display text; the client formats `v` otherwise.
       if (FIELDS_VALUE_FORMATS.includes(item?.value?.format) && "formatted" in item.value) {
         const { formatted, ...value } = item.value;
         if (typeof formatted !== "string") fail(where, `step ${step.id}: the ${item.value.format} item ${item.name} carries formatted only as a display string (D182)`);
@@ -2042,8 +2057,8 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   detailBlocksSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/detail-blocks" && actorName === manifest.actors.at(-1)) {
-    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "status-masked", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
-    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182, D183, D185)`);
+    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "fields-percent-integer", "fields-percent-decimal", "fields-time-minutes", "fields-time-seconds", "fields-boolean-true", "fields-boolean-false", "fields-email", "fields-uuid", "fields-id", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "status-masked", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182, D183, D185, D198)`);
   }
 }
 

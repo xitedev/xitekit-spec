@@ -2982,7 +2982,7 @@ D181 pinned money and phone items in a detail `fields` block, but the case DSL s
 
 **Security.** None new: the three formats carry no secret, and masking keeps D181's rule (no `format` on a masked item).
 
-**Not yet checked.** The formats `percent`, `time`, `boolean`, `enum`, `email`, `uuid` and `id` in fields blocks; the normalisation of a non-canonical stored number (`"12.00"`, `"0.50"`; the oracle needs canonical seeds, stored as TEXT or INTEGER, and checks only the records a step reads); signed URLs in media cells and blocks; the header `status` and `meta`; the text of `formatted`.
+**Not yet checked.** The formats `percent`, `time`, `boolean`, `enum`, `email`, `uuid` and `id` in fields blocks (*done by D198*, but `enum`); the normalisation of a non-canonical stored number (`"12.00"`, `"0.50"`; the oracle needs canonical seeds, stored as TEXT or INTEGER, and checks only the records a step reads); signed URLs in media cells and blocks; the header `status` and `meta`; the text of `formatted`.
 
 **Behaviour to adopt.** Backends build date, datetime and number items as the table cell of their column: the canonical value in `v`, `format` set, nothing else required. Runners: none beyond running the grown case.
 
@@ -3194,6 +3194,21 @@ D74 item 3 gives a created secret only to a plain-JSON save: a page form submitt
 **Not yet checked.** A detail page of a created row and a keyed load; storage as a hash and logs (review).
 
 **Behaviour to adopt.** Backends check the client class of a secret form's save first and answer `400` to anything but a plain-JSON client. Runners: none beyond the grown case.
+
+### D198. Percent, time, boolean, email, uuid and id cells (XIT-416)
+
+`column.schema.json#/$defs/format` lists these formats, and renderers already show them, but nothing said what `cell.v` holds for them, so D182 left them out of detail `fields` blocks and `docs/security.md` §9 kept them in the D165 rest. Decided under the owner's autonomous mode (coordinator, 2026-12-11): define what was undefined, additively, as the renderer already reads it; `enum` waits, since its label needs declared options. No valid 1.x payload becomes invalid; the required case grows.
+
+1. **Values.** `cell.v` of `percent` is a safe integer or a canonical decimal string (D68) in percent units (`12.5` is 12.5 %, as a stat delta with `unit: "percent"`; it may be negative); of `time` a wall-clock `HH:MM` or `HH:MM:SS` (24-hour), never converted between zones; of `boolean` `true` or `false`; of `email` the address as stored (a renderer may make a link of plain addresses only); of `uuid` the lowercase 8-4-4-4-12 form, lowercased by the server; of `id` a non-negative safe integer (a string key stays `plain`). `formatted`, when sent, is a display string `check:cases` does not compare, as in D182.
+2. **Detail blocks.** A `fields` block may list `text` columns with these formats (no `currency`). Items are `{format, v}` as item 1 says; an empty value `{v: null}` and a masked one `{masked: true, v}`, both without `format` (D181 item 2). The stored values the oracle reads: a percent like a number (D182), a time `HH:MM[:SS]` (`00:00` to `23:59:59`), a boolean an integer `1` or `0`, an email of at most 254 characters with one `@` and no space, a lowercase UUID, an id a non-negative integer (an integer string is read as its number).
+3. **Case.** `access/detail-blocks` adds a "Details" block (`share`, `opens`, `active`, `contact_email`, `ref`, `serial`) for every actor. Required across its actors: a whole and a fractional percent, a time with and without seconds, both booleans, an email, a UUID and an id.
+4. **Gates.** A percent as a fraction or a whole percent as a string; a time converted to an instant; a boolean as `1`; a whole or a fractional percent missing; an email without its format or empty with it; an id as a string; stored values that are no time (or `24:00`), an uppercase UUID, a boolean as text or `2`, an id as a fraction; a time column with a currency; the false boolean or the time with seconds missing; each column dropped.
+
+**Security.** None new: these formats carry no secret, and masking keeps D181's rule.
+
+**Not yet checked.** `enum` cells (a label from declared options); the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
+
+**Behaviour to adopt.** Backends build these items as the table cell of their column, `v` as item 1 says. Renderers: none (they already read these values). Runners: none beyond the grown case.
 
 ## Still open
 

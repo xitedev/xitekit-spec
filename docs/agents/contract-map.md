@@ -169,3 +169,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D195 | A table over the created rows in the created-secret case (XIT-410) | – | `fixtures/access/created-secret` | 14 |
 | D196 | The challenge page's head is the login page's (XIT-412) | `schema/case-request.schema.json` | `fixtures/access/two-factor-challenge` | 15 |
 | D197 | An Inertia submit of a secret form is refused (XIT-414) | – | `fixtures/access/created-secret` | 10 |
+| D198 | Percent, time, boolean, email, uuid and id cells (XIT-416) | `schema/case-input.schema.json`, `schema/column.schema.json` | `fixtures/access/detail-blocks` | 18 |

@@ -5109,7 +5109,7 @@ mustFail("D181: a money column whose currency is a table column", "cases", [`${D
 mustFail("D181: a component prop on a money column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.blocks.find((b) => b.id === "card").props.cost = "cost"; }), "block card: cost is a text column of table without format or source");
 mustFail("D181: an empty phone item with its format", "cases", [`${DB}expected.admin.five.schema.json`], () => dbItem("expected.admin.five.schema.json", "facts", "contact", (item) => { item.value = { format: "phone", v: null }; }), "step page-five: the detail blocks for admin are");
 mustFail("D181: a stored amount off its currency's scale", "cases", [`${DB}seed.sql`], () => writeFileSync(at(`${DB}seed.sql`), readFileSync(at(`${DB}seed.sql`), "utf8").replace("'12.50', 'USD'", "'12.5', 'USD'")), "is a stored decimal string at its currency's scale");
-mustFail("D181: a phone column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "contact").currency = "cost_currency"; }), "or a phone, date, datetime or number column (D165, D181, D182)");
+mustFail("D181: a phone column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "contact").currency = "cost_currency"; }), "or a phone, date, datetime, number, percent, time");
 mustFail("D181: the case without a phone column", "cases", [`${DB}input.json`, ...["admin", "admin.five", "admin.outside", "manager", "manager.five", "readonly", "readonly.five"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
   editJson(`${DB}input.json`, (input) => { const facts = input.detail.blocks.find((b) => b.id === "facts"); facts.fields = facts.fields.filter((f) => f !== "contact"); });
   for (const f of ["admin", "admin.five", "admin.outside", "manager", "manager.five", "readonly", "readonly.five"]) editJson(`${DB}expected.${f}.schema.json`, (page) => { const facts = page.blocks.find((b) => b.id === "facts"); facts.items = facts.items.filter((i) => i.name !== "contact"); });
@@ -5140,9 +5140,9 @@ mustFail("D182: a stored whole number past the safe range", "cases", [`${DB}seed
 mustPass("D182: a display text on a date item", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "timeline", "due", (item) => { item.value.formatted = "Dec 15, 2026"; }));
 mustPass("D182: a display text on a datetime item", "cases", [`${DB}expected.manager.schema.json`], () => dbItem("expected.manager.schema.json", "timeline", "updated", (item) => { item.value.formatted = "Dec 1, 2026, 9:00 AM"; }));
 mustFail("D182: a stored date that is no calendar day", "cases", [`${DB}seed.sql`], () => dbSeed("'2026-12-15'", "'2026-02-30'"), "is a stored date");
-mustFail("D182: a stored datetime off the instant form", "cases", [`${DB}seed.sql`], () => dbSeed("'AC-005', NULL, NULL, '12', '2026-11-20T08:30:00Z'", "'AC-005', NULL, NULL, '12', '2026-11-20 08:30:00'"), "is a stored datetime");
+mustFail("D182: a stored datetime off the instant form", "cases", [`${DB}seed.sql`], () => dbSeed("7, '2026-11-20T08:30:00Z'", "7, '2026-11-20 08:30:00'"), "is a stored datetime");
 mustFail("D182: a stored number off the canonical form", "cases", [`${DB}seed.sql`], () => dbSeed("'0.75'", "'0.750'"), "is a stored number");
-mustFail("D182: a date column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "due").currency = "cost_currency"; }), "or a phone, date, datetime or number column (D165, D181, D182)");
+mustFail("D182: a date column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "due").currency = "cost_currency"; }), "or a phone, date, datetime, number, percent, time");
 mustFail("D182: a component prop on a date column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.blocks.find((b) => b.id === "card").props.due = "due"; }), "block card: due is a text column of table without format or source");
 mustFail("D182: the case without a date column", "cases", DB_TOUCHED, () => dbDropTimeline("due"), "\"fields-date\"");
 mustFail("D182: the case without a datetime column", "cases", DB_TOUCHED, () => dbDropTimeline("updated"), "\"fields-datetime\"");
@@ -5177,7 +5177,7 @@ mustFail("D183: a meta money item without its display text", "cases", [`${DB}exp
 mustFail("D183: a meta item from another record", "cases", [`${DB}expected.manager.five.schema.json`], () => dbPage("expected.manager.five.schema.json", (page) => { page.meta[0].value.v = { amount: "12.50", currency: "USD" }; }), "the header meta for manager is");
 mustFail("D183: a meta name shared with a fields block", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.meta.push("status"); }), "detail.meta names differ from every fields block's");
 mustFail("D183: a status over a formatted column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.status.column = "due"; }), "detail.status: due is a text column of table without format or source");
-mustFail("D183: a meta column of a format fields blocks refuse", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "opened").format = "id"; }), "block meta: opened is a text column of table");
+mustFail("D183: a meta column of a format fields blocks refuse", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "opened").format = "enum"; }), "block meta: opened is a text column of table");
 mustFail("D183: the case without a status", "cases", [`${DB}input.json`, ...["admin", "admin.five", "admin.outside"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
   editJson(`${DB}input.json`, (input) => { delete input.detail.status; });
   for (const f of ["admin", "admin.five", "admin.outside"]) dbPage(`expected.${f}.schema.json`, (page) => { delete page.status; });
@@ -5517,5 +5517,30 @@ mustFail("D197: the Inertia submit with a blank name", "cases", [`${CS}request.j
 mustFail("D197: the Inertia submit with X-Inertia false", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "save-inertia-only").headers["X-Inertia"] = "false"; }), "inertia-only-400");
 mustFail("D197: a row made by the Inertia submit", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (doc) => { doc.effects.db.api_keys.push({ id: 7, name: "Inertia key" }); }), "lists exactly the rows the create saves made");
 mustFail("D197: an Inertia submit answering a secret", "cases", [`${CS}expected.admin.protocol.json`], () => csStep197("admin", "save-inertia", (s) => { s.body = { secret: { label: "API key", value: "x" } }; }), "step save-inertia: an Inertia submit of a secret form answers 400");
+// XIT-416: percent, time, boolean, email, uuid and id columns in a detail fields block (D198).
+const dbDropDetails = (name) => {
+  editJson(`${DB}input.json`, (input) => { const block = input.detail.blocks.find((b) => b.id === "details"); block.fields = block.fields.filter((f) => f !== name); });
+  for (const f of DB_PAGES) editJson(`${DB}expected.${f}.schema.json`, (page) => { const block = page.blocks.find((b) => b.id === "details"); block.items = block.items.filter((i) => i.name !== name); });
+};
+mustFail("D198: a percent item as a fraction", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "details", "share", (item) => { item.value.v = "0.125"; }), "step page: the detail blocks for admin are");
+mustFail("D198: a whole percent as a string", "cases", [`${DB}expected.admin.five.schema.json`], () => dbItem("expected.admin.five.schema.json", "details", "share", (item) => { item.value.v = "40"; }), "step page-five: the detail blocks for admin are");
+mustFail("D198: a time item converted to an instant", "cases", [`${DB}expected.manager.schema.json`], () => dbItem("expected.manager.schema.json", "details", "opens", (item) => { item.value.v = "1970-01-01T09:30:00Z"; }), "step page: the detail blocks for manager are");
+mustFail("D198: a boolean item as 1", "cases", [`${DB}expected.readonly.schema.json`], () => dbItem("expected.readonly.schema.json", "details", "active", (item) => { item.value.v = 1; }), "step page: the detail blocks for readonly are");
+mustFail("D198: an email item without its format", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "details", "contact_email", (item) => { delete item.value.format; }), "step page: the detail blocks for admin are");
+mustFail("D198: an id item as a string", "cases", [`${DB}expected.manager.five.schema.json`], () => dbItem("expected.manager.five.schema.json", "details", "serial", (item) => { item.value.v = "7"; }), "step page-five: the detail blocks for manager are");
+mustFail("D198: an empty email with its format", "cases", [`${DB}expected.readonly.five.schema.json`], () => dbItem("expected.readonly.five.schema.json", "details", "contact_email", (item) => { item.value = { format: "email", v: null }; }), "step page-five: the detail blocks for readonly are");
+mustFail("D198: a stored time with a date", "cases", [`${DB}seed.sql`], () => dbSeed("'09:30'", "'2026-12-01 09:30'"), "is a stored time");
+mustFail("D198: a stored uppercase UUID", "cases", [`${DB}seed.sql`], () => dbSeed("'3f2c9a40-5b1e-4c7d-9e2a-0b8f6d1c4a57'", "'3F2C9A40-5B1E-4C7D-9E2A-0B8F6D1C4A57'"), "is a stored uuid");
+mustFail("D198: a stored boolean as text", "cases", [`${DB}seed.sql`], () => dbSeed(", 1, 'ops@example.com'", ", 'yes', 'ops@example.com'"), "is a stored boolean");
+mustFail("D198: a time column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "opens").currency = "cost_currency"; }), "or a phone, date, datetime, number, percent, time");
+mustFail("D198: the case without the false boolean", "cases", [`${DB}seed.sql`], () => dbSeed("'18:00:15', 0,", "'18:00:15', 1,"), "fields-boolean-false");
+mustFail("D198: the case without a time in seconds", "cases", [`${DB}seed.sql`], () => dbSeed("'18:00:15'", "'18:00'"), "fields-time-seconds");
+mustFail("D198: the case without a whole percent", "cases", [`${DB}seed.sql`], () => dbSeed("'40', '18:00:15'", "'40.5', '18:00:15'"), "fields-percent-integer");
+mustFail("D198: the case without a fractional percent", "cases", [`${DB}seed.sql`], () => { dbSeed("'12.5', '09:30'", "'12', '09:30'"); dbSeed("'0.25', '07:05'", "'1', '07:05'"); }, "fields-percent-decimal");
+mustFail("D198: a stored time past midnight", "cases", [`${DB}seed.sql`], () => dbSeed("'09:30'", "'24:00'"), "is a stored time");
+mustFail("D198: a stored boolean of 2", "cases", [`${DB}seed.sql`], () => dbSeed(", 1, 'ops@example.com'", ", 2, 'ops@example.com'"), "is a stored boolean");
+mustFail("D198: a stored id that is a fraction", "cases", [`${DB}seed.sql`], () => dbSeed(", 100245,", ", 1.5,"), "is a stored id");
+mustPass("D198: a display text on a percent item", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "details", "share", (item) => { item.value.formatted = "12.5%"; }));
+for (const name of ["share", "opens", "active", "contact_email", "ref", "serial"]) mustFail(`D198: the ${name} column dropped`, "cases", DB_TOUCHED, () => dbDropDetails(name), "the detail blocks case pins every outcome across its actors");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
