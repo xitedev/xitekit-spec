@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Minor: required cases grown for rules already in D77, D106, D120, D141, D158 and §6, `case-input` admits a `sensitive` header status column and a `belongs_to` include, and one new required case for the owner's answer to an open point of D76 (D191).
+Minor: required cases grown for rules already in D77, D106, D120, D141, D158, D160 and §6, `case-input` admits a `sensitive` header status column and a `belongs_to` include, and one new required case for the owner's answer to an open point of D76 (D191).
 
 - **D185:** a detail header `status` over a column the actor sees masked is absent (never the raw text, a mask or `null`); `access/detail-blocks` masks its status column for actors without a status unmask ability and requires that outcome.
 - **D186:** `access/include-scope` adds a parent with 135 related rows (keys 71 to 205), the first 30 outside the manager's scope, and requires the include cap of 100 to count only rows in the relation's scope (the first 100 the actor may see, by key).
@@ -14,13 +14,14 @@ Minor: required cases grown for rules already in D77, D106, D120, D141, D158 and
 - **D192:** `access/include-scope` adds a load whose `include` names carry a tab, a line feed, U+00A0, U+0085 and a leading U+FEFF; names are trimmed of Unicode White_Space (N3), so U+FEFF stays and that name is `unknown` without `value`. The oracle no longer uses a JavaScript trim.
 - **D193:** `access/include-scope` offers `perPage` 2 and adds a load of page 2 with `include=items,audited_items`; `included` holds related rows only for the two parents of that page.
 - **D194:** `case-input` `table.includes` may name a `belongs_to` relation on the related `id`; `access/include-scope` adds the to-one include `flagship` and requires a related row, `null` for a record outside the scope, and `null` for none.
+- **D195:** `access/created-secret` declares a table over the API keys and adds a plain-JSON load and a full Inertia visit of it after the creates; both list the created rows and are scanned for every captured secret.
 
 ### Behaviour to adopt
 
 - Backends (xitekit-rs): leave the header status out when the actor sees its column masked (D185).
 - Backends (xitekit-rs): apply the relation's scope before the include cap of 100 (D186).
 - Backends (xitekit-rs): answer a refused reset token the same for a pending, a known and an unknown email (D187).
-- Backends (xitekit-rs): read `include` only on plain-JSON calls, never on an Inertia visit, partial or full, or a document request (D188, D189, D190); trim `include` names of Unicode White_Space, not U+FEFF (D192); build `included` only for the parents of the answered page (D193); answer `null` for a to-one record outside the related scope (D194).
+- Backends (xitekit-rs): read `include` only on plain-JSON calls, never on an Inertia visit, partial or full, or a document request (D188, D189, D190); trim `include` names of Unicode White_Space, not U+FEFF (D192); build `included` only for the parents of the answered page (D193); answer `null` for a to-one record outside the related scope (D194); list created rows without their secret (D195).
 - Backends (xitekit-rs): clear the per-actor second-factor failure count on every successful check (D191).
 - Runners: none beyond running the grown cases and the new `access/two-factor-shared-lock`.
 

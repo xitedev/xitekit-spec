@@ -5446,5 +5446,37 @@ mustFail("D194: a to-one include without a masked column", "cases", [`${IS188}in
 mustFail("D194: a to-one include without a hidden column", "cases", [`${IS188}input.json`], () => editJson(`${IS188}input.json`, (doc) => { const f = doc.table.includes.find((i) => i.name === "flagship"); f.columns = f.columns.filter((c) => c.name !== "internal_code"); }), "a required include case pins to-one-hidden");
 mustFail("D194: a to-one include on another owner key", "cases", [`${IS188}input.json`], () => editJson(`${IS188}input.json`, (doc) => { doc.resource.relations.flagship.ownerKey = "team_id"; }), "must name a has_many relation, or a belongs_to relation on the related id");
 
+// XIT-410: a table over the created rows repeats no secret (D195).
+const allCS = ["admin", "readonly"].map((a) => `${CS}expected.${a}.protocol.json`);
+const dropCS = (id) => {
+  editJson(`${CS}request.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== id); });
+  for (const a of ["admin", "readonly"]) editJson(`${CS}expected.${a}.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== id); });
+};
+mustFail("D195: the case without the table load", "cases", [`${CS}request.json`, ...allCS], () => dropCS("table"), "table-after-create");
+mustFail("D195: the case without the page visit", "cases", [`${CS}request.json`, ...allCS], () => dropCS("visit"), "visit-after-create");
+mustFail("D195: the table loaded only in a new login session", "cases", [`${CS}request.json`, ...allCS], () => {
+  const move = (doc) => { const step = doc.steps.find((s) => s.id === "table"); doc.steps = doc.steps.filter((s) => s.id !== "table"); doc.steps.push(step); };
+  editJson(`${CS}request.json`, move);
+  for (const a of ["admin", "readonly"]) editJson(`${CS}expected.${a}.protocol.json`, move);
+}, "table-after-create");
+mustFail("D195: the table without the created rows", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (doc) => { const body = doc.steps.find((s) => s.id === "table").body; body.rows = body.rows.slice(0, 2); body.meta.total = 2; }), "with every row, created ones included");
+mustFail("D195: the visit as a partial reload", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "visit").headers["X-Inertia-Partial-Data"] = "data"; }), "visit-after-create");
+mustFail("D195: the visit as a partial reload without its data header", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { Object.assign(doc.steps.find((s) => s.id === "visit").headers, { "X-Inertia-Partial-Component": "Xitekit", "X-Inertia-Partial-Except": "schema" }); }), "visit-after-create");
+mustFail("D195: the visit of the table endpoint", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (doc) => { doc.steps.find((s) => s.id === "visit").url = "/_xk/table/api-keys"; }), "visit-after-create");
+mustFail("D195: a secret cell on a created row", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "table").body.rows.at(-1).cells.secret = { v: "masked" }; }), "exactly the declared columns");
+mustFail("D195: an expected answer asking for the captured secret", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (doc) => {
+  const name = Object.keys(doc.steps.find((s) => s.id === "save").capture)[0];
+  doc.steps.find((s) => s.id === "visit").body.props.data.rows.at(-1).cells.name.v = `{{${name}}}`;
+}), "no expected answer carries the captured secret");
+mustFail("D195: a wrong total on the table", "cases", [`${CS}expected.readonly.protocol.json`], () => editJson(`${CS}expected.readonly.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "table").body.meta.total = 99; }), "meta.total 3");
+mustFail("D195: the visit without the created rows", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (doc) => { const data = doc.steps.find((s) => s.id === "visit").body.props.data; data.rows = data.rows.slice(0, 2); data.meta.total = 2; }), "with every row, created ones included");
+mustFail("D195: the visit schema with another column set", "cases", [`${CS}expected.admin.protocol.json`], () => editJson(`${CS}expected.admin.protocol.json`, (doc) => { const schema = doc.steps.find((s) => s.id === "visit").body.props.schema; schema.columns = schema.columns.slice(0, 1); }), "exactly the declared columns");
+mustFail("D195: the table loaded before any create", "cases", [`${CS}request.json`, ...allCS], () => {
+  const move = (doc) => { const step = doc.steps.find((s) => s.id === "table"); doc.steps = doc.steps.filter((s) => s.id !== "table"); doc.steps.splice(1, 0, step); };
+  editJson(`${CS}request.json`, move);
+  for (const a of ["admin", "readonly"]) editJson(`${CS}expected.${a}.protocol.json`, move);
+}, "table-after-create");
+mustFail("D195: the case without a table", "cases", [`${CS}input.json`], () => editJson(`${CS}input.json`, (doc) => { delete doc.table; }), "declares a table over the created rows");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

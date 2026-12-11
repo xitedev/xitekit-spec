@@ -2281,8 +2281,14 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
   db.exec(readText(join(dir, "seed.sql")));
   const table = input.resource.table;
   const nextKey = (db.prepare(`SELECT MAX("${input.resource.key}") AS id FROM "${table}"`).get().id ?? 0) + 1;
-  db.close();
   const labelColumn = input.resource.label;
+  const seeded = db.prepare(`SELECT "${input.resource.key}" AS id, "${labelColumn}" AS label FROM "${table}" ORDER BY "${input.resource.key}"`).all().map((r) => [r.id, r.label]);
+  db.close();
+  // D195: a table over the created rows, loaded after the creates in the same login session.
+  const listing = input.table;
+  if (required && !listing) fail(where, "the required case access/created-secret declares a table over the created rows (D195)");
+  let createSession;
+  const secretNames = [];
   const created = [];
   const seen = new Set();
   let lastOwn = -1;
@@ -2305,6 +2311,26 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
     };
     if (step.method !== "POST" || path !== form.endpoint) {
       if (secretCarried(answer, files)) fail(where, `step ${step.id}: only a create save answers secret, never a load or another call, to ${actorName} (D74, D160)`);
+      if (listing && step.method === "GET" && path === listing.url && !step.url.includes("?") && !step.as) {
+        const header = (name) => Object.entries(step.headers ?? {}).find(([h]) => h.toLowerCase() === name)?.[1];
+        const partial = ["x-inertia-partial-data", "x-inertia-partial-component", "x-inertia-partial-except"].some((h) => header(h) !== undefined);
+        const visit = header("x-inertia") === "true" && !partial && header("x-xitekit") === undefined;
+        const plain = header("x-inertia") === undefined && sendsXitekit(step);
+        if (visit || plain) {
+          const raw = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+          const data = visit ? raw?.props?.data : raw;
+          const want = [...seeded, ...created.map((r) => [r.id, r[labelColumn]])];
+          const got = (data?.rows ?? []).map((r) => [r.key, r.cells?.[labelColumn]?.v]);
+          const names = listing.columns.map((c) => c.name).sort();
+          const exact = (data?.rows ?? []).every((r) => canonical(Object.keys(r.cells ?? {}).sort()) === canonical(names));
+          const schemaOk = !visit || canonical(raw?.props?.schema?.columns) === canonical(listing.columns);
+          if (answer.status !== 200 || canonical(got) !== canonical(want) || !exact || data?.meta?.total !== want.length || !schemaOk) {
+            fail(where, `step ${step.id}: a load of the table over the created rows answers ${actorName} 200 with every row, created ones included, ${JSON.stringify(want)}, exactly the declared columns and meta.total ${want.length} (D195)`);
+          } else if (created.length > 0 && session === createSession) {
+            mark(visit ? "visit-after-create" : "table-after-create");
+          }
+        }
+      }
       if (step.method === "GET" && path === form.endpoint && !step.url.includes("?") && !step.as && answer.status === 200) {
         mark("load");
         if (createdIn !== undefined && session > createdIn) mark("load-new-session");
@@ -2336,6 +2362,8 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
       captureNames.add(name);
     }
     created.push({ id: key, [labelColumn]: values[labelColumn] });
+    secretNames.push(...Object.entries(answer.capture ?? {}).filter(([, from]) => from === "/secret/value").map(([name]) => name));
+    createSession = session;
     if (step.as) seen.add("peer-created");
     else {
       // D180: the same body sent again creates another row with another secret.
@@ -2346,14 +2374,19 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
       createdIn = session;
     }
   });
+  // D195: no expected answer asks for a captured secret back.
+  for (const answer of protocol.steps) {
+    const text = JSON.stringify([answer.body, answer.bodyFile && files.get(answer.bodyFile), answer.headers, answer.bodyValues, answer.has]);
+    for (const name of secretNames) if (text?.includes(`{{${name}}}`)) fail(where, `step ${answer.id}: no expected answer carries the captured secret {{${name}}} (D74, D160, D195)`);
+  }
   const rows = protocol.effects?.db?.[table] ?? [];
   if (canonical(rows) !== canonical(created)) fail(where, `effects.db.${table} for ${actorName} lists exactly the rows the create saves made, ${JSON.stringify(created)} (D160)`);
   const writer = (actor.abilities ?? []).includes(form.save);
   const need = writer ? ["400", "422", "load", "created", "created-again"] : ["400", "403"];
-  if (required) need.push("peer-created", ...(writer ? ["created-replayed", "load-new-session"] : []));
+  if (required) need.push("peer-created", "table-after-create", "visit-after-create", ...(writer ? ["created-replayed", "load-new-session"] : []));
   const missing = need.filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the created-secret case pins every create outcome for ${actorName}; missing ${JSON.stringify(missing)} (D160, D180)`);
-  if (writer && lastOwn >= 0) for (const tag of ["400", "422", "load", "load-new-session"]) if (seen.has(tag) && !(at.get(tag) > lastOwn)) fail(where, `the created-secret case has a ${tag} step for ${actorName} after its last create, so a later answer is scanned for every secret (D160)`);
+  if (missing.length > 0) fail(where, `the created-secret case pins every create outcome for ${actorName}; missing ${JSON.stringify(missing)} (D160, D180, D195)`);
+  if (writer && lastOwn >= 0) for (const tag of ["400", "422", "load", "load-new-session", "table-after-create", "visit-after-create"]) if (seen.has(tag) && !(at.get(tag) > lastOwn)) fail(where, `the created-secret case has a ${tag} step for ${actorName} after its last create, so a later answer is scanned for every secret (D160, D195)`);
   if (required && actorName === manifest.actors?.[0]) {
     const may = (name) => (actors?.[name]?.abilities ?? []).includes(form.save);
     if (!manifest.actors.some(may) || manifest.actors.every(may)) fail(where, "the required case access/created-secret runs an actor who may create and one who may not (D160)");
