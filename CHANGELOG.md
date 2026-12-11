@@ -2,15 +2,17 @@
 
 ## [Unreleased]
 
-Minor: required cases grown for rules already in D77, D120 and §6, and `case-input` admits a `sensitive` header status column.
+Minor: required cases grown for rules already in D77, D106, D120, D158 and §6, and `case-input` admits a `sensitive` header status column.
 
 - **D185:** a detail header `status` over a column the actor sees masked is absent (never the raw text, a mask or `null`); `access/detail-blocks` masks its status column for actors without a status unmask ability and requires that outcome.
 - **D186:** `access/include-scope` adds a parent with 135 related rows (keys 71 to 205), the first 30 outside the manager's scope, and requires the include cap of 100 to count only rows in the relation's scope (the first 100 the actor may see, by key).
+- **D187:** `access/sign-up-link` pins a reset with a wrong token for a pending email (an unfinished sign-up) answered exactly like one for an unknown email, as a `sameAs` pair; a reset pair may name such a pending email as its known twin.
 
 ### Behaviour to adopt
 
 - Backends (xitekit-rs): leave the header status out when the actor sees its column masked (D185).
 - Backends (xitekit-rs): apply the relation's scope before the include cap of 100 (D186).
+- Backends (xitekit-rs): answer a refused reset token the same for a pending, a known and an unknown email (D187).
 - Runners: none beyond running the grown case.
 
 ## [1.3.0] - 2026-12-11

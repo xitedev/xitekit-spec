@@ -5250,5 +5250,19 @@ mustFail("D186: the capped parent dropped from included", "cases", [`${IS186}exp
 mustFail("D186: the case without a capped parent", "cases", [`${IS186}seed.sql`], () => editText(`${IS186}seed.sql`, (seed) => seed.replace(/\nINSERT INTO items [^\n]*VALUES \(20[0-5], 40,[^\n]*/g, "")), "a required include case pins cap");
 mustFail("D186: the case without rows outside the scope before the cap", "cases", [`${IS186}seed.sql`], () => editText(`${IS186}seed.sql`, (seed) => seed.replace(/VALUES \(([7-9]\d|100), 40, 1,/g, "VALUES ($1, 40, 2,")), "cap-scope");
 
+// XIT-384: a wrong-token reset for a pending email answers like one for an unknown email (D187).
+const SU187 = "fixtures/access/sign-up-link/";
+const su187 = (file, id, change) => editJson(`${SU187}${file}`, (doc) => change(doc.steps.find((s) => s.id === id)));
+mustFail("D187: the unknown email answered as unknown", "cases", [`${SU187}expected.member.protocol.json`], () => su187("expected.member.protocol.json", "finish-reset-unknown", (step) => { step.body = { errors: { email: ["We can't find a user with that email address."] } }; }), "the unknown account answers unlike finish-reset-other");
+mustFail("D187: the pending email answered apart", "cases", [`${SU187}expected.member.protocol.json`], () => su187("expected.member.protocol.json", "finish-reset-other", (step) => { step.body = { errors: { email: ["Finish signing up first."] } }; }), "the unknown account answers unlike finish-reset-other");
+mustFail("D187: the pending email answered with another status", "cases", [`${SU187}expected.member.protocol.json`], () => su187("expected.member.protocol.json", "finish-reset-other", (step) => { step.status = 404; }), "the unknown account answers unlike finish-reset-other");
+mustFail("D187: the case without the pending pair", "cases", [`${SU187}request.json`, `${SU187}expected.member.protocol.json`], () => {
+  editJson(`${SU187}request.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "finish-reset-unknown"); });
+  editJson(`${SU187}expected.member.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "finish-reset-unknown"); });
+}, "the sign-up link case pins a reset with a wrong token for a pending email");
+mustFail("D187: a pair over a finished sign-up", "cases", [`${SU187}request.json`], () => su187("request.json", "finish-reset-other", (step) => { step.body.values.email = "alice@example.net"; }), "the known twin uses the actor's email");
+mustFail("D187: a pair over the pending email in other letter case", "cases", [`${SU187}request.json`], () => su187("request.json", "finish-reset-other", (step) => { step.body.values.email = "Bob@Example.net"; }), "a sameAs twin names a link submit refused only for naming a pending email");
+mustFail("D187: a pair over an email nobody signed up with", "cases", [`${SU187}request.json`], () => su187("request.json", "finish-reset-other", (step) => { step.body.values.email = "nobody8@example.net"; }), "the known twin uses the actor's email");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

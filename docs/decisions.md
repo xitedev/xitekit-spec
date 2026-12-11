@@ -2647,7 +2647,7 @@ D107 made the emailed link the only way into a new account and left its handling
 
 **Security.** These are the takeovers through the link: a stale or reused link, a link reused for another address, a password chosen by whoever pre-registered the victim's address, a reset that opens an unconfirmed account, and a link pointing at an attacker's host. A backend that keeps every link valid, accepts the sign-up password, signs in on the link, mails a reset for a pending email or builds links from `X-Forwarded-Host` now fails a required case with a runner that checks the origin.
 
-**Not yet checked.** The notice mail to the owner of a taken email (a SHOULD), the email verification of a signed-in actor (`auth.verify`, an email change), the mail text and its language, links in Inertia sign-ups, a reset link's lifetime, links built from a forged `Host` header (a host-checking front end may refuse the request first), a wrong-token reset for a pending email answering like an unknown one, two reset links outstanding at once, a per-email sign-up throttle (the latest link wins, so repeated sign-ups can replace a victim's link and fill their mailbox), and the timing of the sign-up answer stay review items (`docs/security.md` §9).
+**Not yet checked.** The notice mail to the owner of a taken email (a SHOULD), the email verification of a signed-in actor (`auth.verify`, an email change), the mail text and its language, links in Inertia sign-ups, a reset link's lifetime, links built from a forged `Host` header (a host-checking front end may refuse the request first), a wrong-token reset for a pending email answering like an unknown one (*done by D187*), two reset links outstanding at once, a per-email sign-up throttle (the latest link wins, so repeated sign-ups can replace a victim's link and fill their mailbox), and the timing of the sign-up answer stay review items (`docs/security.md` §9).
 
 **Behaviour to adopt.** Runners read the test adapter's mail fake after every step, compare and capture as item 1, and check every link's origin. Backends with sign-up send the link of item 2 from their configured URL (never the request's host), finish a sign-up only through it, send no reset link for a pending email, and pass `access/sign-up-link`; the test adapter records mail and configures `linkMinutes`.
 
@@ -3041,6 +3041,19 @@ D120 item 3 caps each parent's related rows at 100, ordered by key, and item 4 k
 **Security.** Capping before the scope leaks nothing by itself, but it shows the actor how many hidden rows precede the visible ones (fewer than 100 while more exist), and a backend that pads the cap from outside the scope leaks rows; both now fail.
 
 **Behaviour to adopt.** Backends apply the relation's scope in the query and take the first 100 by key of what is left (a window per parent, or one query per parent). Runners: none beyond running the grown case.
+
+### D187. A wrong-token reset for a pending email answers like an unknown one (XIT-384)
+
+D106 answers a reset with a wrong token the same for a known and an unknown email, and D158 makes a pending sign-up (an email with an unfinished sign-up link) no account yet: no reset mail, no sign-in. Neither said how a reset submit naming a pending email answers, and D158 kept it in its "Not yet checked". A backend that answered "finish signing up first", or any other message, status or header for a pending email, told a stranger that someone had just signed up with it. Minor: it follows from D106 and D158; the sign-up link case grows.
+
+1. **Rule.** A reset submit with a wrong token (one not issued for that email, or already used, or expired) for an email whose sign-up is pending answers exactly as for an email no account has, as D106 compares a pair (status, `Location`, body and cookie names).
+2. **Oracle.** A reset `sameAs` pair (D106) may name, as its known twin, an email (exactly as signed up) registered by an earlier sign-up answered `200` whose link no earlier reset submit finished, instead of the actor's email; the token may then be any non-empty one. The mail case's own model must refuse the named submit only for naming a pending email (one cause, as D158 counts them), so a pair over a refused sign-up, another letter case or an unknown email does not count. The rest of D106 holds (the unknown email well-formed and unused, bodies differing only in the email, whole answers compared).
+3. **Case.** `access/sign-up-link` adds `finish-reset-unknown`, the twin of `finish-reset-other` (Bob's pending email with the member's reset token) for an email nobody has. Required: that pair.
+4. **Gates.** The unknown or the pending email answered apart (message or status); the pair dropped; a known twin over a finished sign-up, over an email nobody signed up with, or over the pending email in other letter case.
+
+**Security.** A pending email is the newest kind of account to enumerate: the sign-up answer already hides it (D107), so the reset form must not reveal it.
+
+**Behaviour to adopt.** Backends check a reset token before telling pending, known and unknown emails apart, and answer a refused token the same for all three. Runners: none beyond running the grown case.
 
 ## Still open
 

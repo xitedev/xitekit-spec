@@ -5105,7 +5105,7 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
     lintPhoneEnumeration(where, dir, manifest, input, request, actorName, actor, protocol);
     return;
   }
-  if (twins.length === 0 && !required) return;
+  if (twins.length === 0 && !required && manifest.id !== "access/sign-up-link") return;
   if (required && (!auth.forgot || !auth.reset || !auth.register)) fail(where, "the enumeration case declares auth forgot, register and reset (D106, D107)");
   const done = auth.register?.done ?? auth.login?.url;
   const guestPages = [auth.login?.url, auth.reset?.url, auth.forgot?.url, auth.register?.url, done];
@@ -5171,7 +5171,12 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
     if (withoutEmail(twin.body) !== withoutEmail(step.body)) fail(where, `step ${step.id}: a twin body differs from ${twin.id} only in values.email (D106)`);
     const known = twin.body?.values ?? {};
     const unknown = step.body?.values ?? {};
-    if (known.email !== actor.email) fail(where, `step ${twin.id}: the known twin uses the actor's email ${actor.email} (D106)`);
+    // D187: a reset pair may name a pending sign-up instead of the actor: an email registered earlier
+    // in the case and not yet finished, so a wrong token answers it like an unknown email.
+    const finished = (email, before) => request.steps.slice(0, before).some((s) => s.method === "POST" && pathOf(s.url) === auth.reset?.endpoint && lowerEmail(s.body?.values?.email ?? "") === lowerEmail(email) && [200, 303].includes(answers.get(s.id)?.status));
+    // The mail case's own model (lintAuth) decides whether the named refusal is a pending email's; here only exact, unfinished sign-ups qualify.
+    const pending = path === auth.reset?.endpoint && known.email !== actor.email && typeof known.email === "string" && !emails.has(lowerEmail(known.email)) && request.steps.slice(0, index.get(twin.id)).some((s) => s.method === "POST" && pathOf(s.url) === auth.register?.endpoint && s.body?.values?.email === known.email && answers.get(s.id)?.status === 200) && !finished(known.email, index.get(twin.id));
+    if (known.email !== actor.email && !pending) fail(where, `step ${twin.id}: the known twin uses the actor's email ${actor.email}, or in a reset pair an email with an unfinished sign-up earlier in the case (D106, D187)`);
     if (typeof unknown.email !== "string" || !/^[a-z0-9]+([.-][a-z0-9]+)*@[a-z0-9]+([.-][a-z0-9]+)*\.[a-z]+$/.test(unknown.email) || emails.has(lowerEmail(unknown.email))) {
       fail(where, `step ${step.id}: the unknown twin uses a well-formed email (lower-case letters, digits, dots and hyphens) that no account has (D106)`);
     }
@@ -5204,7 +5209,7 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
         visit = ["/props/errors/password"];
       }
     } else if (path === auth.reset?.endpoint) {
-      if (!filled(known.token) || known.token === actor.resetToken || !filled(known.password) || known.password !== known.password_confirmation) {
+      if (!filled(known.token) || (!pending && known.token === actor.resetToken) || !filled(known.password) || known.password !== known.password_confirmation) {
         fail(where, `step ${twin.id}: a reset pair sends a non-empty wrong token and a matching password and confirmation (other refusals come earlier)`);
       }
       kind = "reset";
@@ -5650,6 +5655,8 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   const accounts = new Map();
   let account = null;
   const mailSeen = new Set();
+  // D187: link submits refused only because they name a pending email (a live, unfinished sign-up).
+  const pendingRefusals = new Set();
   // Passwords sent with refused link submits, per email; the purpose of a submit that just finished, for the next visit.
   const refusedPasswords = new Set();
   let justFinished = null;
@@ -5885,6 +5892,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       if (causes.length > 0) {
         expect(step, answer.status === 422 && answer.schema === VALIDATION_ERROR && answer.body?.errors?.email?.[0] === EN["auth.reset.invalid"], "a used, replaced, expired or other email's link is refused like a wrong reset token: 422 auth.reset.invalid under email (D106, D107)");
         if (causes.length === 1) mailSeen.add(causes[0]);
+        if (causes.length === 1 && ["other-email-reset", "other-email-pending"].includes(causes[0])) pendingRefusals.add(step.id);
         if (causes.length === 1 && causes[0] === "other-email-account") actorNamedByOtherLink = true;
         refusedPasswords.add(`${values.email}\n${values.password}`);
         return true;
@@ -6375,6 +6383,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const need = ["pending-refused", "opened-still-pending", "expired-still-pending", "replaced-password-refused", "replaced-password-after-finish", "superseded", "other-email-pending", "other-email-finished", "other-email-account", "other-email-reset", "expired", "used-twice", "reset-used-twice", "refused-not-set", "refused-not-set-expired", "finished", "finished-late", "signed-out-after-sign-up", "signed-out-after-reset", "sign-up-password-inactive", "signed-in", "latest-name", "actor-kept", "forgot-pending-no-mail", "reset-mail", "forged-host-sign-up", "forged-host-reset"];
     const missing = need.filter((k) => !mailSeen.has(k));
     if (missing.length > 0) fail(where, `the sign-up link case pins every outcome; missing ${JSON.stringify(missing)} (D158)`);
+    if (!request.steps.some((s) => s.sameAs !== undefined && pendingRefusals.has(s.sameAs))) fail(where, `the sign-up link case pins a reset with a wrong token for a pending email answered like one for an unknown email: a sameAs twin names a link submit refused only for naming a pending email (D158, D187)`);
   }
   if (manifest.id === "access/two-factor-setup") {
     if (actor.twoFactor) fail(where, "the setup case runs an actor without a provisioned twoFactor, so every factor is the server's (D155)");
