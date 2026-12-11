@@ -2623,7 +2623,9 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       }
       continue;
     }
-    const rest = path.startsWith(`${child.endpoint}/`) ? path.slice(child.endpoint.length + 1) : undefined;
+    // D201: `PUT {endpoint}/{key}` is the child's edit save, never a call.
+    const putKey = step.method === "PUT" && path.startsWith(`${child.endpoint}/`) && /^[1-9][0-9]*$/.test(path.slice(child.endpoint.length + 1)) && !/[?#]/.test(step.url) ? path.slice(child.endpoint.length + 1) : undefined;
+    const rest = path.startsWith(`${child.endpoint}/`) && putKey === undefined ? path.slice(child.endpoint.length + 1) : undefined;
     const op = rest === undefined ? undefined : rest.split("/")[0];
     const spec = rest !== undefined && Object.hasOwn(CHILD_OPS, op) ? CHILD_OPS[op] : undefined;
     const name = rest?.split("/")[1];
@@ -2632,6 +2634,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       expect(answer.status === 400, "400 first (D24)", "400");
       // D179: the 400 comes first on every child call too.
       if (!step.as && answer.status === 400 && callShape) seen.add(`400-op:${op}`);
+      if (!step.as && answer.status === 400 && putKey !== undefined) seen.add("400-put");
       continue;
     }
     if (rest !== undefined) {
@@ -2639,11 +2642,11 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
         fail(where, `step ${step.id}: a child call with X-Xitekit-Parent is GET options/{child.options}, POST resolve, validate, generate/{child.generate} or upload/{child.upload} under ${child.endpoint}, without a query (D131, D166)`);
         continue;
       }
-    } else if (!["GET", "POST"].includes(step.method)) {
+    } else if (!["GET", "POST"].includes(step.method) && putKey === undefined) {
       fail(where, `step ${step.id}: only the child load, save and calls are modelled with X-Xitekit-Parent (D131, D166)`);
       continue;
     }
-    if (rest === undefined && path !== child.endpoint) {
+    if (rest === undefined && path !== child.endpoint && putKey === undefined) {
       if (child.sibling && path === child.sibling && !has(child.ability)) {
         expect(answer.status === 403 && bare, `a bare 403 (no ${child.ability}, D166)`, "403");
         continue;
@@ -2662,7 +2665,8 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     const binding = whole && issued.has(whole[1]) ? bindingCause(issued.get(whole[1]).session, step, session) : undefined;
     const kind = whole && issued.get(whole[1])?.ref;
     // D166: an edit handle loads with key and never saves a create; a create handle never loads with key.
-    const misuse = rest !== undefined ? undefined : kind === "edit" ? (step.method === "POST" ? "edit-save" : keyed ? (childKeys.has(query.get("key")) ? undefined : "edit-unknown-key") : "edit-no-key") : keyed ? "key" : undefined;
+    // D201: a create handle on the edit save is refused like a create handle on a keyed load (D73 item 7).
+    const misuse = rest !== undefined ? undefined : putKey !== undefined ? (kind === "edit" ? undefined : "create-put") : kind === "edit" ? (step.method === "POST" ? "edit-save" : keyed ? (childKeys.has(query.get("key")) ? undefined : "edit-unknown-key") : "edit-no-key") : keyed ? "key" : undefined;
     const early = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : binding ?? misuse;
     // D73 item 7, D153: the parent record is reached again with the access the actor has now.
     const parentKey = whole && issued.get(whole[1])?.key;
@@ -2695,9 +2699,21 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       }
       continue;
     }
-    if (step.method === "POST") {
+    if (step.method === "POST" || putKey !== undefined) {
       if (cause) {
-        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle, D73 item 7)`, cause === "peer" || cause === "edit-save" || cause?.startsWith("revoked") ? `422-save-${cause}` : "422-save");
+        const tag = putKey !== undefined ? (cause === "create-put" ? "422-save-create-put" : `422-save-put-${cause}`) : cause === "peer" || cause === "edit-save" || cause?.startsWith("revoked") ? `422-save-${cause}` : "422-save";
+        expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle${putKey !== undefined ? " on the edit save" : ""}, D73 item 7, D201)`, tag);
+        if (putKey !== undefined) {
+          // The handle is the only cause: an existing row and a valid new label, so a write would show in effects.db.
+          const stored = db.prepare(`SELECT "${child.label}" AS label FROM "${child.table}" WHERE id = ?`).get(Number(putKey))?.label;
+          const sentLabel = step.body?.values?.[child.label];
+          if (!childKeys.has(putKey) || stored === undefined) fail(where, `step ${step.id}: a refused edit save names a child row that exists, so the handle is the only cause (D201)`);
+          else if (typeof sentLabel !== "string" || sentLabel.trim() === "" || sentLabel === stored) fail(where, `step ${step.id}: a refused edit save sends a valid ${child.label} other than the stored ${JSON.stringify(stored)}, so the handle is the only cause and a write would show (D201)`);
+        }
+        continue;
+      }
+      if (putKey !== undefined) {
+        fail(where, `step ${step.id}: a live edit handle on the edit save is not modelled yet: whether it needs a child update ability is open (D166, D201)`);
         continue;
       }
       const want = { model: { key: nextKey + [...seen].filter((t) => t === "200-save").length, label: step.body?.values?.[child.label] }, status: "created" };
@@ -2740,12 +2756,15 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   if (child.nested) {
     // D166: the depth case pins only the chain of handles.
   } else if (!has(child.ability)) need.push("403", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `403-op:${o}`]) : []));
-  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key"] : []), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key", "422-save-create-put", "422-save-put-forged", "400-put"] : []), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
   else need.push("404-forged", "422-save", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `404-op:${o}:forged`]) : []));
   const rows = protocol.effects?.db?.[child.table];
   const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);
-  const wantRows = saves.map((s, i) => ({ id: nextKey + i, [child.label]: s.body?.values?.[child.label] }));
-  if (canonical(rows ?? []) !== canonical(wantRows)) fail(where, `effects.db.${child.table} for ${actorName} lists exactly the rows the child saves created, ${JSON.stringify(wantRows)} (D131)`);
+  // D201: every seeded row an edit save names stays listed unchanged (no edit save is served yet).
+  const putIds = [...new Set(request.steps.filter((s) => s.method === "PUT" && pathOf(s.url).startsWith(`${child.endpoint}/`)).map((s) => Number(pathOf(s.url).slice(child.endpoint.length + 1))).filter((id) => Number.isSafeInteger(id) && id < nextKey))].sort((a, b) => a - b);
+  const touched = putIds.map((id) => ({ id, [child.label]: db.prepare(`SELECT "${child.label}" AS label FROM "${child.table}" WHERE id = ?`).get(id)?.label })).filter((r) => r[child.label] !== undefined);
+  const wantRows = [...touched, ...saves.map((s, i) => ({ id: nextKey + i, [child.label]: s.body?.values?.[child.label] }))];
+  if (canonical(rows ?? []) !== canonical(wantRows)) fail(where, `effects.db.${child.table} for ${actorName} lists exactly the rows the child saves created and, unchanged, the rows a refused edit save named, ${JSON.stringify(wantRows)} (D131, D201)`);
   db.close();
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the child case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D131, D153)`);

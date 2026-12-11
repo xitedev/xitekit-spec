@@ -5618,5 +5618,27 @@ mustPass("D200: a detail page of a seeded row", "cases", [`${CS}request.json`, .
   });
 });
 
+// XIT-422: the edit save (PUT) of a child form refuses a create handle and a forged one (D201).
+const SAVED_EDIT = { body: { model: { key: 10, label: "Team Ten v2" }, status: "updated" }, headers: { "Cache-Control": "no-store" }, schema: "form.schema.json#/$defs/saveResponse", status: 200 };
+const putServed = (actor, id) => () => chStep179(actor, id, (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; Object.assign(s, JSON.parse(JSON.stringify(SAVED_EDIT))); });
+mustFail("D201: a create handle saving an edit", "cases", CH_ALL, putServed("admin", "child-save-create-put"), "(a create-put handle on the edit save");
+mustFail("D201: a forged handle saving an edit", "cases", CH_ALL, putServed("creator", "child-save-put-forged"), "(a forged handle on the edit save");
+mustFail("D201: a refused edit save answered 404", "cases", CH_ALL, () => chStep179("manager", "child-save-create-put", (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; Object.assign(s, { headers: { "Cache-Control": "no-store" }, status: 404 }); }), "(a create-put handle on the edit save");
+mustFail("D201: a refused edit save without no-store", "cases", CH_ALL, () => chStep179("admin", "child-save-put-forged", (s) => { delete s.headers; }), "(a forged handle on the edit save");
+mustFail("D201: the case without the create handle on the edit save", "cases", CH_ALL, () => chDrop179(["child-save-create-put"]), "422-save-create-put");
+mustFail("D201: the case without a forged handle on the edit save", "cases", CH_ALL, () => chDrop179(["child-save-put-forged"]), "422-save-put-forged");
+mustFail("D201: a refused edit save of a key with no row", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-create-put").url = "/_xk/form/teams.create/999"; }), "names a child row that exists");
+mustFail("D201: an edit save with a query", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-put-forged").url = "/_xk/form/teams.create/10?x=1"; }), "a child call with X-Xitekit-Parent is GET options");
+mustFail("D201: a live edit handle on the edit save", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-create-put").headers["X-Xitekit-Parent"] = "{{editHandle}}"; }), "a live edit handle on the edit save is not modelled yet");
+mustFail("D201: an edit save without X-Xitekit answered", "cases", CH_ALL, () => chStep179("admin", "child-save-put-no-xitekit", (s) => { s.status = 422; }), "step child-save-put-no-xitekit: answers 400 first (D24)");
+mustFail("D201: a refused edit save without a body", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-create-put").body = { values: {} }; }), "sends a valid name other than the stored");
+mustFail("D201: a refused edit save sending the stored name", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-put-forged").body.values.name = "Team Ten"; }), "sends a valid name other than the stored");
+mustFail("D201: the named row written despite the 422", "cases", CH_ALL, () => editJson(`${CH}expected.manager.protocol.json`, (doc) => { doc.effects.db.teams[0].name = "Team Ten v2"; }), "the rows a refused edit save named");
+mustFail("D201: the named row left out of effects", "cases", CH_ALL, () => editJson(`${CH}expected.editor.protocol.json`, (doc) => { doc.effects.db.teams = doc.effects.db.teams.filter((r) => r.id !== 10); }), "the rows a refused edit save named");
+mustFail("D201: an encoded key on the edit save", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-put-forged").url = "/_xk/form/teams.create/%31%30"; }), "a child call with X-Xitekit-Parent is GET options");
+mustFail("D201: a malformed escape on the edit save", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-put-forged").url = "/_xk/form/teams.create/%zz"; }), "a child call with X-Xitekit-Parent is GET options");
+mustFail("D201: the case without the edit save's 400", "cases", CH_ALL, () => chDrop179(["child-save-put-no-xitekit"]), "400-put");
+mustFail("D201: an editor without the child ability served on the edit save", "cases", CH_ALL, putServed("editor", "child-save-create-put"), "the child's ability comes before the handle");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

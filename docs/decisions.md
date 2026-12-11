@@ -3239,6 +3239,21 @@ D160 left the detail page of the created rows open: D195 pinned a table of them,
 
 **Behaviour to adopt.** Backends build the detail page of a secret-bearing record from stored columns only, never from the created secret.
 
+### D201. The child's edit save refuses a create handle (XIT-422)
+
+D73 item 7 lists a `create` handle on `PUT {endpoint}/{key}` among the handles a server cannot resolve, answered with the save's `422`, but no case sent the child's edit save: a backend that resolved the handle as for a save without a key, or answered the edit save `404` or `405`, passed. Additive: the required case grows; no wire change.
+
+1. **Steps.** `access/child-handle` adds, after `child-save-edit`, `child-save-create-put` (`PUT {child.endpoint}/10` with the live `create` handle), `child-save-put-forged` (the same with a handle never issued) and `child-save-put-no-xitekit` (without `X-Xitekit: 1`, answered `400` first). Each sends a valid new name. The first two answer the save's `422` (`validation-error.schema.json`, `/errors` ignored, `no-store`), after the bare `403` without the child ability as every child call, and write nothing: `effects.db` lists row 10 unchanged. The key names an existing child row and the body is valid and differs from the stored name, so the handle is the only cause and a write would show.
+2. **Oracle.** `PUT {child.endpoint}/{key}` (a positive decimal key, unencoded, no query or fragment) is the child's edit save, never a call; a `create` handle there is the cause `create-put`. Every seeded row an edit save names is listed unchanged in `effects.db`. Required for actors offered the child, beside `422-save-edit-save`: `422-save-create-put`, `422-save-put-forged` and `400-put`.
+3. **Open.** A live `edit` handle on the edit save is not modelled: whether the `edit` ref needs a child update ability (beside the child's own ability) is still open, so the oracle refuses such a step until it is decided.
+4. **Gates.** Either refusal served as a save; answered `404`; without `no-store`; any step dropped; a key with no row; an empty body or the stored name; the row written or left out of `effects.db`; an encoded or malformed key; a query; a live edit handle; the `400` answered otherwise; served to an actor without the child ability.
+
+**Security.** A create handle is bound to a parent that creates; accepting it on the edit save would let the child form change any row the child ability reaches, outside the parent's context.
+
+**Not yet checked.** A successful edit save and its ability; a peer, earlier-session or revoked handle on the edit save (the oracle accepts them as `422` but does not require them); an edit save of a key outside a scoped child resource; the bodies of the child calls.
+
+**Behaviour to adopt.** Backends resolve the handle on `PUT {endpoint}/{key}` as a call with a key (xitekit-rs: `resolve_parent(…, has_key: true, …)`).
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
