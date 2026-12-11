@@ -1,125 +1,46 @@
 # Changelog
 
-## [1.13.0] - 2026-12-11
+## [1.3.0] - 2026-12-11
 
-Part of the D165 rest of `docs/security.md` §9 (XIT-376). Minor: `case-input` gains `detail.status` and `detail.meta`, the required case grows and `check:cases` requires the header D77 item 4 already states; no wire change.
-
-- **D183:** `access/detail-blocks` declares the detail header: a `status` badge from one column with its color, only for an actor holding its `see` and the column's (the case requires the former; a gate pins the latter), and `meta` items built like a fields block, absent when none is left. The `sections` layout header, a masked status column, the formats fields blocks still refuse and signed URLs in blocks stay a 1.1 row.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): build the header status from the reached record behind its ability and the column's, and `meta` items with the fields block's cell builder, `meta` left out when empty.
-- Runners: none beyond running the grown case.
-
-## [1.12.0] - 2026-12-10
-
-Part of the D165 rest of `docs/security.md` §9 (XIT-374). Minor: `case-input` allows date, datetime and number columns in a detail fields block, the required case grows and `check:cases` requires their cell shape, which `docs/detail.md` (values are cells), the client formats of `column.schema.json`, D68 and the canonical JSON rules already state; no wire change.
-
-- **D182:** a detail `fields` block lists date, datetime and number columns as `{format, v}` with the stored `YYYY-MM-DD`, UTC instant, or safe integer or decimal string, an optional `formatted`, a masked one as the mask only and an empty one as `{v: null}`; `access/detail-blocks` adds a "Timeline" block with all three and a masked date. The other formats, signed URLs in blocks and the header `status` and `meta` stay a 1.1 row.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): build date, datetime and number items as the table cell of their column, with `format` and the canonical value in `v`.
-- Runners: none beyond running the grown case.
-
-## [1.11.0] - 2026-12-10
-
-Part of the D165 rest of `docs/security.md` §9 (XIT-372). Minor: `case-input` allows money and phone columns in a detail fields block, the required case grows and `check:cases` requires their cell shape, which D77 and the table data schema already state; no wire change.
-
-- **D181:** a detail `fields` block lists money columns as `{format: "money", formatted, v: {amount, currency}}` and phone columns as `{format: "phone", formatted, v: {country, number}}`, a masked one as the mask only; `access/detail-blocks` adds both. Other formats, signed URLs in blocks and the header `status` and `meta` stay a 1.1 row.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): build a detail item's value as the table cell of its column, masked first, and an empty one as `{v: null}` without `format`.
-- Runners: none beyond running the grown case.
-
-## [1.10.0] - 2026-12-10
-
-Part of the D160 rest of `docs/security.md` §9 (XIT-370). Minor: a grown required case and a `check:cases` rule for a requirement D160 already states; no wire or schema change.
-
-- **D180:** `access/created-secret` replays the writer's first create (a new row with the next key and a new secret, distinct from every earlier one) and loads the form in a new login session after the last create, with no secret in any later answer. A table or detail page of the created rows, a keyed load, storage and logs and an Inertia submit stay a 1.1 row.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): generate every secret afresh on each create, whatever the body, and never answer it again in any login session.
-- Runners: none beyond running the grown case.
-
-## [1.9.0] - 2026-12-10
-
-Part of the D166 rest of `docs/security.md` §9 (XIT-368). Minor: a grown required case and `check:cases` rules for requirements D73 and D166 already state; no wire or schema change.
-
-- **D179:** `access/child-handle` sends every child call (options, resolve, validate, generate, upload) with another actor's handle, an earlier login session's handle, after the parent field's abilities are taken away and after the parent record leaves the scope (each the bare `404` with `no-store`), without `X-Xitekit` (`400`) and, for the actor without the child's ability, the bare `403`; the edit handle with the key of no child row loads the bare `404`. A key outside a scoped child resource, the call bodies, the edit save and the edit ref's ability stay a 1.1 row.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): resolve the handle and re-check the parent on every child call, as on the load, and load the edited child through the scope.
-- Runners: none beyond running the grown case.
-
-## [1.8.0] - 2026-12-10
-
-The login half of a `docs/security.md` §9 row (XIT-366). Minor: an optional `case-input` key, a `check:cases` model and a case that is not required; no wire or payload schema change.
-
-- **D178:** `auth.loginThrottle {maxAttempts, decaySeconds}` declares a backend's per-email login limit (D26); `check:cases` counts failed logins per email and requires every login of a locked email to be refused in any session, the correct password included (`429` with `Retry-After` to JSON, `303` to the login page with the message under `email` to Inertia), refused attempts neither to count nor to extend the lock, and a sign-in to clear the count. New case `access/login-throttle`, not required: D26 leaves the limit and its key to the backend, so requiring it would be breaking. The palette throttle and the limit for an unknown email stay a 1.1 row.
-
-### Behaviour to adopt
-
-- None required. Backends with a per-email login limit (xitekit-rs) run `access/login-throttle` and let the test adapter set the limit.
-- Runners: pass `auth.loginThrottle` to the backend.
-
-## [1.7.0] - 2026-12-10
-
-The D125 row of `docs/security.md` §9 (XIT-364). Minor: an optional expected key `pageTitle` and a `check:cases` rule; no wire or payload schema change.
-
-- **D177:** an expected schema-only `200` page step may pin `pageTitle`, the page's own title: every non-empty source of it (`head.title`, the last title of the shared, the payload's and a form page's breadcrumbs, the payload title), cleaned as D125 item 2, must equal it; a page without one conforms. Every Inertia visit of the two-factor challenge page in an `auth` case pins the preset title `auth.twofactor.title` of the actor's locale, and every redirect of a sign-in page `GET` pins `X-Robots-Tag` like a `200` does; `two-factor-expiry` adds a full page load of the expired challenge page. The challenge page's application name, template and description, the title of a first load's HTML and a signed-in visit of a sign-in page stay a 1.1 row.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): give the challenge page no title of its own (or the preset title) and send `X-Robots-Tag` on redirects from sign-in pages.
-- Runners: compare `pageTitle` against every source of the page's own title, cleaned as D125 item 2.
-
-## [1.6.0] - 2026-12-10
-
-Part of the D164 rest of `docs/security.md` §9 (XIT-362). Minor: grown fixtures and a `check:cases` rule; no wire or payload schema change.
-
-- **D176:** every refusal of the media endpoint in a `subject: "media"` case pins exactly `Cache-Control: no-store` (unknown id, outside the scope, without `see`, without a session; `GET`, `HEAD` and `Range`), as a signed URL's refusals do (D134); `access/media-access` adds a cookieless `Range` on a file the actor is served. A served range and a signed-in `Range` on a stored id stay a 1.1 row.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): answer every media refusal with `Cache-Control: no-store` and check the session before any range handling.
-- Runners: nothing new (they already compare the listed expected headers).
-
-## [1.5.0] - 2026-12-10
-
-The D157 rest of `docs/security.md` §9 (XIT-360). Minor: `becomes` and `sameAs` reach `access/detail-activity`; no wire or payload schema change.
-
-- **D175:** after a `becomes` that takes a block's `see` away, the block refuses the cursor it issued with the bare `404` of an unseen block; an unknown block call may name that call with `sameAs` and the runner compares them like D156 twins (status, headers as D159, `twinCookieNames`, body bytes). `access/detail-activity` gains the profile `noteless` and three steps.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): check the block's `see` on every activity call whatever its cursor, and answer an unseen and an unknown block alike.
-- Runners: run `becomes` in `access/detail-activity` and compare `sameAs` twins in detail cases like notifications twins.
-
-## [1.4.0] - 2026-12-10
-
-The 1.1 rows of `docs/security.md` §9 on sign-in page heads and twin cookies (XIT-358). Minor: required cases pin `X-Robots-Tag` on sign-in pages (already a MUST of D125), and runners compare more of each `sameAs` pair; no payload schema change.
-
-- **D174:** every sign-in page visit answered `200` in an `auth` case pins `X-Robots-Tag` (`headersLike`, the `access/security-headers` rule); D106 pair visits also compare `props.xk.head`; every `sameAs` pair (D106, D156, D172) compares the cookie names of its `Set-Cookie` lines, with whether each line clears its cookie (`twinCookieNames`, vectors `fixtures/cookies/twin-names`, case kind `cookieTwinNames`). `account-enumeration` and `phone-enumeration` start with a signed-out document load of the login page, and each required case pins robots on at least one document load.
-
-### Behaviour to adopt
-
-- Backends (xitekit-rs): send `X-Robots-Tag: noindex, nofollow` on sign-in pages, document loads included, and the same head and the same cookie names (set or cleared) whatever the account or notification; renew the session and CSRF cookies on every refused login whatever the session's state, and never clear a remember-device cookie on a refused password.
-- Runners compare `props.xk.head` in pair visits and `twinCookieNames` in every pair, and run the `cookieTwinNames` vectors.
-
-## [1.3.0] - 2026-12-10
-
-The 1.1 rows of `docs/security.md` §9 on two-factor counts and locks (XIT-356). Minor: required cases grown for D76 items 2, 3 and 8, which already ask for all of it (D116), and `jarFrom` widened to a challenge submit; no payload schema change.
+The 1.1 rows of `docs/security.md` §9 passed so far (XIT-356 to XIT-378), released together. Minor: required cases grown for rules already in `docs/security.md` or a decision, optional DSL keys (`auth.loginThrottle`, `detail.status`, `detail.meta`, a wider `jarFrom` and `pageTitle`) and one optional case (`access/login-throttle`); no wire or payload schema change. Development snapshots 1.3.0 to 1.13.0 in `main` before this release were never tagged; this entry replaces them.
 
 - **D173:** `two-factor-attempt-cap` replays an old client-side session (`jarFrom` on a challenge submit) after the cap, and the challenge stays dead; every JSON `429` of the two-factor lock pins `Retry-After` (whole seconds, `headersLike`); `two-factor-challenge` pins the challenge page's full document load with exactly `Cache-Control: no-store`; `two-factor-setup` confirms with a code one step ahead and `two-factor-enrollment-guard` with one step back; `two-factor-enrollment-guard` caps a setup with another live setup's codes and lifts the guard by a confirm. One lock shared by confirm and challenge codes stays a 1.1 row (D76 leaves open whether success clears the count).
+- **D174:** every sign-in page visit answered `200` in an `auth` case pins `X-Robots-Tag` (`headersLike`, the `access/security-headers` rule); D106 pair visits also compare `props.xk.head`; every `sameAs` pair (D106, D156, D172) compares the cookie names of its `Set-Cookie` lines, with whether each line clears its cookie (`twinCookieNames`, vectors `fixtures/cookies/twin-names`, case kind `cookieTwinNames`). `account-enumeration` and `phone-enumeration` start with a signed-out document load of the login page, and each required case pins robots on at least one document load.
+- **D175:** after a `becomes` that takes a block's `see` away, the block refuses the cursor it issued with the bare `404` of an unseen block; an unknown block call may name that call with `sameAs` and the runner compares them like D156 twins (status, headers as D159, `twinCookieNames`, body bytes). `access/detail-activity` gains the profile `noteless` and three steps.
+- **D176:** every refusal of the media endpoint in a `subject: "media"` case pins exactly `Cache-Control: no-store` (unknown id, outside the scope, without `see`, without a session; `GET`, `HEAD` and `Range`), as a signed URL's refusals do (D134); `access/media-access` adds a cookieless `Range` on a file the actor is served. A served range and a signed-in `Range` on a stored id stay a 1.1 row.
+- **D177:** an expected schema-only `200` page step may pin `pageTitle`, the page's own title: every non-empty source of it (`head.title`, the last title of the shared, the payload's and a form page's breadcrumbs, the payload title), cleaned as D125 item 2, must equal it; a page without one conforms. Every Inertia visit of the two-factor challenge page in an `auth` case pins the preset title `auth.twofactor.title` of the actor's locale, and every redirect of a sign-in page `GET` pins `X-Robots-Tag` like a `200` does; `two-factor-expiry` adds a full page load of the expired challenge page. The challenge page's application name, template and description, the title of a first load's HTML and a signed-in visit of a sign-in page stay a 1.1 row.
+- **D178:** `auth.loginThrottle {maxAttempts, decaySeconds}` declares a backend's per-email login limit (D26); `check:cases` counts failed logins per email and requires every login of a locked email to be refused in any session, the correct password included (`429` with `Retry-After` to JSON, `303` to the login page with the message under `email` to Inertia), refused attempts neither to count nor to extend the lock, and a sign-in to clear the count. New case `access/login-throttle`, not required: D26 leaves the limit and its key to the backend, so requiring it would be breaking. The palette throttle and the limit for an unknown email stay a 1.1 row.
+- **D179:** `access/child-handle` sends every child call (options, resolve, validate, generate, upload) with another actor's handle, an earlier login session's handle, after the parent field's abilities are taken away and after the parent record leaves the scope (each the bare `404` with `no-store`), without `X-Xitekit` (`400`) and, for the actor without the child's ability, the bare `403`; the edit handle with the key of no child row loads the bare `404`. A key outside a scoped child resource, the call bodies, the edit save and the edit ref's ability stay a 1.1 row.
+- **D180:** `access/created-secret` replays the writer's first create (a new row with the next key and a new secret, distinct from every earlier one) and loads the form in a new login session after the last create, with no secret in any later answer. A table or detail page of the created rows, a keyed load, storage and logs and an Inertia submit stay a 1.1 row.
+- **D181:** a detail `fields` block lists money columns as `{format: "money", formatted, v: {amount, currency}}` and phone columns as `{format: "phone", formatted, v: {country, number}}`, a masked one as the mask only; `access/detail-blocks` adds both. Other formats, signed URLs in blocks and the header `status` and `meta` stay a 1.1 row.
+- **D182:** a detail `fields` block lists date, datetime and number columns as `{format, v}` with the stored `YYYY-MM-DD`, UTC instant, or safe integer or decimal string, an optional `formatted`, a masked one as the mask only and an empty one as `{v: null}`; `access/detail-blocks` adds a "Timeline" block with all three and a masked date. The other formats, signed URLs in blocks and the header `status` and `meta` stay a 1.1 row.
+- **D183:** `access/detail-blocks` declares the detail header: a `status` badge from one column with its color, only for an actor holding its `see` and the column's (the case requires the former; a gate pins the latter), and `meta` items built like a fields block, absent when none is left. The `sections` layout header, a masked status column, the formats fields blocks still refuse and signed URLs in blocks stay a 1.1 row.
+- **D184:** `access/include-scope` sends `include[]` and `include[name]` alone and requires the table answered as without `include` (no `included`, nothing about them in `meta.ignored`), and pins a masked related cell whose value is empty as `{v: null}`.
 
 ### Behaviour to adopt
 
-- Backends (xitekit-rs): none beyond D76; keep the attempt count and lock on the server, send `Retry-After` on the lock's `429` (challenge and confirm), answer the challenge document with `no-store`, accept confirm codes one step either side, and count another live setup's codes against the pending one.
-- Runners send a challenge submit's `jarFrom` with the cookies from just before the named submit, discarding the answer's `Set-Cookie`.
+Backends (xitekit-rs):
+
+- D173: none beyond D76; keep the attempt count and lock on the server, send `Retry-After` on the lock's `429` (challenge and confirm), answer the challenge document with `no-store`, accept confirm codes one step either side, and count another live setup's codes against the pending one.
+- D174: send `X-Robots-Tag: noindex, nofollow` on sign-in pages, document loads included, and the same head and the same cookie names (set or cleared) whatever the account or notification; renew the session and CSRF cookies on every refused login whatever the session's state, and never clear a remember-device cookie on a refused password.
+- D175: check the block's `see` on every activity call whatever its cursor, and answer an unseen and an unknown block alike.
+- D176: answer every media refusal with `Cache-Control: no-store` and check the session before any range handling.
+- D177: give the challenge page no title of its own (or the preset title) and send `X-Robots-Tag` on redirects from sign-in pages.
+- D178 (optional case): Backends with a per-email login limit (xitekit-rs) run `access/login-throttle` and let the test adapter set the limit.
+- D179: resolve the handle and re-check the parent on every child call, as on the load, and load the edited child through the scope.
+- D180: generate every secret afresh on each create, whatever the body, and never answer it again in any login session.
+- D181: build a detail item's value as the table cell of its column, masked first, and an empty one as `{v: null}` without `format`.
+- D182: build date, datetime and number items as the table cell of their column, with `format` and the canonical value in `v`.
+- D183: build the header status from the reached record behind its ability and the column's, and `meta` items with the fields block's cell builder, `meta` left out when empty.
+- D184: read only the plain `include` parameter, and build an empty masked related cell as `{v: null}`.
+
+Runners:
+
+- D173: send a challenge submit's `jarFrom` with the cookies from just before the named submit, discarding the answer's `Set-Cookie`.
+- D174: compare `props.xk.head` in pair visits and `twinCookieNames` in every pair, and run the `cookieTwinNames` vectors.
+- D175: run `becomes` in `access/detail-activity` and compare `sameAs` twins in detail cases like notifications twins.
+- D177: compare `pageTitle` against every source of the page's own title, cleaned as D125 item 2.
+- D178: pass `auth.loginThrottle` to the backend.
 
 ## [1.2.0] - 2026-12-10
 

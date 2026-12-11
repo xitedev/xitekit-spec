@@ -145,13 +145,14 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D171 | A signed URL lives at most 15 minutes, whatever is configured (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 3 |
 | D172 | Remember-device validity, actor binding and revocations (XIT-354, 1.2 set) | `schema/case-request.schema.json` | `fixtures/access/two-factor-remember-device` | 25 |
 | D173 | Two-factor counts, locks and the challenge document (XIT-356, 1.3 set) | `schema/case-request.schema.json` | – | 19 |
-| D174 | Sign-in page head, robots and twin cookie names (XIT-358, 1.4 set) | `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/cookies/twin-names` | 7 |
-| D175 | An activity block that becomes unseen, and its 404 against an unknown block (XIT-360, 1.5 set) | `schema/case-request.schema.json` | `fixtures/access/detail-activity` | 11 |
-| D176 | The media endpoint's refusals pin no-store (XIT-362, 1.6 set) | – | `fixtures/access/media-access` | 9 |
-| D177 | The two-factor challenge page's title, and robots on redirects from sign-in pages (XIT-364, 1.7 set) | `schema/case-protocol.schema.json` | – | 11 |
-| D178 | The login submit limit as a case (XIT-366, 1.8 set) | `schema/case-input.schema.json` | `fixtures/access/login-throttle`, `fixtures/access/rate-limited-submit` | 23 |
-| D179 | Every refusal cause on every child call, and an edit key with no row (XIT-368, 1.9 set) | – | `fixtures/access/child-handle` | 15 |
-| D180 | A created secret after a replayed create and in a new login session (XIT-370, 1.10 set) | – | `fixtures/access/created-secret` | 8 |
-| D181 | Money and phone columns in a detail fields block (XIT-372, 1.11 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 13 |
-| D182 | Date, datetime and number columns in a detail fields block (XIT-374, 1.12 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks`, `fixtures/detail/valid/item.json` | 21 |
-| D183 | The detail header status and meta in the detail blocks case (XIT-376, 1.13 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 24 |
+| D174 | Sign-in page head, robots and twin cookie names (XIT-358, 1.3 set) | `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/cookies/twin-names` | 7 |
+| D175 | An activity block that becomes unseen, and its 404 against an unknown block (XIT-360, 1.3 set) | `schema/case-request.schema.json` | `fixtures/access/detail-activity` | 11 |
+| D176 | The media endpoint's refusals pin no-store (XIT-362, 1.3 set) | – | `fixtures/access/media-access` | 9 |
+| D177 | The two-factor challenge page's title, and robots on redirects from sign-in pages (XIT-364, 1.3 set) | `schema/case-protocol.schema.json` | – | 11 |
+| D178 | The login submit limit as a case (XIT-366, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/login-throttle`, `fixtures/access/rate-limited-submit` | 23 |
+| D179 | Every refusal cause on every child call, and an edit key with no row (XIT-368, 1.3 set) | – | `fixtures/access/child-handle` | 15 |
+| D180 | A created secret after a replayed create and in a new login session (XIT-370, 1.3 set) | – | `fixtures/access/created-secret` | 8 |
+| D181 | Money and phone columns in a detail fields block (XIT-372, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 13 |
+| D182 | Date, datetime and number columns in a detail fields block (XIT-374, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks`, `fixtures/detail/valid/item.json` | 21 |
+| D183 | The detail header status and meta in the detail blocks case (XIT-376, 1.3 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 24 |
+| D184 | Bracketed `include` forms and a masked empty related cell (XIT-378, 1.3 set) | – | `fixtures/access/include-scope` | 9 |

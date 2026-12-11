@@ -3852,8 +3852,25 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
     for (const step of request.steps ?? []) {
       const [path, query = ""] = step.url.split("?");
       if (step.method !== "GET" || !urls.includes(path)) continue;
-      const values = [...new URLSearchParams(query)].filter(([k]) => k === "include").map(([, v]) => v);
-      if (values.length === 0) continue;
+      const params = [...new URLSearchParams(query)];
+      const values = params.filter(([k]) => k === "include").map(([, v]) => v);
+      if (values.length === 0) {
+        // D184: only the plain `include` parameter is read; `include[]` and `include[name]` are not.
+        const plain = !step.headers || (Object.entries(step.headers).every(([h]) => h.toLowerCase() !== "x-inertia") && Object.entries(step.headers).some(([h, v]) => h.toLowerCase() === "x-xitekit" && v === "1"));
+        if (!plain || !params.some(([k]) => k.startsWith("include["))) continue;
+        const answer = answers.get(step.id);
+        const body = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
+        const includeEntry = (e) => e.param === "include" || String(e.param).startsWith("include[");
+        // The same table answered for this actor by another plain-JSON step, its include part aside.
+        const baseOf = (b) => ({ rows: b.rows, meta: { ...b.meta, ignored: (b.meta?.ignored ?? []).filter((e) => !includeEntry(e)) } });
+        const other = request.steps.find((o) => o.id !== step.id && o.method === "GET" && o.url.split("?")[0] === path && !o.headers && answers.get(o.id)?.status === 200);
+        const otherBody = other && (answers.get(other.id).bodyFile ? files.get(answers.get(other.id).bodyFile) : answers.get(other.id).body);
+        if (answer?.status !== 200 || !body?.rows) fail(where, `step ${step.id}: a table load with only a bracketed include answers 200 with rows for ${actorName} (D184)`);
+        else if (body.included !== undefined || (body.meta?.ignored ?? []).some(includeEntry)) fail(where, `step ${step.id}: include[] and include[name] are not read: no included and no include entry in meta.ignored for ${actorName} (D120 item 2, D184)`);
+        else if (otherBody?.rows && canonical(baseOf(body)) !== canonical(baseOf(otherBody))) fail(where, `step ${step.id}: a table load with only a bracketed include answers ${actorName} the rows and meta of step ${other.id} (D120 item 2, D184)`);
+        else kinds.add("bracket-not-read");
+        continue;
+      }
       const header = (name) => Object.entries(step.headers ?? {}).find(([h]) => h.toLowerCase() === name)?.[1];
       const plainJson = !step.headers || (header("x-inertia") === undefined && header("x-xitekit") === "1");
       const mine = plainJson ? offered(actor) : [];
@@ -3902,6 +3919,7 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
           for (const column of inc.columns) {
             if (!holds(actor, column.see)) kinds.add("hidden");
             else if (column.sensitive && !holds(actor, column.sensitive.unmask) && mineRows.some((r) => r[column.source ?? column.name] !== null)) kinds.add("masked");
+            if (column.sensitive && holds(actor, column.see) && !holds(actor, column.sensitive.unmask) && mineRows.some((r) => (r[column.source ?? column.name] ?? null) === null)) kinds.add("masked-null");
           }
         }
       }
@@ -3916,8 +3934,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       for (const kind of kinds) seen.add(kind);
       includeKinds.set(key, seen);
       if (actorName === manifest.actors.at(-1)) {
-        for (const kind of ["scope", "hidden", "masked", "not-offered", "not-read", "unnamed", "cleaned", "repeated", "eleventh"]) {
-          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141)`);
+        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184)`);
         }
       }
     }

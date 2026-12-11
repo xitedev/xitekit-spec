@@ -4941,7 +4941,7 @@ mustFail("D173: another setup's codes do not count", "cases", [`${tfDir("enrollm
 mustFail("D173: the cap reached by own wrong codes only", "cases", [`${tfDir("enrollment-guard")}request.json`], () => tfRequest("enrollment-guard", "confirm-b-with-a-3", (s) => { s.factor = { type: "wrong" }; s.body.values.code = "000000"; }), "capped-by-other-setup");
 mustFail("D173: a replayed challenge submit as an Inertia visit", "cases", [`${tfDir("attempt-cap")}request.json`], () => tfRequest("attempt-cap", "valid-after-cap-replayed", (s) => { s.headers = { "X-Inertia": "true" }; }), "plain-JSON submit");
 
-// XIT-358: the 1.4 set, sign-in page head and twin cookies (D174).
+// XIT-358: the 1.3 set, sign-in page head and twin cookies (D174).
 const AEN = "fixtures/access/account-enumeration/";
 const aenLoginVisit = () => JSON.parse(readFileSync(at(`${AEN}request.json`), "utf8")).steps.find((s) => s.method === "GET" && s.url === "/login").id;
 mustFail("D174: a login page without X-Robots-Tag", "cases", [`${AEN}expected.member.protocol.json`], () => editJson(`${AEN}expected.member.protocol.json`, (p) => { const s = p.steps.find((x) => x.id === aenLoginVisit()); delete s.headersLike["X-Robots-Tag"]; if (Object.keys(s.headersLike).length === 0) delete s.headersLike; }), "pins headersLike {\"X-Robots-Tag\"");
@@ -4953,7 +4953,7 @@ const PEN = "fixtures/access/phone-enumeration/";
 mustFail("D174: a phone code page without X-Robots-Tag", "cases", [`${PEN}expected.member.protocol.json`], () => editJson(`${PEN}expected.member.protocol.json`, (p) => { delete p.steps.find((x) => x.id === "code-login-known-inertia-visit").headersLike; }), "step code-login-known-inertia-visit: a sign-in page answered 200 pins");
 mustFail("D174: a cleared cookie read as set", "vectors", ["fixtures/cookies/twin-names/case.json"], () => editJson("fixtures/cookies/twin-names/case.json", (c) => { c.vectors.find((v) => v.note === "Max-Age=0 clears").expected = ["laravel_session", "remember_web"]; }), "cookies/twin-names");
 
-// XIT-360: the 1.5 set, an activity block that becomes unseen (D175).
+// XIT-360: the 1.3 set, an activity block that becomes unseen (D175).
 const DAC = "fixtures/access/detail-activity/";
 const dacExpected = (actor, id, edit) => editJson(`${DAC}expected.${actor}.protocol.json`, (p) => edit(p.steps.find((x) => x.id === id)));
 const dacRequest = (id, edit) => editJson(`${DAC}request.json`, (r) => edit(r.steps.find((x) => x.id === id)));
@@ -4969,7 +4969,7 @@ mustFail("D175: a twin with another query", "cases", [`${DAC}request.json`], () 
 mustFail("D175: the positive control dropped", "cases", [`${DAC}request.json`], () => editJson(`${DAC}request.json`, (r) => { r.steps = r.steps.filter((x) => x.id !== "history-reach"); }), "reach-after-change");
 mustFail("D175: a page load after the access change", "cases", [`${DAC}request.json`], () => dacRequest("unknown-unseen", (s) => { delete s.sameAs; s.url = "/items/1"; delete s.headers; }), "models only the re-checked calls");
 
-// XIT-362: the 1.6 set, media refusals pin no-store (D176).
+// XIT-362: the 1.3 set, media refusals pin no-store (D176).
 const MAC = "fixtures/access/media-access/";
 const macExpected = (actor, id, edit) => editJson(`${MAC}expected.${actor}.protocol.json`, (p) => edit(p.steps.find((x) => x.id === id)));
 mustFail("D176: a media refusal without no-store", "cases", [`${MAC}expected.manager.protocol.json`], () => macExpected("manager", "media-unknown", (s) => { delete s.headers; }), "exactly Cache-Control: no-store");
@@ -4982,7 +4982,7 @@ mustFail("D176: the cookieless Range served", "cases", [`${MAC}expected.admin.pr
 mustFail("D176: a refused Range without no-store", "cases", [`${MAC}expected.readonly.protocol.json`], () => macExpected("readonly", "range-unknown", (s) => { delete s.headers; }), "exactly Cache-Control: no-store (unknown");
 mustFail("D176: a cookieless HEAD for the cookieless GET", "cases", [`${MAC}request.json`], () => editJson(`${MAC}request.json`, (r) => { r.steps.find((x) => x.id === "anonymous-png").method = "HEAD"; }), "\"404-anonymous\"");
 
-// XIT-364: the 1.7 set, the two-factor challenge page's title and robots on redirects (D177).
+// XIT-364: the 1.3 set, the two-factor challenge page's title and robots on redirects (D177).
 mustFail("D177: the challenge page without pageTitle", "cases", [`${tfDir("challenge")}expected.member.protocol.json`], () => tfExpected("challenge", "challenge-page", (s) => { delete s.pageTitle; }), "pins pageTitle \"Two-factor authentication\"");
 mustFail("D177: the challenge page titled after the account", "cases", [`${tfDir("challenge")}expected.member.protocol.json`], () => tfExpected("challenge", "challenge-page", (s) => { s.pageTitle = "Member User"; }), "(D125 item 5, D177)");
 mustFail("D177: the throttled challenge page without pageTitle", "cases", [`${tfDir("throttle")}expected.member.protocol.json`], () => tfExpected("throttle", "challenge-page-throttled", (s) => { delete s.pageTitle; }), "step challenge-page-throttled: a visit of the two-factor challenge page pins pageTitle");
@@ -4995,7 +4995,7 @@ mustFail("D177: the challenge visit dropped", "cases", [`${tfDir("challenge")}re
 mustFail("D177: the redirect dropped", "cases", [`${tfDir("attempt-cap")}request.json`, `${tfDir("attempt-cap")}expected.member.protocol.json`, `${tfDir("attempt-cap")}case.json`], () => { tfDrop("attempt-cap", ["challenge-page-after-cap"]); editJson(`${tfDir("attempt-cap")}case.json`, (c) => { for (const l of c.leaks ?? []) l.steps = l.steps.filter((x) => x !== "challenge-page-after-cap"); }); }, "pins X-Robots-Tag on a redirect from a sign-in page (D177)");
 mustFail("D177: the redirect's full page load sent as an Inertia visit", "cases", [`${tfDir("expiry")}request.json`], () => tfRequest("expiry", "challenge-document-late", (s) => { s.headers = { "X-Inertia": "true" }; }), "loaded as a full page");
 
-// XIT-366: the 1.8 set, the login submit limit (D178).
+// XIT-366: the 1.3 set, the login submit limit (D178).
 const LT = "fixtures/access/login-throttle/";
 const ltExpected = (id, edit) => editJson(`${LT}expected.member.protocol.json`, (p) => edit(p.steps.find((x) => x.id === id)));
 const ltRequest = (id, edit) => editJson(`${LT}request.json`, (r) => edit(r.steps.find((x) => x.id === id)));
@@ -5028,7 +5028,7 @@ mustFail("D178: the Inertia refusal dropped", "cases", LT_ALL, () => ltDrop(["in
 mustFail("D178: the sign-in after the window dropped", "cases", LT_ALL, () => ltDrop(["login-after-window", "home-after-window"]), "\"decayed\"");
 mustFail("D178: the clearing sign-in dropped", "cases", LT_ALL, () => editJson(`${LT}request.json`, (r) => { r.steps.find((x) => x.id === "login-clears").body.values.password = "Wrong-Pass-0000"; }), "step login-clears");
 
-// XIT-368: the 1.9 set, every refusal cause on every child call (D179).
+// XIT-368: the 1.3 set, every refusal cause on every child call (D179).
 const CH_ACTORS = ["admin", "manager", "creator", "editor"];
 const CH_ALL = [`${CH}request.json`, ...CH_ACTORS.map((a) => `${CH}expected.${a}.protocol.json`)];
 const chStep179 = (actor, id, change) => editJson(`${CH}expected.${actor}.protocol.json`, (protocol) => change(protocol.steps.find((s) => s.id === id)));
@@ -5053,7 +5053,7 @@ mustFail("D179: the case without the 403 on upload", "cases", CH_ALL, () => chDr
 mustFail("D179: the case without an unknown key", "cases", CH_ALL, () => chDrop179(["child-edit-unknown-key"]), "\"404-edit-unknown-key\"");
 mustFail("D179: an edit handle loading a key with no row", "cases", CH_ALL, () => chStep179("admin", "child-edit-unknown-key", (s) => Object.assign(s, { bodyFile: "expected.admin.edit.schema.json", schema: "form.schema.json", status: 200 })), "step child-edit-unknown-key: answers a bare 404 with no-store (an edit handle with the key of no child row");
 
-// XIT-370: the 1.10 set, a created secret after a replayed create and in a new login session (D180).
+// XIT-370: the 1.3 set, a created secret after a replayed create and in a new login session (D180).
 mustFail("D180: a replayed create answering the first row", "cases", csFiles, () => editJson(`${CS}expected.admin.protocol.json`, (protocol) => {
   csStep(protocol, "save-replayed").body.model.key = 4;
   protocol.effects.db.api_keys = protocol.effects.db.api_keys.filter((r) => r.id !== 6);
@@ -5095,7 +5095,7 @@ mustFail("D180: the case without a load in a new login session", "cases", csFile
   delete request.steps.find((s) => s.id === "open-new-session").restart;
 }), "\"load-new-session\"");
 
-// XIT-372: the 1.11 set, money and phone columns in a detail fields block (D181).
+// XIT-372: the 1.3 set, money and phone columns in a detail fields block (D181).
 const dbItem = (file, block, name, change) => editJson(`${DB}${file}`, (page) => change(page.blocks.find((b) => b.id === block).items.find((i) => i.name === name)));
 mustFail("D181: a money item without its display text", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "costs", "cost", (item) => { delete item.value.formatted; }), "the money item cost carries formatted");
 mustFail("D181: a money item as a plain value", "cases", [`${DB}expected.manager.schema.json`], () => dbItem("expected.manager.schema.json", "costs", "cost", (item) => { item.value = { v: "12.50" }; }), "step page: the detail blocks for manager are");
@@ -5117,7 +5117,7 @@ mustFail("D181: the case without a money column", "cases", [`${DB}input.json`, .
   for (const f of ["admin", "admin.five", "admin.outside", "manager", "manager.five"]) editJson(`${DB}expected.${f}.schema.json`, (page) => { const costs = page.blocks.find((b) => b.id === "costs"); costs.items = costs.items.filter((i) => i.name !== "cost"); });
 }, "\"fields-money\"");
 
-// XIT-374: the 1.12 set, date, datetime and number columns in a detail fields block (D182).
+// XIT-374: the 1.3 set, date, datetime and number columns in a detail fields block (D182).
 const DB_PAGES = ["admin", "admin.five", "admin.outside", "manager", "manager.five", "readonly", "readonly.five"];
 const dbSeed = (from, to) => writeFileSync(at(`${DB}seed.sql`), readFileSync(at(`${DB}seed.sql`), "utf8").replace(from, to));
 const dbDropTimeline = (name) => {
@@ -5159,7 +5159,7 @@ mustFail("D182: the case without a masked date", "cases", [`${DB}input.json`, `$
   dbItem("expected.readonly.schema.json", "timeline", "due", (item) => { item.value = { format: "date", v: "2026-12-15" }; });
 }, "\"fields-masked-date\"");
 
-// XIT-376: the 1.13 set, the detail header status and meta (D183).
+// XIT-376: the 1.3 set, the detail header status and meta (D183).
 const dbPage = (file, change) => editJson(`${DB}${file}`, change);
 mustFail("D183: a status for an actor without its see", "cases", [`${DB}expected.manager.schema.json`], () => dbPage("expected.manager.schema.json", (page) => { page.status = { color: "warning", text: "draft" }; }), "the header status for manager is absent");
 mustFail("D183: a status without its color", "cases", [`${DB}expected.admin.schema.json`], () => dbPage("expected.admin.schema.json", (page) => { delete page.status.color; }), "the header status for admin is");
@@ -5204,6 +5204,22 @@ mustFail("D183: the case without a full meta", "cases", [`${DB}input.json`, ...[
   editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "opened").see = "items.audit.never"; });
   for (const f of ["admin", "admin.five", "admin.outside"]) dbPage(`expected.${f}.schema.json`, (page) => { page.meta = page.meta.filter((i) => i.name !== "opened"); });
 }, "\"meta\"");
+
+// XIT-378: include= rest (D184): bracketed include forms are not read, a masked empty related cell is {v: null}.
+const IS184 = "fixtures/access/include-scope/";
+const IS184_STEPS = ["admin", "manager", "readonly"];
+mustFail("D184: a bracketed include answered", "cases", [`${IS184}expected.admin.bracket.rows.json`], () => editJson(`${IS184}expected.admin.bracket.rows.json`, (page) => { page.included = { items: {} }; }), "include[] and include[name] are not read");
+mustFail("D184: a bracketed include reported as ignored", "cases", [`${IS184}expected.manager.bracket.rows.json`], () => editJson(`${IS184}expected.manager.bracket.rows.json`, (page) => { page.meta = { ...(page.meta ?? {}), ignored: [{ param: "include", reason: "unknown", value: "items" }] }; }), "include[] and include[name] are not read");
+mustFail("D184: a masked empty related cell sent as a mask", "cases", [`${IS184}expected.manager.include.rows.json`], () => editJson(`${IS184}expected.manager.include.rows.json`, (page) => { page.included.items["10"].find((r) => r.key === 5).cells.phone = { masked: true, v: "•••• ••" }; }), "manager must get included");
+mustFail("D184: a bracketed include reported under its own name", "cases", [`${IS184}expected.manager.bracket.rows.json`], () => editJson(`${IS184}expected.manager.bracket.rows.json`, (page) => { page.meta.ignored = [{ param: "include[]", reason: "unknown" }]; }), "include[] and include[name] are not read");
+mustFail("D184: a bracketed include read for an actor without includes", "cases", [`${IS184}expected.readonly.bracket.rows.json`], () => editJson(`${IS184}expected.readonly.bracket.rows.json`, (page) => { page.included = { items: {} }; }), "include[] and include[name] are not read");
+mustFail("D184: a bracketed include refused", "cases", [`${IS184}expected.admin.protocol.json`], () => editJson(`${IS184}expected.admin.protocol.json`, (protocol) => { const step = protocol.steps.find((s) => s.id === "bracket"); step.status = 400; delete step.bodyFile; delete step.schema; }), "a table load with only a bracketed include answers 200 with rows");
+mustFail("D184: a bracketed include answered with other rows", "cases", [`${IS184}expected.manager.bracket.rows.json`], () => editJson(`${IS184}expected.manager.bracket.rows.json`, (page) => { page.rows = page.rows.slice(0, -1); }), "answers manager the rows and meta of step");
+mustFail("D184: the case without a bracketed include", "cases", [`${IS184}request.json`, ...IS184_STEPS.map((a) => `${IS184}expected.${a}.protocol.json`)], () => {
+  editJson(`${IS184}request.json`, (request) => { request.steps = request.steps.filter((s) => s.id !== "bracket"); });
+  for (const a of IS184_STEPS) editJson(`${IS184}expected.${a}.protocol.json`, (protocol) => { protocol.steps = protocol.steps.filter((s) => s.id !== "bracket"); });
+}, "pins bracket-not-read");
+mustFail("D184: the case without a masked empty related cell", "cases", [`${IS184}seed.sql`], () => writeFileSync(at(`${IS184}seed.sql`), readFileSync(at(`${IS184}seed.sql`), "utf8").replace("'Epsilon Kit', 'archived', NULL,", "'Epsilon Kit', 'archived', '+12025550155',")), "pins masked-null");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

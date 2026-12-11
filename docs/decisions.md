@@ -2421,7 +2421,7 @@ D120 promised the access case `access/include-scope`. Additive: one optional cas
 
 **Security.** A backend that loads to-many related rows without their own scope, leaks a hidden or masked related column, advertises or reads a relation the actor may not see, tells such a relation apart from one that does not exist, or echoes a name that is no valid name fails the case.
 
-**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope; a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` and namespaced forms not being read; an Inertia visit or a document request in a case (the oracle reads nothing for them, but no step sends one); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null`; whitespace other than spaces in names.
+**Not yet checked.** To-one relations (`null` outside the scope exactly as when there is none); the 100-record cap and that it counts only records in scope; a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; `include[]` (*done by D184*) and namespaced forms not being read; an Inertia visit or a document request in a case (the oracle reads nothing for them, but no step sends one); parent rows of other pages or outside a parent scope (the case table is unscoped and fits one page); a masked related cell whose value is `null` (*done by D184*, with `include[]`); whitespace other than spaces in names.
 
 **Behaviour to adopt.** Backends that offer `includes` pass `access/include-scope`; a backend without `includes` fails it as any case it cannot run (D139).
 
@@ -2856,7 +2856,7 @@ D91 and D155 left the rest of D76 items 2, 3 and 8 to review: whether a replayed
 
 **Behaviour to adopt.** None beyond D76 for servers: keep the attempt count and the lock on the server, send `Retry-After` on the lock's `429`, `no-store` on every challenge answer including its document, accept confirm codes in the same window as challenge codes, and count another setup's codes against the pending one. Runners send a challenge submit's `jarFrom` with the cookies from before the named submit.
 
-### D174. Sign-in page head, robots and twin cookie names (XIT-358, 1.4 set)
+### D174. Sign-in page head, robots and twin cookie names (XIT-358, 1.3 set)
 
 D125 item 5 left the head of sign-in pages and their `X-Robots-Tag` to review, and D106 and D156 compared twins without `Set-Cookie`, so a cookie set only for a known account (or only for another actor's notification) was an enumeration oracle no case saw. Additive: runner rules for `sameAs` and a `check:cases` rule; the cases grow by headers only.
 
@@ -2870,7 +2870,7 @@ D125 item 5 left the head of sign-in pages and their `X-Robots-Tag` to review, a
 
 **Behaviour to adopt.** Servers send `X-Robots-Tag: noindex, nofollow` on sign-in pages, document loads included (already a MUST of D125), and the same head and cookie names whatever the account. Every refused login sends the same cookie names whatever the session's state: a server that sets its session or CSRF cookie only when the session is created or changed fails a device pair, whose twins sit at different points of the case, so renew them on every answer (as Laravel's session and `XSRF-TOKEN` cookies are). A refused password never clears a remember-device cookie, valid or revoked, before the password is proven. Runners compare `props.xk.head` in pair visits and `twinCookieNames` in every pair, and run the `cookieTwinNames` vectors.
 
-### D175. An activity block that becomes unseen, and its 404 against an unknown block (XIT-360, 1.5 set)
+### D175. An activity block that becomes unseen, and its 404 against an unknown block (XIT-360, 1.3 set)
 
 D157 left two rests of the activity block to review: a block that the actor stops seeing after the page issued its cursor, and whether that `404` and an unknown block's `404` are the same bytes (the D156 comparison was limited to `auth` and `notifications` cases). A server that trusts the cursor it issued, or answers a block it knows differently from one it does not, tells an actor which blocks exist on a record. Additive: `becomes` and `sameAs` reach `access/detail-activity`; no wire change.
 
@@ -2885,7 +2885,7 @@ D157 left two rests of the activity block to review: a block that the actor stop
 
 **Behaviour to adopt.** Backends check the block's `see` on every activity call, whatever cursor it carries, and answer an unseen and an unknown block from one code path; runners compare `sameAs` twins in detail cases like notifications twins.
 
-### D176. The media endpoint's refusals pin no-store (XIT-362, 1.6 set)
+### D176. The media endpoint's refusals pin no-store (XIT-362, 1.3 set)
 
 D130 made every refusal of the media endpoint one bare `404`, D163 asked the §6 headers of every answer, errors included, and `docs/security.md` §9 has listed since 1.0.0 "`no-store` pinned on the media endpoint's refusals, the cookieless one included" as a case row (as D134 pins it on every refusal of a signed URL), but `access/media-access` pinned no header on its refusals, so a refusal a proxy or the browser could cache, and replay to the next user of the device after the media became visible, passed; `docs/security.md` §9 kept it, and a `Range` on a stored id, as a 1.1 row. Additive: grown fixtures and a `check:cases` rule; no wire change.
 
@@ -2897,7 +2897,7 @@ D130 made every refusal of the media endpoint one bare `404`, D163 asked the §6
 
 **Behaviour to adopt.** Backends answer every refusal of the media endpoint with `Cache-Control: no-store` (the bare `404` of D130 with the header D134 gives a signed URL's refusals), and check the session before any range handling.
 
-### D177. The two-factor challenge page's title, and robots on redirects from sign-in pages (XIT-364, 1.7 set)
+### D177. The two-factor challenge page's title, and robots on redirects from sign-in pages (XIT-364, 1.3 set)
 
 D125 item 5 says the two-factor challenge page's title is the generic preset title (D76 item 9: no account data in it) and every `auth` page answer carries `X-Robots-Tag`, but D174 pinned the head only through `sameAs` pairs, which the challenge page is in none of, and robots only on sign-in pages answered `200`; `docs/security.md` §9 kept both as a 1.1 row. The case `leaks` already catch the account's seeded name and email in the title; a title built from anything else that identifies the account (an id, a masked email, "the account you signed in with on Tuesday") stays in the browser history after sign-out. A redirect without the header lets a crawler that follows it record the URL. Additive: an optional expected key and `check:cases` rules.
 
@@ -2912,7 +2912,7 @@ D125 item 5 says the two-factor challenge page's title is the generic preset tit
 
 **Behaviour to adopt.** Servers give the challenge page no title of their own, or the preset title, keep its application name, template and description the same as on the other sign-in pages, and send `X-Robots-Tag` on every answer of a sign-in page, redirects included. Runners compare `pageTitle` against every source of the page's own title, cleaned as D125 item 2.
 
-### D178. The login submit limit as a case (XIT-366, 1.8 set)
+### D178. The login submit limit as a case (XIT-366, 1.3 set)
 
 D26 defines how a rate-limited submit answers and `access/rate-limited-submit` runs it on `profile.password`, but no case ran it on `auth.login`, the submit a password-guessing attack targets: the `auth` cases stay under any limit or lift it (D106), so a login with no limit, a lock that lets the correct password through, a lock kept in the session cookie, or one that refused attempts extend passed every case; `docs/security.md` §9 kept it as a 1.1 row. D26 leaves which endpoints are limited, how many attempts and the key to the backend, so a case that fixes them adds a requirement: by `docs/versioning.md` a required one would be breaking. Additive: an optional `case-input` key, a `check:cases` model and a case that is **not required** in 1.x; a backend with a per-email login limit runs it to show the limit holds.
 
@@ -2927,7 +2927,7 @@ D26 defines how a rate-limited submit answers and `access/rate-limited-submit` r
 
 **Behaviour to adopt.** None required. Backends that limit failed logins per email run `access/login-throttle`: refuse every login of a locked email in any session, never count the refused attempts, clear the count on a sign-in, and let the test adapter set the limit. Runners pass `auth.loginThrottle` to the backend.
 
-### D179. Every refusal cause on every child call, and an edit key with no row (XIT-368, 1.9 set)
+### D179. Every refusal cause on every child call, and an edit key with no row (XIT-368, 1.3 set)
 
 D166 item 1 requires every child call (options, resolve, validate, generate, upload) to answer `400` without `X-Xitekit`, a bare `403` without the child's ability and the bare `404` with `no-store` for any handle D73 item 7 cannot resolve, but `access/child-handle` pinned each call with a forged handle only; a call that skipped the login-session binding, the actor binding or the re-check of the parent passed. D73 item 5 loads the edited child by `key` through the scope, but no case sent a key with no row. `docs/security.md` §9 kept both as the D166 rest. Minor: the requirements are those of D73 and D166; the required case grows and `check:cases` requires the new outcomes; no wire or schema change.
 
@@ -2941,7 +2941,7 @@ D166 item 1 requires every child call (options, resolve, validate, generate, upl
 
 **Behaviour to adopt.** Backends resolve the handle and re-check the parent on every child call, as on the load (D73 item 5, D166 item 1), and load the edited child by `key` through the scope. The case now sends about twenty refused handles per login session; a test adapter lifts the refused-handle throttle of D73 item 5 (D50) as it lifts other limits. Runners: none beyond running the grown case.
 
-### D180. A created secret after a replayed create and in a new login session (XIT-370, 1.10 set)
+### D180. A created secret after a replayed create and in a new login session (XIT-370, 1.3 set)
 
 D160 allows a created secret only in the JSON answer of the create that made it and never again, but `access/created-secret` created two rows with different bodies in one login session: a backend that derives the secret from the body, answers a replayed create with the row it made before, or shows the secret again once the actor signs in anew passed. `docs/security.md` §9 kept a replayed create and a new login session in the D160 rest. Minor: the requirement is D160's; the required case grows and `check:cases` requires the new outcomes; no wire or schema change.
 
@@ -2956,7 +2956,7 @@ D160 allows a created secret only in the JSON answer of the create that made it 
 
 **Behaviour to adopt.** Backends generate every secret afresh on each create, whatever the body, and never answer it again in any login session. Runners: none beyond running the grown case.
 
-### D181. Money and phone columns in a detail fields block (XIT-372, 1.11 set)
+### D181. Money and phone columns in a detail fields block (XIT-372, 1.3 set)
 
 D77 puts a detail item's value in the cell shape, so a money column's item carries `{format: "money", formatted, v: {amount, currency}}` and a phone column's `{format: "phone", formatted, v: {country, number}}`, masked like any cell (D113), but D165's case DSL allowed only text columns without `format` in a fields block. A backend that sent a money item without its display text or its currency, or a phone item unformatted, passed. `docs/security.md` §9 kept "formatted, money and phone columns in fields blocks" in the D165 rest. Minor: the cell shape is D77's and the table data schema's; `case-input` allows the two formats in a fields block, and the required case grows.
 
@@ -2971,7 +2971,7 @@ D77 puts a detail item's value in the cell shape, so a money column's item carri
 
 **Behaviour to adopt.** Backends build a detail item's value as the table cell of its column (xitekit-rs: the same cell builder), masked first, and an empty one as `{v: null}` without `format`. Runners: none beyond running the grown case.
 
-### D182. Date, datetime and number columns in a detail fields block (XIT-374, 1.12 set)
+### D182. Date, datetime and number columns in a detail fields block (XIT-374, 1.3 set)
 
 D181 pinned money and phone items in a detail `fields` block, but the case DSL still refused every other format, and `docs/security.md` §9 kept "other formatted columns (`date`, `number`, …)" in the D165 rest. A backend that sent a date item as a plain string without its format, an instant in a local form, or a whole number as a string passed. Minor: a detail value is a cell (`docs/detail.md`, "Values are cells", D77), the page has no column to carry the format, so the cell carries `format` as the valid detail fixtures do (`fixtures/detail/valid/item.json`) and the client re-renders these client formats from `cell.v` (`column.schema.json#/$defs/format`, `docs/02-schema-contract.md` §2.1); `v` is the canonical value of `docs/canonical-json.md` and D68, and D181's behaviour to adopt already builds a detail item as its column's table cell. `case-input` allows the three formats in a fields block, and the required case grows.
 
@@ -2986,7 +2986,7 @@ D181 pinned money and phone items in a detail `fields` block, but the case DSL s
 
 **Behaviour to adopt.** Backends build date, datetime and number items as the table cell of their column: the canonical value in `v`, `format` set, nothing else required. Runners: none beyond running the grown case.
 
-### D183. The detail header status and meta in the detail blocks case (XIT-376, 1.13 set)
+### D183. The detail header status and meta in the detail blocks case (XIT-376, 1.3 set)
 
 D77 item 4 puts an optional `status` badge and up to six `meta` items under a detail page's title, with the rules of the page's values: a `status` the actor may not see is absent, `meta` items are detail items filtered and masked like any other, and `meta` is left out when the actor may see none. No case declared either, so `docs/security.md` §9 kept "the detail header `status` and `meta`" in the D165 rest, and a backend that sent another record's status, a status to an actor without its ability, or a hidden column in `meta` passed. Minor: the rules are D77's; `case-input` gains `detail.status` and `detail.meta`, and the required case grows.
 
@@ -3001,6 +3001,20 @@ D77 item 4 puts an optional `status` badge and up to six `meta` items under a de
 **Not yet checked.** The header in the `sections` layout (the DSL builds only `blocks` pages); a status over a masked column; the formats fields blocks still refuse; signed URLs in media cells and blocks.
 
 **Behaviour to adopt.** Backends build the header with the same checks as the blocks: the status only with its ability and the column's, from the reached record; `meta` items with the fields block's cell builder, `meta` left out when empty. Runners: none beyond running the grown case.
+
+### D184. Bracketed `include` forms and a masked empty related cell (XIT-378, 1.3 set)
+
+D120 item 2 reads only the plain `include` parameter and D113 sends an empty masked value as `{v: null}`, but D141's "Not yet checked" kept "`include[]` and namespaced forms not being read" and "a masked related cell whose value is `null`" open, and `check:cases` skipped a table load without a plain `include`. A backend that read `include[]=items` as an include, reported it in `meta.ignored`, or sent the mask for an empty phone passed. Minor: the rules are D113's and D120's; the required case grows.
+
+1. **Oracle.** D120 item 2: "`include[]` is not `include`", so a bracketed form is an application parameter, "not read, not reported". A plain-JSON table load whose query has `include[...]` parameters and no plain `include` answers `200`, for every actor, with the rows and `meta` of the same table loaded without them (another plain-JSON step of the case, its include part aside), no `included`, and no `meta.ignored` entry whose `param` is `include` or starts with `include[`. A related cell of a column masked for the actor whose value is empty is `{v: null}` (already computed; now required).
+2. **Case.** `access/include-scope` adds a step `GET /teams?include[]=items&include[items]=1`, and one of the manager's own items has no phone, so the manager's related cells hold a masked empty phone. Required: a bracketed include not read, and a masked empty related cell.
+3. **Gates.** A bracketed include answered with `included` (also for an actor without `includes`), reported in `meta.ignored` under `include` or its own name, refused, or answered with other rows; the empty masked cell sent as a mask; the bracketed step or the empty phone dropped.
+
+**Security.** A backend that parses `include[]` as an include runs a second, unchecked reading path for relations; one that masks an empty value tells it apart from a filled one only by the mask, which is harmless, but it is not the D113 encoding.
+
+**Not yet checked.** To-one relations; the 100-record cap counting only records in scope; a related row whose D90 relation cell would carry no `id`; lazy widget `url`s; namespaced forms (D72 widget keys); an Inertia visit or a document request with `include` in a case; parent rows of other pages or outside a parent scope; whitespace other than spaces in names.
+
+**Behaviour to adopt.** Backends read only the plain `include` parameter and send an empty masked related cell as `{v: null}`. Runners: none beyond running the grown case.
 
 ## Still open
 
