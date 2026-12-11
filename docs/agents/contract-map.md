@@ -173,3 +173,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D199 | A signed-in visit of a sign-in page (XIT-418) | `schema/case-protocol.schema.json` | `fixtures/access/two-factor-challenge` | 9 |
 | D200 | The detail page of a created row in the created-secret case (XIT-420) | – | `fixtures/access/created-secret` | 27 |
 | D201 | The child's edit save refuses a create handle (XIT-422) | – | `fixtures/access/child-handle` | 18 |
+| D202 | The child's edit ability (XIT-424) | `schema/case-input.schema.json` | `fixtures/access/child-handle` | 23 |

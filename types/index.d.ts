@@ -949,6 +949,10 @@ export type Name4 = string;
  */
 export type Name5 = string;
 /**
+ * D202: the ability to edit a child record. The `edit` ref is sent only to actors who hold it (beside `ability`), and its handle is refused (the `404` of D73 item 7, the `422` on a save) once the actor no longer holds it. With it the edit save `PUT {endpoint}/{key}` with a live `edit` handle answers `200` (`saveResponse` `updated` with the key and the new label).
+ */
+export type Ability8 = string;
+/**
  * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, generate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`, `generate/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  */
 export type Endpoint4 = string;
@@ -1016,7 +1020,7 @@ export type TextFormat =
 /**
  * Ability required to see the column; without it the column is absent everywhere.
  */
-export type Ability8 = string;
+export type Ability9 = string;
 /**
  * Column, field, filter or attribute name.
  */
@@ -12326,9 +12330,10 @@ export interface CaseFormField {
     generate?: Name4;
     upload?: Name5;
     /**
-     * D166: the field also has an `edit` ref to the same child form. A keyed parent load sends `edit {form, mode, parent}` beside `create` to the same actors, with its own handle; that handle loads the child with `key` (`200`), and is refused (the `404` of item 7, the `422` on a save) on a load without `key` and on the create save.
+     * D166: the field also has an `edit` ref to the same child form. A keyed parent load sends `edit {form, mode, parent}` beside `create` to the same actors who also hold `editAbility` (D202), with its own handle; that handle loads the child with `key` (`200`), and is refused (the `404` of item 7, the `422` on a save) on a load without `key` and on the create save.
      */
     edit?: true;
+    editAbility?: Ability8;
     sibling?: Endpoint4;
     /**
      * D166: the child form is the parent form itself (`form` and `endpoint` equal the parent's): a child load with a live handle of depth 1 or 2 carries the field's `create` ref with a fresh handle one level deeper, and at depth 3 none (D73 item 2).
@@ -20554,7 +20559,7 @@ export interface CaseColumn {
   sortable?: boolean;
   filterable?: boolean;
   searchable?: boolean;
-  see?: Ability8;
+  see?: Ability9;
   sensitive?: CaseSensitive;
   /**
    * `badge`: color token per raw value.

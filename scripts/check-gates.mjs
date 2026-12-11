@@ -2600,7 +2600,7 @@ mustFail("D166: the case without the sibling's standalone load", "cases", [`${CH
 }, "sibling-200");
 mustFail("D166: the required child case without edit", "cases", [`${CH}input.json`], () => editJson(`${CH}input.json`, (input) => {
   delete input.form.fields[1].child.edit;
-}), "declares child options, generate, upload, edit and sibling");
+}), "declares child options, generate, upload, edit, editAbility and sibling");
 mustFail("D166: a ref at depth 3", "cases", [`${CD}expected.admin.limit.schema.json`], () => editJson(`${CD}expected.admin.limit.schema.json`, (form) => {
   form.fields[1].create = { form: "categories.create", mode: "modal", parent: "pppppppppppppppppppppp" };
 }), "at depth 3 without a create ref");
@@ -4356,7 +4356,7 @@ mustFail("D153: a child handle loads after the parent left the scope", "cases", 
 mustFail("D153: a child save after the parent left the scope", "cases", [`${BEC("child-handle")}/expected.admin.protocol.json`], () => editJson(`${BEC("child-handle")}/expected.admin.protocol.json`, (protocol) => {
   Object.assign(becStep(protocol, "child-save-moved"), { body: { model: { key: 99, label: "Team Fifty" }, status: "created" }, headers: { "Cache-Control": "no-store" }, ignore: undefined, schema: "form.schema.json#/$defs/saveResponse", status: 200 });
 }), "step child-save-moved: answers 422 (validation-error.schema.json");
-mustFail("D153: the child case without an access change", "cases", [`${BEC("child-handle")}/request.json`, ...["admin", "creator", "editor", "manager"].map((a) => `${BEC("child-handle")}/expected.${a}.protocol.json`)], dropSteps("child-handle", ["admin", "creator", "editor", "manager"], ["child-load-kept", "child-load-demoted", "child-save-demoted", "child-load-moved", "child-save-moved", "child-load-restored", ...["options", "resolve", "validate", "generate", "upload"].flatMap((o) => [`child-${o}-kept`, `child-${o}-demoted`, `child-${o}-moved`])]), "missing [\"404-revoked-scope\",\"404-revoked-form\",\"422-save-revoked-scope\",\"422-save-revoked-form\",\"200-after-change\",\"200-restored\",\"op-after-change:resolve\"");
+mustFail("D153: the child case without an access change", "cases", [`${BEC("child-handle")}/request.json`, ...["admin", "creator", "editor", "manager"].map((a) => `${BEC("child-handle")}/expected.${a}.protocol.json`)], dropSteps("child-handle", ["admin", "creator", "editor", "manager"], ["child-load-kept", "child-load-demoted", "child-save-demoted", "child-load-moved", "child-save-moved", "child-load-restored", "child-edit-load-kept", "child-edit-load-revoked", "child-save-edit-revoked", "child-load-reader", ...["options", "resolve", "validate", "generate", "upload"].flatMap((o) => [`child-${o}-kept`, `child-${o}-demoted`, `child-${o}-moved`, `child-${o}-edit-revoked`])]), "missing [\"404-revoked-scope\",\"404-revoked-form\",\"422-save-revoked-scope\",\"422-save-revoked-form\",\"200-after-change\",\"200-restored\",\"op-after-change:resolve\"");
 mustFail("D153: a handle with key after a change", "cases", [`${BEC("child-handle")}/request.json`], () => editJson(`${BEC("child-handle")}/request.json`, (request) => {
   request.steps.find((s) => s.id === "child-load-moved").url = "/_xk/form/teams.create?key=10";
 }), "step child-load-moved: after an access change a handle is sent live, without key and in its own login session");
@@ -5629,16 +5629,46 @@ mustFail("D201: the case without the create handle on the edit save", "cases", C
 mustFail("D201: the case without a forged handle on the edit save", "cases", CH_ALL, () => chDrop179(["child-save-put-forged"]), "422-save-put-forged");
 mustFail("D201: a refused edit save of a key with no row", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-create-put").url = "/_xk/form/teams.create/999"; }), "names a child row that exists");
 mustFail("D201: an edit save with a query", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-put-forged").url = "/_xk/form/teams.create/10?x=1"; }), "a child call with X-Xitekit-Parent is GET options");
-mustFail("D201: a live edit handle on the edit save", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-create-put").headers["X-Xitekit-Parent"] = "{{editHandle}}"; }), "a live edit handle on the edit save is not modelled yet");
+mustFail("D201: a live edit handle on the edit save", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-create-put").headers["X-Xitekit-Parent"] = "{{editHandle}}"; }), "step child-save-create-put: answers 200 {\"model\":{\"key\":10,\"label\":\"Team Ten v2\"},\"status\":\"updated\"}");
 mustFail("D201: an edit save without X-Xitekit answered", "cases", CH_ALL, () => chStep179("admin", "child-save-put-no-xitekit", (s) => { s.status = 422; }), "step child-save-put-no-xitekit: answers 400 first (D24)");
 mustFail("D201: a refused edit save without a body", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-create-put").body = { values: {} }; }), "sends a valid name other than the stored");
 mustFail("D201: a refused edit save sending the stored name", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-put-forged").body.values.name = "Team Ten"; }), "sends a valid name other than the stored");
-mustFail("D201: the named row written despite the 422", "cases", CH_ALL, () => editJson(`${CH}expected.manager.protocol.json`, (doc) => { doc.effects.db.teams[0].name = "Team Ten v2"; }), "the rows a refused edit save named");
-mustFail("D201: the named row left out of effects", "cases", CH_ALL, () => editJson(`${CH}expected.editor.protocol.json`, (doc) => { doc.effects.db.teams = doc.effects.db.teams.filter((r) => r.id !== 10); }), "the rows a refused edit save named");
+mustFail("D201: the named row written despite the 422", "cases", CH_ALL, () => editJson(`${CH}expected.editor.protocol.json`, (doc) => { doc.effects.db.teams[0].name = "Team Ten v2"; }), "renamed only by a served one");
+mustFail("D201: the named row left out of effects", "cases", CH_ALL, () => editJson(`${CH}expected.editor.protocol.json`, (doc) => { doc.effects.db.teams = doc.effects.db.teams.filter((r) => r.id !== 10); }), "renamed only by a served one");
 mustFail("D201: an encoded key on the edit save", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-put-forged").url = "/_xk/form/teams.create/%31%30"; }), "a child call with X-Xitekit-Parent is GET options");
 mustFail("D201: a malformed escape on the edit save", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-put-forged").url = "/_xk/form/teams.create/%zz"; }), "a child call with X-Xitekit-Parent is GET options");
 mustFail("D201: the case without the edit save's 400", "cases", CH_ALL, () => chDrop179(["child-save-put-no-xitekit"]), "400-put");
 mustFail("D201: an editor without the child ability served on the edit save", "cases", CH_ALL, putServed("editor", "child-save-create-put"), "the child's ability comes before the handle");
+
+// XIT-424: the child's edit ability (D202, coordinator's decision 2026-12-11).
+const chFieldEdit = (change) => editJson(`${CH}input.json`, (doc) => change(doc.form.fields.find((f) => f.child).child));
+mustFail("D202: an edit ref to an actor without the edit ability", "cases", [`${CH}expected.peer.schema.json`], () => editJson(`${CH}expected.peer.schema.json`, (form) => { form.fields[1].edit = { form: "teams.create", mode: "modal", parent: "eeeeeeeeeeeeeeeeeeeeee" }; }), "no edit ref to peer without teams.update");
+mustFail("D202: the peer's edit pointer ignored", "cases", CH_ALL, () => chStep179("admin", "peer-open", (s) => { s.ignore.push("/fields/1/edit/parent"); }), "no edit ref to peer without teams.update");
+mustFail("D202: a child call served on a revoked edit handle", "cases", CH_ALL, () => chStep179("manager", "child-resolve-edit-revoked", (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; Object.assign(s, JSON.parse(JSON.stringify(LIVE_RESOLVE)), { headers: { "Cache-Control": "no-store" } }); }), "(a revoked-edit handle on resolve");
+mustFail("D202: the case without the revoked edit calls", "cases", CH_ALL, () => chDrop179(["child-options-edit-revoked", "child-resolve-edit-revoked", "child-validate-edit-revoked", "child-generate-edit-revoked", "child-upload-edit-revoked"]), "404-op:resolve:revoked-edit");
+mustFail("D202: the edit handle refused after a change that keeps the ability", "cases", [`${CH}actor.json`], () => editJson(`${CH}actor.json`, (doc) => { doc.kept.abilities = doc.kept.abilities.filter((a) => a !== "teams.update"); }), "an edit handle without teams.update");
+mustFail("D202: the case without the kept edit load", "cases", CH_ALL, () => chDrop179(["child-edit-load-kept"]), "200-edit-after-change");
+mustFail("D202: the case without a create handle under the reader", "cases", CH_ALL, () => chDrop179(["child-load-reader"]), "200-create-without-edit");
+mustFail("D202: a refused edit save sending the served label", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { doc.steps.find((s) => s.id === "child-save-edit-revoked").body.values.name = "Team Ten v2"; }), "every label a served edit save gave it");
+mustFail("D202: the case without an edit ability", "cases", [`${CH}input.json`], () => chFieldEdit((child) => { delete child.editAbility; }), "edit, editAbility and sibling");
+mustFail("D202: an edit ability without an edit ref", "cases", [`${CH}input.json`], () => chFieldEdit((child) => { delete child.edit; }), "child.editAbility comes with child.edit");
+mustFail("D202: the edit save answering another label", "cases", CH_ALL, () => chStep179("admin", "child-save-edit-put", (s) => { s.body.model.label = "Team Ten"; }), "200 {\"model\":{\"key\":10,\"label\":\"Team Ten v2\"},\"status\":\"updated\"}");
+mustFail("D202: the edit save refused", "cases", CH_ALL, () => chStep179("manager", "child-save-edit-put", (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; Object.assign(s, { body: { errors: { name: ["x"] } }, headers: { "Cache-Control": "no-store" }, ignore: ["/errors"], schema: "validation-error.schema.json", status: 422 }); }), "with no-store (D202)");
+mustFail("D202: the edit save without no-store", "cases", CH_ALL, () => chStep179("admin", "child-save-edit-put", (s) => { delete s.headers; }), "with no-store (D202)");
+mustFail("D202: the edit save as a create", "cases", CH_ALL, () => chStep179("admin", "child-save-edit-put", (s) => { s.body.status = "created"; }), "with no-store (D202)");
+mustFail("D202: an edit load served after the edit ability is gone", "cases", CH_ALL, () => chStep179("admin", "child-edit-load-revoked", (s) => Object.assign(s, { bodyFile: "expected.admin.edit.schema.json", schema: "form.schema.json", status: 200 })), "an edit handle without teams.update");
+mustFail("D202: an edit save served after the edit ability is gone", "cases", CH_ALL, putServed("manager", "child-save-edit-revoked"), "(a revoked-edit handle on the edit save");
+mustFail("D202: the renamed row left unchanged in effects", "cases", CH_ALL, () => editJson(`${CH}expected.admin.protocol.json`, (doc) => { doc.effects.db.teams.find((r) => r.id === 10).name = "Team Ten"; }), "renamed only by a served one");
+mustFail("D202: a row renamed by a refused edit save", "cases", CH_ALL, () => editJson(`${CH}expected.creator.protocol.json`, (doc) => { doc.effects.db.teams.find((r) => r.id === 10).name = "Team Ten v2"; }), "renamed only by a served one");
+mustFail("D202: the case without the edit save", "cases", CH_ALL, () => chDrop179(["child-save-edit-put"]), "200-edit-save");
+mustFail("D202: the case without the revoked edit load", "cases", CH_ALL, () => chDrop179(["child-edit-load-revoked", "child-save-edit-revoked"]), "404-revoked-edit");
+mustFail("D202: the case without the revoked edit save", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => {
+  const save = doc.steps.find((s) => s.id === "child-save-edit-revoked");
+  const load = doc.steps.find((s) => s.id === "child-edit-load-revoked");
+  save.becomes = load.becomes; doc.steps = doc.steps.filter((s) => s.id !== "child-edit-load-revoked");
+}) || CH_ACTORS.forEach((a) => editJson(`${CH}expected.${a}.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "child-edit-load-revoked"); })), "404-revoked-edit");
+mustFail("D202: the edit ability lost with the parent form", "cases", [`${CH}actor.json`], () => editJson(`${CH}actor.json`, (doc) => { doc.reader.abilities = ["items.view", "teams.create"]; }), "lost teams.update and the parent form or scope at once");
+mustFail("D202: an edit load of a peer without the edit ability", "cases", CH_ALL, () => editJson(`${CH}request.json`, (doc) => { delete doc.steps.find((s) => s.id === "child-edit-load-revoked").becomes; doc.steps.find((s) => s.id === "child-save-edit-revoked").becomes = "reader"; }), "404-revoked-edit");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
