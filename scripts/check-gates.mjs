@@ -5356,5 +5356,26 @@ mustFail("D190: a document answered as JSON", "cases", [`${IS188}expected.admin.
 mustFail("D188: a partial reload of another component", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers["X-Inertia-Partial-Component"] = "Nope"; }), "reloads the table data");
 mustFail("D188: a partial reload with an except list", "cases", [`${IS188}request.json`], () => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "inertia").headers["X-Inertia-Partial-Except"] = "errors"; }), "reloads the table data");
 
+// XIT-395: include names trimmed of Unicode White_Space, not U+FEFF (D192).
+const ws192 = (url) => editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "whitespace").url = url; });
+mustFail("D192: the case without the whitespace step", "cases", [`${IS188}request.json`, ...allIS], () => {
+  editJson(`${IS188}request.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "whitespace"); });
+  for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "whitespace"); });
+}, "a required include case pins trimmed-nbsp");
+mustFail("D192: the whitespace step without its U+FEFF name", "cases", [`${IS188}request.json`, `${IS188}expected.admin.whitespace.rows.json`, `${IS188}expected.manager.whitespace.rows.json`], () => {
+  ws192("/teams?include=%09items%0A,%C2%A0audited_items%C2%85,items");
+  for (const a of ["admin", "manager"]) editJson(`${IS188}expected.${a}.whitespace.rows.json`, (doc) => { doc.meta.ignored.pop(); });
+}, "a required include case pins feff-kept");
+mustFail("D192: the U+FEFF name answered as items", "cases", [`${IS188}expected.admin.whitespace.rows.json`], () => editJson(`${IS188}expected.admin.whitespace.rows.json`, (doc) => { doc.meta.ignored = []; }), "must get the include entries");
+mustFail("D192: the U+00A0 name reported instead of applied", "cases", [`${IS188}expected.admin.whitespace.rows.json`], () => editJson(`${IS188}expected.admin.whitespace.rows.json`, (doc) => { delete doc.included.audited_items; doc.meta.ignored.unshift({ param: "include", reason: "unknown" }); }), "must get included");
+mustFail("D192: the whitespace only on the document step", "cases", [`${IS188}request.json`, ...allIS, ...["admin", "manager"].map((a) => `${IS188}expected.${a}.whitespace.rows.json`)], () => {
+  editJson(`${IS188}request.json`, (doc) => {
+    doc.steps.find((s) => s.id === "document").url = "/teams?include=%09items%0A,%C2%A0audited_items%C2%85,%EF%BB%BFitems";
+    doc.steps.find((s) => s.id === "whitespace").url = "/teams?include=items,audited_items,a.b";
+  });
+}, "a required include case pins trimmed-nbsp");
+mustFail("D192: the U+0085 dropped from the whitespace step", "cases", [`${IS188}request.json`], () => ws192("/teams?include=%09items%0A,%C2%A0audited_items,%EF%BB%BFitems"), "a required include case pins trimmed-nel");
+mustFail("D192: the U+FEFF entry keeping a value", "cases", [`${IS188}expected.manager.whitespace.rows.json`], () => editJson(`${IS188}expected.manager.whitespace.rows.json`, (doc) => { doc.meta.ignored.at(-1).value = "\uFEFFitems"; }), "must get the include entries");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

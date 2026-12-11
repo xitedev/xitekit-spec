@@ -3882,9 +3882,12 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       if (plainJson && mine.length === 0) kinds.add("not-read");
       if (values.length > 1) kinds.add("repeated");
       const names = [];
+      const trimmedOf = new Map();
       for (const raw of values.at(-1).split(",")) {
-        const name = raw.trim();
+        // D192: trimmed of Unicode White_Space (N3), not JavaScript's trim: U+0085 goes, U+FEFF stays.
+        const name = raw.replace(UNICODE_TRIM, "");
         if (raw !== name || name === "") kinds.add("cleaned");
+        if (name) trimmedOf.set(name, (trimmedOf.get(name) ?? "") + raw.slice(0, raw.indexOf(name)) + raw.slice(raw.indexOf(name) + name.length));
         if (name && names.includes(name)) kinds.add("cleaned");
         if (name && !names.includes(name)) names.push(name);
       }
@@ -3938,9 +3941,14 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
         if (i >= 10) {
           ignored.push({ param: "include", reason: "not_allowed", ...valued });
           if (mine.includes(name)) kinds.add("eleventh");
-        } else if (mine.includes(name)) applied.push(name);
-        else {
+        } else if (mine.includes(name)) {
+          applied.push(name);
+          // D192: names applied only after a trim JavaScript or ASCII would get wrong.
+          if (trimmedOf.get(name)?.includes("\u00a0")) kinds.add("trimmed-nbsp");
+          if (trimmedOf.get(name)?.includes("\u0085")) kinds.add("trimmed-nel");
+        } else {
           ignored.push({ param: "include", reason: "unknown", ...valued });
+          if (name.startsWith("\uFEFF") && !valued.value) kinds.add("feff-kept");
           if (table.includes.some((inc) => inc.name === name) && names.some((other) => !table.includes.some((inc) => inc.name === other))) kinds.add("not-offered");
         }
       });
@@ -4027,8 +4035,8 @@ function lintIncludes(where, dir, input, request, actorName, actor, protocol, fi
       for (const kind of kinds) seen.add(kind);
       includeKinds.set(key, seen);
       if (actorName === manifest.actors.at(-1)) {
-        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported", "document-not-read"]) {
-          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189, D190)`);
+        for (const kind of ["scope", "hidden", "masked", "masked-null", "not-offered", "not-read", "bracket-not-read", "unnamed", "cleaned", "repeated", "eleventh", "cap", "cap-scope", "inertia-not-read", "visit-not-read", "visit-not-reported", "document-not-read", "trimmed-nbsp", "trimmed-nel", "feff-kept"]) {
+          if (!seen.has(kind)) fail(where, `a required include case pins ${kind} (D141, D184, D186, D188, D189, D190, D192)`);
         }
       }
     }

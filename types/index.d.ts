@@ -21276,7 +21276,7 @@ export interface IgnoredParam {
    */
   param: string;
   /**
-   * Echoed only for unbracketed parameters (`sort`, `strict`, `search`, `page`, `perPage`, the legacy `filter` string, and one trimmed name per entry of `include`, D120, whose names that are no `common#/$defs/name` are listed without `value`). For `sort`: the dropped sort key, e.g. `-phone`.
+   * Echoed only for unbracketed parameters (`sort`, `strict`, `search`, `page`, `perPage`, the legacy `filter` string, and one name per entry of `include`, trimmed of Unicode White_Space (N3, D192), D120, whose names that are no `common#/$defs/name` are listed without `value`). For `sort`: the dropped sort key, e.g. `-phone`.
    */
   value?: string;
   reason: "unknown" | "masked" | "not_allowed" | "disabled";

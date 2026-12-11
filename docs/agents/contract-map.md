@@ -163,3 +163,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D189 | A full Inertia visit with `include` in the include case (XIT-388) | – | `fixtures/access/include-scope` | 16 |
 | D190 | A document request with `include` in the include case (XIT-391) | – | `fixtures/access/include-scope` | 9 |
 | D191 | A successful second-factor check clears the failure count (XIT-393, owner) | – | `fixtures/access/two-factor-shared-lock` | 7 |
+| D192 | Names in `include` trimmed of Unicode White_Space (XIT-395) | `schema/table-data.schema.json` | `fixtures/access/include-scope` | 7 |
