@@ -2986,6 +2986,22 @@ D181 pinned money and phone items in a detail `fields` block, but the case DSL s
 
 **Behaviour to adopt.** Backends build date, datetime and number items as the table cell of their column: the canonical value in `v`, `format` set, nothing else required. Runners: none beyond running the grown case.
 
+### D183. The detail header status and meta in the detail blocks case (XIT-376, 1.13 set)
+
+D77 item 4 puts an optional `status` badge and up to six `meta` items under a detail page's title, with the rules of the page's values: a `status` the actor may not see is absent, `meta` items are detail items filtered and masked like any other, and `meta` is left out when the actor may see none. No case declared either, so `docs/security.md` §9 kept "the detail header `status` and `meta`" in the D165 rest, and a backend that sent another record's status, a status to an actor without its ability, or a hidden column in `meta` passed. Minor: the rules are D77's; `case-input` gains `detail.status` and `detail.meta`, and the required case grows.
+
+1. **DSL.** `detail.status` is `{column, see?, colors?}`: `column` a `table` text column without `format`, `source` or `sensitive` (a masked status is not modelled), `colors` a color token per raw value, the value at most 32 characters (the badge limit). `detail.meta` lists 1 to 6 `table` columns like a `fields` block (D165, D181, D182), with names that no `fields` block uses (item names are unique across the page, D77 item 5). Both only with `blocks`; a blocks case that declares neither requires the page to carry neither.
+2. **Status.** The page's `status` is `{text: raw, color: colors[raw]}` (`color` left out without an entry), absent (the key left out, never `null`) when the actor lacks `see` or the column's `see` (the hidden-column rule of §6a), and when the value is empty.
+3. **Meta.** The page's `meta` holds an item per listed column the actor may see, built as in a `fields` block (masked ones masked, formats as D181 and D182), and is absent when no item is left; never an empty list.
+4. **Case.** `access/detail-blocks` declares a status over the status column behind the internal ability (warning for drafts, gray for archived) and meta over an opened instant behind the same ability and a list price behind the cost ability: the admin gets the status and both items, the manager the price only, readonly no status and no meta. One record's opened instant differs from the others', so a meta item from another record shows. Required across its actors: a status, a status absent for want of its `see`, a full meta, a meta with a hidden item and an absent meta; the column's `see` is pinned by a gate only.
+5. **Gates.** A status for an actor without its `see` (also as `null`), without its color, with another record's text or from another record, left out for an actor with its `see`, or over a column the actor may not see; a meta item over a hidden column, from another record, or a money item without its display text; an empty `meta`; an undeclared status or meta; a header without blocks; a meta name shared with a fields block; a status over a formatted, sourced or sensitive column; a meta column of a format fields blocks refuse; each required outcome dropped.
+
+**Security.** A status or meta item is read from the record like any value, so a header built from another record, or before the abilities, can leak what the blocks keep back (in the case the status column is also a plain item, so the withheld badge is not a declared leak; the meta price and opened instant are).
+
+**Not yet checked.** The header in the `sections` layout (the DSL builds only `blocks` pages); a status over a masked column; the formats fields blocks still refuse; signed URLs in media cells and blocks.
+
+**Behaviour to adopt.** Backends build the header with the same checks as the blocks: the status only with its ability and the column's, from the reached record; `meta` items with the fields block's cell builder, `meta` left out when empty. Runners: none beyond running the grown case.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

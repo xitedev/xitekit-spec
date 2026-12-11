@@ -154,3 +154,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D180 | A created secret after a replayed create and in a new login session (XIT-370, 1.10 set) | – | `fixtures/access/created-secret` | 8 |
 | D181 | Money and phone columns in a detail fields block (XIT-372, 1.11 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 13 |
 | D182 | Date, datetime and number columns in a detail fields block (XIT-374, 1.12 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks`, `fixtures/detail/valid/item.json` | 21 |
+| D183 | The detail header status and meta in the detail blocks case (XIT-376, 1.13 set) | `schema/case-input.schema.json` | `fixtures/access/detail-blocks` | 24 |

@@ -1847,13 +1847,28 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   const detail = input.detail;
   const declared = detail?.blocks;
   if (manifest?.id === "access/detail-blocks" && (manifest.subject !== "detail" || !declared || !input.scope?.where?.length || !declared.some((b) => b.type === "media") || !declared.some((b) => b.type === "component"))) fail(where, "the detail blocks case has subject detail, a scope, and declares fields, media and component blocks (D165)");
-  if (!declared) return;
+  if (!declared) {
+    if (detail && (detail.status || detail.meta)) fail(where, "detail.status and detail.meta come only with detail.blocks (D183)");
+    return;
+  }
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
   const reserved = new Set([detail.activity?.id, ...(detail.activities ?? []).map((b) => b.id), ...(detail.widgets ?? []).map((w) => w.id)].filter(Boolean));
   if (new Set(declared.map((b) => b.id)).size !== declared.length || declared.some((b) => reserved.has(b.id))) fail(where, "detail.blocks ids are unique and differ from activity blocks and widgets (D165)");
   let usable = true;
-  for (const block of declared) {
+  // D183: the header meta lists columns as a fields block does; the status reads one plain text column.
+  const metaBlock = detail.meta ? { id: "meta", type: "fields", fields: detail.meta, header: true } : null;
+  const blockNames = declared.filter((b) => b.type === "fields").flatMap((b) => b.fields ?? []);
+  if (detail.meta?.some((name) => blockNames.includes(name))) {
+    fail(where, "detail.meta names differ from every fields block's: item names are unique across the page (D77 item 5, D183)");
+    usable = false;
+  }
+  const statusColumn = detail.status ? columns.get(detail.status.column) : undefined;
+  if (detail.status && (!statusColumn || statusColumn.type !== "text" || statusColumn.format !== undefined || statusColumn.source !== undefined || statusColumn.sensitive !== undefined)) {
+    fail(where, `detail.status: ${detail.status.column} is a text column of table without format, source or sensitive (D183)`);
+    usable = false;
+  }
+  for (const block of metaBlock ? [...declared, metaBlock] : declared) {
     const names = block.type === "fields" ? block.fields ?? [] : block.type === "component" ? Object.values(block.props ?? {}) : [];
     for (const name of names) {
       const column = columns.get(name);
@@ -1895,19 +1910,22 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
       continue;
     }
     const want = [];
-    for (const block of declared) {
+    let wantMeta = [];
+    for (const block of metaBlock ? [...declared, metaBlock] : declared) {
       const base = { id: block.id, type: block.type, ...(block.title ? { title: block.title } : {}) };
       if (!has(block.see)) {
         seen.add("absent-see");
         continue;
       }
       if (block.type === "fields") {
+        // A meta item counts apart from the fields blocks it reads like (D183).
+        const tag = (t) => seen.add(block.header ? `meta:${t}` : t);
         const items = block.fields.filter(sees).map((name) => {
           const column = columns.get(name);
           const raw = record.row[column.source ?? name] ?? null;
           // An empty value is {v: null}, masked or not (D113).
           const hide = masked(name) && raw !== null;
-          if (hide) seen.add(column.format === undefined ? "fields-masked" : `fields-masked-${column.format}`);
+          if (hide) tag(column.format === undefined ? "fields-masked" : `fields-masked-${column.format}`);
           if (hide) return { label: column.title ?? name, name, value: { masked: true, v: applyMask(column.sensitive.mask, raw) } };
           if (raw === null || column.format === undefined) return { label: column.title ?? name, name, value: { v: raw } };
           // D181: the cell of the column's format; `formatted` is the server's display text, checked apart.
@@ -1916,21 +1934,26 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
             const scale = /^[A-Z]{3}$/.test(currency ?? "") ? new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits : undefined;
             const amount = typeof raw === "string" ? raw : "";
             if (column.precision !== undefined || scale === undefined || !/^(?!-0(\.0+)?$)-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(amount) || (amount.split(".")[1] ?? "").length !== scale) fail(where, `block ${block.id}: ${name} of record ${key} is a stored decimal string at its currency's scale, with an ISO 4217 code and no precision (money.schema.json, D181)`);
-            seen.add("fields-money");
+            tag("fields-money");
             return { label: column.title ?? name, name, value: { format: "money", v: { amount, currency } } };
           }
           // D182: a date is YYYY-MM-DD, a datetime a UTC instant, a number a safe integer or a canonical decimal string (D68).
           if (FIELDS_VALUE_FORMATS.includes(column.format)) {
             const v = fieldsPlainValue(column.format, raw);
             if (v === undefined) fail(where, `block ${block.id}: ${name} ${JSON.stringify(raw)} of record ${key} is a stored ${column.format} (a date YYYY-MM-DD, a UTC instant, a safe integer or a decimal; D68, D182)`);
-            else seen.add(column.format === "number" ? `fields-number-${typeof v === "number" ? "integer" : "decimal"}` : `fields-${column.format}`);
+            else tag(column.format === "number" ? `fields-number-${typeof v === "number" ? "integer" : "decimal"}` : `fields-${column.format}`);
             return { label: column.title ?? name, name, value: { format: column.format, v: v ?? raw } };
           }
           const parsed = parsePhoneNumberFromString(String(raw));
           if (!parsed) fail(where, `block ${block.id}: ${name} ${raw} of record ${key} is not a phone number (D181)`);
-          else seen.add("fields-phone");
+          else tag("fields-phone");
           return { label: column.title ?? name, name, value: parsed ? { format: "phone", formatted: parsed.formatInternational(), v: { country: parsed.country ?? null, number: parsed.number } } : { v: raw } };
         });
+        if (block.header) {
+          wantMeta = items;
+          seen.add(items.length === 0 ? "meta-absent" : items.length < block.fields.length ? "meta-hidden-item" : "meta");
+          continue;
+        }
         if (items.length < block.fields.length) seen.add(items.length === 0 ? "fields-empty" : "fields-hidden-item");
         if (items.length > 0) want.push({ ...base, items });
         continue;
@@ -1965,6 +1988,23 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
     };
     const got = (body.blocks ?? []).filter((b) => !reserved.has(b.id)).map(({ span, description, ...rest }) => (rest.type === "fields" ? { ...rest, columns: undefined, items: rest.items?.map(({ span: s, ...item }) => displayText(item)) } : rest));
     if (canonical(got) !== canonical(want)) fail(where, `step ${step.id}: the detail blocks for ${actorName} are ${JSON.stringify(want)} (span, description and a fields block's columns aside): a block without its see, or empty, is absent, items and props only for columns ${actorName} may see, masked ones masked, and no undeclared block (D77 item 6, D165)`);
+    // D183: the header, recomputed like a fields block (meta) and from one column (status); absent when nothing is left.
+    const gotMeta = body.meta === undefined ? [] : Array.isArray(body.meta) && body.meta.length > 0 ? body.meta.map((item) => displayText(item)) : null;
+    if (canonical(gotMeta) !== canonical(wantMeta)) fail(where, `step ${step.id}: the header meta for ${actorName} is ${wantMeta.length ? JSON.stringify(wantMeta) : "absent"}: an item per declared column ${actorName} may see, masked ones masked, and absent when none is left (D77 item 4, D183)`);
+    let wantStatus;
+    if (detail.status) {
+      const raw = record.row[detail.status.column];
+      if (!has(detail.status.see)) seen.add("status-absent-see");
+      else if (!sees(detail.status.column)) seen.add("status-hidden");
+      else if (raw === null || raw === undefined || raw === "") seen.add("status-empty");
+      else {
+        if ([...String(raw)].length > 32) fail(where, `detail.status: the value ${JSON.stringify(raw)} of record ${key} is a badge text of at most 32 characters (D183)`);
+        const color = detail.status.colors && Object.hasOwn(detail.status.colors, raw) ? detail.status.colors[raw] : undefined;
+        wantStatus = { text: String(raw), ...(color ? { color } : {}) };
+        seen.add(color ? "status" : "status-no-color");
+      }
+    }
+    if (canonical("status" in body ? { status: body.status } : {}) !== canonical(wantStatus ? { status: wantStatus } : {})) fail(where, `step ${step.id}: the header status for ${actorName} is ${wantStatus ? JSON.stringify(wantStatus) : "absent"}: the column's value with its color, absent without the status's see or the column's, or when empty (D77 item 4, D183)`);
   }
   db.close();
   const need = ["component"];
@@ -1975,8 +2015,8 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   detailBlocksSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/detail-blocks" && actorName === manifest.actors.at(-1)) {
-    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
-    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182)`);
+    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182, D183)`);
   }
 }
 

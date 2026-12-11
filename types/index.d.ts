@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.12.0. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.13.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -5160,6 +5160,32 @@ export interface CaseDetail {
    * D161: the lifetime of activity cursors in minutes, as the test adapter configures it on the server. A cursor answers its next page only before `cursorMinutes` have passed since the answer that issued it (step times, `clock` plus `at`); at or after that it is expired and answers `{items: [], cursor: null}`, like a forged one. `check:cases` refuses a step within 60 seconds of an expiry (the server's clock reading is not pinned that closely). Only with `activity`. Required in `access/detail-activity`, which presents a cursor right after issue, again at least half its lifetime after issue (both still answer, so a single-use cursor cannot pass) and then after its expiry, and does so with a cursor issued after a lifetime has passed since the sign-in (the age runs from the issue, not the sign-in).
    */
   cursorMinutes?: number;
+  /**
+   * D183: the header `status` badge (D77 item 4), read from a `table` column (`column`, a text column without `format`, `source` or `sensitive`, its values at most 32 characters): `{text: raw, color: colors[raw]}` (`color` left out when `colors` has no entry for the value). Absent (the key left out) when the actor lacks `see` or the column's `see`, and when the value is empty. Only with `blocks`; a blocks case without `status` requires the page without one.
+   */
+  status?: {
+    column: Name;
+    see?: Ability;
+    /**
+     * Color token per raw value.
+     */
+    colors?: {
+      [k: string]: Color | undefined;
+    };
+  };
+  /**
+   * D183: the header `meta` items (D77 item 4): `table` columns listed as in a `fields` block (D165, D181, D182: the same columns, an item per column the actor may see, masked ones masked); `meta` is absent when no item is left. Its names differ from every `fields` block's (item names are unique across the page). Only with `blocks`; a blocks case without `meta` requires the page without one.
+   *
+   * @minItems 1
+   * @maxItems 6
+   */
+  meta?:
+    | [Name]
+    | [Name, Name]
+    | [Name, Name, Name]
+    | [Name, Name, Name, Name]
+    | [Name, Name, Name, Name, Name]
+    | [Name, Name, Name, Name, Name, Name];
   /**
    * D165: further blocks of the page, in page order among themselves (activity blocks and widgets aside). `fields` lists `table` columns (`fields`, text columns without `format`; D181: or with `format` `money` or `phone`; D182: or `date`, `datetime` or `number`): an item `{name, label: title, value}` per column the actor may see, `value` `{v: raw}` (a money column `{format: "money", formatted, v: {amount, currency}}`, a phone column `{format: "phone", formatted, v: {country, number}}`; a date, datetime or number column `{format, v}` with the stored `YYYY-MM-DD`, UTC instant, safe integer or decimal string, and an optional `formatted`) or, for a column masked for the actor, `{masked: true, v: <mask>}` (D113); the block is absent when no item is left. `media` lists the record's rows of `input.media` as `{id, mime, name, url}` (`url` the endpoint with the id) in id order, only to an actor holding `see` and `media.see`, and is absent when the record has none. `component` carries `{component, props}`, `props` mapping each prop to the raw value of its `table` column, a prop absent when the actor may not see the column or gets it masked. A block whose `see` the actor lacks is absent, and the page holds no block the case does not declare.
    *

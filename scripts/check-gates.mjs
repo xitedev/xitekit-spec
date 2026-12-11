@@ -5138,7 +5138,7 @@ mustFail("D182: a stored whole number past the safe range", "cases", [`${DB}seed
 mustPass("D182: a display text on a date item", "cases", [`${DB}expected.admin.schema.json`], () => dbItem("expected.admin.schema.json", "timeline", "due", (item) => { item.value.formatted = "Dec 15, 2026"; }));
 mustPass("D182: a display text on a datetime item", "cases", [`${DB}expected.manager.schema.json`], () => dbItem("expected.manager.schema.json", "timeline", "updated", (item) => { item.value.formatted = "Dec 1, 2026, 9:00 AM"; }));
 mustFail("D182: a stored date that is no calendar day", "cases", [`${DB}seed.sql`], () => dbSeed("'2026-12-15'", "'2026-02-30'"), "is a stored date");
-mustFail("D182: a stored datetime off the instant form", "cases", [`${DB}seed.sql`], () => dbSeed("'AC-005', NULL, NULL, '12', '2026-12-01T09:00:00Z'", "'AC-005', NULL, NULL, '12', '2026-12-01 09:00:00'"), "is a stored datetime");
+mustFail("D182: a stored datetime off the instant form", "cases", [`${DB}seed.sql`], () => dbSeed("'AC-005', NULL, NULL, '12', '2026-11-20T08:30:00Z'", "'AC-005', NULL, NULL, '12', '2026-11-20 08:30:00'"), "is a stored datetime");
 mustFail("D182: a stored number off the canonical form", "cases", [`${DB}seed.sql`], () => dbSeed("'0.75'", "'0.750'"), "is a stored number");
 mustFail("D182: a date column with a currency", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "due").currency = "cost_currency"; }), "or a phone, date, datetime or number column (D165, D181, D182)");
 mustFail("D182: a component prop on a date column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.blocks.find((b) => b.id === "card").props.due = "due"; }), "block card: due is a text column of table without format or source");
@@ -5158,6 +5158,52 @@ mustFail("D182: the case without a masked date", "cases", [`${DB}input.json`, `$
   editJson(`${DB}input.json`, (input) => { delete input.table.columns.find((c) => c.name === "due").sensitive; });
   dbItem("expected.readonly.schema.json", "timeline", "due", (item) => { item.value = { format: "date", v: "2026-12-15" }; });
 }, "\"fields-masked-date\"");
+
+// XIT-376: the 1.13 set, the detail header status and meta (D183).
+const dbPage = (file, change) => editJson(`${DB}${file}`, change);
+mustFail("D183: a status for an actor without its see", "cases", [`${DB}expected.manager.schema.json`], () => dbPage("expected.manager.schema.json", (page) => { page.status = { color: "warning", text: "draft" }; }), "the header status for manager is absent");
+mustFail("D183: a status without its color", "cases", [`${DB}expected.admin.schema.json`], () => dbPage("expected.admin.schema.json", (page) => { delete page.status.color; }), "the header status for admin is");
+mustFail("D183: a status from another record", "cases", [`${DB}expected.admin.five.schema.json`], () => dbPage("expected.admin.five.schema.json", (page) => { page.status = { color: "warning", text: "draft" }; }), "the header status for admin is");
+mustFail("D183: a status left out for an actor with its see", "cases", [`${DB}expected.admin.outside.schema.json`], () => dbPage("expected.admin.outside.schema.json", (page) => { delete page.status; }), "the header status for admin is");
+mustFail("D183: a status over a hidden column", "cases", [`${DB}input.json`, `${DB}expected.manager.schema.json`, `${DB}expected.manager.five.schema.json`, `${DB}expected.readonly.schema.json`, `${DB}expected.readonly.five.schema.json`], () => {
+  editJson(`${DB}input.json`, (input) => { input.detail.status.see = "items.view"; input.table.columns.find((c) => c.name === "status").see = "items.internal.view"; });
+  for (const f of ["manager", "manager.five", "readonly", "readonly.five"]) dbPage(`expected.${f}.schema.json`, (page) => { page.blocks.find((b) => b.id === "facts").items = page.blocks.find((b) => b.id === "facts").items.filter((i) => i.name !== "status"); page.status = { color: "warning", text: "draft" }; });
+}, "the header status for");
+mustFail("D183: a meta item over a hidden column", "cases", [`${DB}expected.manager.schema.json`], () => dbPage("expected.manager.schema.json", (page) => { page.meta.unshift({ label: "Opened", name: "opened", value: { format: "datetime", v: "2026-12-01T09:00:00Z" } }); }), "the header meta for manager is");
+mustFail("D183: an empty meta list kept", "cases", [`${DB}expected.readonly.schema.json`], () => dbPage("expected.readonly.schema.json", (page) => { page.meta = []; }), "the header meta for readonly is absent");
+mustFail("D183: a meta money item without its display text", "cases", [`${DB}expected.admin.schema.json`], () => dbPage("expected.admin.schema.json", (page) => { delete page.meta.find((i) => i.name === "price").value.formatted; }), "the money item price carries formatted");
+mustFail("D183: a meta item from another record", "cases", [`${DB}expected.manager.five.schema.json`], () => dbPage("expected.manager.five.schema.json", (page) => { page.meta[0].value.v = { amount: "12.50", currency: "USD" }; }), "the header meta for manager is");
+mustFail("D183: a meta name shared with a fields block", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.meta.push("status"); }), "detail.meta names differ from every fields block's");
+mustFail("D183: a status over a formatted column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.detail.status.column = "due"; }), "detail.status: due is a text column of table without format, source or sensitive");
+mustFail("D183: a meta column of a format fields blocks refuse", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "opened").format = "id"; }), "block meta: opened is a text column of table");
+mustFail("D183: the case without a status", "cases", [`${DB}input.json`, ...["admin", "admin.five", "admin.outside"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
+  editJson(`${DB}input.json`, (input) => { delete input.detail.status; });
+  for (const f of ["admin", "admin.five", "admin.outside"]) dbPage(`expected.${f}.schema.json`, (page) => { delete page.status; });
+}, "\"status\"");
+mustFail("D183: the case without meta", "cases", [`${DB}input.json`, ...["admin", "admin.five", "admin.outside", "manager", "manager.five"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
+  editJson(`${DB}input.json`, (input) => { delete input.detail.meta; });
+  for (const f of ["admin", "admin.five", "admin.outside", "manager", "manager.five"]) dbPage(`expected.${f}.schema.json`, (page) => { delete page.meta; });
+}, "\"meta-hidden-item\"");
+mustFail("D183: a null status for an actor without its see", "cases", [`${DB}expected.manager.schema.json`], () => dbPage("expected.manager.schema.json", (page) => { page.status = null; }), "the header status for manager is absent");
+mustFail("D183: a status with another record's text", "cases", [`${DB}expected.admin.schema.json`], () => dbPage("expected.admin.schema.json", (page) => { page.status.text = "archived"; }), "the header status for admin is");
+mustFail("D183: a status over a column with a source", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "status").source = "name"; }), "detail.status: status is a text column of table without format, source or sensitive");
+mustFail("D183: a status over a sensitive column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "status").sensitive = { mask: { kind: "full" } }; }), "detail.status: status is a text column of table without format, source or sensitive");
+mustFail("D183: a header without blocks", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { delete input.detail.blocks; }), "detail.status and detail.meta come only with detail.blocks");
+mustFail("D183: an undeclared status", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { delete input.detail.status; }), "the header status for admin is absent");
+mustFail("D183: an undeclared meta", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => { delete input.detail.meta; }), "the header meta for admin is absent");
+mustFail("D183: the case without an actor lacking the status's see", "cases", [`${DB}input.json`, ...["manager", "manager.five", "readonly", "readonly.five"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
+  editJson(`${DB}input.json`, (input) => { delete input.detail.status.see; });
+  for (const f of ["manager", "manager.five", "readonly", "readonly.five"]) dbPage(`expected.${f}.schema.json`, (page) => { page.status = { color: f.endsWith("five") ? "gray" : "warning", text: f.endsWith("five") ? "archived" : "draft" }; });
+}, "\"status-absent-see\"");
+mustFail("D183: the case without an absent meta", "cases", DB_TOUCHED, () => {
+  editJson(`${DB}input.json`, (input) => { input.detail.meta.push("weight"); const timeline = input.detail.blocks.find((b) => b.id === "timeline"); timeline.fields = timeline.fields.filter((f) => f !== "weight"); });
+  for (const f of ["readonly", "readonly.five"]) dbPage(`expected.${f}.schema.json`, (page) => { const timeline = page.blocks.find((b) => b.id === "timeline"); page.meta = timeline.items.filter((i) => i.name === "weight"); timeline.items = timeline.items.filter((i) => i.name !== "weight"); });
+  for (const f of ["admin", "admin.five", "admin.outside", "manager", "manager.five"]) dbPage(`expected.${f}.schema.json`, (page) => { const timeline = page.blocks.find((b) => b.id === "timeline"); page.meta.push(...timeline.items.filter((i) => i.name === "weight")); timeline.items = timeline.items.filter((i) => i.name !== "weight"); });
+}, "\"meta-absent\"");
+mustFail("D183: the case without a full meta", "cases", [`${DB}input.json`, ...["admin", "admin.five", "admin.outside"].map((f) => `${DB}expected.${f}.schema.json`)], () => {
+  editJson(`${DB}input.json`, (input) => { input.table.columns.find((c) => c.name === "opened").see = "items.audit.never"; });
+  for (const f of ["admin", "admin.five", "admin.outside"]) dbPage(`expected.${f}.schema.json`, (page) => { page.meta = page.meta.filter((i) => i.name !== "opened"); });
+}, "\"meta\"");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

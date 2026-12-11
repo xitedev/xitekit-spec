@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.13.0] - 2026-12-11
+
+Part of the D165 rest of `docs/security.md` §9 (XIT-376). Minor: `case-input` gains `detail.status` and `detail.meta`, the required case grows and `check:cases` requires the header D77 item 4 already states; no wire change.
+
+- **D183:** `access/detail-blocks` declares the detail header: a `status` badge from one column with its color, only for an actor holding its `see` and the column's (the case requires the former; a gate pins the latter), and `meta` items built like a fields block, absent when none is left. The `sections` layout header, a masked status column, the formats fields blocks still refuse and signed URLs in blocks stay a 1.1 row.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): build the header status from the reached record behind its ability and the column's, and `meta` items with the fields block's cell builder, `meta` left out when empty.
+- Runners: none beyond running the grown case.
+
 ## [1.12.0] - 2026-12-10
 
 Part of the D165 rest of `docs/security.md` §9 (XIT-374). Minor: `case-input` allows date, datetime and number columns in a detail fields block, the required case grows and `check:cases` requires their cell shape, which `docs/detail.md` (values are cells), the client formats of `column.schema.json`, D68 and the canonical JSON rules already state; no wire change.
