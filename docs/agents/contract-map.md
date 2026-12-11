@@ -174,3 +174,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D200 | The detail page of a created row in the created-secret case (XIT-420) | – | `fixtures/access/created-secret` | 27 |
 | D201 | The child's edit save refuses a create handle (XIT-422) | – | `fixtures/access/child-handle` | 18 |
 | D202 | The child's edit ability (XIT-424) | `schema/case-input.schema.json` | `fixtures/access/child-handle` | 23 |
+| D203 | The edit save refuses a peer's and an earlier session's edit handle (XIT-426) | – | `fixtures/access/child-handle` | 20 |

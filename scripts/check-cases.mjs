@@ -2573,6 +2573,10 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const revokedHandles = new Set();
   const seen = new Set();
   const refusedPeer = peerOwnTracker();
+  // D203: a peer's edit handle refused on the edit save, then served to that peer.
+  const refusedPeerEdit = peerOwnTracker();
+  // D203: rows a refused edit save named, which no later served edit save may rename (else effects.db hides a write).
+  const refusedPuts = new Set();
   // D179: the edit handle never binds the key (D73 items 1 and 4); a key with no child row is the 404 of D73 item 5.
   const childKeys = new Set(db.prepare(`SELECT id FROM "${child.table}"`).all().map((r) => String(r.id)));
   // D202: rows a served edit save renamed, with their last label.
@@ -2698,6 +2702,18 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     if (step.as && cause && cause !== "peer") fail(where, `step ${step.id}: a step as another actor uses only that actor's own live handle (D151)`);
     if (step.as && !cause) refusedPeer.own(whole[1]);
     if (cause === "peer" && !step.as) refusedPeer.refuse(whole[1]);
+    // D203: a peer's or an earlier session's handle on the edit save is an edit handle, so its binding is the only cause.
+    if (putKey !== undefined && (cause === "peer" || cause === "session") && kind !== "edit") fail(where, `step ${step.id}: a ${cause} handle on the edit save is an edit handle, so the binding is the only cause, not a create handle on the edit save (D201, D203)`);
+    if (putKey !== undefined && cause === "session" && kind === "edit" && !served.has(whole[1])) fail(where, `step ${step.id}: an earlier session's edit handle on the edit save loaded the child in its own session first, so the new session is the only cause (D203)`);
+    if (putKey !== undefined && cause === "peer" && kind === "edit") {
+      // D203: the peer holds the same roles, abilities and attributes as one of the case's actors, so identity is the only cause.
+      const owner = caseActors[issued.get(whole[1]).session.slice(3)] ?? {};
+      const profile = (a) => canonical([a.roles ?? [], a.abilities ?? [], a.attributes ?? {}]);
+      if (!(manifest?.actors ?? []).some((name) => profile(caseActors[name] ?? {}) === profile(owner))) fail(where, `step ${step.id}: the peer whose edit handle is refused on the edit save has the roles, abilities and attributes of one of the case's actors, so its identity is the only cause (D151, D203)`);
+    }
+    if (step.as && putKey !== undefined) fail(where, `step ${step.id}: an edit save as another actor is not modelled; the peer proves its handle live with a load (D203)`);
+    if (step.as && !cause && kind === "edit") refusedPeerEdit.own(whole[1]);
+    if (putKey !== undefined && cause === "peer" && kind === "edit" && !step.as) refusedPeerEdit.refuse(whole[1]);
     if (rest !== undefined) {
       const [, , schema, status] = CHILD_OPS[op];
       if (cause) {
@@ -2715,6 +2731,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       if (cause) {
         const tag = putKey !== undefined ? (cause === "create-put" ? "422-save-create-put" : cause === "revoked-edit" ? "422-save-revoked-edit" : `422-save-put-${cause}`) : cause === "peer" || cause === "edit-save" || cause?.startsWith("revoked") ? `422-save-${cause}` : "422-save";
         expect(answer.status === 422 && answer.schema === VALIDATION_ERROR && canonical(answer.ignore ?? []) === canonical(["/errors"]) && noStore, `422 (validation-error.schema.json, the key and message the server's, /errors ignored) with no-store and nothing written (a ${cause} handle${putKey !== undefined ? " on the edit save" : ""}, D73 item 7, D201)`, tag);
+        if (putKey !== undefined && !step.as) refusedPuts.add(putKey);
         if (putKey !== undefined) {
           // The handle is the only cause: an existing row and a valid new label, so a write would show in effects.db.
           const stored = db.prepare(`SELECT "${child.label}" AS label FROM "${child.table}" WHERE id = ?`).get(Number(putKey))?.label;
@@ -2730,6 +2747,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
         const want = { model: { key: Number(putKey), label }, status: "updated" };
         if (!child.editAbility) fail(where, `step ${step.id}: an edit save with a live edit handle needs child.editAbility (D202)`);
         expect(answer.status === 200 && answer.schema === "form.schema.json#/$defs/saveResponse" && canonical(answer.body) === canonical(want) && noStore, `200 ${JSON.stringify(want)} with no-store (D202)`, "200-edit-save");
+        if (refusedPuts.has(putKey)) fail(where, `step ${step.id}: a served edit save of row ${putKey} follows a refused one of the same row, so effects.db would hide the refused write; a refused edit save names a row no later served one renames (D203)`);
         if (answer.status === 200 && !step.as) {
           updated.set(Number(putKey), label);
           servedLabels.set(Number(putKey), new Set([...(servedLabels.get(Number(putKey)) ?? []), label]));
@@ -2777,13 +2795,14 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     }
   }
   if (refusedPeer.ok()) seen.add("peer-own");
+  if (refusedPeerEdit.ok()) seen.add("peer-edit-own");
   const ops = ["resolve", "validate", ...["options", "generate", "upload"].filter((o) => child[o])];
   const required = manifest?.id === "access/child-handle";
   const need = child.nested ? [...(offered ? ["ref", "depth-2", "depth-3", "depth-limit", "200-save-depth-3"] : ["no-ref"]), ...(has(child.ability) ? [] : ["403"])] : ["400", "404-other-form", ...(offered ? ["ref"] : ["no-ref"])];
   if (child.nested) {
     // D166: the depth case pins only the chain of handles.
   } else if (!has(child.ability)) need.push("403", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `403-op:${o}`]) : []));
-  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key", "422-save-create-put", "422-save-put-forged", "400-put", "200-edit-save", "404-revoked-edit", "422-save-revoked-edit", "no-edit-ref-as", "200-edit-after-change", "200-create-without-edit", ...ops.map((o) => `404-op:${o}:revoked-edit`)] : []), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key", "422-save-create-put", "422-save-put-forged", "400-put", "200-edit-save", "404-revoked-edit", "422-save-revoked-edit", "no-edit-ref-as", "200-edit-after-change", "200-create-without-edit", "422-save-put-peer", "422-save-put-session", "peer-edit-own", ...ops.map((o) => `404-op:${o}:revoked-edit`)] : []), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
   else need.push("404-forged", "422-save", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `404-op:${o}:forged`]) : []));
   const rows = protocol.effects?.db?.[child.table];
   const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);

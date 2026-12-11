@@ -3243,14 +3243,14 @@ D160 left the detail page of the created rows open: D195 pinned a table of them,
 
 D73 item 7 lists a `create` handle on `PUT {endpoint}/{key}` among the handles a server cannot resolve, answered with the save's `422`, but no case sent the child's edit save: a backend that resolved the handle as for a save without a key, or answered the edit save `404` or `405`, passed. Additive: the required case grows; no wire change.
 
-1. **Steps.** `access/child-handle` adds, after `child-save-edit`, `child-save-create-put` (`PUT {child.endpoint}/10` with the live `create` handle), `child-save-put-forged` (the same with a handle never issued) and `child-save-put-no-xitekit` (without `X-Xitekit: 1`, answered `400` first). Each sends a valid new name. The first two answer the save's `422` (`validation-error.schema.json`, `/errors` ignored, `no-store`), after the bare `403` without the child ability as every child call, and write nothing: `effects.db` lists row 10 unchanged. The key names an existing child row and the body is valid and differs from the stored name, so the handle is the only cause and a write would show.
+1. **Steps.** `access/child-handle` adds, after `child-save-edit`, `child-save-create-put` (`PUT {child.endpoint}/10` with the live `create` handle), `child-save-put-forged` (the same with a handle never issued) and `child-save-put-no-xitekit` (without `X-Xitekit: 1`, answered `400` first). Each sends a valid new name. The first two answer the save's `422` (`validation-error.schema.json`, `/errors` ignored, `no-store`), after the bare `403` without the child ability as every child call, and write nothing: `effects.db` lists row 10 unchanged (*D203 moves these steps to row 20, which no served save renames*). The key names an existing child row and the body is valid and differs from the stored name, so the handle is the only cause and a write would show.
 2. **Oracle.** `PUT {child.endpoint}/{key}` (a positive decimal key, unencoded, no query or fragment) is the child's edit save, never a call; a `create` handle there is the cause `create-put`. Every seeded row an edit save names is listed unchanged in `effects.db`. Required for actors offered the child, beside `422-save-edit-save`: `422-save-create-put`, `422-save-put-forged` and `400-put`.
 3. **Open.** A live `edit` handle on the edit save is not modelled: whether the `edit` ref needs a child update ability (beside the child's own ability) is still open, so the oracle refuses such a step until it is decided (*resolved by D202*: it does; the edit save is served with it).
 4. **Gates.** Either refusal served as a save; answered `404`; without `no-store`; any step dropped; a key with no row; an empty body or the stored name; the row written or left out of `effects.db`; an encoded or malformed key; a query; a live edit handle; the `400` answered otherwise; served to an actor without the child ability.
 
 **Security.** A create handle is bound to a parent that creates; accepting it on the edit save would let the child form change any row the child ability reaches, outside the parent's context.
 
-**Not yet checked.** A successful edit save and its ability; a peer, earlier-session or revoked handle on the edit save (the oracle accepts them as `422` but does not require them); an edit save of a key outside a scoped child resource; the bodies of the child calls.
+**Not yet checked.** A successful edit save and its ability; a peer, earlier-session or revoked handle on the edit save (the oracle accepts them as `422` but does not require them; *revoked done by D202, peer and earlier-session by D203*); an edit save of a key outside a scoped child resource; the bodies of the child calls.
 
 **Behaviour to adopt.** Backends resolve the handle on `PUT {endpoint}/{key}` as a call with a key (xitekit-rs: `resolve_parent(…, has_key: true, …)`).
 
@@ -3269,6 +3269,21 @@ D73 and D166 gate a child form on one ability (`child.ability`), the one that op
 **Not yet checked.** An edit save of a key outside a scoped child resource (the case's child table is unscoped, so the edit handle reaches any team: a real backend applies the child resource's own scope and policy to `{key}`); whether an `edit` handle binds the key (D73 says it does not); the bodies of the child calls.
 
 **Behaviour to adopt.** Backends check the child's edit ability before sending an `edit` ref and in the handle check of every call with an `edit` handle, and serve the edit save with it.
+
+### D203. The edit save refuses a peer's and an earlier session's edit handle (XIT-426)
+
+D201 pinned the edit save `PUT {endpoint}/{key}` refusing a `create` handle and a forged one; D202 served it with a live `edit` handle. D73 item 7 and D151 already bind every handle to its actor and login session, and D179 pinned that binding on every child call, but not on the edit save. Wire unchanged; required case grown under existing rules.
+
+1. **Rule (D73 item 7, D151).** An `edit` handle issued to another actor, or in an earlier login session of the same actor, is refused on the edit save with the save's `422` and `no-store`, and nothing is written, like on the load and every call.
+2. **Steps.** `access/child-handle` adds the `rival` profile (the manager's roles, abilities and team). After the peer steps `rival-open` loads the parent form as `rival` and captures both its handles; `child-save-edit-peer` presents the rival's `edit` handle on the edit save (`422`), then the rival loads the child with it (`rival-child-edit-load`, `200`) and with its create handle (`rival-child-load`, `200`, since every captured handle is used). After the restart, `child-save-edit-new-session` presents the first session's `edit` handle, which loaded row 10 in that session, on the same save (`422`). Every refused edit save, those of D201 included, now names row 20, which no served save renames, so `effects.db` lists row 20 unchanged and a refused write would show; row 10 stays renamed only by the served save of D202.
+3. **Oracle.** A peer or session handle on the edit save must be an `edit` handle (a `create` one would also be the create-put misuse of D201), so the binding is the only cause. An earlier session's edit handle must have loaded the child in its own session. The peer must hold the roles, abilities and attributes of one of the case's actors, so its identity is the only cause. A served edit save of a row may not follow a refused one of the same row. An edit save as another actor is not modelled: the peer's control is a load. Required for actors offered the child: `422-save-put-peer`, `422-save-put-session`, and `peer-edit-own` (the refused peer's `edit` handle served to that peer afterwards).
+4. **Gates.** Each save served, without `no-store`, answered `404` or sending the stored label; row 20 renamed by either; either step dropped; the rival's edit load dropped or moved before the refusal; a `create` handle in either step; the session handle never loaded; a rival profile matching no actor; an edit save as the rival; a refused save of row 10 before the served one.
+
+**Security.** A leaked or replayed `edit` handle cannot rename a child row for another actor or after a new sign-in.
+
+**Not yet checked.** An edit save of a key outside a scoped child resource; the bodies of the child calls.
+
+**Behaviour to adopt.** Backends bind the `edit` handle to its actor and login session on the edit save too.
 
 ## Still open
 
