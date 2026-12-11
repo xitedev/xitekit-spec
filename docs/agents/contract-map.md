@@ -144,7 +144,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D170 | `settings.channel` on the page equals the authorized channel (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/notifications-scope` | 4 |
 | D171 | A signed URL lives at most 15 minutes, whatever is configured (XIT-330, 1.1 set) | `schema/case-input.schema.json` | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 3 |
 | D172 | Remember-device validity, actor binding and revocations (XIT-354, 1.2 set) | `schema/case-request.schema.json` | `fixtures/access/two-factor-remember-device` | 25 |
-| D173 | Two-factor counts, locks and the challenge document (XIT-356, 1.3 set) | `schema/case-request.schema.json` | – | 19 |
+| D173 | Two-factor counts, locks and the challenge document (XIT-356, 1.3 set) | `schema/case-request.schema.json` | `fixtures/access/two-factor-shared-lock` | 19 |
 | D174 | Sign-in page head, robots and twin cookie names (XIT-358, 1.3 set) | `schema/case-request.schema.json`, `schema/case.schema.json` | `fixtures/access/security-headers`, `fixtures/cookies/twin-names` | 7 |
 | D175 | An activity block that becomes unseen, and its 404 against an unknown block (XIT-360, 1.3 set) | `schema/case-request.schema.json` | `fixtures/access/detail-activity` | 11 |
 | D176 | The media endpoint's refusals pin no-store (XIT-362, 1.3 set) | – | `fixtures/access/media-access` | 9 |
@@ -162,3 +162,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D188 | An Inertia visit with `include` in the include case (XIT-386) | – | `fixtures/access/include-scope` | 11 |
 | D189 | A full Inertia visit with `include` in the include case (XIT-388) | – | `fixtures/access/include-scope` | 16 |
 | D190 | A document request with `include` in the include case (XIT-391) | – | `fixtures/access/include-scope` | 9 |
+| D191 | A successful second-factor check clears the failure count (XIT-393, owner) | – | `fixtures/access/two-factor-shared-lock` | 7 |

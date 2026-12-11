@@ -3509,8 +3509,10 @@ mustFail("D116: a malformed since after 1.0", "cases", ["SPEC_VERSION", "fixture
     manifest.since = "1.0";
   });
 }, "is not a 1.x minor version (D116)");
-mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json"], () => {
+mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json"], () => {
   writeFileSync(at("SPEC_VERSION"), "0.8.0-alpha.24\n");
+  // Before 1.0 every required case is the baseline, a case added later (D191) included.
+  editJson("fixtures/access/two-factor-shared-lock/case.json", (manifest) => { manifest.since = "1.0.0"; });
   editJson("fixtures/access/scoping/case.json", (manifest) => {
     delete manifest.since;
   });
@@ -5308,6 +5310,35 @@ mustFail("D189: a visit asking only for declared relations", "cases", [`${IS188}
   editJson(`${IS188}request.json`, (doc) => { doc.steps.find((s) => s.id === "visit").url = "/teams?include=items,audited_items"; });
   for (const a of ["admin", "manager", "readonly"]) editJson(`${IS188}expected.${a}.protocol.json`, (doc) => { doc.steps.find((s) => s.id === "visit").body.url = "/teams?include=items,audited_items"; });
 }, "a required include case pins visit-not-reported");
+// XIT-393: a successful second-factor check clears the failure count (D191).
+const SL191 = "fixtures/access/two-factor-shared-lock/";
+const sl191 = (file, id, change) => editJson(`${SL191}${file}`, (doc) => change(doc.steps.find((s) => s.id === id)));
+mustFail("D191: the sign-in turned into a wrong code", "cases", [`${SL191}request.json`, `${SL191}expected.member.protocol.json`], () => {
+  sl191("request.json", "sign-in", (s) => { s.body.values.code = "123123"; s.factor = { type: "wrong" }; });
+  sl191("expected.member.protocol.json", "sign-in", (s) => { Object.assign(s, { body: { errors: { code: ["The code is not valid."] } }, ignore: ["/errors/code/0"], schema: "validation-error.schema.json", status: 422 }); delete s.setCookies; });
+}, "missing [\"cleared-by-sign-in\",\"cleared-by-confirm\"]");
+mustFail("D191: the first confirm turned into a wrong code", "cases", [`${SL191}request.json`, `${SL191}expected.member.protocol.json`], () => {
+  sl191("request.json", "confirm-a", (s) => { s.body.values.code = "000000"; s.factor = { type: "wrong" }; });
+  sl191("expected.member.protocol.json", "confirm-a", (s) => { Object.assign(s, { body: { errors: { code: ["The code is not valid."] } }, ignore: ["/errors/code/0"], schema: "validation-error.schema.json", status: 422 }); });
+}, "step confirm-c: a throttled confirm answers 429");
+mustFail("D191: a lock expected where the sign-in cleared the count", "cases", [`${SL191}expected.member.protocol.json`], () => sl191("expected.member.protocol.json", "confirm-a", (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; Object.assign(s, { headers: { "Cache-Control": "no-store" }, headersLike: { "Retry-After": "^[1-9][0-9]*$" }, status: 429 }); }), "step confirm-a: a confirm with a code of the pending secret answers 200");
+mustFail("D191: a lock expected where the confirm cleared the count", "cases", [`${SL191}expected.member.protocol.json`], () => sl191("expected.member.protocol.json", "confirm-c", (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; Object.assign(s, { headers: { "Cache-Control": "no-store" }, headersLike: { "Retry-After": "^[1-9][0-9]*$" }, status: 429 }); }), "step confirm-c: a confirm with a code of the pending secret answers 200");
+mustFail("D191: the second clear pinned on an expired setup", "cases", [`${SL191}request.json`, `${SL191}expected.member.protocol.json`], () => {
+  sl191("request.json", "confirm-c", (s) => { s.at = 400; });
+  sl191("expected.member.protocol.json", "confirm-c", (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; s.status = 409; });
+}, "missing [\"cleared-by-confirm\"]");
+mustFail("D191: the shared-lock case without its second clear", "cases", [`${SL191}request.json`, `${SL191}expected.member.protocol.json`], () => {
+  const drop = (doc) => { doc.steps = doc.steps.filter((s) => !/^confirm-c-wrong-[34]$/.test(s.id)); };
+  editJson(`${SL191}request.json`, drop);
+  editJson(`${SL191}expected.member.protocol.json`, drop);
+}, "missing [\"cleared-by-confirm\"]");
+mustFail("D191: the shared-lock case without its first clear", "cases", [`${SL191}request.json`, `${SL191}expected.member.protocol.json`, `${SL191}case.json`], () => {
+  const drop = (doc) => { doc.steps = doc.steps.filter((s) => s.id !== "wrong-third-1" && s.id !== "wrong-second-4"); };
+  editJson(`${SL191}request.json`, drop);
+  editJson(`${SL191}expected.member.protocol.json`, drop);
+  editJson(`${SL191}case.json`, (c) => { c.leaks[0].steps = c.leaks[0].steps.filter((s) => s !== "wrong-third-1" && s !== "wrong-second-4"); });
+}, "missing [\"cleared-by-sign-in\"]");
+
 // XIT-391: a document request with include= reads nothing either (D190).
 const leak190 = (change) => editJson(`${IS188}case.json`, (c) => change(c.leaks.find((l) => l.steps?.includes("document"))));
 mustFail("D190: the case without a document include step", "cases", [`${IS188}request.json`, ...allIS], () => {

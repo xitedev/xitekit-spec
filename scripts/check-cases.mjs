@@ -59,6 +59,7 @@ const REQUIRED_ACCESS_CASES = [
   "two-factor-settings-actions",
   "two-factor-remember-device",
   "two-factor-setup",
+  "two-factor-shared-lock",
   "two-factor-throttle",
   "upload-token",
 ];
@@ -5856,7 +5857,11 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     signedIn = false;
     pendingSetup = null;
   };
-  let lastSuccess = -Infinity;
+  // D191: the kind of the last successful second-factor check, which clears the failure count.
+  let lastSuccessKind = null;
+  // The failures before it no longer count (by order: steps may share a time).
+  let clearedAt = 0;
+  let clearedBefore = 0;
   let actorChanged = false;
   const jarChecks = new Set();
   let lastSignIn = null;
@@ -5869,12 +5874,14 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     if (time - challenge.issued === auth.lifetimeSeconds) ambiguous(step, `a challenge exactly ${auth.lifetimeSeconds} s old`);
     return time - challenge.issued < auth.lifetimeSeconds;
   };
-  const throttled = (step, time) => {
+  // `pin`: the step's answer depends on the lock (a live challenge or a live setup).
+  const throttled = (step, time, pin = false) => {
     if (failures.some((at) => at === time - auth.throttle.windowSeconds)) ambiguous(step, `a failure exactly ${auth.throttle.windowSeconds} s ago`);
-    const recent = failures.filter((at) => at > time - auth.throttle.windowSeconds);
-    const locked = recent.length >= auth.throttle.maxFailures;
-    // D76 does not say whether a successful sign-in clears the count, so a case never depends on it.
-    if (locked !== recent.filter((at) => at > lastSuccess).length >= auth.throttle.maxFailures) ambiguous(step, "a lock that depends on failures before a successful sign-in");
+    // D191 (the owner's answer to D76's open question): a successful check clears the count.
+    const lockedFrom = (from) => failures.slice(from).filter((at) => at > time - auth.throttle.windowSeconds).length >= auth.throttle.maxFailures;
+    const locked = lockedFrom(clearedAt);
+    // Pinned when only the latest success keeps the actor unlocked.
+    if (pin && !locked && lockedFrom(clearedBefore)) twoFactorSeen.add(`cleared-by-${lastSuccessKind}`);
     return locked;
   };
   const confined = () => signedIn && actor.twoFactorRequired === true && !enrolled;
@@ -6243,7 +6250,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
 
     if (step.method === "POST" && path === auth.challenge.endpoint) {
       const alive = live(step, time);
-      const locked = throttled(step, time);
+      const locked = throttled(step, time, alive);
       if (challenge !== null) challengeSteps.set(step.id, { alive, failures: challenge.failures });
       if (!alive) {
         deviceNone("a submit on a dead challenge");
@@ -6278,7 +6285,9 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       if (valid) {
         rotates(step, answer, "a valid code");
         confirmStep = null;
-        lastSuccess = time;
+        lastSuccessKind = "sign-in";
+        clearedBefore = clearedAt;
+        clearedAt = failures.length;
         signedIn = true;
         actorChanged = true;
         lastSignIn = { id: step.id, kind: "code" };
@@ -6358,7 +6367,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
           }
           if (uri !== undefined && uri === setupEnded?.uri && (setupEnded.why === "lifetime" || setupLive(step, uri, time))) setupSeen.add(setupEnded.why === "session" ? "setup-other-session" : "setup-expired");
           if (refusedEnable) setupSeen.add("refused-enable-no-setup");
-        } else if (throttled(step, time)) {
+        } else if (throttled(step, time, true)) {
           expect(step, answer.status === 429 && pinsRetryAfter(answer), `a throttled confirm answers 429 pinning headersLike {"Retry-After": ${JSON.stringify(RETRY_AFTER_LIKE)}} (D76 item 2, D173)`);
           if (step.factor?.uri !== undefined && step.factor.uri === pendingSetup.uri) setupSeen.add("throttled-valid-code");
         } else if (step.factor?.uri !== undefined && step.factor.uri === pendingSetup.uri && field === "code") {
@@ -6372,8 +6381,10 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
           lastStep = Math.floor(time / 30) + step.factor.offset;
           confirmStep = lastStep;
           if (step.factor.offset !== 0) twoFactorSeen.add(step.factor.offset < 0 ? "confirm-step-before" : "confirm-step-after");
-          // D76 leaves open whether a successful check clears the failure count; a later lock never depends on it.
-          lastSuccess = time;
+          // D191: a successful confirm clears the failure count, as a sign-in does.
+          lastSuccessKind = "confirm";
+          clearedBefore = clearedAt;
+          clearedAt = failures.length;
           confirmSession = loginSession;
           recoveryReplaced = true;
           if (pendingSetup.survived) setupSeen.add("refused-enable-kept-setup");
@@ -6488,6 +6499,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     "access/two-factor-challenge": ["challenge-document"],
     "access/two-factor-setup": ["confirm-step-after"],
     "access/two-factor-enrollment-guard": ["capped-by-other-setup", "guard-lifted", "confirm-step-before"],
+    "access/two-factor-shared-lock": ["cleared-by-sign-in", "cleared-by-confirm"],
   }[manifest.id];
   const twoFactorMissing = (twoFactorNeed ?? []).filter((k) => !twoFactorSeen.has(k));
   if (manifest.id === "access/login-throttle") {
@@ -6495,7 +6507,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const loginMissing = ["locked-correct", "locked-inertia", "cleared", "decayed", "refused-not-counted", "other-case"].filter((k) => !loginSeen.has(k));
     if (loginMissing.length > 0) fail(where, `the login throttle case pins every outcome of D178; missing ${JSON.stringify(loginMissing)}`);
   }
-  if (twoFactorMissing.length > 0) fail(where, `the case pins every two-factor outcome of D173; missing ${JSON.stringify(twoFactorMissing)}`);
+  if (twoFactorMissing.length > 0) fail(where, `the case pins every two-factor outcome of D173 and D191; missing ${JSON.stringify(twoFactorMissing)}`);
   const jarNeed = { "access/two-factor-challenge": ["code", "a valid code"], "access/account-enumeration": ["password", "a correct password"] }[manifest.id];
   if (jarNeed && !jarChecks.has(jarNeed[0])) fail(where, `the case sends the cookies from before ${jarNeed[1]} sign-in (jarFrom) and expects the sign-in redirect, so a session id that never changes fails (D135)`);
 }
