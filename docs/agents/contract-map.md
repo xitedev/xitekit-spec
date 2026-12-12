@@ -193,3 +193,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D219 | A reversed `Range` and one running past the end on a signed media URL (XIT-456) | – | `fixtures/access/signed-media` | 16 |
 | D220 | Suffix, open-ended and multi-range requests and `If-Range` on the media endpoint (XIT-458) | – | `fixtures/access/media-access` | 21 |
 | D221 | Suffix, open-ended and multi-range requests and `If-Range` on a signed media URL (XIT-460) | – | `fixtures/access/signed-media` | 26 |
+| D222 | An Inertia sign-up in the mail case (XIT-462) | – | `fixtures/access/sign-up-link` | 20 |

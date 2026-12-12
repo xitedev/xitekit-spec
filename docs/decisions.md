@@ -2647,7 +2647,7 @@ D107 made the emailed link the only way into a new account and left its handling
 
 **Security.** These are the takeovers through the link: a stale or reused link, a link reused for another address, a password chosen by whoever pre-registered the victim's address, a reset that opens an unconfirmed account, and a link pointing at an attacker's host. A backend that keeps every link valid, accepts the sign-up password, signs in on the link, mails a reset for a pending email or builds links from `X-Forwarded-Host` now fails a required case with a runner that checks the origin.
 
-**Not yet checked.** The notice mail to the owner of a taken email (a SHOULD), the email verification of a signed-in actor (`auth.verify`, an email change), the mail text and its language, links in Inertia sign-ups, a reset link's lifetime, links built from a forged `Host` header (a host-checking front end may refuse the request first), a wrong-token reset for a pending email answering like an unknown one (*done by D187*), two reset links outstanding at once, a per-email sign-up throttle (the latest link wins, so repeated sign-ups can replace a victim's link and fill their mailbox), and the timing of the sign-up answer stay review items (`docs/security.md` §9).
+**Not yet checked.** The notice mail to the owner of a taken email (a SHOULD), the email verification of a signed-in actor (`auth.verify`, an email change), the mail text and its language, links in Inertia sign-ups (*done, D222*), a reset link's lifetime, links built from a forged `Host` header (a host-checking front end may refuse the request first), a wrong-token reset for a pending email answering like an unknown one (*done by D187*), two reset links outstanding at once, a per-email sign-up throttle (the latest link wins, so repeated sign-ups can replace a victim's link and fill their mailbox), and the timing of the sign-up answer stay review items (`docs/security.md` §9).
 
 **Behaviour to adopt.** Runners read the test adapter's mail fake after every step, compare and capture as item 1, and check every link's origin. Backends with sign-up send the link of item 2 from their configured URL (never the request's host), finish a sign-up only through it, send no reset link for a pending email, and pass `access/sign-up-link`; the test adapter records mail and configures `linkMinutes`.
 
@@ -3570,6 +3570,21 @@ D220 pinned the four forms on the media endpoint and left them unmodelled on a s
 **Not yet checked.** These forms refused for another login session, an expired URL or an access change (required outcomes); these forms on the signed URLs of media cells and blocks (D210, D211); these forms in redirect mode as required outcomes; size-telling headers other than `Content-Range` (`Content-Length`, `Accept-Ranges`) on a ranged refusal, which a fixture may leave unpinned.
 
 **Behaviour to adopt.** Backends answer every form on a live signed URL with the media endpoint's range handling (D220) and the signed answer's headers, after every check of the URL. Runners need no change.
+
+### D222. An Inertia sign-up in the mail case (XIT-462)
+
+D158 pinned the sign-up link for plain-JSON sign-ups only. A server that sends the link from its JSON path alone could accept an Inertia sign-up without a mail, send one for a refused Inertia sign-up, or sign the new account in on the Inertia path, and no case would see it.
+
+1. **Accepted.** An Inertia submit of `auth.register` (header `X-Inertia`, no `X-Xitekit`) for a new email while signed out answers `303` to the done page (`auth.register.done`, else the login page; D107 item 2), never signs in (the next Inertia visit of the home page is redirected to the login page), and sends exactly one sign-up mail to that email, recorded in `effects.mail` like a JSON sign-up's. The pending account cannot sign in with the sign-up's password. Its link opens the `auth.reset` page and finishes the sign-up like any other (D158); used once, it is refused (`auth.reset.invalid`), and the sign-up's password stays inactive.
+2. **Refused.** An Inertia sign-up refused by validation (the case sends a confirmation that differs) answers `303` to the sign-up page (`auth.register.url`) and sends no mail.
+3. **Case.** `access/sign-up-link` adds `register-e-refused` and `register-e` (Inertia, a new email), `home-after-inertia-sign-up`, `login-e-pending`, `open-e` (the link, its token captured as `tokenE`), `finish-e` (the link submit, JSON), `finish-e-again` and `login-e-sign-up-password`. Required: an accepted and a refused Inertia sign-up, the signed-out visit after it, the pending account refused, the link finished, then refused a second time, and the sign-up's password inactive, each for the Inertia sign-up itself.
+4. **Gates.** An Inertia sign-up answered with the JSON body or sent home, sending no mail, two mails or a mail to another address, a refused one sending a mail, answered `422` or sent to the login page, an Inertia sign-up that also sends `X-Xitekit`, the visit after it signed in, the pending account or the sign-up's password signing in, the link accepted twice, the case without each new outcome.
+
+**Security.** The Inertia path of a sign-up never signs in, keeps the account pending until the link is followed, and sends a single-use link, so the mail ownership proof (D158) holds on both paths.
+
+**Not yet checked.** The success toast on the visit after an Inertia sign-up in the mail case (pinned in the enumeration case, D107); an Inertia sign-up replacing a JSON link or the reverse, and the expiry and a forged `X-Forwarded-Host` of an Inertia sign-up's link; Inertia reset requests and Inertia link submits in the mail case; a refused Inertia sign-up's errors on the next visit.
+
+**Behaviour to adopt.** Backends run one sign-up path for JSON and Inertia submits and send the link from it. Runners need no change.
 
 ## Still open
 

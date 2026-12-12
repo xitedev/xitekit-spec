@@ -6071,5 +6071,27 @@ mustFail("D221: a served signed If-Range answered with a part", "cases", SMF, ()
 mustFail("D221: a served signed If-Range without Content-Range pinned absent", "cases", SMF, () => d217Step(SM, "range-if-range-png", (st) => { delete st.headers["Content-Range"]; }), "(D221: an If-Range never matches a media answer, on a signed URL)");
 mustFail("D221: a served signed open-ended range from the end", "cases", [`${SM}request.json`], () => d219Ask("range-open-png", "bytes=70-"), "not modelled (D220, D221)");
 mustFail("D221: a refused signed open-ended range answered 416", "cases", SMF, () => d217Step(SM, "range-open-truncate", (st) => { st.status = 416; }), "Content-Range pinned absent (truncate, D217)");
+// D222: an Inertia sign-up in the mail case.
+const suRequest = (id, edit) => editJson(`${SU}request.json`, (request) => edit(request.steps.find((s) => s.id === id)));
+mustFail("D222: an Inertia sign-up answered with the JSON body", "cases", SUP, suAccept("register-e", "register-b"), "an accepted Inertia sign-up answers 303 to /login");
+mustFail("D222: an Inertia sign-up sent home", "cases", SUP, suAnswer("register-e", (s) => { s.location = "/dashboard"; }), "an accepted Inertia sign-up answers 303 to /login");
+mustFail("D222: an Inertia sign-up sending no mail", "cases", SUB, () => { editJson(`${SU}expected.member.protocol.json`, (protocol) => { protocol.effects.mail = protocol.effects.mail.filter((m) => m.step !== "register-e"); }); suDrop(["open-e", "finish-e"])(); }, "a sign-up mail to eve@example.net");
+mustFail("D222: a refused Inertia sign-up sending a mail", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => { protocol.effects.mail.push({ capture: "linkE", purpose: "sign-up", step: "register-e-refused", to: "eve@example.net" }); }), "step register-e-refused: effects.mail lists for this step exactly no mail");
+mustFail("D222: a refused Inertia sign-up answered 422", "cases", SUP, suAnswer("register-e-refused", (s) => { delete s.location; Object.assign(s, { schema: "validation-error.schema.json", status: 422 }); }), "a refused Inertia sign-up answers 303 to /register");
+mustFail("D222: a refused Inertia sign-up sent to the login page", "cases", SUP, suAnswer("register-e-refused", (s) => { s.location = "/login"; }), "a refused Inertia sign-up answers 303 to /register");
+mustFail("D222: an Inertia sign-up that also sends X-Xitekit", "cases", [`${SU}request.json`], () => suRequest("register-e", (s) => { s.headers["X-Xitekit"] = "1"; }), "a sign-up of the mail case is a plain-JSON or an Inertia submit");
+mustFail("D222: the case without a refused Inertia sign-up", "cases", SUB, suDrop(["register-e-refused"]), '"inertia-refused"');
+mustFail("D222: the case without an Inertia sign-up", "cases", SUB, () => { suRequest("register-e", (s) => { delete s.headers; }); suAccept("register-e", "register-b")(); }, '"inertia-sign-up"');
+mustFail("D222: the case without an Inertia link finished", "cases", SUB, suDrop(["finish-e", "finish-e-again", "login-e-sign-up-password"]), '"finished-inertia"');
+mustFail("D222: the visit after an Inertia sign-up signed in", "cases", SUP, suAnswer("home-after-inertia-sign-up", (s) => { delete s.location; Object.assign(s, { schema: "page.schema.json", status: 200 }); }), "the visit right after an Inertia sign-up is signed out");
+mustFail("D222: the case without the visit after an Inertia sign-up", "cases", SUB, suDrop(["home-after-inertia-sign-up"]), '"signed-out-after-inertia-sign-up"');
+mustFail("D222: a pending Inertia sign-up signing in", "cases", SUP, suAccept("login-e-pending", "login-alice"), "a pending sign-up, a sign-up password and a wrong password answer 422");
+mustFail("D222: an Inertia sign-up password active after the link", "cases", SUP, suAccept("login-e-sign-up-password", "login-alice"), "a pending sign-up, a sign-up password and a wrong password answer 422");
+mustFail("D222: an Inertia link accepted twice", "cases", SUP, suAccept("finish-e-again", "finish-e"), "step finish-e-again: a used, replaced, expired or other email's link is refused");
+mustFail("D222: the case without a pending Inertia sign-in", "cases", SUB, suDrop(["login-e-pending"]), '"inertia-pending-refused"');
+mustFail("D222: the case without the Inertia sign-up password refused", "cases", SUB, suDrop(["login-e-sign-up-password"]), '"inertia-sign-up-password-inactive"');
+mustFail("D222: the case without an Inertia link used twice", "cases", SUB, suDrop(["finish-e-again"]), '"inertia-used-twice"');
+mustFail("D222: an Inertia sign-up sending two mails", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => { protocol.effects.mail.push({ capture: "linkE2", purpose: "sign-up", step: "register-e", to: "eve@example.net" }); }), "a sign-up mail to eve@example.net");
+mustFail("D222: an Inertia sign-up mailing another address", "cases", SUP, () => editJson(`${SU}expected.member.protocol.json`, (protocol) => { protocol.effects.mail.find((m) => m.step === "register-e").to = "member@example.com"; }), "a sign-up mail to eve@example.net");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
