@@ -3438,6 +3438,22 @@ D160 lists a keyed load among the surfaces that could repeat a created secret, a
 
 **Behaviour to adopt.** Backends never put a created secret in any load, keyed or not.
 
+### D214. A served `Range` on the media endpoint (XIT-448)
+
+D164 item 2 checks that a `Range` never skips a check, but only on refused ids: a served range had no expectation, and a refused `Range` was pinned only for an unknown id. A byte-range expectation now exists.
+
+1. **Protocol.** `statusIn` admits `[200, 206]` on a served `Range` `GET`, with `file.range {start, end}`, the range the step's `Range` header asks for (additive; `file.range` goes only with `statusIn`). The runner accepts either `200` with the whole synthetic file and no `Content-Range` (the server ignores `Range`) or `206` with bytes `start` to `end`, both included, and `Content-Range: bytes <start>-<end>/<size>`, size being the synthetic file's; `headers` never lists `Content-Range` on such a step, since it follows from the status. A `206` is nowhere else.
+2. **Served.** On an id the actor is served, a step with one range `bytes=<start>-<end>` inside the file pins the D130 headers (type, `nosniff`, `no-store`, the media CSP, `same-origin`, no CORS, the attachment for non-raster types) with that `statusIn` and `file`. The synthetic files' sizes are fixed (`docs/fixtures.md`).
+3. **Refused.** Every refused `Range` (unknown id, outside the scope, without `see`, without a session) answers the bare `404` and pins `Content-Range` absent too, so a refusal never tells a stored file's size.
+4. **Case.** `access/media-access` adds ranges of the PNG (inline) and the SVG (attachment) and of the other team's PNG: admin and manager are served, the manager's other-team range and every range of readonly get the bare `404`. Required: per actor with `see` a served range of each disposition and, without the scope bypass, a `Range` refused for the scope; across the actors a `Range` refused for `see`.
+5. **Gates.** A served range without its headers, with the wrong part, file or status, listing `Content-Range`, a `206` without `file.range`, `file.range` with `status`, a range outside the file, reversed, open-ended, suffix, two ranges or not the one asked, an attachment range without its disposition, refused ranges served, answered `416` or without `Content-Range` pinned absent, the case without each new outcome.
+
+**Security.** Range handling often lives in a framework's static-file layer, apart from the checked handler; a range of a file the actor may not see would leak its bytes, and a `Content-Range` on a refusal its size.
+
+**Not yet checked.** A served `Range` on a signed URL (the signed cases pin a `Range` only on altered URLs); unsatisfiable ranges (`416`) and a reversed range on a refused id (a server that evaluates the range before access); multi-range, suffix and open-ended ranges on a served id; `If-Range`.
+
+**Behaviour to adopt.** Backends check access before any range handling, answer a refusal without `Content-Range`, and answer a range with the same headers as the whole file. Runners accept `statusIn [200, 206]` with `file.range` as item 1 says.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

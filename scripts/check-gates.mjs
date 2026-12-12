@@ -2454,9 +2454,9 @@ mustFail("D164: a media step without cookies served", "cases", [`${MA}expected.a
   Object.assign(maStep(protocol, "anonymous-png"), maStep(protocol, "media-png"), { id: "anonymous-png" });
 }), "a bare 404 with exactly Cache-Control: no-store without a session");
 mustFail("D164: the media case without a step without cookies", "cases", MA_ALL, maDrop("anonymous-png"), "404-anonymous");
-mustFail("D164: a Range step on a served id", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => {
+mustFail("D164: a Range on a served id answered 404", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => {
   maStep(request, "range-unknown").url = "/media/1";
-}), "a Range step names an id refused");
+}), "statusIn [200,206] and file png");
 mustFail("D164: the media case without a ranged refusal", "cases", MA_ALL, maDrop("range-unknown"), "range-404");
 mustFail("D164: HEAD and Range together", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => {
   maStep(request, "head-unknown").headers.Range = "bytes=0-3";
@@ -5852,6 +5852,31 @@ mustFail("D213: a keyed 404 with a body", "cases", [`${CS}expected.admin.protoco
 mustFail("D213: readonly's keyed 403 matched loosely", "cases", [`${CS}expected.readonly.protocol.json`], () => editJson(`${CS}expected.readonly.protocol.json`, (protocol) => { protocol.steps.find((x) => x.id === "open-keyed").headersLike = { "Cache-Control": "no" }; }), "pinned whole");
 mustPass("D213: the peer row's edit load", "cases", [`${CS}expected.admin.protocol.json`], () => csKeyed("open-keyed-peer", (st) => { delete st.bodyFile; st.body = { ...readJson(`${CS}expected.admin.schema.json`), model: { key: 3 }, values: { name: "Peer key" } }; }));
 mustFail("D213: a keyed load with another parameter", "cases", [`${CS}request.json`], () => editJson(`${CS}request.json`, (request) => { request.steps.find((st) => st.id === "open-keyed").url += "&secret=1"; }), "load-keyed-own");
+const maRange = (actor, id, edit) => editJson(`${MA}expected.${actor}.protocol.json`, (protocol) => edit(protocol.steps.find((st) => st.id === id)));
+const maAsk = (id, range) => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === id).headers.Range = range; });
+mustFail("D214: a served range without its headers", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { delete st.headers["X-Content-Type-Options"]; }), "statusIn [200,206] and file png with range 0-7");
+mustFail("D214: a served range with the wrong part", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { st.file.range.end = 8; }), "file.range is the range of the step's Range header");
+mustFail("D214: a served range with the wrong file", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { st.file.kind = "text"; }), "statusIn [200,206] and file png with range 0-7");
+mustFail("D214: a served range listing Content-Range", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-svg", (st) => { st.headers["Content-Range"] = "bytes 10-19/72"; }), "does not list Content-Range");
+mustFail("D214: statusIn 206 without file.range", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { delete st.file.range; }), "206 is only a served range");
+mustFail("D214: a served range pinned as the whole file only", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { delete st.statusIn; st.status = 200; delete st.file.range; }), "statusIn [200,206] and file png with range 0-7");
+mustFail("D214: file.range with status", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { st.status = 200; }), "or with range on a step with statusIn");
+mustFail("D214: a range outside the file", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=60-70"), "inside the 70-byte png file");
+mustFail("D214: two ranges", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=0-3,5-7"), "inside the 70-byte png file");
+mustFail("D214: a reversed range", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=7-0"), "inside the 70-byte png file");
+mustFail("D214: an open-ended range", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=0-"), "inside the 70-byte png file");
+mustFail("D214: a suffix range", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=-5"), "inside the 70-byte png file");
+mustFail("D214: file.range not the asked range", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=1-7"), "file.range is the range of the step's Range header");
+mustFail("D214: an attachment range without its disposition", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-svg", (st) => { delete st.headers["Content-Disposition"]; }), "statusIn [200,206] and file svg-script with range 10-19");
+mustFail("D214: a range outside the scope served", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-other-team", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; Object.assign(st, readJson(`${MA}expected.admin.protocol.json`).steps.find((x) => x.id === "range-other-team")); }), "a bare 404");
+mustFail("D214: a range without see served", "cases", [`${MA}expected.readonly.protocol.json`], () => maRange("readonly", "range-png", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; Object.assign(st, readJson(`${MA}expected.manager.protocol.json`).steps.find((x) => x.id === "range-png")); }), "a bare 404");
+mustFail("D214: a refused range without Content-Range pinned absent", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-other-team", (st) => { delete st.headers["Content-Range"]; }), "Content-Range absent on a Range");
+mustFail("D214: a refused range telling the size", "cases", [`${MA}expected.readonly.protocol.json`], () => maRange("readonly", "range-png", (st) => { st.headers["Content-Range"] = "bytes */70"; }), "Content-Range absent on a Range");
+mustFail("D214: an unknown id range without Content-Range pinned absent", "cases", [`${MA}expected.readonly.protocol.json`], () => maRange("readonly", "range-unknown", (st) => { delete st.headers["Content-Range"]; }), "Content-Range absent on a Range");
+mustFail("D214: an anonymous range without Content-Range pinned absent", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-anonymous", (st) => { delete st.headers["Content-Range"]; }), "Content-Range absent on a Range");
+mustFail("D214: a refused range answered 416", "cases", [`${MA}expected.readonly.protocol.json`], () => maRange("readonly", "range-other-team", (st) => { st.status = 416; }), "is 416");
+mustFail("D214: the case without a served attachment range", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === "range-svg").url = "/media/1"; request.steps.find((st) => st.id === "range-svg").headers.Range = "bytes=10-19"; }), "range-served-attachment");
+mustFail("D214: the case without a range refused for the scope", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === "range-other-team").url = "/media/999"; }), "range-404-scope");
 mustFail("D212: a section named like a declared widget", "cases", [`${DS}input.json`, `${DS}expected.readonly.schema.json`], () => { editJson(`${DS}input.json`, (input) => { input.detail.widgets = readJson("fixtures/access/detail-widget-reorder/input.json").detail.widgets.map((w) => ({ ...w, id: "leak" })); }); editJson(`${DS}expected.readonly.schema.json`, (page) => { page.sections.push({ id: "leak", items: [{ label: "Cost", name: "cost_amount", value: { v: "12.50" } }] }); }); }, "the detail sections for readonly are");
 mustFail("D212: undeclared widgets on a sections page", "cases", [`${DS}expected.readonly.schema.json`], () => editJson(`${DS}expected.readonly.schema.json`, (page) => { page.widgets = [{ id: "secret", title: "Secret", type: "stat", value: "12.50" }]; }), "carries no widgets");
 mustFail("D212: a section description", "cases", [`${DS}expected.readonly.schema.json`], () => editJson(`${DS}expected.readonly.schema.json`, (page) => { page.sections[0].description = "code AC-002"; }), "a section carries no description");

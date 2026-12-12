@@ -1722,7 +1722,15 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   const mediaPayload = (manifest?.subject === "table" && (input.table?.columns ?? []).some((c) => c.type === "media")) || (manifest?.subject === "detail" && (input.detail?.blocks ?? []).some((b) => b.type === "media"));
   if (media && !media.signed && manifest?.subject !== "media" && !mediaPayload) fail(where, "input.json media belongs to subject \"media\", or to a table case with a media column or a detail case with a media block (D130, D165)");
   for (const answer of protocol.steps) {
-    if (answer.file && (answer.status !== 200 || answer.body !== undefined || answer.bodyFile !== undefined || answer.schema !== undefined)) fail(where, `step ${answer.id}: file is only on a 200 step without body, bodyFile or schema (D130)`);
+    const rangedFile = answer.file?.range !== undefined;
+    if (answer.file && ((rangedFile ? canonical(answer.statusIn ?? []) !== canonical(RANGE_STATUSES) || answer.status !== undefined : answer.status !== 200) || answer.body !== undefined || answer.bodyFile !== undefined || answer.schema !== undefined)) fail(where, `step ${answer.id}: file is only on a 200 step, or with range on a step with statusIn ${JSON.stringify(RANGE_STATUSES)} (D214), without body, bodyFile or schema (D130)`);
+    if ((answer.statusIn ?? []).includes(206) && !rangedFile) fail(where, `step ${answer.id}: 206 is only a served range of a media file, with file.range (D214)`);
+    if (!rangedFile) continue;
+    // D214: the range is the one the step asks for, inside the synthetic file; Content-Range follows from it, so headers never pin it.
+    const step = request.steps.find((st) => st.id === answer.id);
+    const { start, end } = answer.file.range;
+    if (step?.method !== "GET" || headerOf(step, "Range") !== `bytes=${start}-${end}` || !(start <= end && end < SYNTHETIC_SIZES[answer.file.kind])) fail(where, `step ${answer.id}: file.range is the range of the step's Range header bytes=<start>-<end> on a GET, inside the ${SYNTHETIC_SIZES[answer.file.kind]}-byte ${answer.file.kind} file (D214)`);
+    if (Object.keys(answer.headers ?? {}).some((h) => h.toLowerCase() === "content-range") || Object.keys(answer.headersLike ?? {}).some((h) => h.toLowerCase() === "content-range")) fail(where, `step ${answer.id}: a served range does not list Content-Range: the runner derives it from file.range and the answered status (D214)`);
   }
   if (!media || media.signed || mediaPayload) return;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
@@ -1758,30 +1766,49 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
       seen.add(tag);
     };
     // D176: a refusal of the media endpoint is bare and pins exactly Cache-Control: no-store, as a signed URL's (D134).
-    const refusalHeaders = Object.entries(answer.headers ?? {});
-    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined && refusalHeaders.length === 1 && refusalHeaders[0][0].toLowerCase() === "cache-control" && refusalHeaders[0][1] === "no-store";
+    // D214: a refused Range also pins Content-Range absent, so the refusal never tells the file's size.
+    const refusalHeaders = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const refusalWanted = headerOf(step, "Range") !== undefined ? { "cache-control": "no-store", "content-range": null } : { "cache-control": "no-store" };
+    const bare = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined && answer.statusIn === undefined && answer.headersLike === undefined && canonical(refusalHeaders) === canonical(refusalWanted);
     const bareServed = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.file === undefined;
     // D164: HEAD runs the same checks and sends the same headers without the file; a Range never skips a check.
     const headOnly = step.method === "HEAD";
     const ranged = headerOf(step, "Range") !== undefined;
     if (headOnly && ranged) fail(where, `step ${step.id}: HEAD or Range, not both, so each method is seen on its own (D164)`);
     if (step.anonymous && row && record.inScope && has(media.see)) {
-      expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store without a session, as for an unknown id (D164, D176)", headOnly ? "head-404-anonymous" : ranged ? "range-404-anonymous" : "404-anonymous");
+      expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store without a session, as for an unknown id (D164, D176), and Content-Range absent on a Range (D214)", headOnly ? "head-404-anonymous" : ranged ? "range-404-anonymous" : "404-anonymous");
       continue;
     }
     if (!row || !record.inScope || !has(media.see)) {
       if (step.anonymous) {
         // D164: without a session the refusal has two causes, so it pins none of the signed-in outcomes.
-        if (answer.status !== 404 || !bare) fail(where, `step ${step.id}: media ${id} answers a bare 404 with exactly Cache-Control: no-store without a session to ${actorName}, is ${answer.status} (D164, D176)`);
+        if (answer.status !== 404 || !bare) fail(where, `step ${step.id}: media ${id} answers a bare 404 with exactly Cache-Control: no-store without a session to ${actorName}, and Content-Range absent on a Range (D214), is ${answer.status} (D164, D176)`);
         continue;
       }
       // A HEAD or Range refusal pins its own method, never stands in for the GET outcome.
       const cause = !row ? "unknown" : !record.inScope ? "scope" : "see";
-      expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store (unknown, outside the scope or without see: one answer, D176)", headOnly ? (row ? `head-404-${cause}` : "head-404") : ranged ? "range-404" : `404-${cause}`);
+      expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store (unknown, outside the scope or without see: one answer, D176), and Content-Range absent on a Range (D214)", headOnly ? (row ? `head-404-${cause}` : "head-404") : ranged ? "range-404" : `404-${cause}`);
+      // D214: a signed-in Range refused for its own cause, so the range path is seen to check scope and see.
+      if (ranged && row) seen.add(`range-404-${cause}`);
       continue;
     }
-    if (ranged) fail(where, `step ${step.id}: a Range step names an id refused to ${actorName}; a served range (200 or 206) stays a review item (D164)`);
     const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    if (ranged) {
+      // D214: a served Range is the whole file (200, the Range ignored) or one byte range of it (206 with Content-Range), with the D130 headers either way.
+      const asked = /^bytes=([0-9]{1,6})-([0-9]{1,6})$/.exec(headerOf(step, "Range"));
+      const size = SYNTHETIC_SIZES[row.kind];
+      const start = asked ? Number(asked[1]) : NaN;
+      const end = asked ? Number(asked[2]) : NaN;
+      if (!asked || !(start <= end && end < size)) {
+        fail(where, `step ${step.id}: a served Range is one range bytes=<start>-<end> inside the ${size}-byte ${row.kind} file (D214)`);
+        continue;
+      }
+      const inlineRange = INLINE_MEDIA.has(row.mime);
+      const common = headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && (inlineRange || headers["content-disposition"] === `attachment; filename="${row.name}"`);
+      const part = canonical(answer.statusIn ?? []) === canonical(RANGE_STATUSES) && answer.file?.kind === row.kind && answer.file.range?.start === start && answer.file.range?.end === end && headers["content-range"] === undefined;
+      expect(common && part && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined, `the D130 headers, statusIn ${JSON.stringify(RANGE_STATUSES)} and file ${row.kind} with range ${start}-${end}: 200 is the whole file, 206 the part with Content-Range: bytes ${start}-${end}/${size}`, inlineRange ? "range-served-inline" : "range-served-attachment");
+      continue;
+    }
     const inline = INLINE_MEDIA.has(row.mime);
     const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
     if (headOnly) seen.add("head-200");
@@ -1791,14 +1818,14 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
   const need = ["404-unknown", ...(manifest?.id === "access/media-access" ? ["head-404", "range-404"] : [])];
   if (!has(media.see)) need.push("404-see");
-  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope"]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous", "range-404-anonymous"] : []));
+  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope", ...(manifest?.id === "access/media-access" ? ["range-404-scope"] : [])]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous", "range-404-anonymous", "range-served-inline", "range-served-attachment"] : []));
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D130)`);
   const caseSeen = mediaSeen.get(dir) ?? new Set();
   mediaSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/media-access" && actorName === manifest.actors.at(-1)) {
-    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment", "head-404-scope"].filter((k) => !caseSeen.has(k));
+    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment", "head-404-scope", "range-404-scope", "range-404-see"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D130, D164)`);
   }
 }
@@ -2312,6 +2339,10 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
 
 const signedSeen = new Map();
 const lazySeen = new Map();
+// D214: the natural sizes of the synthetic files of docs/fixtures.md (no size given).
+const SYNTHETIC_SIZES = { text: 23, png: 70, "svg-script": 72, html: 41 };
+/** D214: a served Range answers the whole file or the part. */
+const RANGE_STATUSES = [200, 206];
 const SIGNED_ALTERED = ["values", "truncate", "append", "repeat"];
 /**
  * D134: with `media.signed` the form load lists the record's media in `media.field` `existing`,
@@ -3355,7 +3386,7 @@ function lintSecurityHeaders(where, input, request, actorName, protocol, manifes
     // D199: a signed-in visit of a sign-in page may stay or redirect; the auth model places it.
     const signInVisit = manifest?.subject === "auth" && steps.get(answer.id)?.method === "GET" && headerOf(steps.get(answer.id), "X-Inertia") === "true" && canonical(answer.statusIn) === canonical(SIGNED_IN_SIGN_IN_STATUSES);
     const bodiless = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
-    if (answer.statusIn && steps.get(answer.id)?.method !== "OPTIONS" && !(((foreignPost && canonical(answer.statusIn) === canonical(FOREIGN_POST_STATUSES)) || signInVisit) && bodiless)) fail(where, `step ${answer.id}: statusIn is only on OPTIONS steps (D133), as ${JSON.stringify(FOREIGN_POST_STATUSES)} without a body on a POST from a foreign origin in access/security-headers (D163), and as ${JSON.stringify(SIGNED_IN_SIGN_IN_STATUSES)} without a body on a signed-in Inertia visit of a sign-in page (D199)`);
+    if (answer.statusIn && answer.file?.range === undefined && steps.get(answer.id)?.method !== "OPTIONS" && !(((foreignPost && canonical(answer.statusIn) === canonical(FOREIGN_POST_STATUSES)) || signInVisit) && bodiless)) fail(where, `step ${answer.id}: statusIn is only on OPTIONS steps (D133), as ${JSON.stringify(FOREIGN_POST_STATUSES)} without a body on a POST from a foreign origin in access/security-headers (D163), and as ${JSON.stringify(SIGNED_IN_SIGN_IN_STATUSES)} without a body on a signed-in Inertia visit of a sign-in page (D199)`);
     if (answer.document && steps.get(answer.id)?.method !== "GET") fail(where, `step ${answer.id}: document is only on GET steps (D133)`);
   }
   if (manifest?.id !== "access/security-headers") return;

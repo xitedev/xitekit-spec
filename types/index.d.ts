@@ -1065,14 +1065,14 @@ export type CaseProtocolStep = {
    */
   status?: 200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 429;
   /**
-   * D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`). D199: also `[200, 302, 303]` on a signed-in Inertia visit of a sign-in page in an `auth` case, without a body: the app may show the page or send the actor home.
+   * D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`). D199: also `[200, 302, 303]` on a signed-in Inertia visit of a sign-in page in an `auth` case, without a body: the app may show the page or send the actor home. D214: also `[200, 206]` on a served `Range` `GET` of the media endpoint, with `file.range` and without `Content-Range` in `headers`: 200 is the whole file with no `Content-Range` (the Range ignored), 206 is bytes `start` to `end` with `Content-Range: bytes <start>-<end>/<size>`, size being the synthetic file's.
    *
    * @minItems 2
    */
   statusIn?: [
-    200 | 204 | 302 | 303 | 400 | 403 | 404 | 405,
-    200 | 204 | 302 | 303 | 400 | 403 | 404 | 405,
-    ...(200 | 204 | 302 | 303 | 400 | 403 | 404 | 405)[],
+    200 | 204 | 302 | 303 | 206 | 400 | 403 | 404 | 405,
+    200 | 204 | 302 | 303 | 206 | 400 | 403 | 404 | 405,
+    ...(200 | 204 | 302 | 303 | 206 | 400 | 403 | 404 | 405)[],
   ];
   location?: LocalHref10;
   /**
@@ -1162,13 +1162,26 @@ export type CaseProtocolStep = {
    */
   pageTitle?: string;
   /**
-   * D130: the body is the synthetic file of `kind` (`docs/fixtures.md`, D126), byte for byte, as the test adapter stored it from the seed. Only on a `200` step without `body`, `bodyFile` or `schema`.
+   * D130: the body is the synthetic file of `kind` (`docs/fixtures.md`, D126), byte for byte, as the test adapter stored it from the seed. Only on a `200` step without `body`, `bodyFile` or `schema`; D214: with `range`, only on a step with `statusIn` `[200, 206]`, and the body is the whole file on 200 or that part of it on 206.
    */
   file?: {
     /**
      * The synthetic file the answer body must equal byte for byte (D130).
      */
     kind: "text" | "png" | "svg-script" | "html";
+    /**
+     * D214: the byte range the step's `Range` header asks for: a 206 body is bytes `start` to `end` (both included, counted from 0) of the synthetic file, a 200 body the whole file.
+     */
+    range?: {
+      /**
+       * The first byte of the range, counted from 0.
+       */
+      start: number;
+      /**
+       * The last byte of the range, included.
+       */
+      end: number;
+    };
   };
   /**
    * D126: values this actor's answer issues, kept for later steps of the same actor (`{{name}}` in `case-request`); the answer to an `as` step issues them to the other actor and keeps them for the running actor's later steps (D151): a JSON pointer into the body (`/token`), or `header:<Name>` (exactly one such header; a missing or repeated one fails the step). The value must exist and be a string or a safe integer; one used in a header must be visible ASCII. A missing value fails the step. A body pointer needs a pinned `body` or `bodyFile` (where it resolves to a string or safe integer listed in `ignore`) or a `schema`. The runner treats every captured value as a leak value in the running actor's later answers.
