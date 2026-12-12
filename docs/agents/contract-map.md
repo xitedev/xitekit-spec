@@ -199,3 +199,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D225 | CSRF enforced in the access cases (XIT-468) | `schema/case-protocol.schema.json`, `schema/case-request.schema.json` | `fixtures/access/security-headers`, `fixtures/access/two-factor-challenge` | 24 |
 | D226 | CSRF on the other guest submits (XIT-470) | `schema/case-request.schema.json` | `fixtures/access/sign-up-link`, `fixtures/access/two-factor-challenge` | 15 |
 | D227 | CSRF on the forgot and code request submits (XIT-472) | `schema/case-request.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/phone-enumeration` | 16 |
+| D228 | Flow detail block and waterfall chart (XIT-490) | `schema/dashboard.schema.json`, `schema/detail.schema.json` | – | 19 |

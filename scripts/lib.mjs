@@ -386,6 +386,7 @@ export function detailProblems(page) {
           mediaIds.add(media?.id);
         }
       }
+      if (block?.type === "flow") problems.push(...flowProblems(block));
       if (block?.type !== "fields") continue;
       for (const item of Array.isArray(block.items) ? block.items : []) {
         if (names.has(item?.name)) problems.push(`item name ${item.name} is not unique`);
@@ -395,6 +396,35 @@ export function detailProblems(page) {
         }
       }
     }
+  }
+  return problems;
+}
+
+/** D228: a flow block's ids, lanes and edges are consistent. */
+function flowProblems(block) {
+  const problems = [];
+  const where = `block ${block.id}`;
+  const lanes = new Set();
+  for (const lane of Array.isArray(block.lanes) ? block.lanes : []) {
+    if (lanes.has(lane?.id)) problems.push(`${where}: lane id ${lane.id} is not unique (D228)`);
+    lanes.add(lane?.id);
+  }
+  const nodes = new Set();
+  for (const node of Array.isArray(block.nodes) ? block.nodes : []) {
+    if (nodes.has(node?.id)) problems.push(`${where}: node id ${node.id} is not unique (D228)`);
+    nodes.add(node?.id);
+    if (node?.lane !== undefined && !lanes.has(node.lane)) problems.push(`${where}: node ${node.id} names no lane ${node.lane} (D228)`);
+    if (node?.lane === undefined && lanes.size > 0) problems.push(`${where}: node ${node.id} has no lane while the block has lanes (D228)`);
+  }
+  const rows = (Array.isArray(block.nodes) ? block.nodes : []).reduce((sum, node) => sum + (Array.isArray(node?.drawer?.rows) ? node.drawer.rows.length : 0), 0);
+  if (rows > 1000) problems.push(`${where}: ${rows} drawer rows, at most 1000 in a block (D228)`);
+  const pairs = new Set();
+  for (const edge of Array.isArray(block.edges) ? block.edges : []) {
+    for (const end of [edge?.from, edge?.to]) if (!nodes.has(end)) problems.push(`${where}: an edge names no node ${end} (D228)`);
+    if (edge?.from === edge?.to) problems.push(`${where}: an edge joins node ${edge.from} to itself (D228)`);
+    const pair = `${edge?.from}\u0000${edge?.to}`;
+    if (pairs.has(pair)) problems.push(`${where}: more than one edge from ${edge.from} to ${edge.to} (D228)`);
+    pairs.add(pair);
   }
   return problems;
 }
@@ -983,6 +1013,33 @@ function figure(value) {
   return { digits: BigInt(whole + fraction) * (negative ? -1n : 1n), scale: fraction.length };
 }
 
+/** D228: the `totals` of a waterfall: ascending unique label indexes whose values are the running sums. */
+function waterfallTotalProblems(where, data, labels, series) {
+  const problems = [];
+  const totals = Array.isArray(data.totals) ? data.totals : [];
+  const count = labels?.length ?? 0;
+  if (totals.some((index, at) => !Number.isInteger(index) || index < 0 || index >= count || (at > 0 && index <= totals[at - 1]))) {
+    problems.push(`${where}: totals are ascending unique indexes of labels (D228)`);
+    return problems;
+  }
+  const values = series[0]?.values;
+  if (!Array.isArray(values)) return problems;
+  let sum = { digits: 0n, scale: 0 };
+  for (const [index, value] of values.entries()) {
+    // A gap leaves the running sum undefined; the kind rule refuses gaps on a waterfall.
+    if (value === null) return problems;
+    const one = figure(value);
+    if (totals.includes(index)) {
+      const scale = Math.max(sum.scale, one.scale);
+      if (sum.digits * 10n ** BigInt(scale - sum.scale) !== one.digits * 10n ** BigInt(scale - one.scale)) problems.push(`${where}: the total at ${JSON.stringify(labels[index])} is not the sum of the changes before it (D228)`);
+      continue;
+    }
+    const scale = Math.max(sum.scale, one.scale);
+    sum = { digits: sum.digits * 10n ** BigInt(scale - sum.scale) + one.digits * 10n ** BigInt(scale - one.scale), scale };
+  }
+  return problems;
+}
+
 /** Exact comparison of two chart figures: negative, zero or positive like a - b. */
 export function compareFigures(a, b) {
   const x = figure(a);
@@ -1025,12 +1082,22 @@ export function chartProblems(where, data, kind, xType) {
     }
   }
   if (labels && new Set(labels).size !== labels.length) problems.push(`${where}: labels are not unique (D78)`);
+  if (data.totals !== undefined) problems.push(...waterfallTotalProblems(where, data, labels, series));
   const gauge = data.min !== undefined && data.max !== undefined && data.value !== undefined;
   if (gauge) {
     if (compareFigures(data.min, data.max) >= 0) problems.push(`${where}: min is not below max (D78)`);
     else if (compareFigures(data.value, data.min) < 0 || compareFigures(data.value, data.max) > 0) problems.push(`${where}: value is outside min and max (D78)`);
   }
   if (kind === undefined) return problems;
+  if (data.totals !== undefined && kind !== "waterfall") problems.push(`${where}: totals are only on a waterfall chart (D228)`);
+  if (kind === "waterfall") {
+    if (gauge) problems.push(`${where}: a waterfall chart has no value, min or max (D228)`);
+    if (!Array.isArray(data.series)) problems.push(`${where}: a waterfall chart needs series (D228)`);
+    if (series.length > 1) problems.push(`${where}: a waterfall chart has at most one series (D228)`);
+    if (labels && labels.length > 100) problems.push(`${where}: a waterfall chart has at most 100 labels (D228)`);
+    for (const one of series) if (!Array.isArray(one?.values) || one.values.includes(null)) problems.push(`${where}: series ${one?.key} of a waterfall chart needs values without gaps (D228)`);
+    return problems;
+  }
   if (kind === "gauge") {
     if (!gauge) problems.push(`${where}: a gauge needs value, min and max (D78)`);
     return problems;
