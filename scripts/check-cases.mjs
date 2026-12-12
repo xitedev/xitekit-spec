@@ -1849,6 +1849,87 @@ function lintMediaCells(where, dir, input, actorName, actor, schema, rowsFiles, 
   }
 }
 
+const enumCellsSeen = new Map();
+/**
+ * D207: in table rows a `text` column with `format: enum` and declared `labels` sends each row's cell as
+ * the stored value in `v` with its label in `text` (the column carries the format); a masked cell is the mask
+ * alone and an empty one `{v: null}`. Columns without `labels` are not checked, so 1.x case-inputs stay valid.
+ */
+function lintEnumCells(where, dir, input, actorName, actor, schema, rowsFiles, manifest) {
+  const required = manifest?.id === "access/masked-sort-blocked";
+  // A relation path (`brand.name`) is not a column of the resource table, so it is not checked here.
+  const columns = (input.table?.columns ?? []).filter((c) => c.type === "text" && c.format === "enum" && c.labels !== undefined && !(c.source ?? "").includes("."));
+  if (manifest?.subject !== "table" || !schema || columns.length === 0 || !existsSync(join(dir, "seed.sql")) || !input.resource?.table) {
+    if (required) fail(where, "the masked-sort-blocked case has enum columns with labels over its seed (D207)");
+    return;
+  }
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const key = input.resource.key ?? "id";
+  const seen = new Set();
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  for (const column of columns) {
+    const labels = column.labels !== null && typeof column.labels === "object" ? Object.entries(column.labels) : [];
+    if (!labels.length || labels.some(([value, label]) => typeof label !== "string" || label === "" || label === value) || new Set(labels.map(([, label]) => label)).size !== labels.length) {
+      fail(where, `column ${column.name}: an enum column with labels has a distinct non-empty label other than the value for each stored value (D206, D207)`);
+      continue;
+    }
+    if (column.sensitive && column.sensitive.mask?.kind !== "full") {
+      fail(where, `column ${column.name}: a masked enum column has a full mask (D206, D207)`);
+      continue;
+    }
+    if (!has(column.see)) continue;
+    const unmask = column.sensitive?.unmask;
+    const masked = Boolean(column.sensitive) && !(typeof unmask === "string" && has(unmask));
+    const served = (schema?.columns ?? []).find((c) => c.name === column.name);
+    if (!served || served.format !== "enum" || (masked ? served.masked !== true || served.mask?.kind !== "full" || served.sortable || served.filterable || served.searchable : served.masked !== undefined)) {
+      fail(where, `column ${column.name}: an enum column the actor sees is in the table schema with format enum, ${masked ? "masked with its full mask and neither sortable, filterable nor searchable" : "not masked"} (D207)`);
+    }
+    // The labels of a column the actor gets masked are declared leaks, so the scan proves none reaches the actor.
+    if (required && masked) {
+      const declared = new Set((manifest.leaks ?? []).filter((l) => (l.actors ?? []).includes(actorName)).flatMap((l) => l.values ?? []));
+      const missing = labels.map(([, label]) => label).filter((label) => !declared.has(label));
+      if (missing.length > 0) fail(where, `column ${column.name}: the labels ${JSON.stringify(missing)} of a column ${actorName} gets masked are declared leaks for ${actorName} (D207)`);
+    }
+    for (const [file, data] of rowsFiles) {
+      for (const row of data.rows ?? []) {
+        const stored = db.prepare(`SELECT "${column.source ?? column.name}" AS v FROM "${input.resource.table}" WHERE "${key}" = ?`).get(row.key);
+        if (!stored) {
+          fail(`${where} + ${file}`, `row ${row.key} is not a seeded row of ${input.resource.table} (D207)`);
+          continue;
+        }
+        const raw = stored.v ?? null;
+        let want;
+        if (raw === null) {
+          want = { v: null };
+          seen.add(masked ? "masked-empty" : "empty");
+        } else if (masked) {
+          want = { masked: true, v: applyMask(column.sensitive.mask, raw) };
+          seen.add("masked");
+        } else {
+          const text = Object.hasOwn(column.labels, String(raw)) ? column.labels[String(raw)] : undefined;
+          if (text === undefined || !(typeof raw === "string" || Number.isSafeInteger(raw))) {
+            fail(`${where} + ${file}`, `row ${row.key}: ${column.name} ${JSON.stringify(raw)} is a stored string or safe integer with a label in the column's labels (D207)`);
+            continue;
+          }
+          want = { text, v: raw };
+          seen.add(typeof raw === "number" ? "integer" : "string");
+        }
+        const cell = row.cells?.[column.name];
+        if (canonical(cell) !== canonical(want)) fail(`${where} + ${file}`, `row ${row.key}: the ${column.name} cell is ${JSON.stringify(want)}: the stored value with its label, the mask alone, or {v: null} when empty (D207)`);
+      }
+    }
+  }
+  db.close();
+  const caseSeen = enumCellsSeen.get(dir) ?? new Set();
+  enumCellsSeen.set(dir, caseSeen);
+  for (const tag of seen) caseSeen.add(tag);
+  if (required && actorName === manifest.actors.at(-1)) {
+    const absent = ["string", "integer", "empty", "masked", "masked-empty"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the masked-sort-blocked case pins every enum cell across its actors; missing ${JSON.stringify(absent)} (D207)`);
+  }
+}
+
 const detailBlocksSeen = new Map();
 const FIELDS_VALUE_FORMATS = ["date", "datetime", "number", "percent", "time", "boolean", "email", "uuid", "id"];
 const CELL_TIME = /^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$/;
@@ -7105,6 +7186,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMediaCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
+    lintEnumCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
     if (manifest.subject === "detail") lintDetailBlocks(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSecretNoStore(`${where}/expected.${actor}.protocol.json`, actor, protocol, files);

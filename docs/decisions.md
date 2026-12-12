@@ -3206,7 +3206,7 @@ D74 item 3 gives a created secret only to a plain-JSON save: a page form submitt
 
 **Security.** None new: these formats carry no secret, and masking keeps D181's rule.
 
-**Not yet checked.** `enum` cells (a label from declared options; *done by D206*); the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
+**Not yet checked.** `enum` cells (a label from declared options; *done by D206 in fields blocks and D207 in table rows*); the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
 
 **Behaviour to adopt.** Backends build these items as the table cell of their column, `v` as item 1 says. Renderers: none (they already read these values). Runners: none beyond the grown case.
 
@@ -3330,6 +3330,21 @@ D198 defined `cell.v` for six formats and left `enum` out, since its label needs
 **Not yet checked.** Enum cells in table rows (`text` beside `v`); the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
 
 **Behaviour to adopt.** Backends send an enum cell's label in `text` beside its stored value, and leave both out but the mask when the cell is masked.
+
+### D207. Enum cells in table rows (XIT-434)
+
+D206 defined enum cells and checked them in detail fields blocks; its "Not yet checked" left them in table rows. Decided under the owner's autonomous mode (coordinator, 2026-12-11: cell formats are defined additively): the same cell, now pinned in table rows.
+
+1. **Cells.** In a table row a `text` column with `format: enum` sends `{v, text}`: `v` the stored value (a string or a safe integer), `text` its label; the format is the column's, so the cell carries none (unlike a fields item, which has no column). A masked cell is `{masked: true, v}` alone, an empty one `{v: null}`, masked or not.
+2. **Which columns.** `check:cases` checks table enum columns that declare `labels` (D206), in table cases with a seed; a column without `labels`, or whose `source` is a relation path, is not checked. Such a column has distinct, non-empty labels other than their values, and a full mask when sensitive (as D206 item 2); its schema column has `format: enum` and, for an actor who gets it masked, `masked: true` with the full mask and no sort, filter or search. The expected cells come from the seed alone, so a case that writes before a rows step does not declare labels. **Exception to additivity:** before D206 `labels` on a `text` column was schema-valid and ignored, so a third-party case that put labels on an enum column whose cells lack `text` (or with duplicate labels or a partial mask) now fails; no case of this repository did, and a case leaves the column unchecked by dropping `labels`.
+3. **Case.** `access/masked-sort-blocked` adds `status` (stored strings `draft`, `published`, `archived`) and `tier` (stored integers `1` to `3`, empty on rows 4 and 5, masked without the new `items.tier.unmask`, held by admin). Required across its actors: a string, an integer, an empty, a masked and an empty masked enum cell; every label of the masked tier (`Bronze`, `Silver`, `Gold`) is a declared leak for manager and readonly, which the oracle requires.
+4. **Gates.** No label, another label, the label as the value, an integer as a string, an empty cell with a label, a masked cell with its label, with its format or unmasked, with a color, or unmasked, an empty masked cell masked, a format in the cell, a cell left out, a row that is not seeded, a stored value without a label, a label equal to its value, a partial mask, the schema's `masked` flag wrong either way, no masked enum, no labels, a leaked label, the leak values dropped.
+
+**Security.** As D206: the label is read from the row's own value, and a masked cell carries only its full mask, so neither the label nor the cell's shape gives the value away; `{v: null}` still tells that the row has none, as for every masked column (D113). Cross-review (Fable): no blocker; should-fixes taken (all masked labels required as leaks, schema mask flags derived, unseeded rows refused, relation paths skipped, the additivity exception stated, a masked-with-label control in xitekit-rs); sort, filter and search on a masked enum left below.
+
+**Not yet checked.** Sorting, filtering and searching a masked enum (the rule is the masked phone's, D113, but the case does not try it on `tier`); reveal of a masked enum; an enum placeholder in `rowConfirm`; enum cells in included rows; the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
+
+**Behaviour to adopt.** Backends send a table enum cell's label in `text` beside its stored value, and only the mask when the column is masked.
 
 ## Still open
 
