@@ -1724,16 +1724,17 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   for (const answer of protocol.steps) {
     const rangedFile = answer.file?.range !== undefined;
     // D216: a range starting at or past the file's size is unsatisfiable: [200, 416] instead of [200, 206].
-    const pastEnd = rangedFile && answer.file.range.start >= SYNTHETIC_SIZES[answer.file.kind];
+    // D218: a reversed range (start after end) is invalid: [200, 416] as well.
+    const pastEnd = rangedFile && (answer.file.range.start >= SYNTHETIC_SIZES[answer.file.kind] || answer.file.range.start > answer.file.range.end);
     const rangeStatuses = pastEnd ? PAST_END_STATUSES : RANGE_STATUSES;
-    if (answer.file && ((rangedFile ? canonical(answer.statusIn ?? []) !== canonical(rangeStatuses) || answer.status !== undefined : answer.status !== 200) || answer.body !== undefined || answer.bodyFile !== undefined || answer.schema !== undefined)) fail(where, `step ${answer.id}: file is only on a 200 step, or with range on a step with statusIn ${JSON.stringify(RANGE_STATUSES)} (D214), ${JSON.stringify(PAST_END_STATUSES)} for a range past the end (D216), without body, bodyFile or schema (D130)`);
+    if (answer.file && ((rangedFile ? canonical(answer.statusIn ?? []) !== canonical(rangeStatuses) || answer.status !== undefined : answer.status !== 200) || answer.body !== undefined || answer.bodyFile !== undefined || answer.schema !== undefined)) fail(where, `step ${answer.id}: file is only on a 200 step, or with range on a step with statusIn ${JSON.stringify(RANGE_STATUSES)} (D214), ${JSON.stringify(PAST_END_STATUSES)} for a range past the end (D216) or reversed (D218), without body, bodyFile or schema (D130)`);
     if ((answer.statusIn ?? []).includes(206) && !rangedFile) fail(where, `step ${answer.id}: 206 is only a served range of a media file, with file.range (D214)`);
-    if ((answer.statusIn ?? []).includes(416) && !pastEnd) fail(where, `step ${answer.id}: 416 is only a served range past the end of a media file, with file.range (D216)`);
+    if ((answer.statusIn ?? []).includes(416) && !pastEnd) fail(where, `step ${answer.id}: 416 is only a served range past the end of a media file or reversed, with file.range (D216, D218)`);
     if (!rangedFile) continue;
     // D214: the range is the one the step asks for, inside the synthetic file; Content-Range follows from it, so headers never pin it.
     const step = request.steps.find((st) => st.id === answer.id);
     const { start, end } = answer.file.range;
-    if (step?.method !== "GET" || headerOf(step, "Range") !== `bytes=${start}-${end}` || !(start <= end && (pastEnd || end < SYNTHETIC_SIZES[answer.file.kind]))) fail(where, `step ${answer.id}: file.range is the range of the step's Range header bytes=<start>-<end> on a GET, inside the ${SYNTHETIC_SIZES[answer.file.kind]}-byte ${answer.file.kind} file (D214) or starting past its end (D216)`);
+    if (step?.method !== "GET" || headerOf(step, "Range") !== `bytes=${start}-${end}`) fail(where, `step ${answer.id}: file.range is the range of the step's Range header bytes=<start>-<end> on a GET (D214; past the end, D216; reversed or ending past the end, D218)`);
     if (Object.keys(answer.headers ?? {}).some((h) => h.toLowerCase() === "content-range") || Object.keys(answer.headersLike ?? {}).some((h) => h.toLowerCase() === "content-range")) fail(where, `step ${answer.id}: a served range does not list Content-Range: the runner derives it from file.range and the answered status (D214)`);
   }
   if (!media || media.signed || mediaPayload) return;
@@ -1793,7 +1794,10 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
       const cause = !row ? "unknown" : !record.inScope ? "scope" : "see";
       // D216: a range past the end of the file refused like any other, never 416 with the size; it counts only for itself.
       const pastAsked = ranged && /^bytes=([0-9]{1,6})-([0-9]{1,6})$/.exec(headerOf(step, "Range") ?? "");
-      const pastRefused = pastAsked && Number(pastAsked[1]) <= Number(pastAsked[2]) && Number(pastAsked[1]) >= (row ? SYNTHETIC_SIZES[row.kind] : Math.max(...Object.values(SYNTHETIC_SIZES))) ? `range-past-404-${cause}` : null;
+      const refusedSize = row ? SYNTHETIC_SIZES[row.kind] : Math.max(...Object.values(SYNTHETIC_SIZES));
+      const [askStart, askEnd] = pastAsked ? [Number(pastAsked[1]), Number(pastAsked[2])] : [NaN, NaN];
+      // D218: a reversed range and one running past the end are refused the same way and count only for themselves.
+      const pastRefused = !pastAsked ? null : askStart >= refusedSize ? (askStart <= askEnd ? `range-past-404-${cause}` : "range-reversed-past-404") : askStart > askEnd ? `range-reversed-404-${cause}` : askEnd >= refusedSize ? `range-tail-404-${cause}` : null;
       expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store (unknown, outside the scope or without see: one answer, D176), and Content-Range absent on a Range (D214)", headOnly ? (row ? `head-404-${cause}` : "head-404") : pastRefused ?? (ranged ? "range-404" : `404-${cause}`));
       // D214: a signed-in Range refused for its own cause, so the range path is seen to check scope and see.
       if (ranged && row && !pastRefused) seen.add(`range-404-${cause}`);
@@ -1806,9 +1810,11 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
       const size = SYNTHETIC_SIZES[row.kind];
       const start = asked ? Number(asked[1]) : NaN;
       const end = asked ? Number(asked[2]) : NaN;
-      const past = asked && start <= end && start >= size;
-      if (!asked || !(start <= end && (past || end < size))) {
-        fail(where, `step ${step.id}: a served Range is one range bytes=<start>-<end> inside the ${size}-byte ${row.kind} file (D214) or starting past its end (D216)`);
+      // D218: reversed counts as such only with a start inside the file; one past it is the D216 shape.
+      const reversed = asked && start > end && start < size;
+      const past = asked && (start > end || start >= size);
+      if (!asked) {
+        fail(where, `step ${step.id}: a served Range is one range bytes=<start>-<end> (D214)`);
         continue;
       }
       const inlineRange = INLINE_MEDIA.has(row.mime);
@@ -1816,12 +1822,12 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
         // D216: unsatisfiable on a served id: the whole file (200) or 416 with Content-Range: bytes */<size>, never a part.
         const commonPast = headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && (inlineRange || headers["content-disposition"] === `attachment; filename="${row.name}"`);
         const whole = canonical(answer.statusIn ?? []) === canonical(PAST_END_STATUSES) && answer.file?.kind === row.kind && answer.file.range?.start === start && answer.file.range?.end === end && headers["content-range"] === undefined;
-        expect(commonPast && whole && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined, `the D130 headers, statusIn ${JSON.stringify(PAST_END_STATUSES)} and file ${row.kind} with range ${start}-${end}: 200 is the whole file, 416 no body with Content-Range: bytes */${size} (D216)`, "range-past-served");
+        expect(commonPast && whole && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined, `the D130 headers, statusIn ${JSON.stringify(PAST_END_STATUSES)} and file ${row.kind} with range ${start}-${end}: 200 is the whole file, 416 no body with Content-Range: bytes */${size} (D216, D218)`, reversed ? "range-reversed-served" : "range-past-served");
         continue;
       }
       const common = headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && (inlineRange || headers["content-disposition"] === `attachment; filename="${row.name}"`);
       const part = canonical(answer.statusIn ?? []) === canonical(RANGE_STATUSES) && answer.file?.kind === row.kind && answer.file.range?.start === start && answer.file.range?.end === end && headers["content-range"] === undefined;
-      expect(common && part && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined, `the D130 headers, statusIn ${JSON.stringify(RANGE_STATUSES)} and file ${row.kind} with range ${start}-${end}: 200 is the whole file, 206 the part with Content-Range: bytes ${start}-${end}/${size}`, inlineRange ? "range-served-inline" : "range-served-attachment");
+      expect(common && part && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined, `the D130 headers, statusIn ${JSON.stringify(RANGE_STATUSES)} and file ${row.kind} with range ${start}-${end}: 200 is the whole file, 206 the part with Content-Range: bytes ${start}-${Math.min(end, size - 1)}/${size} (D218: an end past the file is its last byte)`, end >= size ? "range-tail-served" : inlineRange ? "range-served-inline" : "range-served-attachment");
       continue;
     }
     const inline = INLINE_MEDIA.has(row.mime);
@@ -1833,7 +1839,7 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
   const need = ["404-unknown", ...(manifest?.id === "access/media-access" ? ["head-404", "range-404"] : [])];
   if (!has(media.see)) need.push("404-see");
-  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope", ...(manifest?.id === "access/media-access" ? ["range-404-scope", "range-past-404-scope"] : [])]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous", "range-404-anonymous", "range-served-inline", "range-served-attachment", "range-past-served"] : []));
+  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope", ...(manifest?.id === "access/media-access" ? ["range-404-scope", "range-past-404-scope", "range-tail-404-scope", "range-reversed-404-scope"] : [])]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous", "range-404-anonymous", "range-served-inline", "range-served-attachment", "range-past-served", "range-tail-served", "range-reversed-served"] : []));
   if (manifest?.id === "access/media-access") need.push("range-past-404-unknown");
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D130)`);
@@ -1841,7 +1847,7 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   mediaSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/media-access" && actorName === manifest.actors.at(-1)) {
-    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment", "head-404-scope", "range-404-scope", "range-404-see", "range-past-404-scope", "range-past-404-see"].filter((k) => !caseSeen.has(k));
+    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment", "head-404-scope", "range-404-scope", "range-404-see", "range-past-404-scope", "range-past-404-see", "range-tail-404-see", "range-reversed-404-see"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D130, D164)`);
   }
 }

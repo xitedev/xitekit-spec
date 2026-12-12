@@ -3488,7 +3488,7 @@ D214 left unsatisfiable ranges unchecked. A server that evaluates `Range` before
 
 **Security.** Answers of the media endpoint never depend on a file the actor may not read: the range is evaluated only after the access check.
 
-**Not yet checked.** A served `Range` on a signed URL (*done, D217*); a reversed range and a range that starts inside the file and ends past it; multi-range, suffix and open-ended ranges; `If-Range`.
+**Not yet checked.** A served `Range` on a signed URL (*done, D217*); a reversed range and a range that starts inside the file and ends past it (*done, D218*); multi-range, suffix and open-ended ranges; `If-Range`.
 
 **Behaviour to adopt.** Backends check access before evaluating a range and answer a range past the end of a served file with the whole file or `416` with `Content-Range: bytes */<size>`. Runners accept `statusIn [200, 416]` as item 1 says.
 
@@ -3507,6 +3507,22 @@ D164 pinned a `Range` on a signed URL only when the URL was altered, and left a 
 **Not yet checked.** A served `Range` on the signed URLs of media cells and blocks (D210, D211); a ranged request on a signed-out session's URL; a reversed range; multi-range, suffix and open-ended ranges; `If-Range` (runners send none on served ranges).
 
 **Behaviour to adopt.** Backends serve a `Range` on a live signed URL with the media endpoint's range handling and the signed answer's headers, and redirect it unchanged in redirect mode. Runners need no change.
+
+### D218. A reversed `Range` and one running past the end of a media file (XIT-454)
+
+D216 left two shapes of `bytes=<start>-<end>` unchecked. A reversed range (`start` after `end`) is invalid (RFC 9110 §14.2: a server may ignore or reject it); a range starting inside the file and ending past it is satisfiable, its last position being the file's last byte (§14.1.2). A server that evaluates either before the access check tells the size of a file the actor may not read, or that it exists.
+
+1. **Protocol.** `file.range` admits `start` after `end`, with `statusIn` `[200, 416]` as a range past the end (D216), and an `end` at or past the file's size with a `start` inside it, with `[200, 206]`: a `206` is bytes `start` to the last byte with `Content-Range: bytes <start>-<size - 1>/<size>` (additive).
+2. **Served.** On a served id, `bytes=60-1000` and `bytes=9-0` pin the D130 headers with those `statusIn` and `file.range`.
+3. **Refused.** On an id the actor may not read, both answer the bare `404` with `Content-Range` absent, never `416` or a part; each counts only for itself.
+4. **Case.** `access/media-access` adds `range-tail-png`, `range-tail-other-team`, `range-reversed-png` and `range-reversed-other-team`. Required per actor: both served with `see`, both refused for the scope without the bypass; across the actors, both refused for `see`. A reversed range counts as such only with a `start` inside the file; one starting past it is the D216 shape.
+5. **Gates.** A served tail pinned as `[200, 416]`, a served reversed range pinned as a part, a refused one answered `416` or telling the size, a reversed range starting past the end, the case without each new outcome. The D214 gates for a range outside the file and a reversed range are dropped: D218 makes both shapes legal.
+
+**Security.** As D216: no answer of the media endpoint depends on a file the actor may not read, whatever shape the range has.
+
+**Not yet checked.** These shapes on a signed URL; multi-range, suffix and open-ended ranges; `If-Range`.
+
+**Behaviour to adopt.** Backends check access before evaluating any range, ignore or reject a reversed one, and end a range running past the file at its last byte. Runners accept item 1.
 
 ## Still open
 
