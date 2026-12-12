@@ -3342,9 +3342,24 @@ D206 defined enum cells and checked them in detail fields blocks; its "Not yet c
 
 **Security.** As D206: the label is read from the row's own value, and a masked cell carries only its full mask, so neither the label nor the cell's shape gives the value away; `{v: null}` still tells that the row has none, as for every masked column (D113). Cross-review (Fable): no blocker; should-fixes taken (all masked labels required as leaks, schema mask flags derived, unseeded rows refused, relation paths skipped, the additivity exception stated, a masked-with-label control in xitekit-rs); sort, filter and search on a masked enum left below.
 
-**Not yet checked.** Sorting, filtering and searching a masked enum (the rule is the masked phone's, D113, but the case does not try it on `tier`); reveal of a masked enum; an enum placeholder in `rowConfirm`; enum cells in included rows; the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
+**Not yet checked.** Sorting and filtering a masked enum (*done by D208*); searching a masked enum and the global search term over it; reveal of a masked enum; an enum placeholder in `rowConfirm`; enum cells in included rows; the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
 
 **Behaviour to adopt.** Backends send a table enum cell's label in `text` beside its stored value, and only the mask when the column is masked.
+
+### D208. Sorting and filtering a masked column, checked (XIT-436)
+
+D207 left sorting, filtering and searching a masked enum unchecked: with three stored values, an applied sort or filter tells the value as well as the cell would. The rule is §6a.3, Q13 and D41 item 3, unchanged; this makes it checked.
+
+1. **Rule.** For an actor who gets a column masked, a `sort` key, a `filter[...]` (bracketed shapes such as `filter[k][from]` included) on a filter reading that column, or a `search[...]` on it is listed in `meta.ignored`: reason `masked`, or `unknown` for a filter named apart from the column, which the actor is not sent (D41 item 3); a sort entry's `value` is optional, as the schema says. `meta.sort`, `meta.filters` and `meta.search.fields` never name a masked column, defaults included: a default sort or filter over it orders or counts by the value as well. Steps whose every parameter is so ignored list the same rows and total.
+2. **Oracle.** `check:cases` checks it on the plain-JSON table steps of the case's own actor (not `as`, not after `becomes`, not visits), in every table case; the fixtures of this repository already followed it. A third-party case with a default sort or filter over a masked column now fails, which §6a.3 already forbade.
+3. **Case.** `access/masked-sort-blocked` makes `tier` sortable and filterable (an `exact` text filter) and adds the step `tier` (`/items?sort=-tier&filter[tier]=1`): admin gets row 3, manager and readonly their rows in key order with both parameters ignored. Step `sort-search` now sorts by `phone` ascending, so an applied masked sort would reorder the masked actors' rows (descending gave key order by chance). Required: each declared sort, filter and search on every column the actor gets masked, and two fully ignored steps to compare.
+4. **Gates.** A sort, a filter or a column search on a masked column applied, a filter ignored for another reason, a masked key in a multi-sort applied or not ignored, a default sort on a masked column, a range filter on one not ignored, rows reordered or cut with sound meta, the case without the `tier` query.
+
+**Security.** Orderings and totals over a masked column are the value by other means; a short enum domain makes that exact. Cross-review (Fable): no blocker; should-fixes taken (rows and totals compared, not only meta; multi-sort; defaults; bracketed filters; `unknown` for a filter named apart; the phone sort made discriminating); the global `search=` term over a masked column stays below.
+
+**Not yet checked.** The global `search=` term over a masked column (xitekit-rs tests it outside the case); a column search on the masked enum (`tier` is not searchable); masked queries on Inertia visits and `as` steps.
+
+**Behaviour to adopt.** None beyond §6a.3.
 
 ## Still open
 

@@ -1849,6 +1849,81 @@ function lintMediaCells(where, dir, input, actorName, actor, schema, rowsFiles, 
   }
 }
 
+const maskedQuerySeen = new Map();
+/**
+ * D208 (§6a.3, Q13, D41 item 3): a sort, a filter or a column search on a column the actor gets masked is
+ * ignored: `meta.ignored` names it (reason `masked`; `unknown` also for a filter named apart from the column,
+ * which the actor is not sent), and `meta.sort`, `meta.filters` and `meta.search.fields` never name a masked
+ * column, defaults included. Steps whose every query parameter is so ignored list the same rows and total,
+ * so neither order nor count moves. Plain-JSON table steps of the case's own actor only (no `as`, no visit).
+ */
+function lintMaskedQuery(where, input, request, actorName, actor, protocol, files, manifest) {
+  if (manifest?.subject !== "table") return;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const masked = new Set((input.table?.columns ?? []).filter((c) => c.sensitive && has(c.see) && !(typeof c.sensitive.unmask === "string" && has(c.sensitive.unmask))).map((c) => c.name));
+  if (masked.size === 0) return;
+  const filterColumn = new Map((input.table?.filters ?? []).map((f) => [f.name, f.column ?? f.name]));
+  const maskedFilter = (name) => masked.has(filterColumn.get(name) ?? name);
+  const answers = new Map(protocol.steps.map((st) => [st.id, st]));
+  const seen = maskedQuerySeen.get(where) ?? new Set();
+  const baselines = [];
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    const body = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
+    if (step.method !== "GET" || step.as || step.becomes || !body?.meta || !Array.isArray(body.rows)) continue;
+    const meta = body.meta;
+    const ignored = meta.ignored ?? [];
+    const bad = (what) => fail(where, `step ${step.id}: ${what} on a column ${actorName} gets masked is ignored and not applied (§6a.3, Q13, D208)`);
+    // Defaults count too: a sort or filter applied without a parameter orders or counts by the value as well.
+    for (const key of String(meta.sort ?? "").split(",").map((k) => k.replace(/^-/, ""))) if (masked.has(key)) bad(`the applied sort ${meta.sort}`);
+    for (const name of Object.keys(meta.filters ?? {})) if (maskedFilter(name)) bad(`the applied filter ${name}`);
+    for (const name of Object.keys(meta.search?.fields ?? {})) if (masked.has(name)) bad(`the applied column search ${name}`);
+    const query = [...new URLSearchParams(step.url.split("?")[1] ?? "")];
+    let allIgnored = query.length > 0;
+    for (const [param, value] of query) {
+      let hit = false;
+      if (param === "sort") {
+        for (const key of value.split(",")) {
+          const column = key.replace(/^-/, "");
+          if (!masked.has(column)) continue;
+          hit = true;
+          if (!ignored.some((i) => i.param === "sort" && i.reason === "masked" && (i.value === undefined || i.value === key || i.value === value))) bad(`sort ${key}`);
+          seen.add(`sort:${column}`);
+        }
+        if (hit && value.split(",").some((key) => !masked.has(key.replace(/^-/, "")))) allIgnored = false;
+      }
+      const filtered = /^filter\[([^\]]+)\](\[[^\]]*\])?$/.exec(param)?.[1];
+      if (filtered !== undefined && maskedFilter(filtered)) {
+        hit = true;
+        const own = filtered === (filterColumn.get(filtered) ?? filtered);
+        if (!ignored.some((i) => i.param === param && (i.reason === "masked" || (!own && i.reason === "unknown")))) bad(param);
+        seen.add(`filter:${filterColumn.get(filtered) ?? filtered}`);
+      }
+      const searched = /^search\[([^\]]+)\]$/.exec(param)?.[1];
+      if (searched !== undefined && masked.has(searched)) {
+        hit = true;
+        if (!ignored.some((i) => i.param === param && i.reason === "masked")) bad(param);
+        seen.add(`search:${searched}`);
+      }
+      if (!hit) allIgnored = false;
+    }
+    if (allIgnored) baselines.push({ id: step.id, rows: body.rows.map((r) => r.key), total: meta.total, lastPage: meta.lastPage });
+  }
+  for (const other of baselines.slice(1)) {
+    const first = baselines[0];
+    if (canonical({ rows: other.rows, total: other.total, lastPage: other.lastPage }) !== canonical({ rows: first.rows, total: first.total, lastPage: first.lastPage })) {
+      fail(where, `step ${other.id}: every parameter is ignored as masked, so ${actorName} gets the rows and total of step ${first.id} (${JSON.stringify(first.rows)}, ${first.total}): order and count over a masked column reveal it (D208)`);
+    }
+  }
+  if (baselines.length > 1) seen.add("baseline");
+  maskedQuerySeen.set(where, seen);
+  if (manifest.id === "access/masked-sort-blocked" && actorName !== "admin") {
+    const want = (input.table?.columns ?? []).filter((c) => masked.has(c.name)).flatMap((c) => [c.sortable && `sort:${c.name}`, c.filterable && `filter:${c.name}`, c.searchable && `search:${c.name}`]).filter(Boolean);
+    const absent = [...want, "baseline"].filter((k) => !seen.has(k));
+    if (absent.length > 0) fail(where, `the masked-sort-blocked case tries each declared sort, filter and search on every column ${actorName} gets masked, in steps that compare; missing ${JSON.stringify(absent)} (D208)`);
+  }
+}
+
 const enumCellsSeen = new Map();
 /**
  * D207: in table rows a `text` column with `format: enum` and declared `labels` sends each row's cell as
@@ -7186,6 +7261,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMediaCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
+    lintMaskedQuery(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintEnumCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
     if (manifest.subject === "detail") lintDetailBlocks(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
