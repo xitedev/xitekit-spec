@@ -3640,9 +3640,24 @@ D225 refused a forged signed-in `/_xk/` call and a forged login, but not the oth
 
 **Security.** Login CSRF has siblings: a forged challenge submit completes an attacker's half-finished sign-in in the victim's browser, a forged sign-up or reset acts on an address the attacker picks. The first sign-up also pins D169's rule that guest endpoints verify CSRF without a session.
 
-**Not yet checked.** The forgot submit and the phone code submits; work done before the refusal that leaves no trace in the later steps (a pending row without mail, the same password set without consuming the token); the rest of D225's list.
+**Not yet checked.** The forgot submit and the phone code submits (*forgot and the code request done, D227*); work done before the refusal that leaves no trace in the later steps (a pending row without mail, the same password set without consuming the token); the rest of D225's list.
 
 **Behaviour to adopt.** Backends keep CSRF verification on every guest preset endpoint, before any work (no mail, no password change, no sign-in). Runners need no change.
+
+### D227. CSRF on the forgot and code request submits (XIT-472)
+
+D226 left the forgot submit and the phone code submits out. Both send a message (a reset link, an SMS code) to an address or number the request names, so a forged one lets a third-party page make the victim's browser spend the sender's budget and trip its limits. Additive: more steps under D225's option.
+
+1. **Cases.** `access/account-enumeration` sends its first plain-JSON forgot submit for the known email, and `access/phone-enumeration` its first code request and its first forgot submit for the known number, each with `csrf` `absent` and `wrong`, right before the same requests with their tokens (served, D226 item 2). The leak scans that cover those requests cover the refused ones.
+2. **Oracle.** The guest submits of these cases are `forgot`, and `codeLogin` and `forgot`; both values required on each. A `csrf` step on these submits names the running actor's own email or number, so a server that sent anyway would send a counted message; on a phone case it also comes before every other request to its endpoint, so no resend window (D111) or cap hides that message.
+3. **Runner duty.** On a phone case the runner reads the sender fake right before and right after each `csrf` step: a refused step records no code. (A mail case already compares the mail fake after every step, D158.)
+4. **Gates.** Each new step served (both values); each dropped; `csrf` on the code submit (`auth.code.endpoint`) of `access/phone-enumeration`; a `csrf` step for an unknown email or number; a phone `csrf` step after a counted send; a refused forgot submit outside the leak scan.
+
+**Security.** A forged message request sends mail or SMS the victim never asked for and spends the per-address budget (D111) that then refuses the real request. On the phone case the sender records nothing for the refused steps and the request after them is served; on the email case only the answer is checked.
+
+**Not yet checked.** A reset mail sent by a refused forgot submit of `access/account-enumeration` (that case has no mail fake; D158's mail case refuses `csrf` on its forgot submit); a throttle or limit counted before the CSRF check; the code submit itself (`auth.code.endpoint`: the case's codes are wrong ones, so no served control follows); the rest of D225's list.
+
+**Behaviour to adopt.** Backends refuse a forged forgot or code request before sending anything or counting it. Runners on a phone case compare the sender fake across each `csrf` step (item 3).
 
 ## Still open
 

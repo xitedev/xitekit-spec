@@ -6184,5 +6184,24 @@ mustFail("D226: a reset csrf step before the link is captured", "cases", C226_SU
 mustFail("D226: a reset csrf step with a dead token", "cases", C226_SUL, () => { c226Move(SUL, ["reset-no-csrf", "reset-wrong-csrf"], "finish-reset-again")(); editJson(`${SUL}request.json`, (r) => { const again = r.steps.find((x) => x.id === "finish-reset-again"); for (const st of r.steps.filter((x) => /^reset-.*-csrf$/.test(x.id))) st.body = JSON.parse(JSON.stringify(again.body)); }); }, "is served (200)");
 mustFail("D226: a csrf login outside the leak scan", "cases", C226_TFC, () => editJson(`${TFC}case.json`, (c) => { c.leaks[0].steps = c.leaks[0].steps.filter((x) => x !== "code-no-csrf"); }), "covers its csrf step too");
 mustFail("D226: csrf on the forgot submit", "cases", C226_SUL, () => { editJson(`${SUL}request.json`, (r) => { const st = r.steps.find((x) => x.id === "forgot-member"); r.steps.splice(r.steps.indexOf(st), 0, { body: st.body, csrf: "absent", id: "forgot-no-csrf", method: "POST", url: st.url }); }); editJson(`${SUL}expected.member.protocol.json`, (p) => { p.steps.splice(p.steps.findIndex((x) => x.id === "forgot-member"), 0, { id: "forgot-no-csrf", status: 419 }); }); }, "is on the register or reset submit");
+// D227: the forgot submit and the phone code request refuse a forged request too.
+const C227_AEN = [`${AEN}request.json`, `${AEN}expected.member.protocol.json`, `${AEN}case.json`];
+const C227_PEN = [`${PEN}request.json`, `${PEN}expected.member.protocol.json`, `${PEN}case.json`];
+mustFail("D227: a forged forgot submit served", "cases", C227_AEN, c226Served(AEN, "forgot-no-csrf", "forgot-known"), "is refused with a bare 419");
+mustFail("D227: a forged code request served", "cases", C227_PEN, c226Served(PEN, "code-login-wrong-csrf", "code-login-known"), "is refused with a bare 419");
+mustFail("D227: a forged phone forgot submit served", "cases", C227_PEN, c226Served(PEN, "forgot-no-csrf", "forgot-known"), "is refused with a bare 419");
+mustFail("D227: the case without forgot-no-csrf", "cases", C227_AEN, c226Drop(AEN, ["forgot-no-csrf"]), "no csrf absent step on the forgot submit");
+mustFail("D227: the case without forgot-wrong-csrf", "cases", C227_AEN, c226Drop(AEN, ["forgot-wrong-csrf"]), "no csrf wrong step on the forgot submit");
+mustFail("D227: the phone case without code-login-no-csrf", "cases", C227_PEN, c226Drop(PEN, ["code-login-no-csrf"]), "no csrf absent step on the codeLogin submit");
+mustFail("D227: the phone case without code-login-wrong-csrf", "cases", C227_PEN, c226Drop(PEN, ["code-login-wrong-csrf"]), "no csrf wrong step on the codeLogin submit");
+mustFail("D227: the phone case without forgot-no-csrf", "cases", C227_PEN, c226Drop(PEN, ["forgot-no-csrf"]), "no csrf absent step on the forgot submit");
+mustFail("D227: the phone case without forgot-wrong-csrf", "cases", C227_PEN, c226Drop(PEN, ["forgot-wrong-csrf"]), "no csrf wrong step on the forgot submit");
+mustFail("D227: csrf on the code submit", "cases", C227_PEN, () => { editJson(`${PEN}request.json`, (r) => { const st = r.steps.find((x) => x.id === "code-known"); r.steps.splice(r.steps.indexOf(st), 0, { body: st.body, csrf: "absent", id: "code-no-csrf", method: "POST", url: st.url }); }); editJson(`${PEN}expected.member.protocol.json`, (p) => { p.steps.splice(p.steps.findIndex((x) => x.id === "code-known"), 0, { id: "code-no-csrf", status: 419 }); }); }, "is on the codeLogin or forgot submit");
+mustFail("D227: a forged forgot submit with a wrong token served", "cases", C227_AEN, c226Served(AEN, "forgot-wrong-csrf", "forgot-known"), "is refused with a bare 419");
+mustFail("D227: a forged code request without a token served", "cases", C227_PEN, c226Served(PEN, "code-login-no-csrf", "code-login-known"), "is refused with a bare 419");
+mustFail("D227: a csrf code request for an unknown number", "cases", C227_PEN, () => editJson(`${PEN}request.json`, (r) => { for (const st of r.steps.filter((x) => /^code-login-.*-csrf$/.test(x.id))) st.body.values.phone.number = "+380501230013"; }), "names member's own email or number");
+mustFail("D227: a csrf forgot submit for an unknown email", "cases", C227_AEN, () => editJson(`${AEN}request.json`, (r) => { for (const st of r.steps.filter((x) => /^forgot-.*-csrf$/.test(x.id))) st.body.values.email = "nobody6@example.net"; }), "names member's own email or number");
+mustFail("D227: a phone csrf forgot after a counted send", "cases", C227_PEN, c226Move(PEN, ["forgot-no-csrf", "forgot-wrong-csrf"], "forgot-known-inertia"), "comes before every other request to its endpoint");
+mustFail("D227: a csrf forgot outside the leak scan", "cases", C227_AEN, () => editJson(`${AEN}case.json`, (c) => { for (const l of c.leaks ?? []) l.steps = l.steps.filter((x) => x !== "forgot-no-csrf"); }), "covers its csrf step too");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
