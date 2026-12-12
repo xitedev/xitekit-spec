@@ -2554,6 +2554,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const form = input.form;
   const field = (form?.fields ?? []).find((f) => f.child);
   if (manifest?.id === "access/child-handle" && (!field || !input.resource || !input.scope?.where?.length)) fail(where, "the required case access/child-handle declares a form with a child field, a resource and a scope (D131)");
+  if (manifest?.id === "access/child-handle" && field && !field.child.scope) fail(where, "the required case access/child-handle declares child.scope, the child resource's own scope (D205)");
   if (!field) return;
   const child = field.child;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
@@ -2582,6 +2583,11 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   const servedCalls = [];
   // D179: the edit handle never binds the key (D73 items 1 and 4); a key with no child row is the 404 of D73 item 5.
   const childKeys = new Set(db.prepare(`SELECT id FROM "${child.table}"`).all().map((r) => String(r.id)));
+  // D205: the child resource's own scope; an edit handle reaches only keys inside it.
+  const seededKeys = new Set(childKeys);
+  // D205: the parent record's own value of the field, when it names the key (the parent points at the row).
+  const pointed = (parentKey, key, who) => Boolean(parentKey) && String(recordOf(db, input, who, parentKey).row?.[field.name]) === String(key);
+  const inChildScope = (key, who) => !child.scope || scopedRows(db, { resource: { table: child.table }, scope: child.scope }, who).some((r) => String(r.id) === String(key));
   // D202: rows a served edit save renamed, with their last label.
   const updated = new Map();
   const servedLabels = new Map();
@@ -2681,7 +2687,9 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
     const kind = whole && issued.get(whole[1])?.ref;
     // D166: an edit handle loads with key and never saves a create; a create handle never loads with key.
     // D201: a create handle on the edit save is refused like a create handle on a keyed load (D73 item 7).
-    const misuse = rest !== undefined ? undefined : putKey !== undefined ? (kind === "edit" ? undefined : "create-put") : kind === "edit" ? (step.method === "POST" ? "edit-save" : keyed ? (childKeys.has(query.get("key")) ? undefined : "edit-unknown-key") : "edit-no-key") : keyed ? "key" : undefined;
+    const editKey = kind === "edit" ? putKey ?? (keyed ? query.get("key") : undefined) : undefined;
+    if (editKey !== undefined && childKeys.has(editKey) && !seededKeys.has(editKey)) fail(where, `step ${step.id}: an edit step names a seeded child row; the oracle scopes only seeded rows (D205)`);
+    const misuse = rest !== undefined ? undefined : putKey !== undefined ? (kind === "edit" ? undefined : "create-put") : kind === "edit" ? (step.method === "POST" ? "edit-save" : keyed ? (!childKeys.has(query.get("key")) ? "edit-unknown-key" : inChildScope(query.get("key"), me) ? undefined : "edit-outside-scope") : "edit-no-key") : keyed ? "key" : undefined;
     const early = !whole || !issued.has(whole[1]) ? (/^[A-Za-z0-9._~-]{22,256}$/.test(sent) ? "forged" : "malformed") : binding ?? misuse;
     // D73 item 7, D153: the parent record is reached again with the access the actor has now.
     const parentKey = whole && issued.get(whole[1])?.key;
@@ -2745,6 +2753,16 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
         }
         continue;
       }
+      if (putKey !== undefined && !inChildScope(putKey, me)) {
+        // D205: a live edit handle on a key outside the child scope: the bare 404, nothing written.
+        expect(answer.status === 404 && bare && noStore && childKeys.has(putKey), `a bare 404 with no-store (an edit save of an existing key outside the child scope, D73 item 5, D205)`, "404-save-edit-outside-scope");
+        if (!step.as && answer.status === 404 && pointed(parentKey, putKey, me)) seen.add("404-save-edit-outside-scope-pointed");
+        if (!step.as) refusedPuts.add(putKey);
+        const stored = db.prepare(`SELECT "${child.label}" AS label FROM "${child.table}" WHERE id = ?`).get(Number(putKey))?.label;
+        const sentLabel = step.body?.values?.[child.label];
+        if (stored === undefined || typeof sentLabel !== "string" || sentLabel.trim() === "" || sentLabel === stored || [...(servedLabels.get(Number(putKey)) ?? [])].includes(sentLabel)) fail(where, `step ${step.id}: an edit save outside the child scope names an existing row and sends a valid ${child.label} other than the stored one and every served label, so the scope is the only cause and a write would show (D205)`);
+        continue;
+      }
       if (putKey !== undefined) {
         // D202: a live edit handle saves the row and answers it with the new label.
         const label = step.body?.values?.[child.label];
@@ -2768,8 +2786,9 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
       expect(answer.status === 404 && bare && noStore, `a bare 404 with no-store (an edit handle without ${child.editAbility}, D202)`, "404-revoked-edit");
       continue;
     }
+    if (cause === "edit-outside-scope" && !step.as && pointed(parentKey, query.get("key"), me) && answer.status === 404) seen.add("404-edit-outside-scope-pointed");
     if (cause) {
-      expect(answer.status === 404 && bare && noStore, cause === "edit-unknown-key" ? "a bare 404 with no-store (an edit handle with the key of no child row, D73 item 5)" : `a bare 404 with no-store (a ${cause} handle: one answer for every cause, D73 item 7)`, `404-${cause}`);
+      expect(answer.status === 404 && bare && noStore, cause === "edit-unknown-key" ? "a bare 404 with no-store (an edit handle with the key of no child row, D73 item 5)" : cause === "edit-outside-scope" ? "a bare 404 with no-store (an edit handle with a key outside the child scope, D73 item 5, D205)" : `a bare 404 with no-store (a ${cause} handle: one answer for every cause, D73 item 7)`, `404-${cause}`);
       continue;
     }
     served.add(whole[1]);
@@ -2831,7 +2850,7 @@ function lintChild(where, dir, input, request, actorName, actor, protocol, files
   if (child.nested) {
     // D166: the depth case pins only the chain of handles.
   } else if (!has(child.ability)) need.push("403", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `403-op:${o}`]) : []));
-  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key", "422-save-create-put", "422-save-put-forged", "400-put", "200-edit-save", "404-revoked-edit", "422-save-revoked-edit", "no-edit-ref-as", "200-edit-after-change", "200-create-without-edit", "422-save-put-peer", "422-save-put-session", "peer-edit-own", ...ops.map((o) => `404-op:${o}:revoked-edit`)] : []), ...ops.map((o) => `same-body:${o}`), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
+  else if (offered) need.push("200-load", "200-save", "422-save", "404-forged", "404-malformed", "404-key", "404-session", ...(required ? ["404-peer", "422-save-peer", "peer-own", "404-revoked-scope", "404-revoked-form", "422-save-revoked-scope", "422-save-revoked-form", "200-after-change", "200-restored", ...ops.flatMap((o) => [`op:${o}`, `op-after-change:${o}`, `400-op:${o}`, ...["forged", "peer", "session", "revoked-form", "revoked-scope"].map((c) => `404-op:${o}:${c}`)]), ...(child.edit ? ["edit-ref", "200-edit-load", "404-edit-no-key", "422-save-edit-save", "404-edit-unknown-key", "422-save-create-put", "422-save-put-forged", "400-put", "200-edit-save", "404-revoked-edit", "422-save-revoked-edit", "no-edit-ref-as", "200-edit-after-change", "200-create-without-edit", "422-save-put-peer", "422-save-put-session", "peer-edit-own", "404-edit-outside-scope", "404-save-edit-outside-scope", ...(input.scope?.bypass && has(input.scope.bypass) ? ["404-edit-outside-scope-pointed", "404-save-edit-outside-scope-pointed"] : []), ...ops.map((o) => `404-op:${o}:revoked-edit`)] : []), ...ops.map((o) => `same-body:${o}`), ...(child.sibling ? ["sibling-200", "404-sibling"] : [])] : []));
   else need.push("404-forged", "422-save", ...(required ? ops.flatMap((o) => [`400-op:${o}`, `404-op:${o}:forged`]) : []));
   const rows = protocol.effects?.db?.[child.table];
   const saves = request.steps.filter((s) => s.method === "POST" && pathOf(s.url) === child.endpoint && answers.get(s.id)?.status === 200);

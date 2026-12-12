@@ -953,6 +953,10 @@ export type Name5 = string;
  */
 export type Ability8 = string;
 /**
+ * Column, field, filter or attribute name.
+ */
+export type Name6 = string;
+/**
  * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, generate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`, `generate/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  */
 export type Endpoint4 = string;
@@ -960,10 +964,6 @@ export type Endpoint4 = string;
  * Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, generate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + "/" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`, `generate/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.
  */
 export type Endpoint5 = string;
-/**
- * Column, field, filter or attribute name.
- */
-export type Name6 = string;
 /**
  * Column, field, filter or attribute name.
  */
@@ -4323,7 +4323,7 @@ export interface CaseInput {
     notifications?: string;
   };
   resource: CaseResource;
-  scope?: CaseScope1;
+  scope?: CaseScope2;
   /**
    * D162: the host's sign-out route, for cases outside subject `auth` (whose sign-in the test adapter does). A step `POST {endpoint}` sent as an Inertia visit signs the actor out; it answers `303` to `redirect` with `Clear-Site-Data` naming `"cache"`. Until the next `restart` only steps with the signed-out session's cookies (`jarFrom` naming the sign-out step), which are refused, and Inertia visits of `redirect` as a guest, which carry `clearHistory: true`, follow.
    */
@@ -12318,7 +12318,7 @@ export interface CaseFormField {
   };
   dependsOn?: Name[];
   /**
-   * D131: the `create` child form of an `async_select` field (D73). The parent form's load sends `create {form, mode, parent}` on this field exactly to actors who may write the field (`update`) and hold `ability`, with a fresh `parent` handle. The child form `form` lives at `endpoint`; its save creates a row in `table` with the `label` column from the sent value and answers `{model: {key, label}, status: "created"}`. Calls that carry `X-Xitekit-Parent` answer `400` without `X-Xitekit`, `403` without `ability`, then `404` (load) for every handle that cannot be resolved for that call, and `no-store` on every answer. D166: the child's options, resolve, validate, generate and upload calls carry the handle too: with a live handle they answer as for a standalone form (`no-store`), with a refused one the bare `404` with `no-store`.
+   * D131: the `create` child form of an `async_select` field (D73). The parent form's load sends `create {form, mode, parent}` on this field exactly to actors who may write the field (`update`) and hold `ability`, with a fresh `parent` handle. The child form `form` lives at `endpoint`; its save creates a row in `table` with the `label` column from the sent value and answers `{model: {key, label}, status: "created"}`. Calls that carry `X-Xitekit-Parent` answer `400` without `X-Xitekit`, `403` without `ability`, then `404` (load) for every handle that cannot be resolved for that call, and `no-store` on every answer. D166: the child's options, resolve, validate, generate and upload calls carry the handle too: with a live handle they answer the child form's own answers (`no-store`; D204: pinned whole for a child without parent scoping), with a refused one the bare `404` with `no-store`.
    */
   child?: {
     form: string;
@@ -12334,6 +12334,7 @@ export interface CaseFormField {
      */
     edit?: true;
     editAbility?: Ability8;
+    scope?: CaseScope;
     sibling?: Endpoint4;
     /**
      * D166: the child form is the parent form itself (`form` and `endpoint` equal the parent's): a child load with a live handle of depth 1 or 2 carries the field's `create` ref with a fresh handle one level deeper, and at depth 3 none (D73 item 2).
@@ -12424,6 +12425,25 @@ export interface CaseSensitive {
   reveal?: Ability;
 }
 /**
+ * D205: the child resource's own row scope over `table` (key column `id`). An `edit` handle loads (`GET {endpoint}?key=`) and saves (`PUT {endpoint}/{key}`) only a row inside the actor's child scope: a key outside it answers the bare `404` with `no-store`, like a key of no row (D73 item 5), and nothing is written. The handle never binds the key (D73), so this scope is the only check on it.
+ */
+export interface CaseScope {
+  bypass?: Ability;
+  /**
+   * @minItems 1
+   */
+  where: [
+    {
+      column: Name;
+      actor: Name6;
+    },
+    ...{
+      column: Name;
+      actor: Name6;
+    }[],
+  ];
+}
+/**
  * Rate limit of a form submit or a command call, so a runner can reach it against the frozen `clock` (D26, D47). The endpoint accepts at most `maxAttempts` calls per actor within `decaySeconds`; every call counts, whatever its answer, and Inertia and JSON calls share the count. The next call is refused: an Inertia visit with 303 (no `Retry-After`) and the message in `props.errors` of the next visit under `key`, a JSON client with 429, `Retry-After` and `{message}`. With the clock frozen, `Retry-After` is exactly `decaySeconds`.
  *
  * This interface was referenced by `CaseInput`'s JSON-Schema
@@ -12462,7 +12482,7 @@ export interface CaseMedia {
        * D143: the fake storage origin, `https://` with a host and no path.
        */
       origin: string;
-      expiresParam: Name6;
+      expiresParam: Name7;
       /**
        * D143: the query parameter of a temporary URL that carries the signed content-disposition override (for example `response-content-disposition`).
        */
@@ -12483,7 +12503,7 @@ export interface CaseMedia {
 export interface CaseNotifications {
   table: Name;
   key: Name;
-  owner: Name7;
+  owner: Name8;
   title: Name;
   message?: Name;
   url: Name;
@@ -19966,8 +19986,8 @@ export interface CaseResource {
   name: Identifier;
   table: Name;
   key: Name;
-  label?: Name8;
-  updatedAt?: Name9;
+  label?: Name9;
+  updatedAt?: Name10;
   relations?: {
     [k: string]: CaseRelation | undefined;
   };
@@ -19982,34 +20002,12 @@ export interface CaseRelation {
   kind: "belongs_to" | "has_many";
   table: Name;
   foreignKey: Name;
-  scope?: CaseScope;
+  scope?: CaseScope1;
   ownerKey?: Name;
   label?: Name11;
 }
 /**
  * D90: the related resource's own row scope; counters and links over the relation count only related rows inside it.
- */
-export interface CaseScope {
-  bypass?: Ability;
-  /**
-   * @minItems 1
-   */
-  where: [
-    {
-      column: Name;
-      actor: Name10;
-    },
-    ...{
-      column: Name;
-      actor: Name10;
-    }[],
-  ];
-}
-/**
- * Row scope applied to every read and write. Actors holding `bypass` see every row; everyone else sees rows where each `where` column equals the actor attribute.
- *
- * This interface was referenced by `CaseInput`'s JSON-Schema
- * via the `definition` "scope".
  */
 export interface CaseScope1 {
   bypass?: Ability;
@@ -20019,11 +20017,33 @@ export interface CaseScope1 {
   where: [
     {
       column: Name;
-      actor: Name10;
+      actor: Name6;
     },
     ...{
       column: Name;
-      actor: Name10;
+      actor: Name6;
+    }[],
+  ];
+}
+/**
+ * Row scope applied to every read and write. Actors holding `bypass` see every row; everyone else sees rows where each `where` column equals the actor attribute.
+ *
+ * This interface was referenced by `CaseInput`'s JSON-Schema
+ * via the `definition` "scope".
+ */
+export interface CaseScope2 {
+  bypass?: Ability;
+  /**
+   * @minItems 1
+   */
+  where: [
+    {
+      column: Name;
+      actor: Name6;
+    },
+    ...{
+      column: Name;
+      actor: Name6;
     }[],
   ];
 }

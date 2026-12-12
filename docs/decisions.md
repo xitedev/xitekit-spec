@@ -3300,6 +3300,22 @@ D166 says a child call with a live handle answers as the child form's own call w
 
 **Behaviour to adopt.** Backends answer a child call from the child form alone unless they scope the child by its parent on purpose (D73 item 6), and never widen it with the handle.
 
+### D205. An edit handle reaches only keys inside the child's own scope (XIT-430)
+
+D73 says the `edit` handle does not bind the key (items 1 and 4): it says the actor may edit through this parent field, not which child row. D179 pinned the key of no row (`404`), D202 the edit ability, but the case's child table had no scope of its own, so a backend that loaded or saved any child row by `key` passed. Wire unchanged; `case-input` gains the optional `child.scope`; required case grown under D73 item 5.
+
+1. **Rule (D73 item 5, D70).** With a live `edit` handle the child record is then loaded by `key` through the child resource's own scope: a key outside it answers the bare `404` with `no-store` on the keyed load and on the edit save `PUT {endpoint}/{key}`, like a key of no row, and the save writes nothing. The handle check comes first (D73 item 5), so a refused handle keeps its own answer (the `404` or the save's `422`).
+2. **Input.** `case-input` `child.scope` (the `scope` shape over `table`, key column `id`). `access/child-handle` gives teams an `org_id` (teams 10 and 20 in organisation 1, team 30 in organisation 2) and every actor `org_id` 1, and scopes the child by it: rows 10 and 20 are in every actor's child scope, row 30 in none. Item 6 belongs to team 30; only the admin reaches it, through the parent scope's bypass.
+3. **Steps.** `child-edit-load-outside` loads row 30 with the first `edit` handle of item 1 (`404`). `open-outside` loads item 6 (the admin gets its refs, everyone else the `404`), `child-load-pointed` loads the child with its `create` handle (`200`), and `child-edit-load-pointed` and `child-save-edit-pointed` load and save row 30, the row item 6 itself points at, with its `edit` handle (`404`): a backend that binds the edit key to the parent's stored value still has to apply the child scope. After the served edit save, `child-save-edit-outside` sends `Team Thirty v2` to row 30 with `editHandle2` (`404`). `effects.db` lists row 30 unchanged; the refused saves of D201 and D203 stay on row 20, inside the scope, so their handle is their only cause.
+4. **Oracle.** A keyed edit load or edit save with a live `edit` handle and a key outside `child.scope` expects the bare `404` with `no-store` (cause `edit-outside-scope`); a refused save names an existing row and sends a label it never had; edit steps name seeded rows only. The required case declares `child.scope`. Required for actors offered the child: `404-edit-outside-scope`, `404-save-edit-outside-scope`, and for actors who bypass the parent scope also `404-edit-outside-scope-pointed` and `404-save-edit-outside-scope-pointed` (the parent record points at the row).
+5. **Gates.** Each outside step served, answered `422` or `403`, with a body or without `no-store`; each step dropped; row 30 renamed or left out of `effects.db`; the stored label sent; a create handle on the outside load; an edit save of a created row; no `child.scope`; a scope the actors bypass.
+
+**Security.** A handle for one parent field cannot reach child rows the actor may not edit elsewhere, even the row the parent record points at: the child resource's own scope still decides the key.
+
+**Not yet checked.** A child scope with a bypass ability; the child scope read with the actor's current attributes after a change (no edit step runs after an `org_id` change); a key outside the scope on the child's calls that take `key` (resolve, validate, generate); a child with declared parent scoping (D73 item 6). A backend may bind the edit key further (to the parent's stored value): the pointed steps make the scope the cause there too.
+
+**Behaviour to adopt.** Backends load the child record of a keyed child load and edit save through the child resource's own scope and policy, after the handle check.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
