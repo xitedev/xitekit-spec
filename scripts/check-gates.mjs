@@ -5988,5 +5988,24 @@ mustFail("D217: a served signed range after an access change", "cases", [`${SM}r
 mustFail("D217: a redirect-mode range without Referrer-Policy", "cases", [`${SR}expected.manager.protocol.json`], () => d217Step(SR, "range-png", (st) => { delete st.headers["Referrer-Policy"]; }), "the same 302 as without the Range");
 mustFail("D217: a redirect-mode range with a longer storage URL", "cases", [`${SR}expected.manager.protocol.json`], () => d217Step(SR, "range-png", (st) => { st.temporaryLocation.maxSeconds += 1; }), "the same 302 as without the Range");
 
+// D219: the D218 shapes on a signed URL.
+const d219Ask = (id, range) => editJson(`${SM}request.json`, (request) => { request.steps.find((st) => st.id === id).headers.Range = range; });
+mustFail("D219: a served signed tail pinned as unsatisfiable", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-tail-png", (st) => { st.statusIn = [200, 416]; }), "file png with range 60-1000 (D217), a range running past the end of the file (D219)");
+mustFail("D219: a served signed reversed range pinned as a part", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-reversed-png", (st) => { st.statusIn = [200, 206]; }), "file png with range 9-0 (D217), a reversed range answered as one past the end (D219)");
+mustFail("D219: a served signed tail without Referrer-Policy", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-tail-png", (st) => { delete st.headers["Referrer-Policy"]; }), "file png with range 60-1000 (D217)");
+mustFail("D219: a served signed reversed range as a refusal", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-reversed-png", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 404; st.headers = { "Cache-Control": "no-store", "Content-Range": null }; }), "file png with range 9-0 (D217)");
+mustFail("D219: a signed reversed range starting past the end", "cases", [`${SM}request.json`], () => d219Ask("range-reversed-png", "bytes=1000-9"), "reversed with a start inside it");
+mustFail("D219: a refused signed tail telling the size", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-tail-truncate", (st) => { st.headers["Content-Range"] = "bytes */70"; }), "Content-Range pinned absent (truncate, D217)");
+mustFail("D219: a refused signed reversed range answered 416", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-reversed-truncate", (st) => { st.status = 416; }), "Content-Range pinned absent (truncate, D217)");
+mustFail("D219: the signed case without a served tail", "cases", d217Files(SM), d217Drop(SM, "range-tail-png"), "range-tail-served");
+mustFail("D219: the signed case without a served reversed range", "cases", d217Files(SM), d217Drop(SM, "range-reversed-png"), "range-reversed-served");
+mustFail("D219: the signed case without a refused tail", "cases", d217Files(SM), d217Drop(SM, "range-tail-truncate"), "range-tail-404");
+mustFail("D219: the signed case without a refused reversed range", "cases", d217Files(SM), d217Drop(SM, "range-reversed-truncate"), "range-reversed-404");
+mustFail("D219: a refused tail standing in for the plain truncated refusal", "cases", d217Files(SM), d217Drop(SM, "range-truncate"), 'missing ["range-404"]');
+mustFail("D219: a reversed range past the end standing in for the plain truncated refusal", "cases", [`${SM}request.json`], () => d219Ask("range-truncate", "bytes=1000-9"), 'missing ["range-404"]');
+mustFail("D219: a tail standing in for the expired ranged refusal", "cases", [`${SM}request.json`], () => d219Ask("range-expired", "bytes=60-1000"), "range-404-expired");
+mustFail("D219: a tail refused on another cause standing in for the altered one", "cases", d217Files(SM), () => { d217Drop(SM, "range-tail-truncate")(); d219Ask("range-expired", "bytes=60-1000"); }, "range-tail-404");
+mustFail("D219: a refused signed tail answered with a part", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-tail-truncate", (st) => { delete st.status; st.statusIn = [200, 206]; st.file = { kind: "png", range: { end: 1000, start: 60 } }; }), "Content-Range pinned absent (truncate, D217)");
+
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
