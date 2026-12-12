@@ -187,3 +187,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D213 | A keyed load of a secret form (XIT-446) | – | `fixtures/access/created-secret` | 16 |
 | D214 | A served `Range` on the media endpoint (XIT-448) | `schema/case-protocol.schema.json` | `fixtures/access/media-access` | 23 |
 | D215 | Sign-in through an external identity provider (XIT-403) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 32 |
+| D216 | A `Range` past the end of a media file (XIT-450) | `schema/case-protocol.schema.json` | `fixtures/access/media-access` | 14 |

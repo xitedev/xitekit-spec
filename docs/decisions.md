@@ -3450,7 +3450,7 @@ D164 item 2 checks that a `Range` never skips a check, but only on refused ids: 
 
 **Security.** Range handling often lives in a framework's static-file layer, apart from the checked handler; a range of a file the actor may not see would leak its bytes, and a `Content-Range` on a refusal its size.
 
-**Not yet checked.** A served `Range` on a signed URL (the signed cases pin a `Range` only on altered URLs); unsatisfiable ranges (`416`) and a reversed range on a refused id (a server that evaluates the range before access); multi-range, suffix and open-ended ranges on a served id; `If-Range`.
+**Not yet checked.** A served `Range` on a signed URL (the signed cases pin a `Range` only on altered URLs); unsatisfiable ranges (`416`) and a reversed range on a refused id (a server that evaluates the range before access; *past the end done, D216*); multi-range, suffix and open-ended ranges on a served id; `If-Range`.
 
 **Behaviour to adopt.** Backends check access before any range handling, answer a refusal without `Content-Range`, and answer a range with the same headers as the whole file. Runners accept `statusIn [200, 206]` with `file.range` as item 1 says.
 
@@ -3475,6 +3475,22 @@ Owner requirement (XIT-402, strict v1 approved 2026-12-11): sign-in with Google 
 **Behaviour to adopt.** Backend libraries ship the flow record, the error normalisation, the claim checks, a Telegram client (its token endpoint takes HTTP Basic client authentication), the `profile.social` handlers and builders, and send `providers` and `profile.social` only to renderers pinned on this release. Renderers draw the buttons with built-in marks and the settings page. Applications store the links, choose providers, audit and notify. Fixtures: `auth/valid/{login-providers,profile-social,profile-social-code-reauth}.json`, `auth/defs/socialResponse/`, and their invalid twins.
 
 **Why.** An external sign-in is a second front door: a flow record bound to the session, one answer for every refusal and the same second step as a password keep it from becoming a way around two-factor, a login CSRF or an account oracle. Linking only from a re-authenticated profile keeps an attacker from attaching their provider account to a victim's (link CSRF).
+
+### D216. A `Range` past the end of a media file (XIT-450)
+
+D214 left unsatisfiable ranges unchecked. A server that evaluates `Range` before the access check (a framework's static-file layer in front of the checked handler) answers a range past the end of a file with `416` and `Content-Range: bytes */<size>`, whatever the actor may see: the size of a file the actor may not read, and the fact that it exists. A range that fits the file is served only after the check (D214); a range past its end must be refused the same way.
+
+1. **Protocol.** `statusIn` admits `[200, 416]` on a served `Range` `GET` whose `file.range` starts at or past the synthetic file's size (additive). The runner accepts `200` with the whole file and no `Content-Range` (the server ignores `Range`), or `416` with no body, `Cache-Control: no-store` and `Content-Range: bytes */<size>`; on a `416` only those two headers and a pinned-absent `Access-Control-Allow-Origin` of the step's `headers` apply (the file's type and disposition do not). `416` is nowhere else, and such a step never pins `Content-Range`.
+2. **Served.** On an id the actor is served, `bytes=1000-1009` (past every synthetic file) pins the D130 headers with that `statusIn` and `file.range`.
+3. **Refused.** On an id the actor may not read (unknown, outside the scope, without `see`), the same range answers the bare `404` with `Content-Range` absent (D214 item 3): never `416`.
+4. **Case.** `access/media-access` adds `range-past-png` (the inline PNG), `range-past-other-team` (the other team's PNG) and `range-past-unknown` (`/media/999`). Required per actor: past the end served with `see`, refused for the scope without the bypass, refused for an unknown id; across the actors, refused for `see`.
+5. **Gates.** A refused past-the-end range answered `416` or with `Content-Range`, a served one pinned as a part (`206`) or without `file.range`, `416` on a range inside the file, the case without each new outcome.
+
+**Security.** Answers of the media endpoint never depend on a file the actor may not read: the range is evaluated only after the access check.
+
+**Not yet checked.** A served `Range` on a signed URL; a reversed range and a range that starts inside the file and ends past it; multi-range, suffix and open-ended ranges; `If-Range`.
+
+**Behaviour to adopt.** Backends check access before evaluating a range and answer a range past the end of a served file with the whole file or `416` with `Content-Range: bytes */<size>`. Runners accept `statusIn [200, 416]` as item 1 says.
 
 ## Still open
 
