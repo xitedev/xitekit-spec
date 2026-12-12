@@ -3375,6 +3375,22 @@ D208 left the global `search=` term over a masked column unchecked. §6a.3 alrea
 
 **Behaviour to adopt.** None beyond §6a.3.
 
+### D210. Signed URLs in media cells (XIT-440)
+
+D134 checks signed media URLs issued in a form's `existing`; `docs/security.md` §4 also lets an app issue them in media cells and media blocks, and §9 kept both in the D165 rest. A required case now covers media cells.
+
+1. **Issue.** In a table case, `media.signed` with `media.field` naming the media column: the rows answer lists each row's own media in id order with a signed URL, only to an actor holding both the column's `see` and `media.see` (the column is in the table exactly then; a row without media has no cell, and a cell is `{media}` alone), and is `Cache-Control: no-store` when it carries one. The URLs are runtime values, ignored in the expected rows and captured.
+2. **Serve.** Every rule of D134, D151, D164 and D171 applies unchanged: the URL serves the file only unaltered, with cookies, in the login session it was issued in, within `min(ttlMinutes, 15)` minutes; a peer's URL is the bare `404`, and the peer fetches its own.
+3. **Case.** `access/signed-media-cells` (`since` the next release): manager (both abilities, team 10) lists the rows and fetches a PNG inline, and an SVG and an HTML file (of another row) as attachments; a tampered, spliced (another grant's query), cookieless, unknown, other-session, peer and expired URL answer the bare `404`; readonly (without the column's see) and viewer (without `media.see`) get no column and no URL. Required across its actors: each of these outcomes, and grants served from two rows.
+4. **Oracle.** `lintSignedMedia` issues grants from a table step's rows as from a form load; `lintMediaCells` leaves signed columns to it. A peer's rows file is checked against the schema of a listed actor with the peer's very roles, abilities and attributes; the case fails without one. A signed table case has exactly one media column, the one `media.field` names.
+5. **Gates.** No `no-store`, a URL not ignored, another row's media, a cell for an actor without see, an expired or tampered URL served, a short configured lifetime, `media.field` naming a text column, the case without the peer's URL; the case without viewer, without a spliced URL, or with grants of one row only; a spliced URL served; a cell with another key; the column for an actor without `media.see`; a second media column; a peer's rows off the schema.
+
+**Security.** A media cell lists many files at once, so a leaked rows answer would hand out many grants; `no-store`, the session binding and the 15-minute cap bound that.
+
+**Not yet checked.** Signed URLs in media blocks of a detail page; the redirect mode (D143) for cells; HEAD and Range on cell URLs (the form cases pin them for the same endpoint); a full Inertia visit or document request of the table (the rows answer is the only one pinned `no-store`).
+
+**Behaviour to adopt.** Backends that sign media cells sign them per actor and login session and send the rows `no-store`.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

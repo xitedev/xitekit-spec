@@ -47,6 +47,7 @@ const REQUIRED_ACCESS_CASES = [
   "security-headers",
   "sign-up-link",
   "signed-media",
+  "signed-media-cells",
   "signed-media-redirect",
   "table-query-rules",
   "validate-scope",
@@ -1814,7 +1815,12 @@ function lintMediaCells(where, dir, input, actorName, actor, schema, rowsFiles, 
   if (manifest?.id === "access/media-cells" && (manifest.subject !== "table" || columns.length === 0 || !input.media || input.media.signed || !input.scope?.where?.length)) fail(where, "the media cells case has subject table, a media column, unsigned media and a scope (D165)");
   if (columns.length === 0) return;
   const media = input.media;
-  if (!media || media.signed) return fail(where, "a media column reads unsigned input.json media (D165)");
+  // D210: signed media cells are checked with the other signed URLs (lintSignedMedia).
+  if (media?.signed && media.field && columns.some((c) => c.name === media.field)) {
+    if (manifest?.subject !== "table" || columns.some((c) => c.name !== media.field)) fail(where, "a signed table case has one media column, the one media.field names (D210)");
+    return;
+  }
+  if (!media || media.signed) return fail(where, "a media column reads unsigned input.json media, or signed media naming it in media.field (D165, D210)");
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const seen = new Set();
   const db = new DatabaseSync(":memory:");
@@ -2312,6 +2318,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   const media = input.media;
   if (manifest?.id === "access/signed-media-redirect" && !media?.signed?.redirect) fail(where, "the redirect case declares media.signed.redirect (D143)");
   if (manifest?.id === "access/signed-media" && media?.signed?.redirect) fail(where, "the stream case declares no media.signed.redirect (D143)");
+  if (manifest?.id === "access/signed-media-cells" && (manifest.subject !== "table" || !media?.signed || media.signed.redirect || media.signed.ttlMinutes <= 15 || !input.scope?.where?.length)) fail(where, "the signed media cells case has subject table, media.signed without redirect and ttlMinutes above 15, and a scope (D210)");
   if (["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) && (manifest.subject !== "form" || !media?.signed || !input.form || !input.scope?.where?.length)) fail(where, "the signed media case has subject form and declares a form, media with signed and a scope (D134)");
   for (const answer of protocol.steps) {
     if (answer.temporaryLocation && !media?.signed?.redirect) fail(where, `step ${answer.id}: temporaryLocation belongs to redirect mode (media.signed.redirect, D143)`);
@@ -2321,11 +2328,14 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     return;
   }
   const form = input.form;
-  const field = (form?.fields ?? []).find((f) => f.name === media.field);
-  if (manifest?.subject !== "form" || !field || !["file", "media_gallery"].includes(field.type)) {
-    fail(where, "media.signed belongs to subject form, and media.field names a file or media_gallery field of the form (D134)");
+  // D210: in a table case media.field names the media column, whose rows issue the URLs.
+  const cells = manifest?.subject === "table";
+  const field = cells ? (input.table?.columns ?? []).find((c) => c.name === media.field && c.type === "media") : (form?.fields ?? []).find((f) => f.name === media.field);
+  if (cells ? !field : manifest?.subject !== "form" || !field || !["file", "media_gallery"].includes(field.type)) {
+    fail(where, "media.signed belongs to subject form, with media.field a file or media_gallery field of the form, or to subject table, with media.field a media column (D134, D210)");
     return;
   }
+  const listPath = cells ? pathOf(input.table.url) : undefined;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const sees = has(field.see) && has(media.see);
   // D171: a lifetime configured above 15 minutes is served for 15 at most.
@@ -2368,8 +2378,44 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       if (!step.as) seen.add(tag);
     };
     const path = pathOf(step.url);
-    if (step.as && path === form.endpoint && !(step.method === "GET" && answer.status === 200 && sees)) fail(where, `step ${step.id}: a step as another actor loads the form of an actor who sees ${field.name} (D151)`);
-    if (step.method === "GET" && path === form.endpoint && answer.status === 200) {
+    if (cells && step.method === "GET" && path === listPath) {
+      if (step.as && !(answer.status === 200 && sees)) fail(where, `step ${step.id}: a step as another actor lists the rows of an actor who sees ${field.name} (D151, D210)`);
+      const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+      if (answer.status !== 200 || !Array.isArray(body?.rows)) return;
+      // D165: the column is in the table exactly for an actor holding both abilities (the running actor's own schema).
+      const schema = !step.as ? files.get(`expected.${actorName}.schema.json`) : undefined;
+      if (schema && (schema.columns ?? []).some((c) => c.name === field.name) !== sees) fail(where, `column ${field.name}: a signed media column is in the table exactly for actors holding its see and media.see (D165, D210)`);
+      const urls = [];
+      const want = [];
+      const got = [];
+      body.rows.forEach((row, i) => {
+        const cell = row.cells?.[field.name];
+        const reach = recordOf(db, input, me, row.key).inScope;
+        const mine = rows.filter((r) => reach && String(r[media.foreignKey]) === String(row.key));
+        if (!sees) {
+          if (cell !== undefined) got.push(row.key);
+          return;
+        }
+        // D165: a row without media has no cell; a cell is `{media}` alone.
+        want.push(mine.length === 0 ? null : { media: mine.map((r) => ({ id: r.id, mime: r.mime, name: r.name })) });
+        got.push(cell === undefined ? null : Object.keys(cell).length === 1 && Array.isArray(cell.media) ? { media: cell.media.map(({ url, ...rest }) => rest) } : cell);
+        (cell?.media ?? []).forEach((m, j) => urls.push({ at: `/rows/${i}/cells/${field.name}/media/${j}/url`, row: mine[j], ok: typeof m.url === "string" }));
+      });
+      if (!sees) {
+        expect(got.length === 0, `rows without a ${field.name} cell and no media URL (without see)`, "no-url");
+        if (!step.as && has(media.see) !== has(field.see)) seen.add(has(media.see) ? "no-url-field-see" : "no-url-media-see");
+        return;
+      }
+      const issuesAny = urls.length > 0;
+      expect(canonical(got) === canonical(want) && urls.every((u) => u.ok && (answer.ignore ?? []).includes(u.at)) && (!issuesAny || noStore(answer)), `each row's own media with an ignored signed URL, Cache-Control: no-store`, "url");
+      for (const [name, from] of Object.entries(answer.capture ?? {})) {
+        const u = urls.find((x) => x.at === from);
+        if (u?.row) issued.set(name, { row: u.row, session: sessionOf(step, session), time: times[index] });
+      }
+      return;
+    }
+    if (step.as && path === form?.endpoint && !(step.method === "GET" && answer.status === 200 && sees)) fail(where, `step ${step.id}: a step as another actor loads the form of an actor who sees ${field.name} (D151)`);
+    if (!cells && step.method === "GET" && path === form.endpoint && answer.status === 200) {
       const key = step.url.includes("?") ? new URLSearchParams(step.url.slice(step.url.indexOf("?") + 1)).get("key") : null;
       const record = key === null ? { inScope: false } : recordOf(db, input, me, key);
       const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
@@ -2491,7 +2537,9 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   });
   db.close();
   if (refusedPeer.ok()) seen.add("peer-own");
-  const need = [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out"] : [])] : ["no-url", "404-unissued"])];
+  // D210: a media cells case pins the issuing rows and one refusal of each kind; the form cases pin every one.
+  if (cells && new Set([...served].map((name) => String(issued.get(name)?.row?.[media.foreignKey]))).size > 1) seen.add("rows-served");
+  const need = cells ? (sees ? ["url", "200-inline", "200-attachment", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(manifest?.id === "access/signed-media-cells" ? ["404-peer", "peer-own", "rows-served"] : [])] : ["no-url", "404-unissued"]) : [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out"] : [])] : ["no-url", "404-unissued"])];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after min(ttlMinutes, 15), count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();
@@ -2500,6 +2548,10 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   if (["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) && actorName === manifest.actors.at(-1)) {
     const absent = [media.signed.redirect ? "302-inline" : "200-inline", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "no-url", "404-unissued", "head-ok", "head-404", "head-404-guest", "head-404-session", "range-404", "no-url-field-see", "no-url-media-see", "404-revoked-media-see"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the signed media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D134)`);
+  }
+  if (manifest?.id === "access/signed-media-cells" && actorName === manifest.actors.at(-1)) {
+    const absent = ["url", "200-inline", "200-attachment", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "404-peer", "peer-own", "rows-served", "no-url", "no-url-field-see", "no-url-media-see"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the signed media cells case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D210)`);
   }
 }
 
@@ -7071,7 +7123,7 @@ function submittedPasswords(form, request) {
  * actors, the case is not a sign-in case, the step carries none of the session or URL modifiers,
  * and its answer is the same in every actor's protocol file.
  */
-const PEER_CASES = ["access/upload-token", "access/created-secret", "access/child-handle", "access/action-per-row-policy", "access/signed-media", "access/signed-media-redirect", "access/detail-activity", "access/palette-scope"];
+const PEER_CASES = ["access/upload-token", "access/created-secret", "access/child-handle", "access/action-per-row-policy", "access/signed-media", "access/signed-media-redirect", "access/signed-media-cells", "access/detail-activity", "access/palette-scope"];
 function lintPeers(where, manifest, request, actors, perActor, input) {
   const peers = request.steps.filter((s) => s.as);
   if (peers.length === 0) return;
@@ -7279,11 +7331,21 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     runAccess = accessByStep(request, actors[actor] ?? {});
     const schemaFile = `expected.${actor}.schema.json`;
     const schema = files.get(schemaFile);
-    const rowsFiles = [...files].filter(([name]) => name.endsWith(".rows.json"));
+    // D151: a peer's rows answer the peer's own schema, so only the actor's own rows files are checked here.
+    const rowsFiles = [...files].filter(([name]) => name.endsWith(".rows.json") && name.startsWith(`expected.${actor}.`));
     if (schema?.kind === "table") {
       lintTable(`${where}/${schemaFile}`, schema, rowsFiles);
       lintRowConfirms(`${where}/${schemaFile}`, load(join(dir, "input.json")) ?? {}, rowsFiles);
       lintRelationCounters(`${where}/${schemaFile}`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, rowsFiles, manifest);
+      // D151, D210: a peer's rows (an `as` step) are linted against the schema of a listed actor with the peer's very access.
+      for (const [name, data] of [...files].filter(([n]) => n.endsWith(".rows.json") && !n.startsWith(`expected.${actor}.`))) {
+        const owner = name.split(".")[1];
+        if (manifest.actors.includes(owner)) continue;
+        const twin = manifest.actors.find((a) => canonical([actors[a]?.roles, actors[a]?.abilities, actors[a]?.attributes]) === canonical([actors[owner]?.roles, actors[owner]?.abilities, actors[owner]?.attributes]));
+        const twinSchema = twin ? load(join(dir, `expected.${twin}.schema.json`)) : undefined;
+        if (twinSchema?.kind !== "table") fail(where, `${name}: rows of ${owner}, who is not a listed actor, need a listed actor with the same roles, abilities and attributes, whose table schema they answer (D151, D210)`);
+        else lintTable(`${where}/expected.${twin}.schema.json`, twinSchema, [[name, data]]);
+      }
     } else if (rowsFiles.length > 0) {
       fail(where, `${actor} has rows files but no table schema`);
     }

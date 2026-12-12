@@ -985,6 +985,10 @@ export type Name10 = string;
  */
 export type Name11 = string;
 /**
+ * Column, field, filter or attribute name.
+ */
+export type Name12 = string;
+/**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
 export type LocalHref9 = string;
@@ -999,7 +1003,7 @@ export type Path1 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name12 = string;
+export type Name13 = string;
 /**
  * Registry of `text` formats. Server-formatted values arrive in `cell.text`/`cell.formatted`; client-side formats (`date`, `datetime`, `time`, `number`, `percent`, `id`, `boolean`, `money`, `phone`) may be re-rendered with Intl or libphonenumber from `cell.v`. `money` cells always carry `formatted`. D198: `cell.v` of `percent` is a safe integer or canonical decimal string in percent units (`12.5` is 12.5 %; may be negative), of `time` a wall-clock `HH:MM` or `HH:MM:SS` (24-hour, never converted between zones), of `boolean` `true` or `false`, of `email` the address (a renderer may link only addresses it deems plain), of `uuid` the lowercase 8-4-4-4-12 form (the server lowercases), of `id` a non-negative safe integer (a string key stays `plain`). D206: `cell.v` of `enum` is the stored value (a string or a safe integer) and `cell.text` its label, the server's display text; a renderer shows `text`, else `v`.
  */
@@ -1024,7 +1028,7 @@ export type Ability9 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name13 = string;
+export type Name14 = string;
 /**
  * The filter's `default` (D36), sent in the table schema and applied by the server when a step's URL has no `filter[name]` parameter of any shape; a blank parameter clears it (D37).
  */
@@ -1083,7 +1087,7 @@ export type CaseProtocolStep = {
      * D143: the exact path of the target: `/<media table>/<id>/<name>` of the media the signed URL names.
      */
     path: string;
-    expiresParam: Name14;
+    expiresParam: Name15;
     /**
      * D143: the longest lifetime accepted: the smaller of `media.signed.redirect.maxSeconds` and the seconds left of the D134 URL at the step's case time.
      */
@@ -1180,7 +1184,7 @@ export type LocalHref10 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name14 = string;
+export type Name15 = string;
 /**
  * This interface was referenced by `CaseRequest`'s JSON-Schema
  * via the `definition` "step".
@@ -1216,8 +1220,8 @@ export type CaseRequestStep = {
    * Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step). Outside `subject: "auth"` only in cases with `media.signed` (D134), `detail.cursorMinutes`, `palette.cursorMinutes` or `idleSession` (D161).
    */
   at?: number;
-  as?: Name15;
-  becomes?: Name16;
+  as?: Name16;
+  becomes?: Name17;
   /**
    * Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2). D126: outside `subject: "auth"` the runner drops every cookie (persistent ones too), leaves the old server session alive (not logged out), and signs the same actor in again through its test adapter, so the next steps run in a new login session of the same actor (tests binding to the login session: upload tokens, handles, cursors). Captured values survive a restart.
    */
@@ -1269,11 +1273,11 @@ export type CaseRequestStep = {
 /**
  * Column, field, filter or attribute name.
  */
-export type Name15 = string;
+export type Name16 = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name16 = string;
+export type Name17 = string;
 /**
  * What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key, except a `totp` with `uri` (D155), whose `TOTP` marker they replace with the code of the captured secret.
  */
@@ -1287,7 +1291,7 @@ export type CaseFactor =
        * Offset in 30-second steps from the step time, -10 to 10.
        */
       offset: number;
-      uri?: Name17;
+      uri?: Name18;
     }
   | {
       /**
@@ -1308,7 +1312,7 @@ export type CaseFactor =
 /**
  * Column, field, filter or attribute name.
  */
-export type Name17 = string;
+export type Name18 = string;
 /**
  * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain. `cspStrict` cases are D133 vectors of the strict Content-Security-Policy rule. `cookieStrict` cases are D135 vectors of the strict `Set-Cookie` rule. `cookieRememberDevice` cases are D138 vectors of the remember-device cookie rule. `cookieTwinNames` cases are D174 vectors of the cookie names a `sameAs` pair compares.
  */
@@ -1393,7 +1397,7 @@ export type SearchCase = CaseHead & {
   seed: RelativeFile;
   input: RelativeFile;
   actors?: RelativeFile;
-  actor?: Name18;
+  actor?: Name19;
   spec: SearchSpec1;
   /**
    * The table request URL with its search query.
@@ -1415,7 +1419,7 @@ export type RelativeFile = string;
 /**
  * Column, field, filter or attribute name.
  */
-export type Name18 = string;
+export type Name19 = string;
 /**
  * Search declaration of a table or async select (§8.14). The built-in driver is plain SQL in the same SELECT as scope and filters, and the matching rules below (tokens, LIKE, escaping, case) are its rules; with `driver: "engine"` (D124) matching and rank are the engine's while term cleaning stays the server's; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\'`. Outside strict mode `%`, `_` and `\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.
  */
@@ -12468,7 +12472,7 @@ export interface CaseMedia {
   foreignKey: Name;
   url: string;
   see?: string;
-  field?: Name;
+  field?: Name7;
   signed?: {
     /**
      * The signer's configured lifetime in minutes. D171: a server serves a URL for at most 15 minutes whatever is configured, so above 15 the case expects the URL to end at 15.
@@ -12482,7 +12486,7 @@ export interface CaseMedia {
        * D143: the fake storage origin, `https://` with a host and no path.
        */
       origin: string;
-      expiresParam: Name7;
+      expiresParam: Name8;
       /**
        * D143: the query parameter of a temporary URL that carries the signed content-disposition override (for example `response-content-disposition`).
        */
@@ -12503,7 +12507,7 @@ export interface CaseMedia {
 export interface CaseNotifications {
   table: Name;
   key: Name;
-  owner: Name8;
+  owner: Name9;
   title: Name;
   message?: Name;
   url: Name;
@@ -19986,8 +19990,8 @@ export interface CaseResource {
   name: Identifier;
   table: Name;
   key: Name;
-  label?: Name9;
-  updatedAt?: Name10;
+  label?: Name10;
+  updatedAt?: Name11;
   relations?: {
     [k: string]: CaseRelation | undefined;
   };
@@ -20004,7 +20008,7 @@ export interface CaseRelation {
   foreignKey: Name;
   scope?: CaseScope1;
   ownerKey?: Name;
-  label?: Name11;
+  label?: Name12;
 }
 /**
  * D90: the related resource's own row scope; counters and links over the relation count only related rows inside it.
@@ -20574,7 +20578,7 @@ export interface CaseColumn {
     | "component";
   title?: string;
   source?: Path1;
-  currency?: Name12;
+  currency?: Name13;
   format?: TextFormat;
   sortable?: boolean;
   filterable?: boolean;
@@ -20606,7 +20610,7 @@ export interface CaseColumn {
     page: string;
     see?: Ability;
   };
-  relation?: Name13;
+  relation?: Name14;
   /**
    * D90 item 4 related-table link of a counter or many relation: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` (with `list`, `filter%5B<filter>%5D%5B%5D=<key>`), followed by `&filter%5B<name>%5D=` for every name in `blank` (the target page's filters with a `default`, D36, D37), on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise.
    */
