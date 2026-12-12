@@ -1710,8 +1710,19 @@ function lintSaveLock(where, input, request, actorName, protocol) {
 const mediaSeen = new Map();
 /** D220: the Range shapes answered apart from one written range. */
 const D220_SHAPES = ["suffix", "open", "multi", "if-range"];
-/** D220: a range set of two or more ranges, in any spelling. */
-const MULTI_RANGE = /^bytes=.*,/;
+/** D220: a range set of two or more well-formed ranges, spaces allowed around the commas. */
+const MULTI_RANGE = /^bytes=\s*([0-9]{1,6}-[0-9]{0,6}|-[0-9]{1,6})(\s*,\s*([0-9]{1,6}-[0-9]{0,6}|-[0-9]{1,6}))+$/;
+/**
+ * D220, D221: a media step's Range is one of the modelled forms (one range, a suffix, an
+ * open-ended range or a set of ranges), and an If-Range pairs a quoted entity tag with one range
+ * `bytes=<start>-<end>`, so a malformed header ignored by the server never counts for an outcome.
+ */
+function rangeWellFormed(step) {
+  const header = headerOf(step, "Range") ?? "";
+  const ifRange = headerOf(step, "If-Range");
+  if (ifRange !== undefined) return /^"[^"]+"$/.test(ifRange) && /^bytes=[0-9]{1,6}-[0-9]{1,6}$/.test(header);
+  return /^bytes=([0-9]{1,6}-[0-9]{0,6}|-[0-9]{1,6})$/.test(header) || MULTI_RANGE.test(header);
+}
 /**
  * D220: the one byte range a `Range` header asks of a `size`-byte file: `bytes=<start>-<end>`
  * as written (D214, D216, D218), a suffix `bytes=-<n>` as the last n bytes (the whole file when n
@@ -1808,6 +1819,7 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
     const headOnly = step.method === "HEAD";
     const ranged = headerOf(step, "Range") !== undefined;
     if (headOnly && ranged) fail(where, `step ${step.id}: HEAD or Range, not both, so each method is seen on its own (D164)`);
+    if (ranged && !rangeWellFormed(step)) fail(where, `step ${step.id}: a Range is one range, a suffix, an open-ended range or a set of ranges, and If-Range a quoted entity tag with one range bytes=<start>-<end> (D220)`);
     if (step.anonymous && row && record.inScope && has(media.see)) {
       expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store without a session, as for an unknown id (D164, D176), and Content-Range absent on a Range (D214)", headOnly ? "head-404-anonymous" : ranged ? "range-404-anonymous" : "404-anonymous");
       continue;
@@ -2603,6 +2615,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     const headOnly = step.method === "HEAD";
     const ranged = headerOf(step, "Range") !== undefined;
     if (headOnly && ranged) fail(where, `step ${step.id}: HEAD or Range, not both, so each method is seen on its own (D164)`);
+    if (ranged && !rangeWellFormed(step)) fail(where, `step ${step.id}: a Range is one range, a suffix, an open-ended range or a set of ranges, and If-Range a quoted entity tag with one range bytes=<start>-<end> (D220, D221)`);
     if (step.as && (headOnly || ranged)) fail(where, `step ${step.id}: HEAD and Range steps are the actor's own (D164)`);
     const refused = (cause) => {
       if (headOnly && !step.as) seen.add("head-404").add(`head-404-${cause}`);
@@ -2614,9 +2627,11 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
         const altered = [...SIGNED_ALTERED, "spliced", "guest"].includes(cause);
         // D219: a tail or a reversed range refused on an altered URL counts only for its own shape, as a range past the end (D217); any other shaped refusal counts for nothing.
         const shapeOf = askStart >= refusedSize ? (askStart <= askEnd ? "range-past-404" : "range-reversed-past-404") : askStart > askEnd ? "range-reversed-404" : askEnd >= refusedSize ? "range-tail-404" : null;
-        // D220: a suffix, open-ended or multi-range request or an If-Range on a signed URL is not modelled, so its refusal counts for nothing.
+        // D221: a suffix, open-ended or multi-range request or an If-Range refused on an altered URL counts only for its own shape (D220 forms); for any other cause it counts for nothing.
         const d220 = rangeShape(step);
-        const shape = d220 ? "range-shaped-404" : shapeOf && (altered || shapeOf === "range-past-404") ? shapeOf : shapeOf ? "range-shaped-404" : null;
+        // D221: only a modelled form on a URL whose signature or values were altered counts for its shape (a guest or spliced refusal proves another check).
+        const modelled = !["suffix", "open"].includes(d220) || (grant?.row && askedRange(headerOf(step, "Range"), SYNTHETIC_SIZES[grant.row.kind]));
+        const shape = d220 ? (SIGNED_ALTERED.includes(cause) && modelled ? `range-${d220}-404` : "range-shaped-404") : shapeOf && (altered || shapeOf === "range-past-404") ? shapeOf : shapeOf ? "range-shaped-404" : null;
         if (!step.as && !shapeOf && !d220 && altered) seen.add("range-404");
         const contentRange = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "content-range");
         return expect(answer.status === 404 && bare && noStore(answer) && contentRange !== undefined && contentRange[1] === null, `a bare 404 with Cache-Control: no-store and Content-Range pinned absent (${cause}, D217)`, shape ?? `range-404-${cause}`);
@@ -2683,6 +2698,19 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     if (ranged) {
       // D217: a Range on a live, unaltered URL is served after every check of the signed URL, as on the media endpoint (D214, D216).
       if (accessChanged(step) || step.as) fail(where, `step ${step.id}: a served Range step is the actor's own, sent before any access change (D217)`);
+      const d220 = rangeShape(step);
+      if (["suffix", "open"].includes(d220) && !askedRange(headerOf(step, "Range"), SYNTHETIC_SIZES[row.kind])) return fail(where, `step ${step.id}: a served suffix range asks at least one byte and a served open-ended range starts inside the file; bytes=-0 and an open-ended range from the end on are not modelled (D220, D221)`);
+      if (d220 && !redirect) {
+        // D221: the D220 forms on a live signed URL answer as on the media endpoint, with the signed answer's Referrer-Policy.
+        const size = SYNTHETIC_SIZES[row.kind];
+        const common = headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && headers["referrer-policy"] === "no-referrer" && disposition && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined;
+        if (d220 === "if-range" || d220 === "multi") {
+          return expect(common && answer.status === 200 && answer.statusIn === undefined && answer.file?.kind === row.kind && answer.file.range === undefined && headers["content-range"] === null && (d220 !== "if-range" || (headers.etag === null && headers["last-modified"] === null)), `the D130 headers plus Referrer-Policy: no-referrer, 200 and the whole ${row.kind} file with Content-Range pinned absent${d220 === "if-range" ? ", and ETag and Last-Modified pinned absent" : ""} (D221: ${d220 === "if-range" ? "an If-Range never matches a media answer" : "a multi-range is answered with the whole file"}, on a signed URL)`, `range-${d220}-served`);
+        }
+        const want = askedRange(headerOf(step, "Range"), size);
+        const part = canonical(answer.statusIn ?? []) === canonical(RANGE_STATUSES) && answer.file?.kind === row.kind && answer.file.range?.start === want.start && answer.file.range?.end === want.end && headers["content-range"] === undefined;
+        return expect(common && part, `the D130 headers plus Referrer-Policy: no-referrer, statusIn ${JSON.stringify(RANGE_STATUSES)} and file ${row.kind} with range ${want.start}-${want.end} (D221: ${d220 === "suffix" ? "the last bytes of a suffix range" : "an open-ended range to the last byte"}, on a signed URL)`, `range-${d220}-served`);
+      }
       const asked = /^bytes=([0-9]{1,6})-([0-9]{1,6})$/.exec(headerOf(step, "Range"));
       const size = SYNTHETIC_SIZES[row.kind];
       const start = asked ? Number(asked[1]) : NaN;
@@ -2691,11 +2719,11 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       // D219: the D218 shapes on a signed URL: a reversed range starting inside the file, a range from inside the file to past its end.
       const reversed = asked && start > end && start < size;
       const tail = asked && start <= end && start < size && end >= size;
-      if (!asked || !(past || reversed || tail || (start <= end && end < size))) return fail(where, `step ${step.id}: a served Range is one range bytes=<start>-<end> inside the ${size}-byte ${row.kind} file, starting past its end (D217), reversed with a start inside it or running from inside it past its end (D219)`);
+      if (!d220 && (!asked || !(past || reversed || tail || (start <= end && end < size)))) return fail(where, `step ${step.id}: a served Range is one range bytes=<start>-<end> inside the ${size}-byte ${row.kind} file, starting past its end (D217), reversed with a start inside it or running from inside it past its end (D219)`);
       if (redirect) {
         // D217: in redirect mode the Range goes to the storage: the same 302, never the bytes.
         const want = { dispositionParam: redirect.dispositionParam, ...(inline ? {} : { disposition: `attachment; filename="${row.name}"` }), expiresParam: redirect.expiresParam, maxSeconds: Math.min(redirect.maxSeconds, grant.time + ttl - times[index]), origin: redirect.origin, path: `/${media.table}/${row.id}/${row.name}` };
-        return expect(answer.status === 302 && bare && canonical(answer.temporaryLocation) === canonical(want) && headers["cache-control"] === "no-store" && headers["referrer-policy"] === "no-referrer" && headers["access-control-allow-origin"] === null && headers["content-range"] === null, `the same 302 as without the Range (temporaryLocation ${JSON.stringify(want)}), no body, Cache-Control: no-store, Referrer-Policy: no-referrer, no Access-Control-Allow-Origin and Content-Range pinned absent (D217)`, "range-302");
+        return expect(answer.status === 302 && bare && canonical(answer.temporaryLocation) === canonical(want) && headers["cache-control"] === "no-store" && headers["referrer-policy"] === "no-referrer" && headers["access-control-allow-origin"] === null && headers["content-range"] === null, `the same 302 as without the Range (temporaryLocation ${JSON.stringify(want)}), no body, Cache-Control: no-store, Referrer-Policy: no-referrer, no Access-Control-Allow-Origin and Content-Range pinned absent (D217)`, d220 ? `range-${d220}-302` : "range-302");
       }
       const common = headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && headers["referrer-policy"] === "no-referrer" && disposition && headers["content-range"] === undefined;
       const statuses = past || reversed ? PAST_END_STATUSES : RANGE_STATUSES;
@@ -2729,7 +2757,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   if (refusedPeer.ok()) seen.add("peer-own");
   // D210: a media cells case pins the issuing rows and one refusal of each kind; the form cases pin every one.
   if (cells && new Set([...served].map((name) => String(issued.get(name)?.row?.[media.foreignKey]))).size > 1) seen.add("rows-served");
-  const need = cells ? (sees ? ["url", "200-inline", "200-attachment", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media-cells", "access/signed-media-blocks"].includes(manifest?.id) ? ["404-peer", "peer-own", "rows-served"] : [])] : ["no-url", "404-unissued"]) : [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out", ...(media.signed.redirect ? ["range-302"] : ["range-served-inline", "range-served-attachment", "range-past-served", "range-tail-served", "range-reversed-served", "range-tail-404", "range-reversed-404"]), "range-404-expired", "range-404-session", "range-404-revoked-see", "range-404-revoked-scope", "range-past-404"] : [])] : ["no-url", "404-unissued"])];
+  const need = cells ? (sees ? ["url", "200-inline", "200-attachment", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media-cells", "access/signed-media-blocks"].includes(manifest?.id) ? ["404-peer", "peer-own", "rows-served"] : [])] : ["no-url", "404-unissued"]) : [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out", ...(media.signed.redirect ? ["range-302"] : ["range-served-inline", "range-served-attachment", "range-past-served", "range-tail-served", "range-reversed-served", "range-tail-404", "range-reversed-404", ...D220_SHAPES.flatMap((x) => [`range-${x}-served`, `range-${x}-404`])]), "range-404-expired", "range-404-session", "range-404-revoked-see", "range-404-revoked-scope", "range-past-404"] : [])] : ["no-url", "404-unissued"])];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after min(ttlMinutes, 15), count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();

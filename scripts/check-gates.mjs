@@ -6037,5 +6037,39 @@ for (const shape of ["suffix", "open", "multi", "if-range"]) {
 }
 mustFail("D220: a suffix range on a signed URL standing in for the plain ranged refusal", "cases", [`${SM}request.json`], () => { for (const id of ["range-expired", "range-truncate", "range-new-session", "range-moved", "range-stripped"]) d219Ask(id, "bytes=-5"); }, '"range-404"');
 
+// D221: the D220 forms on a signed URL.
+const SMF = [`${SM}expected.manager.protocol.json`];
+mustFail("D221: a served signed suffix with the written numbers", "cases", SMF, () => d217Step(SM, "range-suffix-png", (st) => { st.file.range = { end: 9, start: 0 }; }), "(D221: the last bytes of a suffix range, on a signed URL)");
+mustFail("D221: a served signed open-ended range pinned as unsatisfiable", "cases", SMF, () => d217Step(SM, "range-open-png", (st) => { st.statusIn = [200, 416]; }), "(D221: an open-ended range to the last byte, on a signed URL)");
+mustFail("D221: a served signed suffix without Referrer-Policy", "cases", SMF, () => d217Step(SM, "range-suffix-png", (st) => { delete st.headers["Referrer-Policy"]; }), "(D221: the last bytes of a suffix range, on a signed URL)");
+mustFail("D221: a served signed multi-range answered with a part (the file.range lint)", "cases", SMF, () => d217Step(SM, "range-multi-png", (st) => { delete st.status; st.statusIn = [200, 206]; st.file.range = { end: 1, start: 0 }; delete st.headers["Content-Range"]; }), "file.range is the range of the step's Range header");
+mustFail("D221: a served signed multi-range answered 206 with the whole file", "cases", SMF, () => d217Step(SM, "range-multi-png", (st) => { st.status = 206; }), "(D221: a multi-range is answered with the whole file, on a signed URL)");
+mustFail("D221: a served signed multi-range telling a Content-Range", "cases", SMF, () => d217Step(SM, "range-multi-png", (st) => { st.headers["Content-Range"] = "bytes 0-1/70"; }), "(D221: a multi-range is answered with the whole file, on a signed URL)");
+mustFail("D221: a served signed If-Range without ETag pinned absent", "cases", SMF, () => d217Step(SM, "range-if-range-png", (st) => { delete st.headers.ETag; }), "ETag and Last-Modified pinned absent (D221: an If-Range never matches a media answer, on a signed URL)");
+mustFail("D221: a served signed If-Range without Referrer-Policy", "cases", SMF, () => d217Step(SM, "range-if-range-png", (st) => { delete st.headers["Referrer-Policy"]; }), "(D221: an If-Range never matches a media answer, on a signed URL)");
+mustFail("D221: a signed zero-byte suffix", "cases", [`${SM}request.json`], () => d219Ask("range-suffix-png", "bytes=-0"), "not modelled (D220, D221)");
+mustFail("D221: a refused signed suffix telling the size", "cases", SMF, () => d217Step(SM, "range-suffix-truncate", (st) => { st.headers["Content-Range"] = "bytes */70"; }), "Content-Range pinned absent (truncate, D217)");
+mustFail("D221: a refused signed multi-range served whole", "cases", SMF, () => d217Step(SM, "range-multi-truncate", (st) => { Object.assign(st, { file: { kind: "png" }, status: 200 }); }), "Content-Range pinned absent (truncate, D217)");
+for (const shape of ["suffix", "open", "multi", "if-range"]) {
+  mustFail(`D221: the signed case without a served ${shape} request`, "cases", d217Files(SM), d217Drop(SM, `range-${shape}-png`), `range-${shape}-served`);
+  mustFail(`D221: the signed case without a refused ${shape} request`, "cases", d217Files(SM), d217Drop(SM, `range-${shape}-truncate`), `"range-${shape}-404"`);
+}
+mustFail("D221: a signed suffix standing in for the expired ranged refusal", "cases", [`${SM}request.json`], () => d219Ask("range-expired", "bytes=-5"), '"range-404-expired"');
+mustFail("D221: a signed suffix refused on another cause standing in for the altered one", "cases", d217Files(SM), () => { d217Drop(SM, "range-suffix-truncate")(); d219Ask("range-expired", "bytes=-5"); }, '"range-suffix-404"');
+
+mustFail("D221: a refused signed zero-byte suffix counted for its shape", "cases", [`${SM}request.json`], () => d219Ask("range-suffix-truncate", "bytes=-0"), '"range-suffix-404"');
+mustFail("D221: a refused signed open-ended range from the end counted for its shape", "cases", [`${SM}request.json`], () => d219Ask("range-open-truncate", "bytes=70-"), '"range-open-404"');
+mustFail("D221: a cookieless signed suffix standing in for the altered one", "cases", d217Files(SM), () => { d217Drop(SM, "range-suffix-truncate")(); editJson(`${SM}request.json`, (request) => { const st = request.steps.find((x) => x.id === "range-suffix-png"); request.steps.push({ ...st, anonymous: true, id: "range-suffix-guest" }); }); for (const a of ["manager", "readonly"]) editJson(`${SM}expected.${a}.protocol.json`, (protocol) => { protocol.steps.push({ headers: { "Cache-Control": "no-store", "Content-Range": null }, id: "range-suffix-guest", status: 404 }); }); }, '"range-suffix-404"');
+mustFail("D221: a signed multi-range of empty ranges", "cases", [`${SM}request.json`], () => d219Ask("range-multi-png", "bytes=,"), "a Range is one range, a suffix, an open-ended range or a set of ranges");
+mustFail("D221: a signed If-Range with an empty entity tag", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((st) => st.id === "range-if-range-truncate").headers["If-Range"] = '""'; }), "If-Range a quoted entity tag with one range");
+mustFail("D221: a signed If-Range with another unit", "cases", [`${SM}request.json`], () => d219Ask("range-if-range-png", "lines=1-2"), "If-Range a quoted entity tag with one range");
+mustFail("D220: a refused malformed Range counted as the plain refusal", "cases", [`${MA}request.json`], () => maAsk("range-other-team", "bytes=x"), "a Range is one range, a suffix, an open-ended range or a set of ranges");
+mustFail("D221: a suffix standing in for the redirect-mode range", "cases", [`${SR}request.json`], () => editJson(`${SR}request.json`, (request) => { request.steps.find((st) => st.id === "range-png").headers.Range = "bytes=-10"; }), '"range-302"');
+mustFail("D221: a redirect-mode zero-byte suffix", "cases", [`${SR}request.json`], () => editJson(`${SR}request.json`, (request) => { request.steps.find((st) => st.id === "range-png").headers.Range = "bytes=-0"; }), "not modelled (D220, D221)");
+mustFail("D221: a served signed If-Range with a Last-Modified", "cases", SMF, () => d217Step(SM, "range-if-range-png", (st) => { st.headers["Last-Modified"] = "Thu, 01 Jan 2026 00:00:00 GMT"; }), "ETag and Last-Modified pinned absent (D221");
+mustFail("D221: a served signed If-Range answered with a part", "cases", SMF, () => d217Step(SM, "range-if-range-png", (st) => { delete st.status; st.statusIn = [200, 206]; st.file.range = { end: 9, start: 0 }; delete st.headers["Content-Range"]; }), "never with If-Range (D220)");
+mustFail("D221: a served signed If-Range without Content-Range pinned absent", "cases", SMF, () => d217Step(SM, "range-if-range-png", (st) => { delete st.headers["Content-Range"]; }), "(D221: an If-Range never matches a media answer, on a signed URL)");
+mustFail("D221: a served signed open-ended range from the end", "cases", [`${SM}request.json`], () => d219Ask("range-open-png", "bytes=70-"), "not modelled (D220, D221)");
+mustFail("D221: a refused signed open-ended range answered 416", "cases", SMF, () => d217Step(SM, "range-open-truncate", (st) => { st.status = 416; }), "Content-Range pinned absent (truncate, D217)");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
