@@ -3312,7 +3312,7 @@ D73 says the `edit` handle does not bind the key (items 1 and 4): it says the ac
 
 **Security.** A handle for one parent field cannot reach child rows the actor may not edit elsewhere, even the row the parent record points at: the child resource's own scope still decides the key.
 
-**Not yet checked.** A child scope with a bypass ability; the child scope read with the actor's current attributes after a change (no edit step runs after an `org_id` change); a key outside the scope on the child's calls that take `key` (resolve and validate *done, D223*; generate); a child with declared parent scoping (D73 item 6). A backend may bind the edit key further (to the parent's stored value): the pointed steps make the scope the cause there too.
+**Not yet checked.** A child scope with a bypass ability; the child scope read with the actor's current attributes after a change (no edit step runs after an `org_id` change); a key outside the scope on the child's calls that take `key` (resolve and validate *done, D223*; generate *done, D224*); a child with declared parent scoping (D73 item 6). A backend may bind the edit key further (to the parent's stored value): the pointed steps make the scope the cause there too.
 
 **Behaviour to adopt.** Backends load the child record of a keyed child load and edit save through the child resource's own scope and policy, after the handle check.
 
@@ -3592,14 +3592,28 @@ D205 pinned the child scope on the keyed load and the edit save. Resolve and val
 
 1. **Rule (D73 item 5, D205).** A child resolve or validate whose body carries `key`, sent with a live `edit` handle, reads that key through the child resource's own scope after the handle check: a key outside the scope answers the bare `404` with `no-store`, like the key of no row; a key inside answers the child form's own body (D204). A `create` handle with a `key` on resolve or validate is refused like a `create` handle on a keyed load (D73 item 7): the bare `404`. The key is a positive integer.
 2. **Case.** `access/child-handle` adds, after `child-edit-load-outside`, resolve and validate calls with the first `edit` handle for row 10 (inside the child scope: served to actors offered the child's edit), row 30 (outside it) and key 999 (no row), and with the first `create` handle for row 10; after `child-save-edit-pointed`, resolve and validate with item 6's `edit` handle for row 30, the row the parent record points at. Required for actors offered the child's edit: the keyed resolve and validate served, each refused for an outside key, an unknown key and a `create` handle, and for actors who bypass the parent scope the pointed refusals too.
-3. **Not modelled.** A key on `generate` (D81 sends none today; the oracle refuses such a step).
-4. **Gates.** Each outside, unknown, pointed or `create`-handle call served; each refused call without `no-store`, with a body or answered `403`; each keyed call inside the scope refused; a key on `generate`; a key that is not a positive integer; the case without each new outcome.
+3. **Not modelled.** A key on `generate` (D81 sends none today; the oracle refuses such a step). *Withdrawn, D224.*
+4. **Gates.** Each outside, unknown, pointed or `create`-handle call served; each refused call without `no-store`, with a body or answered `403`; each keyed call inside the scope refused; a key on `generate` (*replaced by a key on `options`, D224*); a key that is not a positive integer; the case without each new outcome.
 
 **Security.** The child scope decides every child call that names a row, not only the load and the save, so a parent field's edit handle cannot probe rows the actor may not edit elsewhere.
 
-**Not yet checked.** A key on `generate`; the resolve answer for a child with dependent fields computed from the stored row.
+**Not yet checked.** A key on `generate` (*done, D224*); the resolve answer for a child with dependent fields computed from the stored row.
 
 **Behaviour to adopt.** Backends resolve a child call's `key` through the child resource's own scope and policy, after the handle check, as the keyed load does. Runners need no change.
+
+### D224. A child's generate with a key reads it through the child scope (XIT-466)
+
+D81 item 2 sends `generate` the request `{values, key?}` and item 4 authorizes it like the form's save: an update of `key` loaded through the actor's scope. D223 left `generate` out (its item 3 refused a key there). A generator reads the stored row (a slug kept unique against other rows, a code derived from it), so a backend that skipped the scope on `generate` would answer for a row the actor may not edit.
+
+1. **Rule (D81 item 4, D223 item 1).** A child `generate` whose body carries `key`, sent with a live `edit` handle, reads that key through the child resource's own scope after the handle check, as resolve and validate do: a key outside the scope or of no row answers the bare `404` with `no-store`; a key inside answers the generator's own body (D204). A `create` handle with a `key` is refused with the bare `404`. The key is a positive integer. D223 item 3 is withdrawn.
+2. **Case.** `access/child-handle` adds `generate` calls beside D223's keyed resolve and validate: the first `edit` handle with row 10 (served to actors offered the child's edit), row 30 and key 999, the first `create` handle with row 10, and item 6's `edit` handle with row 30. Required, for a child with a generator, as for resolve and validate.
+3. **Gates.** Each outside, unknown, pointed or `create`-handle generate served; each refused generate without `no-store`, with a body or answered `403`; the keyed generate inside the scope refused or its served body changed; a key on `options`; a key that is not a positive integer; the case without each new outcome.
+
+**Security.** A generator that reads a row is a read of that row; the child scope decides it as it decides the load.
+
+**Not yet checked.** A child generator whose value depends on the stored row (a uniqueness suffix, a value derived from it): the case's generator is the slug of the sent name, so keyed and unkeyed answers agree (D146 pins a row-reading generator only on a standalone form); a key that is not a positive integer (`"30"`, `0`) sent to a backend, since the oracle refuses such steps.
+
+**Behaviour to adopt.** Backends read a child `generate` call's `key` through the child scope after the handle check. Runners need no change.
 
 ## Still open
 

@@ -6106,15 +6106,31 @@ mustFail("D223: a keyed resolve with a create handle served", "cases", CH_ALL, d
 mustFail("D223: a keyed validate with a create handle served", "cases", CH_ALL, d223Served("admin", "child-validate-create-keyed", "child-validate-edit-keyed"), "a create handle on validate with a key");
 mustFail("D223: a pointed resolve outside the scope served", "cases", CH_ALL, d223Served("admin", "child-resolve-edit-pointed", "child-resolve-edit-keyed"), "an edit handle on resolve with a key outside the child scope");
 mustFail("D223: a pointed validate outside the scope served", "cases", CH_ALL, d223Served("admin", "child-validate-edit-pointed", "child-validate-edit-keyed"), "an edit handle on validate with a key outside the child scope");
-mustFail("D223: a key on a child generate", "cases", [`${CH}request.json`], () => editJson(`${CH}request.json`, (request) => { request.steps.find((x) => x.id === "child-generate").body.key = 30; }), "a key on a child generate call is not modelled");
+mustFail("D224: a key on a child options call", "cases", [`${CH}request.json`], () => editJson(`${CH}request.json`, (request) => { request.steps.find((x) => x.id === "child-options").body = { key: 30 }; }), "a key on a child options call is not modelled");
 mustFail("D223: a list as a child resolve key", "cases", [`${CH}request.json`], () => editJson(`${CH}request.json`, (request) => { request.steps.find((x) => x.id === "child-resolve-edit-keyed").body.key = [10]; }), "the key of a child resolve call is a positive integer");
 for (const id of ["child-resolve-edit-outside", "child-validate-edit-outside", "child-resolve-edit-unknown", "child-validate-edit-unknown", "child-resolve-create-keyed"]) {
-  mustFail(`D223: ${id} without no-store`, "cases", CH_ALL, () => chStep179("manager", id, (st) => { delete st.headers; }), "D223) to manager");
-  mustFail(`D223: ${id} with a body`, "cases", CH_ALL, () => chStep179("manager", id, (st) => { st.body = { message: "Not found." }; }), "D223) to manager");
-  mustFail(`D223: ${id} answered 403`, "cases", CH_ALL, () => chStep179("manager", id, (st) => { st.status = 403; }), "D223) to manager");
+  mustFail(`D223: ${id} without no-store`, "cases", CH_ALL, () => chStep179("manager", id, (st) => { delete st.headers; }), "D224) to manager");
+  mustFail(`D223: ${id} with a body`, "cases", CH_ALL, () => chStep179("manager", id, (st) => { st.body = { message: "Not found." }; }), "D224) to manager");
+  mustFail(`D223: ${id} answered 403`, "cases", CH_ALL, () => chStep179("manager", id, (st) => { st.status = 403; }), "D224) to manager");
 }
 for (const [id, tag] of [["child-resolve-create-keyed", "404-op:resolve:key"], ["child-validate-create-keyed", "404-op:validate:key"], ["child-resolve-edit-pointed", "404-op:resolve:edit-outside-scope-pointed"], ["child-validate-edit-pointed", "404-op:validate:edit-outside-scope-pointed"], ["child-resolve-edit-keyed", "op-keyed:resolve"], ["child-validate-edit-keyed", "op-keyed:validate"], ["child-resolve-edit-outside", "404-op:resolve:edit-outside-scope"], ["child-validate-edit-outside", "404-op:validate:edit-outside-scope"], ["child-resolve-edit-unknown", "404-op:resolve:edit-unknown-key"], ["child-validate-edit-unknown", "404-op:validate:edit-unknown-key"]]) {
   mustFail(`D223: the case without ${id}`, "cases", CH_ALL, () => chDrop179([id]), `"${tag}"`);
+}
+// D224: generate with a key and a live edit handle reads the key through the child scope.
+mustFail("D224: a generate outside the child scope served", "cases", CH_ALL, d223Served("manager", "child-generate-edit-outside", "child-generate-edit-keyed"), "an edit handle on generate with a key outside the child scope");
+mustFail("D224: a generate with the key of no row served", "cases", CH_ALL, d223Served("admin", "child-generate-edit-unknown", "child-generate-edit-keyed"), "an edit handle on generate with a key of no child row");
+mustFail("D224: a keyed generate with a create handle served", "cases", CH_ALL, d223Served("manager", "child-generate-create-keyed", "child-generate-edit-keyed"), "a create handle on generate with a key");
+mustFail("D224: a pointed generate outside the scope served", "cases", CH_ALL, d223Served("admin", "child-generate-edit-pointed", "child-generate-edit-keyed"), "an edit handle on generate with a key outside the child scope");
+mustFail("D224: a keyed generate inside the scope refused", "cases", CH_ALL, () => chStep179("manager", "child-generate-edit-keyed", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; Object.assign(st, { headers: { "Cache-Control": "no-store" }, status: 404 }); }), "the child form's own answer (D166)");
+mustFail("D224: a keyed generate with another value", "cases", CH_ALL, () => chStep179("admin", "child-generate-edit-keyed", (st) => { st.body.value = "team-y"; }), "child-generate-edit-keyed");
+mustFail("D224: a list as a child generate key", "cases", [`${CH}request.json`], () => editJson(`${CH}request.json`, (request) => { request.steps.find((x) => x.id === "child-generate-edit-keyed").body.key = [10]; }), "the key of a child generate call is a positive integer");
+for (const id of ["child-generate-edit-outside", "child-generate-edit-unknown", "child-generate-create-keyed", "child-generate-edit-pointed"]) {
+  mustFail(`D224: ${id} without no-store`, "cases", CH_ALL, () => chStep179("admin", id, (st) => { delete st.headers; }), "D224) to admin");
+  mustFail(`D224: ${id} with a body`, "cases", CH_ALL, () => chStep179("admin", id, (st) => { st.body = { message: "Not found." }; }), "D224) to admin");
+  mustFail(`D224: ${id} answered 403`, "cases", CH_ALL, () => chStep179("admin", id, (st) => { st.status = 403; }), "D224) to admin");
+}
+for (const [id, tag] of [["child-generate-create-keyed", "404-op:generate:key"], ["child-generate-edit-pointed", "404-op:generate:edit-outside-scope-pointed"], ["child-generate-edit-keyed", "op-keyed:generate"], ["child-generate-edit-outside", "404-op:generate:edit-outside-scope"], ["child-generate-edit-unknown", "404-op:generate:edit-unknown-key"]]) {
+  mustFail(`D224: the case without ${id}`, "cases", CH_ALL, () => chDrop179([id]), `"${tag}"`);
 }
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

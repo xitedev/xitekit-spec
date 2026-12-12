@@ -194,4 +194,5 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D220 | Suffix, open-ended and multi-range requests and `If-Range` on the media endpoint (XIT-458) | – | `fixtures/access/media-access` | 21 |
 | D221 | Suffix, open-ended and multi-range requests and `If-Range` on a signed media URL (XIT-460) | – | `fixtures/access/signed-media` | 26 |
 | D222 | An Inertia sign-up in the mail case (XIT-462) | – | `fixtures/access/sign-up-link` | 20 |
-| D223 | A child's resolve and validate with a key read it through the child scope (XIT-464) | – | `fixtures/access/child-handle` | 13 |
+| D223 | A child's resolve and validate with a key read it through the child scope (XIT-464) | – | `fixtures/access/child-handle` | 12 |
+| D224 | A child's generate with a key reads it through the child scope (XIT-466) | – | `fixtures/access/child-handle` | 8 |

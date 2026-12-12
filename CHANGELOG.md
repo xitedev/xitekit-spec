@@ -42,6 +42,7 @@ Minor: sign-in through an external identity provider (D215, additive keys and a 
 - **D221:** the D220 forms on a signed media URL: `access/signed-media` adds a suffix, an open-ended range, a multi-range and a `Range` with `If-Range` on a live URL (served as on the media endpoint, with `Referrer-Policy: no-referrer`) and on a truncated URL (a bare `404` with `Content-Range` pinned absent, counted per shape; other causes count for no outcome, redirect mode counts each form apart from `range-302`). A media step's `Range` must be one of the modelled forms and `If-Range` a quoted entity tag with one range.
 - **D222:** an Inertia sign-up in the mail case: `access/sign-up-link` adds an accepted Inertia sign-up (`303` to the done page, signed out, the same sign-up mail, the pending account refused, its link finished once, the sign-up's password inactive) and a refused one (`303` to the sign-up page, no mail).
 - **D223:** a child's resolve and validate with `key` and a live `edit` handle read the key through the child scope: `access/child-handle` adds keyed calls for a row inside the scope (served), outside it, of no row, pointed at by the parent and with a `create` handle (each the bare `404`).
+- **D224:** the same for a child's `generate` with `key` (D81 item 4): `access/child-handle` adds keyed generate calls inside the scope (served), outside it, of no row, pointed at by the parent and with a `create` handle (each the bare `404`).
 - **D215:** sign-in through an external identity provider (owner's strict v1): `auth.login` gains optional `providers` (`{id, label, href, icon?}`, `href` a `localHref` start endpoint, built-in marks for `google` and `telegram`), new preset `profile.social` with `social` state and `link`/`unlink` plain-JSON actions answered by `auth.schema.json#/$defs/socialResponse`; the server flow (flow record, one refusal, no path past the two-factor challenge, only existing accounts, links only from the re-authenticated profile) is normative and review-only until the case DSL models a provider. New dictionary keys `auth.login.or`, `auth.login.provider`, `auth.login.provider_failed`, `auth.profile.social*`. Amends D76 items 2 and 5.
 
 ### Behaviour to adopt
@@ -62,7 +63,7 @@ Minor: sign-in through an external identity provider (D215, additive keys and a 
 - Backends (xitekit-rs): serve every range shape on a live signed URL as on the media endpoint, after every check of the URL (D219).
 - Backends (xitekit-rs): answer a multi-range and a `Range` with `If-Range` on media with the whole file; a suffix or open-ended range as one range or the whole file (D220); the same on a live signed URL, after every check of the URL (D221).
 - Backends (xitekit-rs): run one sign-up path for JSON and Inertia submits and send the link from it (D222).
-- Backends (xitekit-rs): read a child resolve's or validate's `key` through the child scope after the handle check (D223).
+- Backends (xitekit-rs): read a child resolve's or validate's `key` through the child scope after the handle check (D223), and a child generate's too (D224).
 - Runners: accept `statusIn [200, 416]` with a `file.range` past the end: `200` with the whole file, or `416` with no body, `Cache-Control: no-store` and `Content-Range: bytes */<size>` (D216).
 
 ## [1.3.0] - 2026-12-11
