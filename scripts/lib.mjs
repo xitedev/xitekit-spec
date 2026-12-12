@@ -413,7 +413,8 @@ export function passwordFieldNames(fields) {
   return names;
 }
 
-const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor"]);
+// D215: `profile.social` re-authenticates with the same two-factor codes.
+const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor", "profile.social"]);
 
 /**
  * D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input.
@@ -479,6 +480,8 @@ export function phoneValueProblems(form) {
 export function authIdentifierProblems(form) {
   const preset = form?.preset;
   if (typeof preset !== "string") return [];
+  const providerProblems = providerIdProblems(form);
+  if (providerProblems.length > 0) return providerProblems;
   const fields = Array.isArray(form.fields) ? form.fields : [];
   // D114: a phone account needs a number with a region.
   const regionless = (preset.startsWith("auth.") || preset.startsWith("profile.")) ? fields.filter((field) => field?.type === "phone" && field.nonGeographic === true) : [];
@@ -672,6 +675,23 @@ export function childRefProblems(form) {
  * - on `auth.twofactor`, `code` sends `autocomplete: "one-time-code"` and `recovery_code` sends `"off"` (D76 item 9).
  */
 const TWO_FACTOR_AUTOCOMPLETE = new Map([["code", "one-time-code"], ["recovery_code", "off"]]);
+/** D215: provider ids are unique in `providers` and in `social.providers`. */
+export function providerIdProblems(form) {
+  const problems = [];
+  for (const [where, list] of [["providers", form?.providers], ["social.providers", form?.social?.providers]]) {
+    if (!Array.isArray(list)) continue;
+    const ids = list.map((p) => p?.id);
+    const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
+    if (twice.length > 0) problems.push(`${where}: provider id ${JSON.stringify(twice[0])} twice; ids are unique (D215)`);
+  }
+  // D215 item 8: `account` is display text, never the subject, a URL or a token.
+  for (const provider of Array.isArray(form?.social?.providers) ? form.social.providers : []) {
+    const account = provider?.account;
+    if (typeof account === "string" && (/^\d+$/.test(account) || account.includes("://") || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(account))) problems.push(`social.providers ${provider.id}: account is display text, never the subject id, a URL or a token (D215)`);
+  }
+  return problems;
+}
+
 export function secretInputProblems(form) {
   if (!form || typeof form !== "object" || !Array.isArray(form.fields)) return [];
   const secret = new Set([...passwordFieldNames(form.fields), ...oneTimeFieldNames(form)]);
