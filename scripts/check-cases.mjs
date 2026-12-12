@@ -7412,9 +7412,9 @@ const PEER_CASES = ["access/upload-token", "access/created-secret", "access/chil
  * signed-in plain-JSON `POST` of `access/security-headers` and the guest submits named in
  * CSRF_CASES, each followed right away by the same request with its token, served.
  */
-// D226: guest submits of the sign-in presets too, each endpoint required with both values.
-const CSRF_CASES = { "access/security-headers": { kind: "signed-in" }, "access/two-factor-challenge": { kind: "guest", endpoints: ["login", "challenge"] }, "access/sign-up-link": { kind: "guest", endpoints: ["register", "reset"] } };
-function lintCsrf(where, manifest, input, request, perActor) {
+// D226, D227: guest submits of the sign-in presets too, each endpoint required with both values.
+const CSRF_CASES = { "access/security-headers": { kind: "signed-in" }, "access/two-factor-challenge": { kind: "guest", endpoints: ["login", "challenge"] }, "access/sign-up-link": { kind: "guest", endpoints: ["register", "reset"] }, "access/account-enumeration": { kind: "guest", endpoints: ["forgot"] }, "access/phone-enumeration": { kind: "guest", endpoints: ["codeLogin", "forgot"] } };
+function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
   const { kind, endpoints = [] } = CSRF_CASES[manifest.id] ?? {};
   const steps = request.steps.filter((s) => s.csrf !== undefined);
   for (const [actorName, { protocol }] of perActor) {
@@ -7446,6 +7446,16 @@ function lintCsrf(where, manifest, input, request, perActor) {
     if (kind === "signed-in" && (signOutAt === -1 || at > signOutAt)) fail(where, `step ${step.id}: csrf is sent while signed in, before the sign-out (D225)`);
     if (kind === "guest" && !preset) fail(where, `step ${step.id}: csrf in ${manifest.id} is on the ${endpoints.join(" or ")} submit (D225, D226)`);
     if (preset === "login" && (firstLogin === -1 || at > firstLogin)) fail(where, `step ${step.id}: csrf is on the login submit before the first sign-in (D225)`);
+    // D227: a refused send request names the running actor's own email or number, so a server that sent anyway would send a counted message; on a phone case it is the first request to its endpoint, so no resend window or cap hides one.
+    if (preset === "forgot" || preset === "codeLogin") {
+      const named = step.body?.values?.phone?.number ?? step.body?.values?.email;
+      for (const actorName of perActor.keys()) {
+        const actor = actors[actorName] ?? {};
+        if (named === undefined || (named !== actor.email && named !== actor.phone?.number)) fail(where, `step ${step.id}: a csrf ${preset} submit names ${actorName}'s own email or number (D227)`);
+      }
+      const phone = step.body?.values?.phone !== undefined;
+      if (phone && request.steps.slice(0, at).some((s) => s.csrf === undefined && pathOf(s.url) === pathOf(step.url))) fail(where, `step ${step.id}: a csrf ${preset} submit by phone comes before every other request to its endpoint (D227)`);
+    }
     const control = request.steps.slice(at + 1).find((s) => s.csrf === undefined && !s.anonymous && !s.as && s.jarFrom === undefined && s.method === step.method && s.url === step.url && canonical(s.body) === canonical(step.body) && canonical(s.headers ?? null) === canonical(step.headers ?? null));
     const between = control ? request.steps.slice(at + 1, request.steps.indexOf(control)) : [];
     // D226: the control is the next request with a token, so the refusal is all that came between.
@@ -7660,7 +7670,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   for (const name of present) {
     if (!referenced.has(name)) fail(where, `${name} belongs to no listed actor or step`);
   }
-  lintCsrf(where, manifest, load(join(dir, "input.json")) ?? {}, request, perActor);
+  lintCsrf(where, manifest, load(join(dir, "input.json")) ?? {}, request, perActor, actors);
   // D225: a refused csrf step changes nothing, so no other oracle sees it.
   if (request.steps.some((s) => s.csrf !== undefined)) {
     const kept = (steps) => steps.filter((s) => request.steps.find((r) => r.id === s.id)?.csrf === undefined);
