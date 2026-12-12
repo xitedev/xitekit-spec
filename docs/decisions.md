@@ -3387,9 +3387,25 @@ D134 checks signed media URLs issued in a form's `existing`; `docs/security.md` 
 
 **Security.** A media cell lists many files at once, so a leaked rows answer would hand out many grants; `no-store`, the session binding and the 15-minute cap bound that.
 
-**Not yet checked.** Signed URLs in media blocks of a detail page; the redirect mode (D143) for cells; HEAD and Range on cell URLs (the form cases pin them for the same endpoint); a full Inertia visit or document request of the table (the rows answer is the only one pinned `no-store`).
+**Not yet checked.** Signed URLs in media blocks of a detail page (done, D211); the redirect mode (D143) for cells; HEAD and Range on cell URLs (the form cases pin them for the same endpoint); a full Inertia visit or document request of the table (the rows answer is the only one pinned `no-store`).
 
 **Behaviour to adopt.** Backends that sign media cells sign them per actor and login session and send the rows `no-store`.
+
+### D211. Signed URLs in media blocks (XIT-442)
+
+D210 covers signed URLs in table media cells; `docs/security.md` §4 also lets an app issue them in the media blocks of a detail page (D77 item 2), which §9 kept in the D165 rest. A required case now covers them.
+
+1. **Issue.** In a detail case, `media.signed` with `media.field` naming the page's one media block: the page of a record in the actor's scope lists the record's own media in id order, each `{id, mime, name, url}` with a signed URL, only to an actor holding both the block's `see` and `media.see` (the block is absent otherwise, and when the record has no media), and is `Cache-Control: no-store` when it carries one. The URLs are runtime values, ignored in the expected page and captured. Every other rule of D165 for the page holds unchanged.
+2. **Serve.** Every rule of D134, D151, D164 and D171 applies unchanged, as for media cells (D210 item 2).
+3. **Case.** `access/signed-media-blocks` (`since` the next release): manager (both abilities, team 10) opens the pages of two records with media and one without (no block), and fetches a PNG inline, and an SVG and an HTML file (of the second record) as attachments; a tampered, spliced, cookieless, unknown, other-session, peer and expired URL answer the bare `404`; a record of another team is `404`; readonly (without the block's see) and viewer (without `media.see`) get no block and no URL. Required across its actors: each of these outcomes, the page outside the scope, the page without media, and grants served from two records.
+4. **Oracle.** `lintSignedMedia` issues grants from a detail page's media block as from a table's rows; `lintDetailBlocks` checks the block without its URLs. A signed detail case has exactly one media block, the one `media.field` names.
+5. **Gates.** No `no-store` (also on the peer's page), a URL not ignored, another record's media, a block for an actor without `media.see` or without the block's `see`, an item with another key, an empty block, an expired, tampered or spliced URL served, a short configured lifetime, `media.field` naming a fields block, a second media block, the case without viewer, readonly, the peer's URL, the page outside the scope or the page without media.
+
+**Security.** A page that issues signed URLs carries grants in its answer; `no-store`, the session binding and the 15-minute cap bound a leaked copy, as for cells.
+
+**Not yet checked.** The redirect mode (D143) for blocks; HEAD and Range, the truncate, append and repeat tampers, access changes (D153) and sign-out (D162) on block URLs (the form cases pin them for the same endpoint and signer); a full Inertia visit or document request of the page; text record keys (the detail page oracle reads integer keys).
+
+**Behaviour to adopt.** Backends that sign media blocks sign them per actor and login session and send the page `no-store`.
 
 ## Still open
 

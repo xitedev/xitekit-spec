@@ -182,3 +182,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D208 | Sorting and filtering a masked column, checked (XIT-436) | – | `fixtures/access/masked-sort-blocked` | 11 |
 | D209 | The global search term skips masked columns, checked (XIT-438) | – | `fixtures/access/masked-sort-blocked` | 5 |
 | D210 | Signed URLs in media cells (XIT-440) | `schema/case-input.schema.json` | `fixtures/access/signed-media-cells` | 17 |
+| D211 | Signed URLs in media blocks (XIT-442) | `schema/case-input.schema.json` | `fixtures/access/signed-media-blocks` | 20 |
