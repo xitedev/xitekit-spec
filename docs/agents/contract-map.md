@@ -25,7 +25,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D51 | Form rules for renderers and backends | `schema/field.schema.json`, `schema/form.schema.json`, `schema/page.schema.json` | – | – |
 | D52 | Reorder request failures | `schema/case-protocol.schema.json`, `schema/common.schema.json`, `schema/dashboard.schema.json`, `schema/table.schema.json` | `fixtures/access/reorder-invalid`, `fixtures/access/reorder-policy` | 3 |
 | D53 | Text corrections to earlier decisions | `schema/case-request.schema.json` | – | – |
-| D54 | Detail page kind | `schema/detail.schema.json` | – | – |
+| D54 | Detail page kind | `schema/case-input.schema.json`, `schema/detail.schema.json` | – | – |
 | D55 | Stat value types | `schema/dashboard.schema.json`, `schema/detail.schema.json` | – | 1 |
 | D56 | Lazy stats | `schema/case-input.schema.json`, `schema/dashboard.schema.json`, `schema/detail.schema.json` | `fixtures/access/dashboard-widgets`, `fixtures/access/detail-activity` | – |
 | D57 | Integer keys are safe integers | `schema/common.schema.json` | – | – |
@@ -183,3 +183,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D209 | The global search term skips masked columns, checked (XIT-438) | – | `fixtures/access/masked-sort-blocked` | 5 |
 | D210 | Signed URLs in media cells (XIT-440) | `schema/case-input.schema.json` | `fixtures/access/signed-media-cells` | 17 |
 | D211 | Signed URLs in media blocks (XIT-442) | `schema/case-input.schema.json` | `fixtures/access/signed-media-blocks` | 20 |
+| D212 | The header and values in the sections layout (XIT-444) | `schema/case-input.schema.json` | `fixtures/access/detail-sections` | 19 |

@@ -17,6 +17,7 @@ const REQUIRED_ACCESS_CASES = [
   "dashboard-widgets",
   "detail-activity",
   "detail-blocks",
+  "detail-sections",
   "detail-widget-reorder",
   "fill-ignores-masked",
   "filter-invalid-422",
@@ -360,7 +361,9 @@ function lintRelationCounters(where, dir, input, actorName, actor, rowsFiles, ma
 function lintDetail(where, dir, input, request, actorName, actor, protocol, files, manifest, actors) {
   const detail = input.detail;
   if (!detail) return fail(where, "a detail case declares input.json detail");
-  if (!detail.activity && !detail.widgets && !detail.blocks) return fail(where, "a detail case declares detail.activity, detail.widgets or detail.blocks (D144, D165)");
+  if (!detail.activity && !detail.widgets && !detail.blocks && !detail.sections) return fail(where, "a detail case declares detail.activity, detail.widgets, detail.blocks or detail.sections (D144, D165, D212)");
+  // D212: activity blocks are blocks (D77), so the sections layout carries none.
+  if (detail.sections && (detail.activity || detail.activities)) fail(where, "detail.sections carries no activity block: activity blocks belong to the blocks layout (D77, D212)");
   const act = detail.activity;
   if (!act) {
     if (detail.activities || detail.ability || detail.cursorMinutes) fail(where, "detail.activities, detail.ability and detail.cursorMinutes come with detail.activity (D157, D161)");
@@ -2093,16 +2096,20 @@ function fieldsPlainValue(format, raw) {
  */
 function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol, files, manifest) {
   const detail = input.detail;
-  const declared = detail?.blocks;
+  // D212: the sections layout lists columns as fields blocks do, under `sections` and without a type.
+  const sectioned = !detail?.blocks && Array.isArray(detail?.sections);
+  if (detail?.blocks && detail?.sections) fail(where, "detail.blocks and detail.sections are two layouts; a page has one (D54, D77, D212)");
+  if (manifest?.id === "access/detail-sections" && (manifest.subject !== "detail" || !sectioned || !detail.status || !detail.meta || !input.scope?.where?.length)) fail(where, "the detail sections case has subject detail, a scope, and declares sections, status and meta (D212)");
+  const declared = detail?.blocks ?? detail?.sections?.map((section) => ({ ...section, type: "fields" }));
   if (manifest?.id === "access/detail-blocks" && (manifest.subject !== "detail" || !declared || !input.scope?.where?.length || !declared.some((b) => b.type === "media") || !declared.some((b) => b.type === "component"))) fail(where, "the detail blocks case has subject detail, a scope, and declares fields, media and component blocks (D165)");
   if (!declared) {
-    if (detail && (detail.status || detail.meta)) fail(where, "detail.status and detail.meta come only with detail.blocks (D183)");
+    if (detail && (detail.status || detail.meta)) fail(where, "detail.status and detail.meta come only with detail.blocks or detail.sections (D183, D212)");
     return;
   }
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const columns = new Map((input.table?.columns ?? []).map((c) => [c.name, c]));
   const reserved = new Set([detail.activity?.id, ...(detail.activities ?? []).map((b) => b.id), ...(detail.widgets ?? []).map((w) => w.id)].filter(Boolean));
-  if (new Set(declared.map((b) => b.id)).size !== declared.length || declared.some((b) => reserved.has(b.id))) fail(where, "detail.blocks ids are unique and differ from activity blocks and widgets (D165)");
+  if (new Set(declared.map((b) => b.id)).size !== declared.length || declared.some((b) => reserved.has(b.id))) fail(where, "detail.blocks and detail.sections ids are unique and differ from activity blocks and widgets (D165, D212)");
   let usable = true;
   // D183: the header meta lists columns as a fields block does; the status reads one plain text column, sensitive or not (D185).
   const metaBlock = detail.meta ? { id: "meta", type: "fields", fields: detail.meta, header: true } : null;
@@ -2173,7 +2180,7 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
     const want = [];
     let wantMeta = [];
     for (const block of metaBlock ? [...declared, metaBlock] : declared) {
-      const base = { id: block.id, type: block.type, ...(block.title ? { title: block.title } : {}) };
+      const base = { id: block.id, ...(sectioned ? {} : { type: block.type }), ...(block.title ? { title: block.title } : {}) };
       if (!has(block.see)) {
         seen.add("absent-see");
         continue;
@@ -2258,8 +2265,12 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
       return { ...item, value };
     };
     const unsigned = (block) => (block.type === "media" && input.media?.signed && Array.isArray(block.items) ? { ...block, items: block.items.map((item) => (item && typeof item === "object" && typeof item.url === "string" ? Object.fromEntries(Object.entries(item).filter(([k]) => k !== "url")) : item)) } : block);
-    const got = (body.blocks ?? []).filter((b) => !reserved.has(b.id)).map(({ span, description, ...rest }) => (rest.type === "fields" ? { ...rest, columns: undefined, items: rest.items?.map(({ span: s, ...item }) => displayText(item)) } : unsigned(rest)));
-    if (canonical(got) !== canonical(want)) fail(where, `step ${step.id}: the detail blocks for ${actorName} are ${JSON.stringify(want)} (span, description and a fields block's columns aside): a block without its see, or empty, is absent, items and props only for columns ${actorName} may see, masked ones masked, and no undeclared block (D77 item 6, D165)`);
+    if (body[sectioned ? "blocks" : "sections"] !== undefined) fail(where, `step ${step.id}: a ${sectioned ? "sections" : "blocks"} page carries no ${sectioned ? "blocks" : "sections"} (D54, D77, D212)`);
+    // D212: widgets of the sections layout live beside the sections, so a section is never skipped as one; undeclared widgets are refused.
+    if (sectioned && !detail.widgets && body.widgets !== undefined) fail(where, `step ${step.id}: a sections page without declared widgets carries no widgets (D212)`);
+    if (sectioned && (body.sections ?? []).some((x) => x?.description !== undefined)) fail(where, `step ${step.id}: a section carries no description, which the case does not declare (D212)`);
+    const got = (body[sectioned ? "sections" : "blocks"] ?? []).filter((b) => sectioned || !reserved.has(b.id)).map(({ span, description, ...rest }) => (rest.type === "fields" || sectioned ? { ...rest, columns: undefined, items: rest.items?.map(({ span: s, ...item }) => displayText(item)) } : unsigned(rest)));
+    if (canonical(got) !== canonical(want)) fail(where, `step ${step.id}: the detail ${sectioned ? "sections" : "blocks"} for ${actorName} are ${JSON.stringify(want)} (span, description and a fields block's columns aside): a block without its see, or empty, is absent, items and props only for columns ${actorName} may see, masked ones masked, and no undeclared block (D77 item 6, D165)`);
     // D183: the header, recomputed like a fields block (meta) and from one column (status); absent when nothing is left.
     const gotMeta = body.meta === undefined ? [] : Array.isArray(body.meta) && body.meta.length > 0 ? body.meta.map((item) => displayText(item)) : null;
     if (canonical(gotMeta) !== canonical(wantMeta)) fail(where, `step ${step.id}: the header meta for ${actorName} is ${wantMeta.length ? JSON.stringify(wantMeta) : "absent"}: an item per declared column ${actorName} may see, masked ones masked, and absent when none is left (D77 item 4, D183)`);
@@ -2289,6 +2300,10 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   const caseSeen = detailBlocksSeen.get(dir) ?? new Set();
   detailBlocksSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
+  if (manifest?.id === "access/detail-sections" && actorName === manifest.actors.at(-1)) {
+    const absent = ["fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-date", "fields-masked-date", "fields-enum-integer", "fields-masked-enum", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "status-masked", "404-scope"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the detail sections case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D212)`);
+  }
   if (manifest?.id === "access/detail-blocks" && actorName === manifest.actors.at(-1)) {
     const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "fields-percent-integer", "fields-percent-decimal", "fields-time-minutes", "fields-time-seconds", "fields-boolean-true", "fields-boolean-false", "fields-email", "fields-uuid", "fields-id", "fields-enum-string", "fields-enum-integer", "fields-masked-enum", "fields-enum-empty", "fields-masked-enum-empty", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "status-masked", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182, D183, D185, D198, D206)`);

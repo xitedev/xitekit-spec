@@ -3407,6 +3407,22 @@ D210 covers signed URLs in table media cells; `docs/security.md` §4 also lets a
 
 **Behaviour to adopt.** Backends that sign media blocks sign them per actor and login session and send the page `no-store`.
 
+### D212. The header and values in the sections layout (XIT-444)
+
+D183 checks the header `status` and `meta` of a detail page, and D165 its values, only in the blocks layout (D77); a page may instead be laid out with `sections` (D54), and §9 kept that layout in the D165 rest. A required case now covers it.
+
+1. **Input.** `case-input` `detail.sections` (additive) declares the sections layout: titled groups in page order, each listing `table` columns like a `fields` block. A case declares `blocks` or `sections`, never both, and `sections` carries no activity block (activity blocks belong to the blocks layout).
+2. **Page.** The page carries `sections` and no `blocks` (and a blocks page no `sections`), no `widgets` unless the case declares them, and no section `description`: a section per declared one with an item per column the actor may see (masked ones masked, formats as in a fields block, D181, D182, D198, D206), absent when no item is left. `status` and `meta` read as in the blocks layout (D183, D185).
+3. **Case.** `access/detail-sections` (`since` the next release), on the detail-blocks seed: admin sees everything; manager sees the status column masked (no header status, D185), costs, a date and an enum; readonly lacks the costs (the section is absent) and the status's see, and gets the date and the enum masked; a record of another team is `404` (admin bypasses the scope). Required across its actors: a hidden item, a masked item, an absent section, a money item, a date and an enum item plain and masked, the meta whole, with a hidden item and absent, the status, without its see and over a masked column, and the scope `404`.
+4. **Oracle.** `lintDetailBlocks` reads `sections` as fields blocks without a `type`, never skipping one as a widget, and refuses a page that carries the other layout's key.
+5. **Gates.** A section for an actor who sees none of its columns, a hidden column's item, an unmasked item, the header status over a masked column, meta for readonly, `blocks` on a sections page, both layouts declared, an activity block with sections, the case without the scope `404`; a section named like a declared widget, undeclared widgets, a section description, sections on a blocks page, the header status without its see, a typed section, further activity blocks with sections, the case without status.
+
+**Security.** The sections layout is the older and simpler one, so an app may build it apart from the blocks code; the same per-column filtering now has to hold there.
+
+**Not yet checked.** The contents of declared `widgets` beside sections (D144 checks widgets on their own); section `columns`; a block `description` in the blocks layout.
+
+**Behaviour to adopt.** Backends build sections from the same column filter as fields blocks.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

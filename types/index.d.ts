@@ -5173,7 +5173,383 @@ export interface CaseDetail {
    */
   cursorMinutes?: number;
   /**
-   * D183: the header `status` badge (D77 item 4), read from a `table` column (`column`, a text column without `format` or `source`, its values at most 32 characters; D185: it may be `sensitive`): `{text: raw, color: colors[raw]}` (`color` left out when `colors` has no entry for the value). Absent (the key left out) when the actor lacks `see` or the column's `see`, when the actor sees the column masked (D185), and when the value is empty. Only with `blocks`; a blocks case without `status` requires the page without one.
+   * D212: the sections layout (D54) instead of `blocks`, never with it: titled groups in page order, each listing `table` columns like a `fields` block (the same columns and item shapes, D165, D181, D182, D198, D206); the page carries `sections` with an item per column the actor may see, masked ones masked, a section absent when no item is left, and no `blocks`. `status` and `meta` read as in the blocks layout.
+   *
+   * @minItems 1
+   * @maxItems 6
+   */
+  sections?:
+    | [
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+      ]
+    | [
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+        {
+          id: Identifier;
+          title?: string;
+          /**
+           * @minItems 1
+           * @maxItems 8
+           */
+          fields:
+            | [Name]
+            | [Name, Name]
+            | [Name, Name, Name]
+            | [Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name]
+            | [Name, Name, Name, Name, Name, Name, Name, Name];
+        },
+      ];
+  /**
+   * D183: the header `status` badge (D77 item 4), read from a `table` column (`column`, a text column without `format` or `source`, its values at most 32 characters; D185: it may be `sensitive`): `{text: raw, color: colors[raw]}` (`color` left out when `colors` has no entry for the value). Absent (the key left out) when the actor lacks `see` or the column's `see`, when the actor sees the column masked (D185), and when the value is empty. Only with `blocks` or `sections` (D212); such a case without `status` requires the page without one.
    */
   status?: {
     column: Name;
@@ -5186,7 +5562,7 @@ export interface CaseDetail {
     };
   };
   /**
-   * D183: the header `meta` items (D77 item 4): `table` columns listed as in a `fields` block (D165, D181, D182: the same columns, an item per column the actor may see, masked ones masked); `meta` is absent when no item is left. Its names differ from every `fields` block's (item names are unique across the page). Only with `blocks`; a blocks case without `meta` requires the page without one.
+   * D183: the header `meta` items (D77 item 4): `table` columns listed as in a `fields` block (D165, D181, D182: the same columns, an item per column the actor may see, masked ones masked); `meta` is absent when no item is left. Its names differ from every `fields` block's and section's (item names are unique across the page). Only with `blocks` or `sections` (D212); such a case without `meta` requires the page without one.
    *
    * @minItems 1
    * @maxItems 6
