@@ -3312,7 +3312,7 @@ D73 says the `edit` handle does not bind the key (items 1 and 4): it says the ac
 
 **Security.** A handle for one parent field cannot reach child rows the actor may not edit elsewhere, even the row the parent record points at: the child resource's own scope still decides the key.
 
-**Not yet checked.** A child scope with a bypass ability; the child scope read with the actor's current attributes after a change (no edit step runs after an `org_id` change); a key outside the scope on the child's calls that take `key` (resolve, validate, generate); a child with declared parent scoping (D73 item 6). A backend may bind the edit key further (to the parent's stored value): the pointed steps make the scope the cause there too.
+**Not yet checked.** A child scope with a bypass ability; the child scope read with the actor's current attributes after a change (no edit step runs after an `org_id` change); a key outside the scope on the child's calls that take `key` (resolve and validate *done, D223*; generate); a child with declared parent scoping (D73 item 6). A backend may bind the edit key further (to the parent's stored value): the pointed steps make the scope the cause there too.
 
 **Behaviour to adopt.** Backends load the child record of a keyed child load and edit save through the child resource's own scope and policy, after the handle check.
 
@@ -3585,6 +3585,21 @@ D158 pinned the sign-up link for plain-JSON sign-ups only. A server that sends t
 **Not yet checked.** The success toast on the visit after an Inertia sign-up in the mail case (pinned in the enumeration case, D107); an Inertia sign-up replacing a JSON link or the reverse, and the expiry and a forged `X-Forwarded-Host` of an Inertia sign-up's link; Inertia reset requests and Inertia link submits in the mail case; a refused Inertia sign-up's errors on the next visit.
 
 **Behaviour to adopt.** Backends run one sign-up path for JSON and Inertia submits and send the link from it. Runners need no change.
+
+### D223. A child's resolve and validate with a key read it through the child scope (XIT-464)
+
+D205 pinned the child scope on the keyed load and the edit save. Resolve and validate also take the record's `key` in their body (D70, D94, D103: with `key` the record is read through the scope). A backend that applied the child scope only on the load could still resolve or validate against a child row outside it, for example to learn whether a value is taken there (a uniqueness rule) or which values a dependent field computes from it.
+
+1. **Rule (D73 item 5, D205).** A child resolve or validate whose body carries `key`, sent with a live `edit` handle, reads that key through the child resource's own scope after the handle check: a key outside the scope answers the bare `404` with `no-store`, like the key of no row; a key inside answers the child form's own body (D204). A `create` handle with a `key` on resolve or validate is refused like a `create` handle on a keyed load (D73 item 7): the bare `404`. The key is a positive integer.
+2. **Case.** `access/child-handle` adds, after `child-edit-load-outside`, resolve and validate calls with the first `edit` handle for row 10 (inside the child scope: served to actors offered the child's edit), row 30 (outside it) and key 999 (no row), and with the first `create` handle for row 10; after `child-save-edit-pointed`, resolve and validate with item 6's `edit` handle for row 30, the row the parent record points at. Required for actors offered the child's edit: the keyed resolve and validate served, each refused for an outside key, an unknown key and a `create` handle, and for actors who bypass the parent scope the pointed refusals too.
+3. **Not modelled.** A key on `generate` (D81 sends none today; the oracle refuses such a step).
+4. **Gates.** Each outside, unknown, pointed or `create`-handle call served; each refused call without `no-store`, with a body or answered `403`; each keyed call inside the scope refused; a key on `generate`; a key that is not a positive integer; the case without each new outcome.
+
+**Security.** The child scope decides every child call that names a row, not only the load and the save, so a parent field's edit handle cannot probe rows the actor may not edit elsewhere.
+
+**Not yet checked.** A key on `generate`; the resolve answer for a child with dependent fields computed from the stored row.
+
+**Behaviour to adopt.** Backends resolve a child call's `key` through the child resource's own scope and policy, after the handle check, as the keyed load does. Runners need no change.
 
 ## Still open
 
