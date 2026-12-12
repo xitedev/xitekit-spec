@@ -1857,7 +1857,7 @@ const maskedQuerySeen = new Map();
  * column, defaults included. Steps whose every query parameter is so ignored list the same rows and total,
  * so neither order nor count moves. Plain-JSON table steps of the case's own actor only (no `as`, no visit).
  */
-function lintMaskedQuery(where, input, request, actorName, actor, protocol, files, manifest) {
+function lintMaskedQuery(where, dir, input, request, actorName, actor, protocol, files, manifest) {
   if (manifest?.subject !== "table") return;
   const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
   const masked = new Set((input.table?.columns ?? []).filter((c) => c.sensitive && has(c.see) && !(typeof c.sensitive.unmask === "string" && has(c.sensitive.unmask))).map((c) => c.name));
@@ -1867,9 +1867,14 @@ function lintMaskedQuery(where, input, request, actorName, actor, protocol, file
   const answers = new Map(protocol.steps.map((st) => [st.id, st]));
   const seen = maskedQuerySeen.get(where) ?? new Set();
   const baselines = [];
+  let wrote = false;
+  let db = null;
+  let seeded = false;
+  const witnesses = [];
   for (const step of request.steps) {
     const answer = answers.get(step.id);
     const body = answer?.bodyFile ? files.get(answer.bodyFile) : answer?.body;
+    if (step.method !== "GET") wrote = true;
     if (step.method !== "GET" || step.as || step.becomes || !body?.meta || !Array.isArray(body.rows)) continue;
     const meta = body.meta;
     const ignored = meta.ignored ?? [];
@@ -1907,6 +1912,40 @@ function lintMaskedQuery(where, input, request, actorName, actor, protocol, file
       }
       if (!hit) allIgnored = false;
     }
+    // D209: the global term matches only columns the actor sees unmasked, so a row found, or counted, through a
+    // masked or hidden one is a leak. Modelled for the hybrid database search over root fields only (§8.14):
+    // anything else (exact fields, relations, keyExact, comma split, strict, minLength, an engine, a write
+    // before the step, a relation-path source) is the server's and left unchecked.
+    const spec = input.table?.search ?? {};
+    const term = typeof meta.search?.term === "string" ? meta.search.term.trim() : "";
+    const searchParams = query.filter(([param]) => param === "search");
+    const column = (field) => (input.table?.columns ?? []).find((c) => c.name === field);
+    const fields = spec.fields ?? [];
+    const modelled = term !== "" && searchParams.length === 1 && !ignored.some((i) => i.param === "search") && !wrote && spec.driver !== "engine" && spec.enabled !== false
+      && (spec.mode ?? "hybrid") === "hybrid" && !meta.search?.strict && !(spec.exact ?? []).length && !spec.relations && !spec.keyExact && !spec.splitByComma
+      && !(typeof spec.minLength === "number" && [...term].length < spec.minLength) && fields.every((f) => !f.includes(".") && !(column(f)?.source ?? "").includes("."))
+      && input.resource?.table && existsSync(join(dir, "seed.sql"));
+    if (modelled) {
+      db ??= new DatabaseSync(":memory:");
+      if (!seeded) { db.exec(readText(join(dir, "seed.sql"))); seeded = true; }
+      const normalize = spec.normalize ?? {};
+      const norm = (field, v) => normalize[field] === "digits" ? String(v).replace(/[^0-9]/g, "") : normalize[field] === "alnum_upper" ? String(v).replace(/[^0-9A-Za-z]/g, "").toUpperCase() : String(v).toLowerCase();
+      const hit = (field, token, row) => { const v = row[column(field)?.source ?? field]; const t = norm(field, token); return v !== null && v !== undefined && t !== "" && norm(field, v).includes(t); };
+      const tokens = term.split(/\s+/u).filter(Boolean);
+      const plainFields = fields.filter((f) => !masked.has(f) && has(column(f)?.see));
+      const plainHit = (row) => tokens.every((t) => plainFields.some((f) => hit(f, t, row)));
+      const anyHit = (row) => tokens.every((t) => fields.some((f) => hit(f, t, row)));
+      const all = db.prepare(`SELECT * FROM "${input.resource.table}"`).all();
+      const byKey = new Map(all.map((r) => [String(r[input.resource.key ?? "id"]), r]));
+      for (const row of body.rows) {
+        const stored = byKey.get(String(row.key));
+        if (!stored) fail(where, `step ${step.id}: row ${row.key} is not a seeded row (D209)`);
+        else if (!plainHit(stored)) fail(where, `step ${step.id}: row ${row.key} matches the term ${JSON.stringify(term)} only through a column ${actorName} gets masked or does not see, so it is not listed (§6a.3, D209)`);
+      }
+      const bound = all.filter(plainHit).length;
+      if (typeof meta.total === "number" && meta.total > bound) fail(where, `step ${step.id}: the total ${meta.total} for ${JSON.stringify(term)} is above the ${bound} rows that match through columns ${actorName} sees unmasked, so it counts a masked match (§6a.3, D209)`);
+      if (searchParams.length === query.length) witnesses.push({ id: step.id, keys: all.filter((r) => anyHit(r) && !plainHit(r)).map((r) => String(r[input.resource.key ?? "id"])) });
+    }
     if (allIgnored) baselines.push({ id: step.id, rows: body.rows.map((r) => r.key), total: meta.total, lastPage: meta.lastPage });
   }
   for (const other of baselines.slice(1)) {
@@ -1916,11 +1955,15 @@ function lintMaskedQuery(where, input, request, actorName, actor, protocol, file
     }
   }
   if (baselines.length > 1) seen.add("baseline");
+  // The witness row must be one the actor lists without the term, so a leaking server would show it.
+  const listed = new Set((baselines[0]?.rows ?? []).map(String));
+  if (witnesses.some((w) => w.keys.some((k) => listed.has(k)))) seen.add("search-term");
+  db?.close();
   maskedQuerySeen.set(where, seen);
   if (manifest.id === "access/masked-sort-blocked" && actorName !== "admin") {
     const want = (input.table?.columns ?? []).filter((c) => masked.has(c.name)).flatMap((c) => [c.sortable && `sort:${c.name}`, c.filterable && `filter:${c.name}`, c.searchable && `search:${c.name}`]).filter(Boolean);
-    const absent = [...want, "baseline"].filter((k) => !seen.has(k));
-    if (absent.length > 0) fail(where, `the masked-sort-blocked case tries each declared sort, filter and search on every column ${actorName} gets masked, in steps that compare; missing ${JSON.stringify(absent)} (D208)`);
+    const absent = [...want, "baseline", ...((input.table?.search?.fields ?? []).some((f) => masked.has(f)) ? ["search-term"] : [])].filter((k) => !seen.has(k));
+    if (absent.length > 0) fail(where, `the masked-sort-blocked case tries each declared sort, filter and search on every column ${actorName} gets masked, in steps that compare, and a lone global term that only a masked field of a listed row matches; missing ${JSON.stringify(absent)} (D208, D209)`);
   }
 }
 
@@ -7261,7 +7304,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintUpload(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, manifest);
     lintMediaCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
-    lintMaskedQuery(`${where}/expected.${actor}.protocol.json`, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
+    lintMaskedQuery(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintEnumCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
     if (manifest.subject === "detail") lintDetailBlocks(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);

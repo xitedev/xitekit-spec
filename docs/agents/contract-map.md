@@ -180,3 +180,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D206 | Enum cells (XIT-432) | `schema/case-input.schema.json`, `schema/column.schema.json` | `fixtures/access/detail-blocks` | 18 |
 | D207 | Enum cells in table rows (XIT-434) | `schema/case-input.schema.json` | `fixtures/access/masked-sort-blocked` | 22 |
 | D208 | Sorting and filtering a masked column, checked (XIT-436) | – | `fixtures/access/masked-sort-blocked` | 11 |
+| D209 | The global search term skips masked columns, checked (XIT-438) | – | `fixtures/access/masked-sort-blocked` | 5 |

@@ -3357,7 +3357,21 @@ D207 left sorting, filtering and searching a masked enum unchecked: with three s
 
 **Security.** Orderings and totals over a masked column are the value by other means; a short enum domain makes that exact. Cross-review (Fable): no blocker; should-fixes taken (rows and totals compared, not only meta; multi-sort; defaults; bracketed filters; `unknown` for a filter named apart; the phone sort made discriminating); the global `search=` term over a masked column stays below.
 
-**Not yet checked.** The global `search=` term over a masked column (xitekit-rs tests it outside the case); a column search on the masked enum (`tier` is not searchable); masked queries on Inertia visits and `as` steps.
+**Not yet checked.** The global `search=` term over a masked column (*done by D209*); a column search on the masked enum (`tier` is not searchable); masked queries on Inertia visits and `as` steps.
+
+**Behaviour to adopt.** None beyond §6a.3.
+
+### D209. The global search term skips masked columns, checked (XIT-438)
+
+D208 left the global `search=` term over a masked column unchecked. §6a.3 already keeps a masked column out of the search for an actor who gets it masked: a term matched against the hidden value would confirm it through the rows listed and `meta.total`.
+
+1. **Oracle.** On a plain-JSON table step with one `search=`, the term as `meta.search.term` reports it, split on white space, must match every listed row through search fields of columns the actor sees unmasked (each token in some field, case-insensitive substring; `digits` and `alnum_upper` normalizers applied), read from the seed; `meta.total` is at most the number of seeded rows that so match. Modelled only for the hybrid database search over root fields: with `exact` fields, `relations`, `keyExact`, `splitByComma`, strict mode, a term below `minLength`, an engine (D140), a relation-path source, or after any write in the case, the step is the server's and is not checked.
+2. **Case.** `access/masked-sort-blocked` adds the step `search` (`/items?search=380501`), digits of row 1's phone that its mask (`•••• •• 4567`) hides: admin finds row 1; manager and readonly, who list row 1 without a term, get no rows and total 0. Required: a step whose only parameter is a term that only a masked field of a row the actor lists matches. The term stays below seven digits, so the leak scan does not read the actor's own guess as the value.
+3. **Gates.** A row found through the masked phone; a total that counts it; a witness row outside the actor's rows; a witness term beside other parameters; the case without such a term.
+
+**Security.** A term is a guess at the value; a short or structured value (an enum, the digits of a phone) is guessed in a few calls, and the total alone answers it.
+
+**Not yet checked.** Everything item 1 leaves to the server (exact fields, relations, keyExact, comma split, strict mode, engine searches); a column search on a masked enum (`tier` is not searchable); masked queries on Inertia visits and `as` steps. A third-party case whose search step lists a row only a masked or hidden column matches now fails, as §6a.3 already required.
 
 **Behaviour to adopt.** None beyond §6a.3.
 
