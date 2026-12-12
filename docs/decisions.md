@@ -3450,7 +3450,7 @@ D164 item 2 checks that a `Range` never skips a check, but only on refused ids: 
 
 **Security.** Range handling often lives in a framework's static-file layer, apart from the checked handler; a range of a file the actor may not see would leak its bytes, and a `Content-Range` on a refusal its size.
 
-**Not yet checked.** A served `Range` on a signed URL (the signed cases pin a `Range` only on altered URLs); unsatisfiable ranges (`416`) and a reversed range on a refused id (a server that evaluates the range before access; *past the end done, D216*); multi-range, suffix and open-ended ranges on a served id; `If-Range`.
+**Not yet checked.** A served `Range` on a signed URL (the signed cases pin a `Range` only on altered URLs); unsatisfiable ranges (`416`) and a reversed range on a refused id (a server that evaluates the range before access; *past the end done, D216*); multi-range, suffix and open-ended ranges on a served id; `If-Range` (*done, D220*).
 
 **Behaviour to adopt.** Backends check access before any range handling, answer a refusal without `Content-Range`, and answer a range with the same headers as the whole file. Runners accept `statusIn [200, 206]` with `file.range` as item 1 says.
 
@@ -3488,7 +3488,7 @@ D214 left unsatisfiable ranges unchecked. A server that evaluates `Range` before
 
 **Security.** Answers of the media endpoint never depend on a file the actor may not read: the range is evaluated only after the access check.
 
-**Not yet checked.** A served `Range` on a signed URL (*done, D217*); a reversed range and a range that starts inside the file and ends past it (*done, D218*); multi-range, suffix and open-ended ranges; `If-Range`.
+**Not yet checked.** A served `Range` on a signed URL (*done, D217*); a reversed range and a range that starts inside the file and ends past it (*done, D218*); multi-range, suffix and open-ended ranges; `If-Range` (*done, D220*).
 
 **Behaviour to adopt.** Backends check access before evaluating a range and answer a range past the end of a served file with the whole file or `416` with `Content-Range: bytes */<size>`. Runners accept `statusIn [200, 416]` as item 1 says.
 
@@ -3504,7 +3504,7 @@ D164 pinned a `Range` on a signed URL only when the URL was altered, and left a 
 
 **Security.** A `Range` reaches the file only through every check of the signed URL, and never moves a redirect's bytes onto the application.
 
-**Not yet checked.** A served `Range` on the signed URLs of media cells and blocks (D210, D211); a ranged request on a signed-out session's URL; a reversed range (*done, D219*); multi-range, suffix and open-ended ranges; `If-Range` (runners send none on served ranges).
+**Not yet checked.** A served `Range` on the signed URLs of media cells and blocks (D210, D211); a ranged request on a signed-out session's URL; a reversed range (*done, D219*); multi-range, suffix and open-ended ranges and `If-Range` on a signed URL (on the media endpoint *done, D220*).
 
 **Behaviour to adopt.** Backends serve a `Range` on a live signed URL with the media endpoint's range handling and the signed answer's headers, and redirect it unchanged in redirect mode. Runners need no change.
 
@@ -3520,7 +3520,7 @@ D216 left two shapes of `bytes=<start>-<end>` unchecked. A reversed range (`star
 
 **Security.** As D216: no answer of the media endpoint depends on a file the actor may not read, whatever shape the range has.
 
-**Not yet checked.** These shapes on a signed URL (*done, D219*); multi-range, suffix and open-ended ranges; `If-Range`.
+**Not yet checked.** These shapes on a signed URL (*done, D219*); multi-range, suffix and open-ended ranges; `If-Range` (*done, D220*).
 
 **Behaviour to adopt.** Backends check access before evaluating any range, ignore or reject a reversed one, and end a range running past the file at its last byte. Runners accept item 1.
 
@@ -3535,9 +3535,26 @@ D218 pinned both shapes on the media endpoint only. A server that serves signed 
 
 **Security.** Both shapes reach the file only through the signature check of the signed URL, and a refusal never tells the size.
 
-**Not yet checked.** These shapes refused for another login session, an expired URL or an access change (required outcomes); multi-range, suffix and open-ended ranges; `If-Range`; these shapes on the signed URLs of media cells and blocks (D210, D211).
+**Not yet checked.** These shapes refused for another login session, an expired URL or an access change (required outcomes); multi-range, suffix and open-ended ranges and `If-Range` on a signed URL (on the media endpoint *done, D220*); these shapes on the signed URLs of media cells and blocks (D210, D211).
 
 **Behaviour to adopt.** Backends serve every range shape on a live signed URL with the media endpoint's range handling (D218) and the signed answer's headers. Runners need no change.
+
+### D220. Suffix, open-ended and multi-range requests and `If-Range` on the media endpoint (XIT-458)
+
+D214 to D218 pinned one range `bytes=<start>-<end>`. A server that evaluates the other forms of RFC 9110 §14.1.2 (a suffix `bytes=-<n>`, an open-ended `bytes=<start>-`, a set of ranges) or `If-Range` (§13.1.5) on another path could do so before the access check, tell a file's size through a suffix, or answer a multipart body the runner cannot hold to the D130 headers.
+
+1. **Suffix and open-ended.** On a served id, `bytes=-10` asks for the last 10 bytes and `bytes=60-` for byte 60 to the last; each answers `statusIn` `[200, 206]` with `file.range` the asked bytes (`60-69` of the 70-byte png), the `206` with `Content-Range: bytes 60-69/70`. A suffix longer than the file asks the whole file (`bytes=-100` is `0-69`). A suffix of zero bytes and an open-ended range starting at or past the end are not modelled: the oracle refuses such a served step. `file.range` of a suffix or open-ended step is those computed bytes (additive: `case-protocol` is unchanged).
+2. **Multi-range.** A media answer is single-part: a set of two or more ranges (`bytes=0-1,5-6`, any `Range` with a comma) on a served id answers `200` with the whole file, the D130 headers and `Content-Range` pinned absent (RFC 9110 lets a server ignore `Range`; a `multipart/byteranges` answer is not a media answer).
+3. **`If-Range`.** A media answer carries no `ETag` or `Last-Modified` (D130: `no-store`), so no `If-Range` validator matches: a `Range` with `If-Range` on a served id answers `200` with the whole file, `Content-Range` pinned absent and `ETag` and `Last-Modified` pinned absent.
+4. **Refused.** On an id the actor may not read, each of the four answers the bare `404` with `Content-Range` absent, and counts only for its own shape, never for the plain ranged refusal of the same cause. On a signed URL the four are not modelled yet: a refused one counts for no outcome, never for the plain ranged refusal (D219).
+5. **Case.** `access/media-access` adds `range-suffix-*`, `range-open-*`, `range-multi-*` and `range-if-range-*` on the manager's png (`/media/1`) and another team's (`/media/2`). Required per actor: the four served with `see`, the four refused for the scope without the bypass; across the actors, the four refused for `see`.
+6. **Gates.** A suffix or open-ended range pinned with the written numbers or as unsatisfiable, a multi-range or `If-Range` pinned as a part or without `Content-Range` pinned absent, `If-Range` without `ETag` or `Last-Modified` pinned absent, a refused shape telling the size, served or answered `416`, a suffix of zero bytes, an open-ended range from the end, a suffix longer than the file pinned as written, the case without each new outcome (refused for the scope and for `see`), a shaped refusal standing in for the plain one, on the media endpoint and on a signed URL; a multi-range spelled with spaces passes. The D214 gates that refused these shapes outright now expect the D220 messages.
+
+**Security.** For the modelled forms, no answer of the media endpoint depends on a file the actor may not read, and no form yields more than the whole file.
+
+**Not yet checked.** These forms on a signed URL and on the signed URLs of cells and blocks; a suffix of zero bytes and an open-ended range starting past the end (not modelled); `If-Range` with a date.
+
+**Behaviour to adopt.** Backends answer a suffix or an open-ended range like one range (or the whole file), a multi-range and a `Range` with `If-Range` with the whole file, and evaluate every form only after the access check. Runners need no change: they read `file.range`.
 
 ## Still open
 
