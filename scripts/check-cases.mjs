@@ -1708,6 +1708,33 @@ function lintSaveLock(where, input, request, actorName, protocol) {
 }
 
 const mediaSeen = new Map();
+/** D220: the Range shapes answered apart from one written range. */
+const D220_SHAPES = ["suffix", "open", "multi", "if-range"];
+/** D220: a range set of two or more ranges, in any spelling. */
+const MULTI_RANGE = /^bytes=.*,/;
+/**
+ * D220: the one byte range a `Range` header asks of a `size`-byte file: `bytes=<start>-<end>`
+ * as written (D214, D216, D218), a suffix `bytes=-<n>` as the last n bytes (the whole file when n
+ * is larger), an open-ended `bytes=<start>-` with a start inside the file as start to the last byte.
+ */
+function askedRange(header, size) {
+  let m = /^bytes=([0-9]{1,6})-([0-9]{1,6})$/.exec(header ?? "");
+  if (m) return { start: Number(m[1]), end: Number(m[2]), shape: "plain" };
+  m = /^bytes=-([0-9]{1,6})$/.exec(header ?? "");
+  if (m && Number(m[1]) > 0) return { start: Math.max(size - Number(m[1]), 0), end: size - 1, shape: "suffix" };
+  m = /^bytes=([0-9]{1,6})-$/.exec(header ?? "");
+  if (m && Number(m[1]) < size) return { start: Number(m[1]), end: size - 1, shape: "open" };
+  return null;
+}
+/** D220: the tag of a ranged step whose shape answers apart: If-Range, a multi-range, a suffix or an open-ended range. */
+function rangeShape(step) {
+  const header = headerOf(step, "Range") ?? "";
+  if (headerOf(step, "If-Range") !== undefined) return "if-range";
+  if (MULTI_RANGE.test(header)) return "multi";
+  if (/^bytes=-[0-9]{1,6}$/.test(header)) return "suffix";
+  if (/^bytes=[0-9]{1,6}-$/.test(header)) return "open";
+  return null;
+}
 const INLINE_MEDIA = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
 const MEDIA_CSP = "sandbox; default-src 'none'";
 /**
@@ -1734,7 +1761,8 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
     // D214: the range is the one the step asks for, inside the synthetic file; Content-Range follows from it, so headers never pin it.
     const step = request.steps.find((st) => st.id === answer.id);
     const { start, end } = answer.file.range;
-    if (step?.method !== "GET" || headerOf(step, "Range") !== `bytes=${start}-${end}`) fail(where, `step ${answer.id}: file.range is the range of the step's Range header bytes=<start>-<end> on a GET (D214; past the end, D216; reversed or ending past the end, D218)`);
+    const want = step ? askedRange(headerOf(step, "Range"), SYNTHETIC_SIZES[answer.file.kind]) : null;
+    if (step?.method !== "GET" || !want || want.start !== start || want.end !== end || headerOf(step, "If-Range") !== undefined) fail(where, `step ${answer.id}: file.range is the range of the step's Range header bytes=<start>-<end> on a GET (D214; past the end, D216; reversed or ending past the end, D218), the last bytes of a suffix or start to the last byte of an open-ended range, and never with If-Range (D220)`);
     if (Object.keys(answer.headers ?? {}).some((h) => h.toLowerCase() === "content-range") || Object.keys(answer.headersLike ?? {}).some((h) => h.toLowerCase() === "content-range")) fail(where, `step ${answer.id}: a served range does not list Content-Range: the runner derives it from file.range and the answered status (D214)`);
   }
   if (!media || media.signed || mediaPayload) return;
@@ -1797,17 +1825,37 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
       const refusedSize = row ? SYNTHETIC_SIZES[row.kind] : Math.max(...Object.values(SYNTHETIC_SIZES));
       const [askStart, askEnd] = pastAsked ? [Number(pastAsked[1]), Number(pastAsked[2])] : [NaN, NaN];
       // D218: a reversed range and one running past the end are refused the same way and count only for themselves.
-      const pastRefused = !pastAsked ? null : askStart >= refusedSize ? (askStart <= askEnd ? `range-past-404-${cause}` : "range-reversed-past-404") : askStart > askEnd ? `range-reversed-404-${cause}` : askEnd >= refusedSize ? `range-tail-404-${cause}` : null;
+      const shape = ranged ? rangeShape(step) : null;
+      const pastRefused = shape ? `range-${shape}-404-${cause}` : !pastAsked ? null : askStart >= refusedSize ? (askStart <= askEnd ? `range-past-404-${cause}` : "range-reversed-past-404") : askStart > askEnd ? `range-reversed-404-${cause}` : askEnd >= refusedSize ? `range-tail-404-${cause}` : null;
       expect(answer.status === 404 && bare, "a bare 404 with exactly Cache-Control: no-store (unknown, outside the scope or without see: one answer, D176), and Content-Range absent on a Range (D214)", headOnly ? (row ? `head-404-${cause}` : "head-404") : pastRefused ?? (ranged ? "range-404" : `404-${cause}`));
       // D214: a signed-in Range refused for its own cause, so the range path is seen to check scope and see.
+      // D220: an If-Range, multi-range, suffix or open-ended refusal counts only for its own shape.
       if (ranged && row && !pastRefused) seen.add(`range-404-${cause}`);
       continue;
     }
     const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     if (ranged) {
+      const size = SYNTHETIC_SIZES[row.kind];
+      const shape = rangeShape(step);
+      const servedHeaders = headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && (INLINE_MEDIA.has(row.mime) || headers["content-disposition"] === `attachment; filename="${row.name}"`);
+      if (shape === "if-range" || shape === "multi") {
+        // D220: no validator of a media answer can match an If-Range (no ETag or Last-Modified), and a media answer is single-part: the whole file, 200, no Content-Range.
+        expect(servedHeaders && answer.status === 200 && answer.statusIn === undefined && answer.file?.kind === row.kind && answer.file.range === undefined && headers["content-range"] === null && (shape !== "if-range" || (headers.etag === null && headers["last-modified"] === null)) && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined, `the D130 headers, 200 and the whole ${row.kind} file with Content-Range pinned absent${shape === "if-range" ? ", and ETag and Last-Modified pinned absent" : ""} (D220: ${shape === "if-range" ? "an If-Range never matches a media answer" : "a multi-range is answered with the whole file"})`, `range-${shape}-served`);
+        continue;
+      }
+      if (shape === "suffix" || shape === "open") {
+        // D220: a suffix or an open-ended range is one byte range: the whole file or the part up to the last byte.
+        const want = askedRange(headerOf(step, "Range"), size);
+        if (!want) {
+          fail(where, `step ${step.id}: a served suffix range asks at least one byte and a served open-ended range starts inside the file; bytes=-0 and an open-ended range from the end on are not modelled (D220)`);
+          continue;
+        }
+        const part = want && canonical(answer.statusIn ?? []) === canonical(RANGE_STATUSES) && answer.file?.kind === row.kind && answer.file.range?.start === want.start && answer.file.range?.end === want.end && headers["content-range"] === undefined;
+        expect(servedHeaders && part && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined, `the D130 headers, statusIn ${JSON.stringify(RANGE_STATUSES)} and file ${row.kind} with range ${want?.start}-${want?.end} (D220: ${shape === "suffix" ? "the last bytes of a suffix range" : "an open-ended range to the last byte"})`, `range-${shape}-served`);
+        continue;
+      }
       // D214: a served Range is the whole file (200, the Range ignored) or one byte range of it (206 with Content-Range), with the D130 headers either way.
       const asked = /^bytes=([0-9]{1,6})-([0-9]{1,6})$/.exec(headerOf(step, "Range"));
-      const size = SYNTHETIC_SIZES[row.kind];
       const start = asked ? Number(asked[1]) : NaN;
       const end = asked ? Number(asked[2]) : NaN;
       // D218: reversed counts as such only with a start inside the file; one past it is the D216 shape.
@@ -1839,7 +1887,7 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   const bypass = Boolean(input.scope?.bypass && has(input.scope.bypass));
   const need = ["404-unknown", ...(manifest?.id === "access/media-access" ? ["head-404", "range-404"] : [])];
   if (!has(media.see)) need.push("404-see");
-  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope", ...(manifest?.id === "access/media-access" ? ["range-404-scope", "range-past-404-scope", "range-tail-404-scope", "range-reversed-404-scope"] : [])]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous", "range-404-anonymous", "range-served-inline", "range-served-attachment", "range-past-served", "range-tail-served", "range-reversed-served"] : []));
+  else need.push("200-inline", "200-attachment", ...(bypass ? [] : ["404-scope", ...(manifest?.id === "access/media-access" ? ["range-404-scope", "range-past-404-scope", "range-tail-404-scope", "range-reversed-404-scope", ...D220_SHAPES.map((x) => `range-${x}-404-scope`)] : [])]), ...(manifest?.id === "access/media-access" ? ["head-200", "404-anonymous", "range-404-anonymous", "range-served-inline", "range-served-attachment", "range-past-served", "range-tail-served", "range-reversed-served", ...D220_SHAPES.map((x) => `range-${x}-served`)] : []));
   if (manifest?.id === "access/media-access") need.push("range-past-404-unknown");
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (D130)`);
@@ -1847,7 +1895,7 @@ function lintMedia(where, dir, input, request, actorName, actor, protocol, manif
   mediaSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/media-access" && actorName === manifest.actors.at(-1)) {
-    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment", "head-404-scope", "range-404-scope", "range-404-see", "range-past-404-scope", "range-past-404-see", "range-tail-404-see", "range-reversed-404-see"].filter((k) => !caseSeen.has(k));
+    const absent = ["404-unknown", "404-scope", "404-see", "200-inline", "200-attachment", "head-404-scope", "range-404-scope", "range-404-see", "range-past-404-scope", "range-past-404-see", "range-tail-404-see", "range-reversed-404-see", ...D220_SHAPES.map((x) => `range-${x}-404-see`)].filter((k) => !caseSeen.has(k));
     if (absent.length > 0) fail(where, `the media case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D130, D164)`);
   }
 }
@@ -2566,8 +2614,10 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
         const altered = [...SIGNED_ALTERED, "spliced", "guest"].includes(cause);
         // D219: a tail or a reversed range refused on an altered URL counts only for its own shape, as a range past the end (D217); any other shaped refusal counts for nothing.
         const shapeOf = askStart >= refusedSize ? (askStart <= askEnd ? "range-past-404" : "range-reversed-past-404") : askStart > askEnd ? "range-reversed-404" : askEnd >= refusedSize ? "range-tail-404" : null;
-        const shape = shapeOf && (altered || shapeOf === "range-past-404") ? shapeOf : shapeOf ? "range-shaped-404" : null;
-        if (!step.as && !shapeOf && altered) seen.add("range-404");
+        // D220: a suffix, open-ended or multi-range request or an If-Range on a signed URL is not modelled, so its refusal counts for nothing.
+        const d220 = rangeShape(step);
+        const shape = d220 ? "range-shaped-404" : shapeOf && (altered || shapeOf === "range-past-404") ? shapeOf : shapeOf ? "range-shaped-404" : null;
+        if (!step.as && !shapeOf && !d220 && altered) seen.add("range-404");
         const contentRange = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "content-range");
         return expect(answer.status === 404 && bare && noStore(answer) && contentRange !== undefined && contentRange[1] === null, `a bare 404 with Cache-Control: no-store and Content-Range pinned absent (${cause}, D217)`, shape ?? `range-404-${cause}`);
       }

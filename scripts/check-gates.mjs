@@ -5861,9 +5861,9 @@ mustFail("D214: a served range listing Content-Range", "cases", [`${MA}expected.
 mustFail("D214: statusIn 206 without file.range", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { delete st.file.range; }), "206 is only a served range");
 mustFail("D214: a served range pinned as the whole file only", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { delete st.statusIn; st.status = 200; delete st.file.range; }), "statusIn [200,206] and file png with range 0-7");
 mustFail("D214: file.range with status", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-png", (st) => { st.status = 200; }), "or with range on a step with statusIn");
-mustFail("D214: two ranges", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=0-3,5-7"), "a served Range is one range bytes=<start>-<end> (D214)");
-mustFail("D214: an open-ended range", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=0-"), "a served Range is one range bytes=<start>-<end> (D214)");
-mustFail("D214: a suffix range", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=-5"), "a served Range is one range bytes=<start>-<end> (D214)");
+mustFail("D214: two ranges pinned as a part", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=0-3,5-7"), "a multi-range is answered with the whole file");
+mustFail("D214: an open-ended range pinned as the written part", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=0-"), "an open-ended range to the last byte");
+mustFail("D214: a suffix range pinned as the written part", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=-5"), "the last bytes of a suffix range");
 mustFail("D214: file.range not the asked range", "cases", [`${MA}request.json`], () => maAsk("range-png", "bytes=1-7"), "file.range is the range of the step's Range header");
 mustFail("D214: an attachment range without its disposition", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-svg", (st) => { delete st.headers["Content-Disposition"]; }), "statusIn [200,206] and file svg-script with range 10-19");
 mustFail("D214: a range outside the scope served", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-other-team", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; Object.assign(st, readJson(`${MA}expected.admin.protocol.json`).steps.find((x) => x.id === "range-other-team")); }), "a bare 404");
@@ -6006,6 +6006,36 @@ mustFail("D219: a reversed range past the end standing in for the plain truncate
 mustFail("D219: a tail standing in for the expired ranged refusal", "cases", [`${SM}request.json`], () => d219Ask("range-expired", "bytes=60-1000"), "range-404-expired");
 mustFail("D219: a tail refused on another cause standing in for the altered one", "cases", d217Files(SM), () => { d217Drop(SM, "range-tail-truncate")(); d219Ask("range-expired", "bytes=60-1000"); }, "range-tail-404");
 mustFail("D219: a refused signed tail answered with a part", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-tail-truncate", (st) => { delete st.status; st.statusIn = [200, 206]; st.file = { kind: "png", range: { end: 1000, start: 60 } }; }), "Content-Range pinned absent (truncate, D217)");
+
+// D220: suffix, open-ended and multi-range requests and If-Range on the media endpoint.
+mustFail("D220: a served suffix range with the written numbers", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-suffix-png", (st) => { st.file.range = { end: 9, start: 0 }; }), "the last bytes of a suffix range");
+mustFail("D220: a served open-ended range pinned as unsatisfiable", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-open-png", (st) => { st.statusIn = [200, 416]; }), "an open-ended range to the last byte");
+mustFail("D220: a served suffix range without its headers", "cases", [`${MA}expected.admin.protocol.json`], () => maRange("admin", "range-suffix-other-team", (st) => { delete st.headers["X-Content-Type-Options"]; }), "the last bytes of a suffix range");
+mustFail("D220: a served multi-range answered with a part", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-multi-png", (st) => { delete st.status; st.statusIn = [200, 206]; st.file.range = { end: 1, start: 0 }; delete st.headers["Content-Range"]; }), "a multi-range is answered with the whole file");
+mustFail("D220: a served If-Range answered with a part", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-if-range-png", (st) => { delete st.status; st.statusIn = [200, 206]; st.file.range = { end: 9, start: 0 }; delete st.headers["Content-Range"]; }), "never with If-Range (D220)");
+mustFail("D220: a whole-file If-Range answer without Content-Range pinned absent", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-if-range-png", (st) => { delete st.headers["Content-Range"]; }), "an If-Range never matches a media answer");
+mustFail("D220: a whole-file multi-range answer with another file", "cases", [`${MA}expected.admin.protocol.json`], () => maRange("admin", "range-multi-other-team", (st) => { st.file.kind = "text"; }), "a multi-range is answered with the whole file");
+mustFail("D220: a refused suffix range telling the size", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-suffix-other-team", (st) => { st.headers["Content-Range"] = "bytes */70"; }), "Content-Range absent on a Range");
+mustFail("D220: a refused multi-range served whole", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-multi-other-team", (st) => { delete st.status; Object.assign(st, { file: { kind: "png" }, status: 200 }); }), "a bare 404");
+mustFail("D220: a refused If-Range answered 416", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-if-range-other-team", (st) => { st.status = 416; }), "a bare 404");
+for (const shape of ["suffix", "open", "multi", "if-range"]) {
+  mustFail(`D220: the case without a served ${shape} request`, "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === `range-${shape}-png`).url = "/media/999"; }), `range-${shape}-served`);
+  mustFail(`D220: the case without a ${shape} request refused for the scope`, "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === `range-${shape}-other-team`).url = "/media/999"; }), `range-${shape}-404-scope`);
+}
+mustFail("D220: a shaped refusal standing in for the plain ranged refusal", "cases", MA_ALL, maDrop("range-other-team"), '"range-404-scope"');
+mustFail("D220: a multi-range of one range", "cases", [`${MA}request.json`], () => maAsk("range-multi-png", "bytes=0-1"), "file png with range 0-1");
+mustFail("D220: a whole-file If-Range answer without ETag pinned absent", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-if-range-png", (st) => { delete st.headers.ETag; }), "ETag and Last-Modified pinned absent");
+mustFail("D220: a whole-file If-Range answer with a Last-Modified", "cases", [`${MA}expected.admin.protocol.json`], () => maRange("admin", "range-if-range-other-team", (st) => { st.headers["Last-Modified"] = "Thu, 01 Jan 2026 00:00:00 GMT"; }), "ETag and Last-Modified pinned absent");
+mustFail("D220: a whole-file multi-range answer telling a Content-Range", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-multi-png", (st) => { st.headers["Content-Range"] = "bytes 0-3/70"; }), "a multi-range is answered with the whole file");
+mustPass("D220: a multi-range with spaces is still a multi-range", "cases", [`${MA}request.json`], () => maAsk("range-multi-png", "bytes=0-1, 4-5"));
+mustFail("D220: a suffix of zero bytes", "cases", [`${MA}request.json`], () => maAsk("range-suffix-png", "bytes=-0"), "bytes=-0 and an open-ended range from the end on are not modelled");
+mustFail("D220: an open-ended range from the end of the file", "cases", [`${MA}request.json`], () => maAsk("range-open-png", "bytes=70-"), "bytes=-0 and an open-ended range from the end on are not modelled");
+mustFail("D220: a suffix longer than the file pinned as written", "cases", [`${MA}request.json`], () => maAsk("range-suffix-png", "bytes=-100"), "file png with range 0-69");
+mustFail("D220: a refused open-ended range served", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-open-other-team", (st) => { delete st.status; Object.assign(st, { file: { kind: "png", range: { end: 69, start: 60 } }, statusIn: [200, 206] }); }), "a bare 404");
+for (const shape of ["suffix", "open", "multi", "if-range"]) {
+  mustFail(`D220: the case without a ${shape} request refused for see`, "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === `range-${shape}-png`).url = "/media/999"; }), `range-${shape}-404-see`);
+}
+mustFail("D220: a suffix range on a signed URL standing in for the plain ranged refusal", "cases", [`${SM}request.json`], () => { for (const id of ["range-expired", "range-truncate", "range-new-session", "range-moved", "range-stripped"]) d219Ask(id, "bytes=-5"); }, '"range-404"');
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
