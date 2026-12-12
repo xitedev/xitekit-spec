@@ -3504,7 +3504,7 @@ D164 pinned a `Range` on a signed URL only when the URL was altered, and left a 
 
 **Security.** A `Range` reaches the file only through every check of the signed URL, and never moves a redirect's bytes onto the application.
 
-**Not yet checked.** A served `Range` on the signed URLs of media cells and blocks (D210, D211); a ranged request on a signed-out session's URL; a reversed range; multi-range, suffix and open-ended ranges; `If-Range` (runners send none on served ranges).
+**Not yet checked.** A served `Range` on the signed URLs of media cells and blocks (D210, D211); a ranged request on a signed-out session's URL; a reversed range (*done, D219*); multi-range, suffix and open-ended ranges; `If-Range` (runners send none on served ranges).
 
 **Behaviour to adopt.** Backends serve a `Range` on a live signed URL with the media endpoint's range handling and the signed answer's headers, and redirect it unchanged in redirect mode. Runners need no change.
 
@@ -3520,9 +3520,24 @@ D216 left two shapes of `bytes=<start>-<end>` unchecked. A reversed range (`star
 
 **Security.** As D216: no answer of the media endpoint depends on a file the actor may not read, whatever shape the range has.
 
-**Not yet checked.** These shapes on a signed URL; multi-range, suffix and open-ended ranges; `If-Range`.
+**Not yet checked.** These shapes on a signed URL (*done, D219*); multi-range, suffix and open-ended ranges; `If-Range`.
 
 **Behaviour to adopt.** Backends check access before evaluating any range, ignore or reject a reversed one, and end a range running past the file at its last byte. Runners accept item 1.
+
+### D219. A reversed `Range` and one running past the end on a signed media URL (XIT-456)
+
+D218 pinned both shapes on the media endpoint only. A server that serves signed URLs through another path could evaluate them before the signature or the session binding, answer a reversed range with a part, or tell the size of a file behind a refused URL.
+
+1. **Served.** On a live, unaltered signed URL, `bytes=9-0` (reversed, its start inside the file) answers as on the media endpoint with `statusIn` `[200, 416]`, and `bytes=60-1000` (from inside the file to past its end) with `[200, 206]`, the `206` ending at the file's last byte (D218 item 1), each with the D217 headers (`Referrer-Policy: no-referrer` on a `200` or `206`).
+2. **Refused.** On an altered URL both answer the bare `404` with `Content-Range` pinned absent (D217 item 3), never `416` or a part. Each counts only for its own shape (`range-tail-404`, `range-reversed-404`; a reversed range starting past the end, `range-reversed-past-404`), never for the ranged or plain refusal of the same cause; a shaped range refused for another cause (another session, expired, an access change) is checked as a refusal but counts for no outcome.
+3. **Case.** `access/signed-media` adds `range-tail-png` and `range-reversed-png` after `range-past-png`, and the truncated `range-tail-truncate` and `range-reversed-truncate` after `range-past-truncate`. Required for an actor who sees the field: both served and both refused. A reversed range on a signed URL counts as such only with a `start` inside the file. Redirect mode is unchanged: every range gets the D217 `302`.
+4. **Gates.** A served tail pinned as `[200, 416]` or without `Referrer-Policy`, a served reversed range pinned as a part or as a refusal, a reversed range starting past the end, a refused tail telling the size, a refused reversed range answered `416`, a shaped refusal standing in for the ranged one, the case without each new outcome.
+
+**Security.** Both shapes reach the file only through the signature check of the signed URL, and a refusal never tells the size.
+
+**Not yet checked.** These shapes refused for another login session, an expired URL or an access change (required outcomes); multi-range, suffix and open-ended ranges; `If-Range`; these shapes on the signed URLs of media cells and blocks (D210, D211).
+
+**Behaviour to adopt.** Backends serve every range shape on a live signed URL with the media endpoint's range handling (D218) and the signed answer's headers. Runners need no change.
 
 ## Still open
 
