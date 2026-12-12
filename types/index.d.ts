@@ -1001,7 +1001,7 @@ export type Path1 = string;
  */
 export type Name12 = string;
 /**
- * Registry of `text` formats. Server-formatted values arrive in `cell.text`/`cell.formatted`; client-side formats (`date`, `datetime`, `time`, `number`, `percent`, `id`, `boolean`, `money`, `phone`) may be re-rendered with Intl or libphonenumber from `cell.v`. `money` cells always carry `formatted`. D198: `cell.v` of `percent` is a safe integer or canonical decimal string in percent units (`12.5` is 12.5 %; may be negative), of `time` a wall-clock `HH:MM` or `HH:MM:SS` (24-hour, never converted between zones), of `boolean` `true` or `false`, of `email` the address (a renderer may link only addresses it deems plain), of `uuid` the lowercase 8-4-4-4-12 form (the server lowercases), of `id` a non-negative safe integer (a string key stays `plain`); `enum` is not yet defined.
+ * Registry of `text` formats. Server-formatted values arrive in `cell.text`/`cell.formatted`; client-side formats (`date`, `datetime`, `time`, `number`, `percent`, `id`, `boolean`, `money`, `phone`) may be re-rendered with Intl or libphonenumber from `cell.v`. `money` cells always carry `formatted`. D198: `cell.v` of `percent` is a safe integer or canonical decimal string in percent units (`12.5` is 12.5 %; may be negative), of `time` a wall-clock `HH:MM` or `HH:MM:SS` (24-hour, never converted between zones), of `boolean` `true` or `false`, of `email` the address (a renderer may link only addresses it deems plain), of `uuid` the lowercase 8-4-4-4-12 form (the server lowercases), of `id` a non-negative safe integer (a string key stays `plain`). D206: `cell.v` of `enum` is the stored value (a string or a safe integer) and `cell.text` its label, the server's display text; a renderer shows `text`, else `v`.
  */
 export type TextFormat =
   | "plain"
@@ -20637,7 +20637,7 @@ export interface CaseColumn {
       | [Name, Name, Name, Name, Name, Name, Name, Name, Name, Name];
   };
   /**
-   * `badge`: display text per raw value.
+   * `badge`: display text per raw value. D206: a `text` column with `format: enum` declares the label of every stored value here; a detail `fields` item of it is `{format: "enum", v, text}`, `v` the stored value and `text` its label.
    */
   labels?: {
     [k: string]: string | undefined;

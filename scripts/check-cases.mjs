@@ -1915,10 +1915,22 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
     for (const name of names) {
       const column = columns.get(name);
       // D181: a fields block also lists money and phone columns, as cells of their format; D182: date, datetime and number columns.
-      const formatted = block.type === "fields" && column?.type === "text" && ((column.format === "money" && column.currency !== undefined && columns.get(column.currency) === undefined) || ((column.format === "phone" || FIELDS_VALUE_FORMATS.includes(column.format)) && column.currency === undefined));
+      const formatted = block.type === "fields" && column?.type === "text" && ((column.format === "money" && column.currency !== undefined && columns.get(column.currency) === undefined) || ((column.format === "phone" || column.format === "enum" || FIELDS_VALUE_FORMATS.includes(column.format)) && column.currency === undefined));
       if (!column || column.type !== "text" || (!formatted && (column.format !== undefined || column.source !== undefined))) {
-        fail(where, `block ${block.id}: ${name} is a text column of table without format or source, or in a fields block a money column (its currency a database column, not a table column) or a phone, date, datetime, number, percent, time, boolean, email, uuid or id column (D165, D181, D182, D198)`);
+        fail(where, `block ${block.id}: ${name} is a text column of table without format or source, or in a fields block a money column (its currency a database column, not a table column) or a phone, date, datetime, number, percent, time, boolean, email, uuid, id or enum column (D165, D181, D182, D198, D206)`);
         usable = false;
+      }
+      // D206: an enum item reads its label from the column; a partial mask would show part of the value.
+      if (block.type === "fields" && column?.format === "enum") {
+        const labels = column.labels !== null && typeof column.labels === "object" ? Object.entries(column.labels) : [];
+        if (!labels.length || labels.some(([value, label]) => typeof label !== "string" || label === "" || label === value) || new Set(labels.map(([, label]) => label)).size !== labels.length) {
+          fail(where, `block ${block.id}: ${name} is an enum column with labels, a distinct non-empty label other than the value for each stored value (D206)`);
+          usable = false;
+        }
+        if (column.sensitive && column.sensitive.mask?.kind !== "full") {
+          fail(where, `block ${block.id}: ${name} is a masked enum column with a full mask (D206)`);
+          usable = false;
+        }
       }
     }
     if (block.type === "media" && (!input.media || input.media.signed)) {
@@ -1970,6 +1982,7 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
           const hide = masked(name) && raw !== null;
           if (hide) tag(column.format === undefined ? "fields-masked" : `fields-masked-${column.format}`);
           if (hide) return { label: column.title ?? name, name, value: { masked: true, v: applyMask(column.sensitive.mask, raw) } };
+          if (raw === null && column.format === "enum") tag(masked(name) ? "fields-masked-enum-empty" : "fields-enum-empty");
           if (raw === null || column.format === undefined) return { label: column.title ?? name, name, value: { v: raw } };
           // D181: the cell of the column's format; `formatted` is the server's display text, checked apart.
           if (column.format === "money") {
@@ -1979,6 +1992,13 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
             if (column.precision !== undefined || scale === undefined || !/^(?!-0(\.0+)?$)-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(amount) || (amount.split(".")[1] ?? "").length !== scale) fail(where, `block ${block.id}: ${name} of record ${key} is a stored decimal string at its currency's scale, with an ISO 4217 code and no precision (money.schema.json, D181)`);
             tag("fields-money");
             return { label: column.title ?? name, name, value: { format: "money", v: { amount, currency } } };
+          }
+          // D206: an enum item is the stored value with its declared label.
+          if (column.format === "enum") {
+            const text = column.labels && Object.hasOwn(column.labels, String(raw)) ? column.labels[String(raw)] : undefined;
+            if (text === undefined || !(typeof raw === "string" || Number.isSafeInteger(raw))) fail(where, `block ${block.id}: ${name} ${JSON.stringify(raw)} of record ${key} is a stored string or safe integer with a label in the column's labels (D206)`);
+            else tag(`fields-enum-${typeof raw === "number" ? "integer" : "string"}`);
+            return { label: column.title ?? name, name, value: { format: "enum", text: text ?? String(raw), v: raw } };
           }
           // D182: a date is YYYY-MM-DD, a datetime a UTC instant, a number a safe integer or a canonical decimal string (D68).
           if (FIELDS_VALUE_FORMATS.includes(column.format)) {
@@ -2062,8 +2082,8 @@ function lintDetailBlocks(where, dir, input, request, actorName, actor, protocol
   detailBlocksSeen.set(dir, caseSeen);
   for (const tag of seen) caseSeen.add(tag);
   if (manifest?.id === "access/detail-blocks" && actorName === manifest.actors.at(-1)) {
-    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "fields-percent-integer", "fields-percent-decimal", "fields-time-minutes", "fields-time-seconds", "fields-boolean-true", "fields-boolean-false", "fields-email", "fields-uuid", "fields-id", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "status-masked", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
-    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182, D183, D185, D198)`);
+    const absent = ["absent-see", "fields-hidden-item", "fields-masked", "fields-empty", "fields-money", "fields-phone", "fields-date", "fields-datetime", "fields-number-integer", "fields-number-decimal", "fields-masked-date", "fields-percent-integer", "fields-percent-decimal", "fields-time-minutes", "fields-time-seconds", "fields-boolean-true", "fields-boolean-false", "fields-email", "fields-uuid", "fields-id", "fields-enum-string", "fields-enum-integer", "fields-masked-enum", "fields-enum-empty", "fields-masked-enum-empty", "meta", "meta-hidden-item", "meta-absent", "status", "status-absent-see", "status-masked", "media", "media-empty", "media-absent-see", "component-filtered"].filter((k) => !caseSeen.has(k));
+    if (absent.length > 0) fail(where, `the detail blocks case pins every outcome across its actors; missing ${JSON.stringify(absent)} (D165, D181, D182, D183, D185, D198, D206)`);
   }
 }
 

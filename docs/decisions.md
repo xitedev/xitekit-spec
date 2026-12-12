@@ -3206,7 +3206,7 @@ D74 item 3 gives a created secret only to a plain-JSON save: a page form submitt
 
 **Security.** None new: these formats carry no secret, and masking keeps D181's rule.
 
-**Not yet checked.** `enum` cells (a label from declared options); the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
+**Not yet checked.** `enum` cells (a label from declared options; *done by D206*); the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
 
 **Behaviour to adopt.** Backends build these items as the table cell of their column, `v` as item 1 says. Renderers: none (they already read these values). Runners: none beyond the grown case.
 
@@ -3315,6 +3315,21 @@ D73 says the `edit` handle does not bind the key (items 1 and 4): it says the ac
 **Not yet checked.** A child scope with a bypass ability; the child scope read with the actor's current attributes after a change (no edit step runs after an `org_id` change); a key outside the scope on the child's calls that take `key` (resolve, validate, generate); a child with declared parent scoping (D73 item 6). A backend may bind the edit key further (to the parent's stored value): the pointed steps make the scope the cause there too.
 
 **Behaviour to adopt.** Backends load the child record of a keyed child load and edit save through the child resource's own scope and policy, after the handle check.
+
+### D206. Enum cells (XIT-432)
+
+D198 defined `cell.v` for six formats and left `enum` out, since its label needs declared options; `docs/security.md` §9 kept `enum` in fields blocks in the D165 rest. Decided under the owner's autonomous mode (coordinator, 2026-12-11: cell formats are defined additively, as the renderer already reads them): renderers show a cell's `text` before `v`, so an enum cell carries its label there. No valid 1.x payload becomes invalid; the required case grows.
+
+1. **Values.** `cell.v` of `enum` is the stored value (a string or a safe integer), `cell.text` its label, the server's display text in the actor's locale; a renderer shows `text`, else `v`. A masked enum cell is `{masked: true, v}` like any masked cell, without `text` or `format` (§6a.3).
+2. **Detail blocks.** A `fields` block may list `text` columns with `format: enum`; an item is `{format: "enum", v, text}`, an empty value `{v: null}`. `case-input` `labels`, so far the display text of a `badge` column, also declares the label of every stored value of an `enum` column. An enum column listed in a `fields` block (refused there before) has `labels`: a distinct, non-empty label other than the value for each stored value; when it is sensitive, its mask is `full`, since a `partial` mask would show part of a value drawn from a short list. Nothing changes for columns outside fields blocks.
+3. **Case.** `access/detail-blocks` adds `kind` (stored strings `tool`, `part`, `kit`) and `tier` (stored integers `1` to `3`, masked without `items.cost.view`; empty on record 5) to the "Details" block. Required across its actors: a string enum, an integer enum, a masked enum, an empty enum and an empty masked enum; the tier labels are leak values for `readonly`.
+4. **Gates.** Another label (string and integer), no label, the label as the value, an integer value as a string, a masked item with its label, with its format or unmasked, an empty item with a label, an empty masked item masked, an item without its format, a stored value without a label, an enum column without labels, a label equal to its value, two values with one label, a partial mask, no masked enum, no empty enum, either column dropped.
+
+**Security.** An enum label is read from the record's own value, so a masked enum shows no label that would give the value away, and its mask is full. Cross-review (Fable): one blocker fixed (a first draft linted `labels` on every case's columns, which would have refused case-inputs valid in 1.x; the rule now covers only enum columns in fields blocks, a combination refused before), four should-fixes taken (labels as leak values, full mask, the empty enum, a Rust control for the mask).
+
+**Not yet checked.** Enum cells in table rows (`text` beside `v`); the text of `formatted`; signed URLs in media cells and blocks; the header `status` and `meta` in the `sections` layout.
+
+**Behaviour to adopt.** Backends send an enum cell's label in `text` beside its stored value, and leave both out but the mask when the cell is masked.
 
 ## Still open
 

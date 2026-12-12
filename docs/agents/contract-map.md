@@ -177,3 +177,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D203 | The edit save refuses a peer's and an earlier session's edit handle (XIT-426) | – | `fixtures/access/child-handle` | 20 |
 | D204 | The bodies of the child calls (XIT-428) | `schema/case-input.schema.json` | `fixtures/access/child-handle` | 15 |
 | D205 | An edit handle reaches only keys inside the child's own scope (XIT-430) | `schema/case-input.schema.json` | `fixtures/access/child-handle` | 21 |
+| D206 | Enum cells (XIT-432) | `schema/case-input.schema.json`, `schema/column.schema.json` | `fixtures/access/detail-blocks` | 18 |
