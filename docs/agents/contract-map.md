@@ -184,3 +184,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D210 | Signed URLs in media cells (XIT-440) | `schema/case-input.schema.json` | `fixtures/access/signed-media-cells` | 17 |
 | D211 | Signed URLs in media blocks (XIT-442) | `schema/case-input.schema.json` | `fixtures/access/signed-media-blocks` | 20 |
 | D212 | The header and values in the sections layout (XIT-444) | `schema/case-input.schema.json` | `fixtures/access/detail-sections` | 19 |
+| D213 | A keyed load of a secret form (XIT-446) | – | `fixtures/access/created-secret` | 16 |

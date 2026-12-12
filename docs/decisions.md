@@ -3235,7 +3235,7 @@ D160 left the detail page of the created rows open: D195 pinned a table of them,
 
 **Security.** A key shown once must not reappear on the page of the record it created, where browser history and caches would keep it.
 
-**Not yet checked.** A keyed load of a form over the created rows (the case has only the create form); `Cache-Control` and `encryptHistory` on the detail page (the D126 scan keeps the key out, but no header of the page is pinned); detail URLs other than a plain visit of a positive key; how the secret is stored (only a hash, never logged), which stays review.
+**Not yet checked.** A keyed load of a form over the created rows (the case has only the create form; *the secret form's own keyed load done by D213*); `Cache-Control` and `encryptHistory` on the detail page (the D126 scan keeps the key out, but no header of the page is pinned); detail URLs other than a plain visit of a positive key; how the secret is stored (only a hash, never logged), which stays review.
 
 **Behaviour to adopt.** Backends build the detail page of a secret-bearing record from stored columns only, never from the created secret.
 
@@ -3422,6 +3422,21 @@ D183 checks the header `status` and `meta` of a detail page, and D165 its values
 **Not yet checked.** The contents of declared `widgets` beside sections (D144 checks widgets on their own); section `columns`; a block `description` in the blocks layout.
 
 **Behaviour to adopt.** Backends build sections from the same column filter as fields blocks.
+
+### D213. A keyed load of a secret form (XIT-446)
+
+D160 lists a keyed load among the surfaces that could repeat a created secret, and D200 kept it open: `access/created-secret` loaded its form only without a key. A secret form is a create form, but a backend may serve `GET {endpoint}?key=` as an edit load of the row, ignore the key, or refuse it; each must keep the secret out.
+
+1. **Answer.** A plain-JSON keyed load (`X-Xitekit`, no `X-Inertia`, the query exactly one `key`, a positive integer) of a secret form by an actor holding `save` answers one of, under `form.schema.json`: the unkeyed load's form, unchanged (the form ignores the key); the row's edit load (that same form with `model` `{key}` plus an optional `updatedAt` instant, the only ignored pointer, and `values` exactly the row's label column); or a bare `404`. Without `save` it is a bare `403`. Never the secret (D74, D160).
+2. **Case.** After the creates and in their login session, the writer loads `?key=` of its latest created row, of the peer's row and of a key with no row; readonly gets the bare `403`. Each answer is scanned for every captured secret (D126). Required for the writer: each of the three.
+3. **Oracle.** `lintCreatedSecret` checks the three shapes and pins the answer whole (no `has`, `bodyValues`, `statusIn`, `headersLike` or `capture`, for the `403` too); the steps come after the last own create. Other queries, Inertia and header-less loads stay unmodelled, as before.
+4. **Gates.** A keyed load carrying the secret, another row's values, another model or top-level key, no schema, a non-instant `updatedAt`, an ignored value, an edit load of a key with no row, a `404` with a body, a loose match (also on readonly's `403`), another query parameter, the case without each keyed load, readonly served; the edit load (own and peer rows) and the bare `404` accepted.
+
+**Security.** An edit load is where a create-then-edit flow would echo the key it just made; the scan of every later answer for every captured secret now covers it.
+
+**Not yet checked.** A peer's keyed load of its own row (steps `as` another actor stay unmodelled); a keyed save (an update) of a secret form; a second form over the rows; the uncompared `message` of a bare refusal and unpinned extra headers (only the literal secret is scanned); how the secret is stored (only a hash, never logged), which stays review.
+
+**Behaviour to adopt.** Backends never put a created secret in any load, keyed or not.
 
 ## Still open
 

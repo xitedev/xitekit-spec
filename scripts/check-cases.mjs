@@ -2678,6 +2678,7 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
   let session = 0;
   let createdIn;
   let firstBody;
+  let plainLoad;
   const captureNames = new Set();
   request.steps.forEach((step, index) => {
     if (step.restart) session += 1;
@@ -2738,7 +2739,38 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
         }
         return;
       }
+      // D213: a plain-JSON keyed load (exactly one `key`, a positive integer) of the secret form, after the creates,
+      // answers the unkeyed form, the row's edit load or a bare 404, never the secret; other queries stay unmodelled.
+      const query = step.url.includes("?") ? new URLSearchParams(step.url.slice(step.url.indexOf("?") + 1)) : null;
+      const keyText = query && [...query.keys()].length === 1 ? query.get("key") : null;
+      if (step.method === "GET" && path === form.endpoint && keyText !== null && /^[1-9][0-9]{0,14}$/.test(keyText) && !step.as && sendsXitekit(step) && headerOf(step, "X-Inertia") === undefined) {
+        const key = Number(keyText);
+        const loose = ["has", "bodyValues", "statusIn", "headersLike", "capture"].filter((k) => answer[k] !== undefined);
+        if (loose.length > 0) fail(where, `step ${step.id}: a keyed load of the secret form is pinned whole, without ${loose.join(", ")} (D213)`);
+        const bodyless = answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined && answer.ignore === undefined;
+        if (!may(form.save)) {
+          if (answer.status !== 403 || !bodyless) fail(where, `step ${step.id}: a keyed load of the secret form answers ${actorName}, without ${form.save}, a bare 403, is ${answer.status} (D160, D213)`);
+          return;
+        }
+        const row = created.find((r) => r.id === key) ?? (seeded.some(([id]) => id === key) ? { id: key, [labelColumn]: seeded.find(([id]) => id === key)[1] } : undefined);
+        const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+        const formSchema = answer.status === 200 && answer.schema === "form.schema.json";
+        const sameAsPlain = formSchema && plainLoad !== undefined && canonical(body) === canonical(plainLoad) && answer.ignore === undefined;
+        const bare404 = answer.status === 404 && bodyless;
+        // The edit load is the unkeyed form with the row's model and label value, nothing else; updatedAt is an instant.
+        const updatedAt = body?.model?.updatedAt;
+        const editWant = plainLoad === undefined || row === undefined ? undefined : { ...plainLoad, model: { key, ...(updatedAt === undefined ? {} : { updatedAt }) }, values: { [labelColumn]: row[labelColumn] } };
+        const editLoad = formSchema && editWant !== undefined && canonical(body) === canonical(editWant) && (updatedAt === undefined || (typeof updatedAt === "string" && /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$/.test(updatedAt))) && canonical(answer.ignore ?? []) === canonical(updatedAt === undefined ? [] : ["/model/updatedAt"]);
+        if (!(sameAsPlain || bare404 || editLoad)) {
+          fail(where, `step ${step.id}: a keyed load of the secret form answers ${actorName} the unkeyed load's form, the row's edit load (that form with model {key: ${key}} and an optional updatedAt instant, the only ignored pointer, and values exactly its ${labelColumn}) or a bare 404, under form.schema.json and pinned whole (D213)`);
+        } else if (session === createSession && created.length > 0) {
+          const made = created.find((r) => r.id === key);
+          mark(!row ? "load-keyed-unknown" : made?.peer ? "load-keyed-peer" : made && key === lastOwnKey ? "load-keyed-own" : "load-keyed-seeded");
+        }
+        return;
+      }
       if (step.method === "GET" && path === form.endpoint && !step.url.includes("?") && !step.as && answer.status === 200) {
+        plainLoad = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
         mark("load");
         if (createdIn !== undefined && session > createdIn) mark("load-new-session");
       }
@@ -2798,10 +2830,10 @@ function lintCreatedSecret(where, dir, input, request, actorName, actor, protoco
   if (canonical(rows) !== canonical(created.map(({ peer, ...row }) => row))) fail(where, `effects.db.${table} for ${actorName} lists exactly the rows the create saves made, ${JSON.stringify(created.map(({ peer, ...row }) => row))} (D160)`);
   const writer = (actor.abilities ?? []).includes(form.save);
   const need = writer ? ["400", "422", "load", "created", "created-again"] : ["400", "403"];
-  if (required) need.push("peer-created", "table-after-create", "visit-after-create", "detail-peer-after-create", "inertia-400", "inertia-only-400", ...(writer ? ["created-replayed", "load-new-session", "detail-own-after-create"] : []));
+  if (required) need.push("peer-created", "table-after-create", "visit-after-create", "detail-peer-after-create", "inertia-400", "inertia-only-400", ...(writer ? ["created-replayed", "load-new-session", "detail-own-after-create", "load-keyed-own", "load-keyed-peer", "load-keyed-unknown"] : []));
   const missing = need.filter((k) => !seen.has(k));
-  if (missing.length > 0) fail(where, `the created-secret case pins every create outcome for ${actorName}; missing ${JSON.stringify(missing)} (D160, D180, D195, D197, D200)`);
-  if (writer && lastOwn >= 0) for (const tag of ["400", "inertia-400", "inertia-only-400", "422", "load", "load-new-session", "table-after-create", "visit-after-create", "detail-own-after-create", "detail-peer-after-create"]) if (seen.has(tag) && !(at.get(tag) > lastOwn)) fail(where, `the created-secret case has a ${tag} step for ${actorName} after its last create, so a later answer is scanned for every secret (D160, D195, D197, D200)`);
+  if (missing.length > 0) fail(where, `the created-secret case pins every create outcome for ${actorName}; missing ${JSON.stringify(missing)} (D160, D180, D195, D197, D200, D213)`);
+  if (writer && lastOwn >= 0) for (const tag of ["400", "inertia-400", "inertia-only-400", "422", "load", "load-new-session", "table-after-create", "visit-after-create", "detail-own-after-create", "detail-peer-after-create", "load-keyed-own", "load-keyed-peer", "load-keyed-unknown"]) if (seen.has(tag) && !(at.get(tag) > lastOwn)) fail(where, `the created-secret case has a ${tag} step for ${actorName} after its last create, so a later answer is scanned for every secret (D160, D195, D197, D200, D213)`);
   if (required && actorName === manifest.actors?.[0]) {
     const may = (name) => (actors?.[name]?.abilities ?? []).includes(form.save);
     if (!manifest.actors.some(may) || manifest.actors.every(may)) fail(where, "the required case access/created-secret runs an actor who may create and one who may not (D160)");
