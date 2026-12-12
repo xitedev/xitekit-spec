@@ -6579,6 +6579,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   // Passwords sent with refused link submits, per email; the purpose of a submit that just finished, for the next visit.
   const refusedPasswords = new Set();
   let justFinished = null;
+  let justSignedUpInertia = false;
   let actorNamedByOtherLink = false;
   const PLACEHOLDER_ONLY = /^\{\{([a-z][a-zA-Z0-9]*)\}\}$/;
   // Only X-Forwarded-Host with a foreign host counts; a forged Host is a review item (D158).
@@ -6751,24 +6752,41 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       }
       justFinished = null;
     }
+    if (justSignedUpInertia) {
+      // D222: the visit right after an accepted Inertia sign-up is signed out.
+      if (step.method === "GET" && inertia && path === auth.home && !step.restart && !signedIn) {
+        expect(step, redirectsTo(step, answer, auth.login.url), `the visit right after an Inertia sign-up is signed out: redirect to ${auth.login.url} (D107, D222)`);
+        mailSeen.add("signed-out-after-inertia-sign-up");
+      }
+      justSignedUpInertia = false;
+    }
     const post = step.method === "POST";
     const json = !inertia && sendsXitekit(step);
     const linkName = PLACEHOLDER_ONLY.exec(step.url)?.[1];
     if (post && path === auth.register.endpoint) {
-      if (signedIn || !json) fail(where, `step ${step.id}: a sign-up of the mail case is a plain-JSON submit while signed out (D158)`);
+      if (signedIn || !(json || (inertia && !sendsXitekit(step)))) fail(where, `step ${step.id}: a sign-up of the mail case is a plain-JSON or an Inertia submit while signed out (D158, D222)`);
       const email = values.email;
       if (email === actor.email || accounts.has(email)) fail(where, `step ${step.id}: a sign-up for an email that has an account is account-enumeration's (D107); the mail case signs up new emails only (D158)`);
       if (typeof email !== "string" || !/^[^@\s]+@[^@\s]+\.[a-z]+$/.test(email)) fail(where, `step ${step.id}: a sign-up of the mail case sends a well-formed new email (D158)`);
       const accepted = typeof values.password === "string" && values.password !== "" && values.password === values.password_confirmation && typeof values.name === "string" && values.name.trim() !== "";
       if (!accepted) {
-        expect(step, answer.status === 422 && answer.schema === VALIDATION_ERROR, "a refused sign-up answers 422 with validation errors (D107)");
+        if (inertia) {
+          // D222: a refused Inertia sign-up goes back to the sign-up page and sends nothing.
+          expect(step, redirectsTo(step, answer, auth.register.url), `a refused Inertia sign-up answers 303 to ${auth.register.url} (D107, D222)`);
+          mailSeen.add("inertia-refused");
+        } else expect(step, answer.status === 422 && answer.schema === VALIDATION_ERROR, "a refused sign-up answers 422 with validation errors (D107)");
         expectMails(step, []);
         return true;
       }
-      expect(step, answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.message === EN["auth.register.sent"] && answer.body?.redirect === (auth.register.done ?? auth.login.url), "an accepted sign-up answers 200 with auth.register.sent and never signs in (D107)");
+      if (inertia) {
+        // D222: an Inertia sign-up sends the same link as a JSON one.
+        expect(step, redirectsTo(step, answer, auth.register.done ?? auth.login.url), `an accepted Inertia sign-up answers 303 to ${auth.register.done ?? auth.login.url} (D107, D222)`);
+        mailSeen.add("inertia-sign-up");
+        justSignedUpInertia = true;
+      } else expect(step, answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.message === EN["auth.register.sent"] && answer.body?.redirect === (auth.register.done ?? auth.login.url), "an accepted sign-up answers 200 with auth.register.sent and never signs in (D107)");
       const [name] = expectMails(step, [{ to: email, purpose: "sign-up" }]);
       if (name !== undefined) {
-        links.set(name, { email, purpose: "sign-up", issued: time, name: values.name, password: values.password, host: forgedHost(step) });
+        links.set(name, { email, purpose: "sign-up", issued: time, name: values.name, password: values.password, host: forgedHost(step), inertia });
         latestLink.set(email, name);
       }
       pendingSignUps.set(email, [...(pendingSignUps.get(email) ?? []), values.password]);
@@ -6809,7 +6827,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       const link = links.get(linkName);
       if (!json || signedIn) fail(where, `step ${step.id}: a link submit of the mail case is a plain-JSON submit while signed out (D158)`);
       const causes = [];
-      if (usedLinks.has(linkName)) causes.push(link.purpose === "reset" ? "reset-used-twice" : "used-twice");
+      if (usedLinks.has(linkName)) causes.push(link.purpose === "reset" ? "reset-used-twice" : link.inertia ? "inertia-used-twice" : "used-twice");
       if (link.purpose === "sign-up" && latestLink.get(link.email) !== linkName) causes.push("superseded");
       if (!linkLive(step, link, time)) causes.push("expired");
       if (values.email !== link.email) causes.push(values.email === actor.email ? "other-email-account" : accounts.has(values.email) ? "other-email-finished" : pendingSignUps.has(values.email) ? `other-email-${link.purpose === "reset" ? "reset" : "pending"}` : "other-email-unknown");
@@ -6828,8 +6846,9 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       if (link.host) mailSeen.add(`forged-host-${link.purpose}`);
       expect(step, answer.status === 200 && answer.schema === AUTH_RESPONSE && answer.body?.redirect === auth.login.url, "a link submit sets the password and ends at the login page, never signed in (D107, D158)");
       if (link.purpose === "sign-up") {
-        accounts.set(link.email, { name: link.name, password: values.password, signUpPassword: link.password });
+        accounts.set(link.email, { name: link.name, password: values.password, signUpPassword: link.password, inertia: link.inertia });
         mailSeen.add("finished");
+        if (link.inertia) mailSeen.add("finished-inertia");
         if (time - link.issued >= linkMinutes * 60 - 120) mailSeen.add("finished-late");
       } else {
         password = values.password;
@@ -6862,10 +6881,10 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
         const name = latestLink.get(values.email);
         if (latest.password !== values.password) mailSeen.add("replaced-password-refused");
         else if (!linkLive(step, latest, time)) mailSeen.add("expired-still-pending");
-        else mailSeen.add(openedLinks.has(name) ? "opened-still-pending" : "pending-refused");
+        else mailSeen.add(openedLinks.has(name) ? "opened-still-pending" : latest.inertia ? "inertia-pending-refused" : "pending-refused");
       }
       if (finished && values.password !== finished.password && values.password !== finished.signUpPassword && pendingPasswords.includes(values.password)) mailSeen.add("replaced-password-after-finish");
-      if (finished && values.password === finished.signUpPassword) mailSeen.add("sign-up-password-inactive");
+      if (finished && values.password === finished.signUpPassword) mailSeen.add(finished.inertia ? "inertia-sign-up-password-inactive" : "sign-up-password-inactive");
       if (refusedPasswords.has(`${values.email}\n${values.password}`) && values.password !== finished?.password) mailSeen.add(finished ? "refused-not-set-finished" : !latest || linkLive(step, latest, time) ? "refused-not-set" : "refused-not-set-expired");
       return true;
     }
@@ -7321,7 +7340,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   if (SIGNED_IN_CASES.includes(manifest.id) && !signedInSignIn) fail(where, `the case visits the login page signed in, statusIn ${JSON.stringify(SIGNED_IN_SIGN_IN_STATUSES)} (D199)`);
   for (const mail of mails ?? []) if (!predicted.has(mail.step)) fail(where, `effects.mail: step ${mail.step} sends no mail (D158)`);
   if (manifest.id === "access/sign-up-link") {
-    const need = ["pending-refused", "opened-still-pending", "expired-still-pending", "replaced-password-refused", "replaced-password-after-finish", "superseded", "other-email-pending", "other-email-finished", "other-email-account", "other-email-reset", "expired", "used-twice", "reset-used-twice", "refused-not-set", "refused-not-set-expired", "finished", "finished-late", "signed-out-after-sign-up", "signed-out-after-reset", "sign-up-password-inactive", "signed-in", "latest-name", "actor-kept", "forgot-pending-no-mail", "reset-mail", "forged-host-sign-up", "forged-host-reset"];
+    const need = ["pending-refused", "opened-still-pending", "expired-still-pending", "replaced-password-refused", "replaced-password-after-finish", "superseded", "other-email-pending", "other-email-finished", "other-email-account", "other-email-reset", "expired", "used-twice", "reset-used-twice", "refused-not-set", "refused-not-set-expired", "finished", "finished-late", "signed-out-after-sign-up", "signed-out-after-reset", "sign-up-password-inactive", "signed-in", "latest-name", "actor-kept", "forgot-pending-no-mail", "reset-mail", "forged-host-sign-up", "forged-host-reset", "inertia-sign-up", "inertia-refused", "finished-inertia", "signed-out-after-inertia-sign-up", "inertia-pending-refused", "inertia-sign-up-password-inactive", "inertia-used-twice"];
     const missing = need.filter((k) => !mailSeen.has(k));
     if (missing.length > 0) fail(where, `the sign-up link case pins every outcome; missing ${JSON.stringify(missing)} (D158)`);
     if (!request.steps.some((s) => s.sameAs !== undefined && pendingRefusals.has(s.sameAs))) fail(where, `the sign-up link case pins a reset with a wrong token for a pending email answered like one for an unknown email: a sameAs twin names a link submit refused only for naming a pending email (D158, D187)`);
