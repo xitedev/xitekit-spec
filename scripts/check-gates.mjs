@@ -2472,9 +2472,9 @@ mustFail("D164: the signed case without a HEAD", "cases", [`${SM}request.json`, 
     doc.steps = doc.steps.filter((s) => s.id !== "head-png");
   });
 }, "head-ok");
-mustFail("D164: a signed Range on a live URL", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => {
+mustFail("D164: a signed Range on a live URL pinned as a refusal", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => {
   delete maStep(request, "range-truncate").tamper;
-}), "a Range step presents a URL that is refused");
+}), "statusIn [200,206] and file png with range 0-3 (D217)");
 mustFail("D164: the redirect case without a ranged refusal", "cases", [`${SR}request.json`, `${SR}expected.manager.protocol.json`, `${SR}expected.readonly.protocol.json`, `${SR}case.json`], () => {
   for (const file of [`${SR}request.json`, `${SR}expected.manager.protocol.json`, `${SR}expected.readonly.protocol.json`]) editJson(file, (doc) => {
     doc.steps = doc.steps.filter((s) => s.id !== "range-truncate");
@@ -5949,6 +5949,32 @@ mustFail("D216: the case without a range past the end refused for the scope", "c
 mustFail("D216: the case without a range past the end of an unknown id", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === "range-past-unknown").url = "/media/1"; }), "range-past-404-unknown");
 mustFail("D216: the case without a range past the end refused for see", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === "range-past-png").url = "/media/999"; }), "range-past-404-see");
 mustFail("D216: statusIn without 416 in the protocol schema", "schema", [`${MA}expected.manager.protocol.json`], () => editText("schema/case-protocol.schema.json", (text) => text.replace("              400,\n              416,", "              400,")), "expected.manager.protocol.json");
+const d217Files = (dir) => [`${dir}request.json`, `${dir}expected.manager.protocol.json`, `${dir}expected.readonly.protocol.json`];
+const d217Drop = (dir, id) => () => { for (const file of d217Files(dir)) editJson(file, (doc) => { doc.steps = doc.steps.filter((s) => s.id !== id); }); };
+const d217Step = (dir, id, edit) => editJson(`${dir}expected.manager.protocol.json`, (protocol) => edit(protocol.steps.find((st) => st.id === id)));
+mustFail("D217: a served signed range without Referrer-Policy", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-png", (st) => { delete st.headers["Referrer-Policy"]; }), "plus Referrer-Policy: no-referrer, statusIn [200,206] and file png with range 0-9");
+mustFail("D217: a served signed range with the svg disposition dropped", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-svg", (st) => { delete st.headers["Content-Disposition"]; }), "statusIn [200,206] and file svg-script with range 0-9");
+mustFail("D217: a signed range past the end pinned as a part", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-past-png", (st) => { st.statusIn = [200, 206]; }), "statusIn [200,416] and file png with range 1000-1009 (D217)");
+mustFail("D217: a served signed range pinned as a refusal", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-png", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 404; st.headers = { "Cache-Control": "no-store", "Content-Range": null }; }), "plus Referrer-Policy: no-referrer");
+mustFail("D217: a redirect-mode range answered with the bytes", "cases", [`${SR}expected.manager.protocol.json`], () => d217Step(SR, "range-png", (st) => { delete st.status; delete st.temporaryLocation; st.statusIn = [200, 206]; st.file = { kind: "png", range: { end: 9, start: 0 } }; }), "the same 302 as without the Range");
+mustFail("D217: a redirect-mode range without Content-Range pinned absent", "cases", [`${SR}expected.manager.protocol.json`], () => d217Step(SR, "range-png", (st) => { delete st.headers["Content-Range"]; }), "Content-Range pinned absent");
+mustFail("D217: a served signed range as another actor", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((st) => st.id === "range-png").as = "peer"; }), "HEAD and Range steps are the actor's own");
+mustFail("D217: the signed case without a served inline range", "cases", d217Files(SM), d217Drop(SM, "range-png"), "range-served-inline");
+mustFail("D217: the signed case without a served attachment range", "cases", d217Files(SM), d217Drop(SM, "range-svg"), "range-served-attachment");
+mustFail("D217: the signed case without a range past the end", "cases", d217Files(SM), d217Drop(SM, "range-past-png"), "range-past-served");
+mustFail("D217: the redirect case without a range", "cases", d217Files(SR), d217Drop(SR, "range-png"), "range-302");
+mustFail("D217: a ranged refusal telling the size", "cases", [`${SM}expected.manager.protocol.json`], () => d217Step(SM, "range-truncate", (st) => { st.headers["Content-Range"] = "bytes */70"; }), "Content-Range pinned absent (truncate, D217)");
+mustFail("D217: a ranged refusal without Content-Range pinned absent", "cases", [`${SR}expected.manager.protocol.json`], () => d217Step(SR, "range-expired", (st) => { delete st.headers["Content-Range"]; }), "Content-Range pinned absent (expired, D217)");
+mustFail("D217: the signed case without an expired range", "cases", d217Files(SM), d217Drop(SM, "range-expired"), "range-404-expired");
+mustFail("D217: the signed case without a range of another session", "cases", d217Files(SM), d217Drop(SM, "range-new-session"), "range-404-session");
+mustFail("D217: the signed case without a range after the move", "cases", d217Files(SM), d217Drop(SM, "range-moved"), "range-404-revoked-scope");
+mustFail("D217: the signed case without a range after losing see", "cases", d217Files(SM), d217Drop(SM, "range-stripped"), "range-404-revoked-see");
+mustFail("D217: the signed case without a refused range past the end", "cases", d217Files(SM), d217Drop(SM, "range-past-truncate"), "range-past-404");
+mustFail("D217: the redirect case without a refused range past the end", "cases", d217Files(SR), d217Drop(SR, "range-past-truncate"), "range-past-404");
+mustFail("D217: a ranged expired step standing in for the plain one", "cases", d217Files(SM), d217Drop(SM, "signed-expired"), "404-expired");
+mustFail("D217: a served signed range after an access change", "cases", [`${SM}request.json`], () => editJson(`${SM}request.json`, (request) => { request.steps.find((st) => st.id === "range-png").becomes = "kept"; }), "sent before any access change (D217)");
+mustFail("D217: a redirect-mode range without Referrer-Policy", "cases", [`${SR}expected.manager.protocol.json`], () => d217Step(SR, "range-png", (st) => { delete st.headers["Referrer-Policy"]; }), "the same 302 as without the Range");
+mustFail("D217: a redirect-mode range with a longer storage URL", "cases", [`${SR}expected.manager.protocol.json`], () => d217Step(SR, "range-png", (st) => { st.temporaryLocation.maxSeconds += 1; }), "the same 302 as without the Range");
 
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

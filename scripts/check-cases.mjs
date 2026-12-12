@@ -2553,7 +2553,14 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     const refused = (cause) => {
       if (headOnly && !step.as) seen.add("head-404").add(`head-404-${cause}`);
       // D164: a Range is pinned on a URL that was altered, so the range path is seen to verify the signature.
-      if (ranged && !step.as && [...SIGNED_ALTERED, "spliced", "guest"].includes(cause)) seen.add("range-404");
+      if (ranged) {
+        // D217: a ranged refusal never tells the size and counts only for itself, so every check is seen on the range path.
+        const asked = /^bytes=([0-9]{1,6})-([0-9]{1,6})$/.exec(headerOf(step, "Range") ?? "");
+        const past = asked && grant?.row && Number(asked[1]) <= Number(asked[2]) && Number(asked[1]) >= SYNTHETIC_SIZES[grant.row.kind];
+        if (!step.as && !past && [...SIGNED_ALTERED, "spliced", "guest"].includes(cause)) seen.add("range-404");
+        const contentRange = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "content-range");
+        return expect(answer.status === 404 && bare && noStore(answer) && contentRange !== undefined && contentRange[1] === null, `a bare 404 with Cache-Control: no-store and Content-Range pinned absent (${cause}, D217)`, past ? "range-past-404" : `range-404-${cause}`);
+      }
       return expect(answer.status === 404 && bare && noStore(answer), `a bare 404 with Cache-Control: no-store (${cause})`, `404-${cause}`);
     };
     if (!grant) {
@@ -2593,7 +2600,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       return refused("session");
     }
     if (times[index] >= grant.time + ttl) {
-      if (times[index] < grant.time + ttl + 60 && !step.as) seen.add("expired-near");
+      if (times[index] < grant.time + ttl + 60 && !step.as && !ranged) seen.add("expired-near");
       return refused("expired");
     }
     if (accessChanged(step)) {
@@ -2609,18 +2616,36 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
       if (canonical([me.roles, me.abilities, me.attributes]) === canonical([actor.roles, actor.abilities, actor.attributes])) fail(where, `step ${step.id}: a profile served after an access change differs from ${actorName}'s own roles, abilities or attributes (D153)`);
       seen.add(revokedUrls.has(whole[1]) ? "200-restored" : "200-after-change");
     }
-    if (ranged) fail(where, `step ${step.id}: a Range step presents a URL that is refused; a served range stays a review item (D164)`);
+    const row = grant.row;
+    const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    const inline = INLINE_MEDIA.has(row.mime);
+    const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
+    if (ranged) {
+      // D217: a Range on a live, unaltered URL is served after every check of the signed URL, as on the media endpoint (D214, D216).
+      if (accessChanged(step) || step.as) fail(where, `step ${step.id}: a served Range step is the actor's own, sent before any access change (D217)`);
+      const asked = /^bytes=([0-9]{1,6})-([0-9]{1,6})$/.exec(headerOf(step, "Range"));
+      const size = SYNTHETIC_SIZES[row.kind];
+      const start = asked ? Number(asked[1]) : NaN;
+      const end = asked ? Number(asked[2]) : NaN;
+      const past = asked && start <= end && start >= size;
+      if (!asked || !(start <= end && (past || end < size))) return fail(where, `step ${step.id}: a served Range is one range bytes=<start>-<end> inside the ${size}-byte ${row.kind} file or starting past its end (D217)`);
+      if (redirect) {
+        // D217: in redirect mode the Range goes to the storage: the same 302, never the bytes.
+        const want = { dispositionParam: redirect.dispositionParam, ...(inline ? {} : { disposition: `attachment; filename="${row.name}"` }), expiresParam: redirect.expiresParam, maxSeconds: Math.min(redirect.maxSeconds, grant.time + ttl - times[index]), origin: redirect.origin, path: `/${media.table}/${row.id}/${row.name}` };
+        return expect(answer.status === 302 && bare && canonical(answer.temporaryLocation) === canonical(want) && headers["cache-control"] === "no-store" && headers["referrer-policy"] === "no-referrer" && headers["access-control-allow-origin"] === null && headers["content-range"] === null, `the same 302 as without the Range (temporaryLocation ${JSON.stringify(want)}), no body, Cache-Control: no-store, Referrer-Policy: no-referrer, no Access-Control-Allow-Origin and Content-Range pinned absent (D217)`, "range-302");
+      }
+      const common = headers["content-type"] === row.mime && headers["x-content-type-options"] === "nosniff" && headers["cache-control"] === "no-store" && headers["content-security-policy"] === MEDIA_CSP && headers["cross-origin-resource-policy"] === "same-origin" && headers["access-control-allow-origin"] === null && headers["referrer-policy"] === "no-referrer" && disposition && headers["content-range"] === undefined;
+      const statuses = past ? PAST_END_STATUSES : RANGE_STATUSES;
+      const pinned = canonical(answer.statusIn ?? []) === canonical(statuses) && answer.file?.kind === row.kind && answer.file.range?.start === start && answer.file.range?.end === end;
+      return expect(common && pinned && answer.body === undefined && answer.bodyFile === undefined && answer.schema === undefined, `the D130 headers plus Referrer-Policy: no-referrer, statusIn ${JSON.stringify(statuses)} and file ${row.kind} with range ${start}-${end} (D217)`, past ? "range-past-served" : inline ? "range-served-inline" : "range-served-attachment");
+    }
     if (headOnly) {
       if (accessChanged(step)) fail(where, `step ${step.id}: a HEAD step is sent before any access change (D164)`);
     } else {
       if (times[index] >= grant.time + ttl - 60 && !step.as) seen.add("late");
       if (grant.time > times[0] && !step.as) seen.add("issued-later");
     }
-    const row = grant.row;
     if (!headOnly) served.add(whole[1]);
-    const headers = Object.fromEntries(Object.entries(answer.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
-    const inline = INLINE_MEDIA.has(row.mime);
-    const disposition = inline ? true : headers["content-disposition"] === `attachment; filename="${row.name}"`;
     if (redirect) {
       const want = {
         dispositionParam: redirect.dispositionParam,
@@ -2641,7 +2666,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   if (refusedPeer.ok()) seen.add("peer-own");
   // D210: a media cells case pins the issuing rows and one refusal of each kind; the form cases pin every one.
   if (cells && new Set([...served].map((name) => String(issued.get(name)?.row?.[media.foreignKey]))).size > 1) seen.add("rows-served");
-  const need = cells ? (sees ? ["url", "200-inline", "200-attachment", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media-cells", "access/signed-media-blocks"].includes(manifest?.id) ? ["404-peer", "peer-own", "rows-served"] : [])] : ["no-url", "404-unissued"]) : [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out"] : [])] : ["no-url", "404-unissued"])];
+  const need = cells ? (sees ? ["url", "200-inline", "200-attachment", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media-cells", "access/signed-media-blocks"].includes(manifest?.id) ? ["404-peer", "peer-own", "rows-served"] : [])] : ["no-url", "404-unissued"]) : [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out", ...(media.signed.redirect ? ["range-302"] : ["range-served-inline", "range-served-attachment", "range-past-served"]), "range-404-expired", "range-404-session", "range-404-revoked-see", "range-404-revoked-scope", "range-past-404"] : [])] : ["no-url", "404-unissued"])];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after min(ttlMinutes, 15), count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();

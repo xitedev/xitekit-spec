@@ -3488,9 +3488,25 @@ D214 left unsatisfiable ranges unchecked. A server that evaluates `Range` before
 
 **Security.** Answers of the media endpoint never depend on a file the actor may not read: the range is evaluated only after the access check.
 
-**Not yet checked.** A served `Range` on a signed URL; a reversed range and a range that starts inside the file and ends past it; multi-range, suffix and open-ended ranges; `If-Range`.
+**Not yet checked.** A served `Range` on a signed URL (*done, D217*); a reversed range and a range that starts inside the file and ends past it; multi-range, suffix and open-ended ranges; `If-Range`.
 
 **Behaviour to adopt.** Backends check access before evaluating a range and answer a range past the end of a served file with the whole file or `416` with `Content-Range: bytes */<size>`. Runners accept `statusIn [200, 416]` as item 1 says.
+
+### D217. A served `Range` on a signed media URL (XIT-452)
+
+D164 pinned a `Range` on a signed URL only when the URL was altered, and left a served range a review item; D214 and D216 then pinned served ranges on the media endpoint. A server that serves ranges through another path (a static-file layer for signed URLs) could skip the signature, the session binding or the `Referrer-Policy` on a ranged request, or answer the bytes in redirect mode.
+
+1. **Served.** On a live, unaltered signed URL, a `Range` `GET` answers as on the media endpoint: `statusIn` `[200, 206]` with `file.range` (D214), or `[200, 416]` for a range past the end of the file (D216), with the D130 headers plus `Referrer-Policy: no-referrer` on a `200` or `206` (a `416` carries only what D216 item 1 says).
+2. **Redirect mode.** The `Range` goes to the storage: the answer is the same `302` as without it (D143), with `Content-Range` pinned absent.
+3. **Refused.** Every refusal of D134 and D153 applies to a `Range` too: an altered URL (D164), a URL of another login session, an expired URL, a URL after the actor moved out of the scope or lost the media's `see`, and an actor without the URL. A ranged refusal is the bare `404` with `Content-Range` pinned absent, also for a range past the end of the file (never `416` with the size). It counts only as a ranged outcome, never for the plain `GET` refusal of the same cause.
+4. **Case.** `access/signed-media` adds `range-png` and `range-svg` (`bytes=0-9`) and `range-past-png` (`bytes=1000-1009`) after `head-png`; `access/signed-media-redirect` adds `range-png`. Both cases add the refused `range-past-truncate` (`bytes=1000-1009` on a truncated URL), `range-new-session`, `range-expired`, `range-moved` and `range-stripped`. Required for an actor who sees the field: the inline and attachment ranges and the range past the end, or the `302` in redirect mode, and each ranged refusal. A served range is the actor's own step, before any access change.
+5. **Gates.** A served range pinned without `Referrer-Policy`, with a part status past the end, as a refusal, as another actor's or after an access change; a redirect-mode range answered with the bytes, without `Referrer-Policy` or with a longer storage URL; a ranged refusal telling the size or without `Content-Range` pinned absent; a ranged refusal standing in for the plain one; the case without each new outcome.
+
+**Security.** A `Range` reaches the file only through every check of the signed URL, and never moves a redirect's bytes onto the application.
+
+**Not yet checked.** A served `Range` on the signed URLs of media cells and blocks (D210, D211); a ranged request on a signed-out session's URL; a reversed range; multi-range, suffix and open-ended ranges; `If-Range` (runners send none on served ranges).
+
+**Behaviour to adopt.** Backends serve a `Range` on a live signed URL with the media endpoint's range handling and the signed answer's headers, and redirect it unchanged in redirect mode. Runners need no change.
 
 ## Still open
 
