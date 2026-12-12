@@ -191,4 +191,5 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D217 | A served `Range` on a signed media URL (XIT-452) | – | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 23 |
 | D218 | A reversed `Range` and one running past the end of a media file (XIT-454) | `schema/case-protocol.schema.json` | `fixtures/access/media-access` | 14 |
 | D219 | A reversed `Range` and one running past the end on a signed media URL (XIT-456) | – | `fixtures/access/signed-media` | 16 |
-| D220 | Suffix, open-ended and multi-range requests and `If-Range` on the media endpoint (XIT-458) | – | `fixtures/access/media-access` | 20 |
+| D220 | Suffix, open-ended and multi-range requests and `If-Range` on the media endpoint (XIT-458) | – | `fixtures/access/media-access` | 21 |
+| D221 | Suffix, open-ended and multi-range requests and `If-Range` on a signed media URL (XIT-460) | – | `fixtures/access/signed-media` | 26 |
