@@ -7406,6 +7406,54 @@ function submittedPasswords(form, request) {
  * and its answer is the same in every actor's protocol file.
  */
 const PEER_CASES = ["access/upload-token", "access/created-secret", "access/child-handle", "access/action-per-row-policy", "access/signed-media", "access/signed-media-redirect", "access/signed-media-cells", "access/signed-media-blocks", "access/detail-activity", "access/palette-scope"];
+/**
+ * D225: CSRF enforced. A `csrf` step carries the session's cookies without a valid token and is
+ * refused with `419`, changing nothing: the oracles that follow never see it. Only on a signed-in
+ * plain-JSON `POST` of `access/security-headers` and the guest login submit of
+ * `access/two-factor-challenge`, each sent again later without `csrf` as the positive control.
+ */
+const CSRF_CASES = { "access/security-headers": "signed-in", "access/two-factor-challenge": "login" };
+function lintCsrf(where, manifest, input, request, perActor) {
+  const kind = CSRF_CASES[manifest.id];
+  const steps = request.steps.filter((s) => s.csrf !== undefined);
+  for (const [actorName, { protocol }] of perActor) {
+    for (const answer of protocol.steps) {
+      const step = request.steps.find((s) => s.id === answer.id);
+      if (answer.status === 419 && step?.csrf === undefined) fail(where, `step ${answer.id}: 419 is only the answer of a csrf step (D225) for ${actorName}`);
+      if (step?.csrf === undefined) continue;
+      const extra = Object.keys(answer).filter((k) => !["id", "status", "headers", "headersLike"].includes(k));
+      if (answer.status !== 419 || extra.length > 0) fail(where, `step ${answer.id}: a request without a valid CSRF token is refused with a bare 419 (D225) for ${actorName}${extra.length ? `, not with ${extra.join(", ")}` : ""}`);
+      // D225: the answer to a cross-site request grants no origin, as every answer of the security headers case.
+      const pinned = answer.headers ?? {};
+      if (manifest.id === "access/security-headers" && !(pinned["Access-Control-Allow-Origin"] === null && pinned["Access-Control-Allow-Credentials"] === null && pinned["X-Content-Type-Options"] === "nosniff")) fail(where, `step ${answer.id}: a refused cross-site request pins Access-Control-Allow-Origin and -Credentials absent and X-Content-Type-Options: nosniff (D133, D225) for ${actorName}`);
+    }
+  }
+  if (steps.length === 0 && !kind) return;
+  if (!kind) {
+    fail(where, `steps ${steps.map((s) => s.id).join(", ")}: csrf is only on the steps of ${Object.keys(CSRF_CASES).join(" and ")} (D225)`);
+    return;
+  }
+  const signOutAt = request.steps.findIndex((s) => input.signOut && s.method === "POST" && pathOf(s.url) === input.signOut.endpoint);
+  const firstLogin = request.steps.findIndex((s) => s.csrf === undefined && s.method === "POST" && pathOf(s.url) === input.auth?.login?.endpoint);
+  for (const step of steps) {
+    const at = request.steps.indexOf(step);
+    const modifiers = Object.keys(step).filter((k) => !["id", "method", "url", "body", "csrf"].includes(k));
+    if (modifiers.length > 0) fail(where, `step ${step.id}: a csrf step carries no ${modifiers.join(", ")}, so the token is the only cause (D225)`);
+    if (!request.steps.slice(0, at).some((s) => !s.anonymous && !s.as && s.method !== "OPTIONS")) fail(where, `step ${step.id}: a csrf step follows a step of the running actor's own session, so it carries that session's cookies (D225)`);
+    if (step.method !== "POST" || !pathOf(step.url).startsWith("/_xk/") || !sendsXitekit(step) || step.body === undefined) fail(where, `step ${step.id}: csrf is on a plain-JSON POST under /_xk/ with a body (D225)`);
+    if (kind === "signed-in" && (signOutAt === -1 || at > signOutAt)) fail(where, `step ${step.id}: csrf is sent while signed in, before the sign-out (D225)`);
+    if (kind === "login" && (pathOf(step.url) !== input.auth?.login?.endpoint || firstLogin === -1 || at > firstLogin)) fail(where, `step ${step.id}: csrf is on the login submit before the first sign-in (D225)`);
+    const control = request.steps.slice(at + 1).find((s) => s.csrf === undefined && !s.anonymous && !s.as && s.jarFrom === undefined && s.method === step.method && s.url === step.url && canonical(s.body) === canonical(step.body) && canonical(s.headers ?? null) === canonical(step.headers ?? null));
+    const between = control ? request.steps.slice(at + 1, request.steps.indexOf(control)) : [];
+    if (!control || between.some((s) => s.restart || (signOutAt !== -1 && request.steps.indexOf(s) === signOutAt))) fail(where, `step ${step.id}: the same request is sent again with its token later in the same session, as the positive control (D225)`);
+    else for (const [actorName, { protocol }] of perActor) {
+      const answer = protocol.steps.find((s) => s.id === control.id);
+      if (kind === "signed-in" && answer?.status !== 200) fail(where, `step ${step.id}: its positive control ${control.id} is served (200) for ${actorName}, so the session outlived the refusal (D225)`);
+    }
+  }
+  for (const value of ["absent", "wrong"]) if (!steps.some((s) => s.csrf === value)) fail(where, `the case has no csrf ${value} step (D225)`);
+}
+
 function lintPeers(where, manifest, request, actors, perActor, input) {
   const peers = request.steps.filter((s) => s.as);
   if (peers.length === 0) return;
@@ -7547,7 +7595,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   caseActors = actors;
   runAccess = new Map();
   const minDigits = Math.max(MIN_LEAK_DIGITS, maxKeep(load(join(dir, "input.json")) ?? {}) + 1);
-  const request = load(join(dir, "request.json")) ?? { steps: [] };
+  let request = load(join(dir, "request.json")) ?? { steps: [] };
   const requestIds = request.steps.map((s) => s.id);
   if (new Set(requestIds).size !== requestIds.length) fail(where, "request step ids must be unique");
 
@@ -7602,6 +7650,13 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
   }
   for (const name of present) {
     if (!referenced.has(name)) fail(where, `${name} belongs to no listed actor or step`);
+  }
+  lintCsrf(where, manifest, load(join(dir, "input.json")) ?? {}, request, perActor);
+  // D225: a refused csrf step changes nothing, so no other oracle sees it.
+  if (request.steps.some((s) => s.csrf !== undefined)) {
+    const kept = (steps) => steps.filter((s) => request.steps.find((r) => r.id === s.id)?.csrf === undefined);
+    for (const entry of perActor.values()) entry.protocol = { ...entry.protocol, steps: kept(entry.protocol.steps) };
+    request = { ...request, steps: request.steps.filter((s) => s.csrf === undefined) };
   }
   lintPeers(where, manifest, request, actors, perActor, load(join(dir, "input.json")) ?? {});
 
