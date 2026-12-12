@@ -2795,7 +2795,7 @@ D163 pinned a credentialed `POST` from a foreign origin, but not from the opaque
 
 **Security.** `null` is the origin an attacker can most easily send from a page the victim opens; a server that echoes it into `Access-Control-Allow-Origin` hands out the actor's data.
 
-**Not yet checked.** A cookieless channel subscription (D137, Case + DSL: `419`). CSRF enforcement itself: the runner sends a valid token on every other step and `419` is outside the DSL, so a backend without CSRF checks is not caught by a case (§9 row, Case + DSL).
+**Not yet checked.** A cookieless channel subscription (D137, Case + DSL: `419`). CSRF enforcement itself: the runner sends a valid token on every other step and `419` is outside the DSL, so a backend without CSRF checks is not caught by a case (§9 row, Case + DSL; *done for a signed-in `/_xk/` call and the login submit, D225*).
 
 **Behaviour to adopt.** Backends check the session before CSRF on `/_xk/` calls that require a signed-in actor, keep CSRF verification on guest endpoints and the channel authorization endpoint, and never grant `null` or any other origin.
 
@@ -3614,6 +3614,21 @@ D81 item 2 sends `generate` the request `{values, key?}` and item 4 authorizes i
 **Not yet checked.** A child generator whose value depends on the stored row (a uniqueness suffix, a value derived from it): the case's generator is the slug of the sent name, so keyed and unkeyed answers agree (D146 pins a row-reading generator only on a standalone form); a key that is not a positive integer (`"30"`, `0`) sent to a backend, since the oracle refuses such steps.
 
 **Behaviour to adopt.** Backends read a child `generate` call's `key` through the child scope after the handle check. Runners need no change.
+
+### D225. CSRF enforced in the access cases (XIT-468)
+
+`docs/security.md` §1 requires a valid CSRF token on every state-changing request, and D169 kept CSRF verification on guest endpoints, but every case step carried the session's valid token (or none at all, without a cookie, D169), so a backend that skipped the check passed every case. Additive: a new step option, the status `419` on such steps, and steps in two required cases.
+
+1. **Step option.** `request.json` steps gain `csrf`: `absent` or `wrong`. The runner sends the step with the session's cookies but as a cross-site forgery would: `Sec-Fetch-Site: cross-site`, no `Origin`, and no CSRF token (`absent`) or the token `xitekit-wrong-csrf-token` in both `X-XSRF-TOKEN` and `X-CSRF-TOKEN` (`wrong`). The runner takes the answer's cookies as on any step, so a server that ends or replaces the session on the refusal fails the positive control. A framework may accept a same-origin `Sec-Fetch-Site` in place of a token; the forged request never claims one.
+2. **Answer.** `419`, with no body pin (empty or exactly `{message}`), nothing changed; in `access/security-headers` it pins `Access-Control-Allow-Origin` and `-Credentials` absent and `X-Content-Type-Options: nosniff` like every answer there. `419` is the answer of a `csrf` step only. The step has only `id`, `method`, `url`, `body` and `csrf` (no `headers`, no other modifier), and follows a step of the actor's own session, so it carries that session's cookies.
+3. **Cases.** `access/security-headers` sends its signed-in plain-JSON `POST` with each value before the same `POST` with its token, which is served (`200`), so the session outlived the refusal. `access/two-factor-challenge` sends the login submit with the right password with each value before the first sign-in; the same submit then opens the challenge as before. The oracles of both cases never see a `csrf` step (it changes nothing); the leak scan of `access/two-factor-challenge` covers the two refused logins. Both values are required in both cases; `csrf` on any other case is refused.
+4. **Gates.** Each `csrf` step served (`200`) or refused otherwise (`403`, `401`); a `csrf` step with a body pin, `statusIn` or without the origin headers; `419` on a step without `csrf`; `csrf` on a `GET`, after the sign-out, after the first sign-in, as the first step, with `anonymous`, `headers` or `account`, on another case; either value dropped; the positive control changed or refused.
+
+**Security.** A backend that skips the check on `/_xk/` calls or on the login submit, accepts a token of another shape, or lets a cross-site request without a token through when a session cookie is present fails one of the cases. The login submit is the login-CSRF case: a forged sign-in into the attacker's account.
+
+**Not yet checked.** Other preset submits (forgot, reset, register, two-factor), Inertia submits (their `419` is a page, D127), `PUT` and `DELETE` calls, the sign-out, the channel authorization endpoint (D137); a request without `Sec-Fetch-Site` (a non-browser client, plain HTTP) or with `same-site` or `none`; a token of another login session, a prefix or a case variant of the real token, and a double-submit check not bound to the session; a guest login without any cookie; refused logins not counted toward the login limit.
+
+**Behaviour to adopt.** Runners send `csrf` steps as item 1 says and accept `419` on them. Backends verify the CSRF token on every state-changing request with a session cookie, guest submits included, and answer `419`.
 
 ## Still open
 

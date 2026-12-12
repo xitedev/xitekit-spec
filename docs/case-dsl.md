@@ -69,7 +69,7 @@ The request rules are in `schema/case-request.schema.json` and `docs/fixtures.md
   - on a `GET` of any other page URL, an Inertia visit with `X-Inertia: true` and `X-Inertia-Version` (D30, D48).
 
   With `headers`, it sends exactly those headers plus the session cookie (and `X-Inertia-Version` on an Inertia `GET`). An `OPTIONS` step sends only its `headers`, with no cookie and no CSRF token.
-- **CSRF and content type.** Every other step except an `anonymous` one gets the body's `Content-Type` and the session's CSRF token.
+- **CSRF and content type.** Every other step except an `anonymous` one gets the body's `Content-Type` and the session's CSRF token; a `csrf` step gets the cookies without a valid token, with `Sec-Fetch-Site: cross-site` (D225).
 - **Placeholders.** Substitute `{{name}}` in one pass from earlier `capture` values of the same actor (its `as` steps included), else from `vars`, but never the fallback of a name an `as` step captured (fail the step instead, D151); a value inside a URL is inserted with `encodeURIComponent`, a URL that is exactly one placeholder is inserted raw and must be a `localHref` outside `/_xk/`, and a body string that is exactly one placeholder keeps the captured JSON type.
 - **Bodies.** Send `body` as JSON. Build `multipart` bodies with the synthetic files of `kind`, in order, sending the declared `filename` and `mime` as written.
 - **`restart`.** End the browser session:

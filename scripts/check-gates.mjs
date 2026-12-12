@@ -6132,5 +6132,35 @@ for (const id of ["child-generate-edit-outside", "child-generate-edit-unknown", 
 for (const [id, tag] of [["child-generate-create-keyed", "404-op:generate:key"], ["child-generate-edit-pointed", "404-op:generate:edit-outside-scope-pointed"], ["child-generate-edit-keyed", "op-keyed:generate"], ["child-generate-edit-outside", "404-op:generate:edit-outside-scope"], ["child-generate-edit-unknown", "404-op:generate:edit-unknown-key"]]) {
   mustFail(`D224: the case without ${id}`, "cases", CH_ALL, () => chDrop179([id]), `"${tag}"`);
 }
+// D225: a request without a valid CSRF token is refused with 419 and changes nothing.
+const C225_SH = [`${SH}request.json`, `${SH}expected.admin.protocol.json`, `${SH}expected.manager.protocol.json`, `${SH}expected.readonly.protocol.json`];
+const C225_TFC = [`${TFC}request.json`, `${TFC}expected.member.protocol.json`];
+const c225Answer = (file, id, change) => () => editJson(file, (protocol) => { change(protocol.steps.find((x) => x.id === id), protocol); });
+const c225Request = (dir, change) => () => editJson(`${dir}request.json`, (request) => { change(request); });
+const c225Drop = (dir, actors, ids) => () => { editJson(`${dir}request.json`, (request) => { request.steps = request.steps.filter((x) => !ids.includes(x.id)); }); for (const a of actors) editJson(`${dir}expected.${a}.protocol.json`, (protocol) => { protocol.steps = protocol.steps.filter((x) => !ids.includes(x.id)); }); };
+mustFail("D225: a csrf step served", "cases", C225_SH, c225Answer(`${SH}expected.manager.protocol.json`, "json-no-csrf", (st, p) => { Object.assign(st, JSON.parse(JSON.stringify(p.steps.find((x) => x.id === "json"))), { id: "json-no-csrf" }); }), "is refused with a bare 419");
+mustFail("D225: a wrong-token login served", "cases", C225_TFC, c225Answer(`${TFC}expected.member.protocol.json`, "login-wrong-csrf", (st, p) => { Object.assign(st, JSON.parse(JSON.stringify(p.steps.find((x) => x.id === "login"))), { id: "login-wrong-csrf" }); }), "is refused with a bare 419");
+mustFail("D225: a csrf step answered 403", "cases", C225_SH, c225Answer(`${SH}expected.admin.protocol.json`, "json-wrong-csrf", (st) => { st.status = 403; }), "is refused with a bare 419");
+mustFail("D225: a csrf login answered 401", "cases", C225_TFC, c225Answer(`${TFC}expected.member.protocol.json`, "login-no-csrf", (st) => { st.status = 401; }), "is refused with a bare 419");
+mustFail("D225: a csrf step with a body pin", "cases", C225_SH, c225Answer(`${SH}expected.readonly.protocol.json`, "json-no-csrf", (st) => { st.body = { message: "CSRF token mismatch." }; }), "not with body");
+mustFail("D225: 419 on a step without csrf", "cases", C225_SH, c225Answer(`${SH}expected.admin.protocol.json`, "json", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 419; }), "419 is only the answer of a csrf step");
+mustFail("D225: csrf on a GET", "cases", C225_SH, c225Request(SH, (r) => { r.steps.find((x) => x.id === "document").csrf = "absent"; }), "csrf is on a plain-JSON POST under /_xk/");
+mustFail("D225: csrf on the sign-out", "cases", C225_SH, c225Request(SH, (r) => { r.steps.find((x) => x.id === "json-signed-out").csrf = "absent"; }), "csrf is sent while signed in");
+mustFail("D225: csrf with anonymous", "cases", C225_SH, c225Request(SH, (r) => { r.steps.find((x) => x.id === "json-no-csrf").anonymous = true; }), "a csrf step carries no anonymous");
+mustFail("D225: csrf login after the sign-in", "cases", C225_TFC, c225Request(TFC, (r) => { const i = r.steps.findIndex((x) => x.id === "login-no-csrf"); const [st] = r.steps.splice(i, 1); r.steps.splice(r.steps.findIndex((x) => x.id === "home-pending") + 1, 0, st); }), "csrf is on the login submit before the first sign-in");
+mustFail("D225: csrf on another case", "cases", ["fixtures/access/child-handle/request.json"], () => editJson("fixtures/access/child-handle/request.json", (request) => { request.steps.find((x) => x.id === "child-generate").csrf = "absent"; }), "csrf is only on the steps of");
+mustFail("D225: the case without an absent token", "cases", C225_SH, c225Drop(SH, ["admin", "manager", "readonly"], ["json-no-csrf"]), "no csrf absent step");
+mustFail("D225: the case without a wrong token", "cases", C225_SH, c225Drop(SH, ["admin", "manager", "readonly"], ["json-wrong-csrf"]), "no csrf wrong step");
+mustFail("D225: the login case without an absent token", "cases", C225_TFC, c225Drop(TFC, ["member"], ["login-no-csrf"]), "no csrf absent step");
+mustFail("D225: the login case without a wrong token", "cases", C225_TFC, c225Drop(TFC, ["member"], ["login-wrong-csrf"]), "no csrf wrong step");
+mustFail("D225: the positive control with another body", "cases", C225_SH, c225Request(SH, (r) => { r.steps.find((x) => x.id === "json-no-csrf").body = { op: "none" }; }), "the same request is sent again with its token");
+mustFail("D225: the positive control refused", "cases", C225_SH, c225Answer(`${SH}expected.manager.protocol.json`, "json", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 401; }), "so the session outlived the refusal");
+mustFail("D225: an unknown csrf value", "cases", C225_SH, c225Request(SH, (r) => { r.steps.find((x) => x.id === "json-no-csrf").csrf = "stale"; }), "csrf");
+mustFail("D225: a csrf step with headers", "cases", C225_SH, c225Request(SH, (r) => { r.steps.find((x) => x.id === "json-no-csrf").headers = { Accept: "application/json", "Sec-Fetch-Site": "same-origin", "X-Xitekit": "1" }; }), "a csrf step carries no headers");
+mustFail("D225: a csrf login with an account change", "cases", C225_TFC, c225Request(TFC, (r) => { r.steps.find((x) => x.id === "login-no-csrf").account = { change: "password" }; }), "a csrf step carries no account");
+mustFail("D225: a csrf step with statusIn", "cases", C225_SH, c225Answer(`${SH}expected.admin.protocol.json`, "json-no-csrf", (st) => { delete st.status; st.statusIn = [200, 419]; }), "is refused with a bare 419");
+mustFail("D225: a csrf answer granting the origin", "cases", C225_SH, c225Answer(`${SH}expected.manager.protocol.json`, "json-wrong-csrf", (st) => { st.headers["Access-Control-Allow-Origin"] = "*"; }), "pins Access-Control-Allow-Origin and -Credentials absent");
+mustFail("D225: a csrf login as the first step", "cases", C225_TFC, c225Drop(TFC, ["member"], ["login-page"]), "follows a step of the running actor's own session");
+mustFail("D225: the login control dropped", "cases", C225_TFC, c225Request(TFC, (r) => { for (const st of r.steps.filter((x) => x.method === "POST" && x.url === "/_xk/auth/login" && !x.csrf)) st.body.values.remember = true; }), "the same request is sent again with its token");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

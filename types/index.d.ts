@@ -1116,9 +1116,10 @@ export type CaseProtocolStep = {
    */
   id: string;
   /**
-   * Expected HTTP status. A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 empty, 400, 401, 403 and 404 empty or exactly `{message}`, 429 exactly `{message}` (`docs/fixtures.md`).
+   * Expected HTTP status. A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 empty, 400, 401, 403 and 404 empty or exactly `{message}`, 419 (only on a D225 `csrf` step) empty or exactly `{message}`, 429 exactly `{message}` (`docs/fixtures.md`).
    */
-  status?: 200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 429;
+  status?:
+    200 | 201 | 204 | 302 | 303 | 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 419 | 422 | 429;
   /**
    * D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`). D199: also `[200, 302, 303]` on a signed-in Inertia visit of a sign-in page in an `auth` case, without a body: the app may show the page or send the actor home. D214: also `[200, 206]` on a served `Range` `GET` of the media endpoint, with `file.range` and without `Content-Range` in `headers`: 200 is the whole file with no `Content-Range` (the Range ignored), 206 is bytes `start` to `end` with `Content-Range: bytes <start>-<end>/<size>`, size being the synthetic file's. D216: also `[200, 416]` on a served `Range` `GET` that starts at or past the end of the file, with that `file.range`: 200 is the whole file with no `Content-Range` (the Range ignored), 416 has no body, `Cache-Control: no-store` and `Content-Range: bytes * /<size>`, and of the step's `headers` only those two and a pinned-absent `Access-Control-Allow-Origin` apply to it. D218: a reversed `file.range` (`start` after `end`) is invalid and takes `[200, 416]` too; an `end` at or past the size with a `start` inside the file takes `[200, 206]`, 206 being bytes `start` to the last byte.
    *
@@ -1324,7 +1325,7 @@ export type CaseRequestStep = {
    */
   queryFrom?: string;
   /**
-   * D134: the runner sends this step without any cookie (a URL that leaked from a log, history or proxy), and the login session stays as it was for the next steps. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`. D164: also on a media step of a `subject: "media"` case, which then answers the same bare `404` as an unknown id. D169: also on exactly one plain-JSON `POST` under `/_xk/` of `access/security-headers`, which answers a bare `401`. An `anonymous` step carries no CSRF token either.
+   * D134: the runner sends this step without any cookie (a URL that leaked from a log, history or proxy), and the login session stays as it was for the next steps. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`. D164: also on a media step of a `subject: "media"` case, which then answers the same bare `404` as an unknown id. D169: also on exactly one plain-JSON `POST` under `/_xk/` of `access/security-headers`, which answers a bare `401`. An `anonymous` step carries no CSRF token either (a token without a cookie is D225's `csrf`).
    */
   anonymous?: true;
   factor?: CaseFactor;
@@ -1337,6 +1338,10 @@ export type CaseRequestStep = {
    */
   sameAs?: string;
   multipart?: CaseMultipart;
+  /**
+   * D225: the runner sends this step with the session's cookies but without a valid CSRF token, as a cross-site forgery would: `Sec-Fetch-Site: cross-site`, no `Origin`, and either no token at all (`absent`) or the token `xitekit-wrong-csrf-token` in both `X-XSRF-TOKEN` and `X-CSRF-TOKEN` (`wrong`). The runner takes the answer's cookies as on any step; the server keeps the login session, which the same request with its token proves later. The step has only `id`, `method`, `url`, `body` and `csrf`, and follows a step of the running actor's own session. Only on a plain-JSON `POST` under `/_xk/` of `access/security-headers` while signed in, and on the `auth.login.endpoint` submit of `access/two-factor-challenge` before the first sign-in; the expected answer is `419` without a body pin (empty or exactly `{message}`).
+   */
+  csrf?: "absent" | "wrong";
 };
 /**
  * Column, field, filter or attribute name.
