@@ -7411,11 +7411,12 @@ const PEER_CASES = ["access/upload-token", "access/created-secret", "access/chil
  * valid token and is refused with `419`, changing nothing: the oracles that follow never see it. On
  * the signed-in calls and the guest submits named in CSRF_CASES, each followed right away by the
  * same request with its token: served, or (D229, a write other than `POST`) refused by the ability.
+ * D230: a forged sign-out is followed by a call of the same session, served, and the real sign-out.
  */
 // D226, D227: guest submits of the sign-in presets too, each endpoint required with both values.
-const CSRF_CASES = { "access/security-headers": { kind: "signed-in" }, "access/two-factor-challenge": { kind: "guest", endpoints: ["login", "challenge"] }, "access/sign-up-link": { kind: "guest", endpoints: ["register", "reset"] }, "access/account-enumeration": { kind: "guest", endpoints: ["forgot"] }, "access/phone-enumeration": { kind: "guest", endpoints: ["codeLogin", "forgot"] }, "access/form-readonly": { kind: "signed-in", methods: ["PUT"], signOut: false, refused: true } };
+const CSRF_CASES = { "access/security-headers": { kind: "signed-in", signOutCsrf: true }, "access/two-factor-challenge": { kind: "guest", endpoints: ["login", "challenge"] }, "access/sign-up-link": { kind: "guest", endpoints: ["register", "reset"] }, "access/account-enumeration": { kind: "guest", endpoints: ["forgot"] }, "access/phone-enumeration": { kind: "guest", endpoints: ["codeLogin", "forgot"] }, "access/form-readonly": { kind: "signed-in", methods: ["PUT"], signOut: false, refused: true } };
 function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
-  const { kind, endpoints = [], methods = ["POST"], signOut = true, refused = false } = CSRF_CASES[manifest.id] ?? {};
+  const { kind, endpoints = [], methods = ["POST"], signOut = true, refused = false, signOutCsrf = false } = CSRF_CASES[manifest.id] ?? {};
   const steps = request.steps.filter((s) => s.csrf !== undefined);
   for (const [actorName, { protocol }] of perActor) {
     for (const answer of protocol.steps) {
@@ -7436,7 +7437,8 @@ function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
   }
   // D229: a case named without a sign-out is signed in throughout: no sign-out and no sign-in submit.
   if (!signOut && (input.signOut || input.auth || manifest.subject === "auth")) fail(where, `${manifest.id} is signed in throughout: its input has no signOut and no auth (D229)`);
-  const signOutAt = request.steps.findIndex((s) => input.signOut && s.method === "POST" && pathOf(s.url) === input.signOut.endpoint);
+  const isSignOut = (s) => Boolean(input.signOut) && s.method === "POST" && pathOf(s.url) === input.signOut.endpoint;
+  const signOutAt = request.steps.findIndex((s) => s.csrf === undefined && isSignOut(s));
   const firstLogin = request.steps.findIndex((s) => s.csrf === undefined && s.method === "POST" && pathOf(s.url) === input.auth?.login?.endpoint);
   for (const step of steps) {
     const at = request.steps.indexOf(step);
@@ -7444,7 +7446,11 @@ function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
     const modifiers = Object.keys(step).filter((k) => !["id", "method", "url", "body", "csrf"].includes(k));
     if (modifiers.length > 0) fail(where, `step ${step.id}: a csrf step carries no ${modifiers.join(", ")}, so the token is the only cause (D225)`);
     if ((kind === "signed-in" || preset === "login") && !request.steps.slice(0, at).some((s) => !s.anonymous && !s.as && s.method !== "OPTIONS")) fail(where, `step ${step.id}: a csrf step follows a step of the running actor's own session, so it carries that session's cookies (D225)`);
-    if (!methods.includes(step.method) || !pathOf(step.url).startsWith("/_xk/") || !sendsXitekit(step) || step.body === undefined) fail(where, `step ${step.id}: csrf is on a plain-JSON ${methods.join(" or ")} under /_xk/ with a body (D225, D229)`);
+    // D230: a forged sign-out is the sign-out request itself, a POST to its endpoint without a body.
+    const forgedSignOut = kind === "signed-in" && isSignOut(step);
+    if (forgedSignOut) {
+      if (!signOutCsrf || step.body !== undefined || step.url !== input.signOut.endpoint) fail(where, `step ${step.id}: csrf on the sign-out is a POST to exactly ${input.signOut.endpoint} without a body, in ${Object.keys(CSRF_CASES).filter((id) => CSRF_CASES[id].signOutCsrf).join(", ")} (D230)`);
+    } else if (!methods.includes(step.method) || !pathOf(step.url).startsWith("/_xk/") || !sendsXitekit(step) || step.body === undefined) fail(where, `step ${step.id}: csrf is on a plain-JSON ${methods.join(" or ")} under /_xk/ with a body (D225, D229)`);
     if (kind === "signed-in" && signOut && (signOutAt === -1 || at > signOutAt)) fail(where, `step ${step.id}: csrf is sent while signed in, before the sign-out (D225)`);
     if (kind === "guest" && !preset) fail(where, `step ${step.id}: csrf in ${manifest.id} is on the ${endpoints.join(" or ")} submit (D225, D226)`);
     if (preset === "login" && (firstLogin === -1 || at > firstLogin)) fail(where, `step ${step.id}: csrf is on the login submit before the first sign-in (D225)`);
@@ -7457,6 +7463,24 @@ function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
       }
       const phone = step.body?.values?.phone !== undefined;
       if (phone && request.steps.slice(0, at).some((s) => s.csrf === undefined && pathOf(s.url) === pathOf(step.url))) fail(where, `step ${step.id}: a csrf ${preset} submit by phone comes before every other request to its endpoint (D227)`);
+    }
+    if (forgedSignOut) {
+      // D230: the login session still serves a call after a forged sign-out: a step of the same session, before any new session, that its jarFrom twin after the real sign-out shows is refused once signed out.
+      const fresh = request.steps.slice(at + 1).findIndex((s) => s.restart || s.becomes);
+      const end = Math.min(signOutAt === -1 ? request.steps.length : signOutAt, fresh === -1 ? request.steps.length : at + 1 + fresh);
+      const kept = request.steps.slice(at + 1, end).filter((s) => s.csrf === undefined && !s.anonymous && !s.as && s.jarFrom === undefined && s.method !== "OPTIONS");
+      const signOutId = signOutAt === -1 ? undefined : request.steps[signOutAt].id;
+      const twins = (s) => request.steps.filter((t) => signOutId !== undefined && t.jarFrom === signOutId && t.method === s.method && t.url === s.url && canonical(t.body) === canonical(s.body));
+      for (const [actorName, { protocol }] of perActor) {
+        const status = (id) => protocol.steps.find((a) => a.id === id)?.status;
+        if (!kept.some((s) => status(s.id) === 200 && twins(s).some((t) => [302, 401].includes(status(t.id))))) fail(where, `step ${step.id}: a later step of the same login session, refused once signed out (its jarFrom twin after the sign-out), is served (200) before the sign-out, so the session still serves a call, for ${actorName} (D230)`);
+        if (status(signOutId) !== 303) fail(where, `step ${step.id}: the sign-out with its token follows and redirects (303, D162) for ${actorName}, as the positive control (D230)`);
+        // D230: a refused sign-out clears nothing in a browser.
+        const pinned = protocol.steps.find((a) => a.id === step.id)?.headers ?? {};
+        if (pinned["Clear-Site-Data"] !== null) fail(where, `step ${step.id}: a refused sign-out pins Clear-Site-Data absent for ${actorName} (D230)`);
+      }
+      for (const leak of manifest.leaks ?? []) if (signOutId && leak.steps?.includes(signOutId) && !leak.steps.includes(step.id)) fail(where, `step ${step.id}: the leak scan that covers ${signOutId} covers its csrf step too (D225, D230)`);
+      continue;
     }
     const control = request.steps.slice(at + 1).find((s) => s.csrf === undefined && !s.anonymous && !s.as && s.jarFrom === undefined && s.method === step.method && s.url === step.url && canonical(s.body) === canonical(step.body) && canonical(s.headers ?? null) === canonical(step.headers ?? null));
     const between = control ? request.steps.slice(at + 1, request.steps.indexOf(control)) : [];
@@ -7477,7 +7501,8 @@ function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
     for (const leak of manifest.leaks ?? []) if (control && leak.steps?.includes(control.id) && !leak.steps.includes(step.id)) fail(where, `step ${step.id}: the leak scan that covers ${control.id} covers its csrf step too (D225, D226)`);
   }
   for (const value of ["absent", "wrong"]) {
-    if (kind === "signed-in" && !steps.some((s) => s.csrf === value)) fail(where, `the case has no csrf ${value} step (D225)`);
+    if (kind === "signed-in" && !steps.some((s) => s.csrf === value && !isSignOut(s))) fail(where, `the case has no csrf ${value} step (D225)`);
+    if (signOutCsrf && !steps.some((s) => s.csrf === value && isSignOut(s))) fail(where, `the case has no csrf ${value} step on the sign-out (D230)`);
     for (const name of endpoints) if (!steps.some((s) => s.csrf === value && pathOf(s.url) === input.auth?.[name]?.endpoint)) fail(where, `the case has no csrf ${value} step on the ${name} submit (D225, D226)`);
   }
 }
