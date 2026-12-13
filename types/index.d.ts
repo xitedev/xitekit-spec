@@ -2519,7 +2519,7 @@ export type DashboardChart = {
   yMax?: SafeInteger | Decimal;
 };
 /**
- * D78: the ten base chart types. Category charts (`line`, `area`, `bar`, `bar_horizontal`, `radar`) plot `series[].values` against `labels`; part-of-whole charts (`pie`, `donut`, `funnel`) plot one series against `labels`; `scatter` plots `series[].points`; `gauge` shows one `value` between `min` and `max`.
+ * D78: the ten base chart types, and `waterfall` (D228). Category charts (`line`, `area`, `bar`, `bar_horizontal`, `radar`) plot `series[].values` against `labels`; part-of-whole charts (`pie`, `donut`, `funnel`) plot one series against `labels`; `scatter` plots `series[].points`; `gauge` shows one `value` between `min` and `max`. `waterfall` (D228) plots one series of changes against `labels`, each bar starting where the previous ended; the labels at `totals` are bars from zero showing the running sum.
  *
  * This interface was referenced by `Dashboard`'s JSON-Schema
  * via the `definition` "chartKind".
@@ -2534,7 +2534,8 @@ export type ChartKind =
   | "donut"
   | "funnel"
   | "scatter"
-  | "gauge";
+  | "gauge"
+  | "waterfall";
 /**
  * D78: the data of a chart, embedded as the widget's `data` or answered by `GET {url}`: values only, no markup, no formatting code. Either the series group (`series`, at most 20, and `labels`, at most 1000 unique plain-text labels, or ascending dates or instants per `xType`; `labels` required once a series has `values`) or the gauge group (`value`, `min`, `max`), never both. `series: []` (or no plotted value) means no data. Per-kind rules (which group, equal lengths, signs, one series for part-of-whole charts, radar at least 3 labels, scatter points only, gauge `min` <= `value` <= `max` with `min` < `max`), unique series keys and labels, and date and instant labels are checked by `check:schema` (`chartProblems`).
  *
@@ -2789,6 +2790,12 @@ export type ChartData = {
    * via the `definition` "chartNumber".
    */
   max?: SafeInteger | Decimal;
+  /**
+   * D228: on a `waterfall` only, the indexes of the labels that show the running total instead of a change: ascending, unique, below the number of labels; the value at each equals the sum of the non-total values before it, compared exactly (`check:schema`).
+   *
+   * @maxItems 100
+   */
+  totals?: number[];
 };
 /**
  * D119: a short list of labelled rows (latest orders, top sellers, tasks). Flat: no nested lists, no row commands, no selection. Lazy with `url` (answer `#/$defs/listWidgetResponse`), live with `refreshMs` like a lazy stat (D110).
@@ -3178,6 +3185,12 @@ export type ChartData1 = {
    * via the `definition` "chartNumber".
    */
   max?: SafeInteger | Decimal;
+  /**
+   * D228: on a `waterfall` only, the indexes of the labels that show the running total instead of a change: ascending, unique, below the number of labels; the value at each equals the sum of the non-total values before it, compared exactly (`check:schema`).
+   *
+   * @maxItems 100
+   */
+  totals?: number[];
 };
 /**
  * Stable id of a table, form, menu entry or command, e.g. `admin.items.edit-form`.
@@ -3253,7 +3266,7 @@ export type Cell1 = {
   props?: {};
 };
 /**
- * D77: one block, discriminated by `type`. `fields`, `media`, `activity` and `component` are detail blocks; `stat`, `table` and `chart` (D78) are the dashboard widgets unchanged (D14, D17, D55, D56, D72, D78). Any other `type` is invalid.
+ * D77: one block, discriminated by `type`. `fields`, `media`, `activity`, `component` and `flow` (D228) are detail blocks; `stat`, `table` and `chart` (D78) are the dashboard widgets unchanged (D14, D17, D55, D56, D72, D78). Any other `type` is invalid.
  *
  * This interface was referenced by `Detail`'s JSON-Schema
  * via the `definition` "block".
@@ -3265,7 +3278,8 @@ export type DetailBlock =
   | DashboardChart
   | DetailMediaBlock
   | DetailActivityBlock
-  | DetailComponentBlock;
+  | DetailComponentBlock
+  | DetailFlowBlock;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
@@ -22667,6 +22681,383 @@ export interface DetailComponentBlock {
    * JSON props for the component; never markup, never rendered as HTML. Filtered for the actor like every value: nothing hidden from or masked for the actor, no secret, handle or token (`docs/security.md` §4), every number a safe integer and fractions as decimal strings (D68).
    */
   props?: {};
+}
+/**
+ * D228: a graph of steps (a decision path, a pipeline, a workflow): nodes in optional lanes, joined by directed edges, laid out by the renderer. Text only: titles, labels and values are server-formatted plain text rendered escaped, never markup, code or CSS; colors are tokens. Filtered for the actor like every value: no node, value, drawer row or edge about something hidden from or masked for the actor, no secret, handle or token (`docs/security.md` §4). Node ids and lane ids unique in the block, `lane` names a lane (every node has one once `lanes` is sent), edges join two different nodes of the block, at most one edge per ordered pair, at most 1000 drawer rows in the block (`check:schema`).
+ *
+ * This interface was referenced by `Detail`'s JSON-Schema
+ * via the `definition` "flowBlock".
+ */
+export interface DetailFlowBlock {
+  type: "flow";
+  id: Identifier;
+  /**
+   * Server-localized title, required: it is the graph's accessible name.
+   */
+  title: PlainText;
+  description?: PlainText;
+  /**
+   * Columns of the grid the block covers, at most `grid.cols` (`check:schema`).
+   */
+  span?: number;
+  /**
+   * Main direction of the layout: `right` (default, lanes as rows) or `down` (lanes as columns).
+   */
+  direction?: "right" | "down";
+  /**
+   * Plot height: `sm`, `md` (default) or `lg`; the renderer maps them to its sizes.
+   */
+  height?: "sm" | "md" | "lg";
+  /**
+   * Swimlanes in display order.
+   *
+   * @minItems 1
+   * @maxItems 20
+   */
+  lanes?:
+    | [DetailFlowLane]
+    | [DetailFlowLane, DetailFlowLane]
+    | [DetailFlowLane, DetailFlowLane, DetailFlowLane]
+    | [DetailFlowLane, DetailFlowLane, DetailFlowLane, DetailFlowLane]
+    | [DetailFlowLane, DetailFlowLane, DetailFlowLane, DetailFlowLane, DetailFlowLane]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ]
+    | [
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+        DetailFlowLane,
+      ];
+  /**
+   * @minItems 1
+   * @maxItems 200
+   */
+  nodes: [DetailFlowNode, ...DetailFlowNode[]];
+  /**
+   * @maxItems 400
+   */
+  edges?: DetailFlowEdge[];
+}
+/**
+ * This interface was referenced by `Detail`'s JSON-Schema
+ * via the `definition` "flowLane".
+ */
+export interface DetailFlowLane {
+  id: Identifier;
+  title: PlainText;
+}
+/**
+ * D228: one step. At most one of `href` (a same-origin page link) and `drawer` (rows shown in a side panel on activation).
+ *
+ * This interface was referenced by `Detail`'s JSON-Schema
+ * via the `definition` "flowNode".
+ */
+export interface DetailFlowNode {
+  id: Identifier;
+  lane?: Identifier;
+  title: PlainText;
+  icon?: Icon;
+  /**
+   * @maxItems 4
+   */
+  badges?: [] | [Badge] | [Badge, Badge] | [Badge, Badge, Badge] | [Badge, Badge, Badge, Badge];
+  /**
+   * @maxItems 8
+   */
+  values?:
+    | []
+    | [DetailFlowValue]
+    | [DetailFlowValue, DetailFlowValue]
+    | [DetailFlowValue, DetailFlowValue, DetailFlowValue]
+    | [DetailFlowValue, DetailFlowValue, DetailFlowValue, DetailFlowValue]
+    | [DetailFlowValue, DetailFlowValue, DetailFlowValue, DetailFlowValue, DetailFlowValue]
+    | [
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+      ]
+    | [
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+      ]
+    | [
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+        DetailFlowValue,
+      ];
+  /**
+   * D228: the diff state against a compared graph: `normal` (default), `changed`, `added` or `removed`; shown by more than color (`ui.flow.state.*`).
+   */
+  state?: "normal" | "changed" | "added" | "removed";
+  href?: LocalHref;
+  drawer?: DetailFlowDrawer;
+}
+/**
+ * D228: one labelled value, server-formatted text.
+ *
+ * This interface was referenced by `Detail`'s JSON-Schema
+ * via the `definition` "flowValue".
+ */
+export interface DetailFlowValue {
+  label: PlainText;
+  text: PlainText;
+}
+/**
+ * D228: the details of a node, text only.
+ *
+ * This interface was referenced by `Detail`'s JSON-Schema
+ * via the `definition` "flowDrawer".
+ */
+export interface DetailFlowDrawer {
+  title?: PlainText;
+  /**
+   * @minItems 1
+   * @maxItems 50
+   */
+  rows: [DetailFlowValue, ...DetailFlowValue[]];
+}
+/**
+ * This interface was referenced by `Detail`'s JSON-Schema
+ * via the `definition` "flowEdge".
+ */
+export interface DetailFlowEdge {
+  from: Identifier;
+  to: Identifier;
+  label?: PlainText;
+  /**
+   * D228: the diff state against a compared graph: `normal` (default), `changed`, `added` or `removed`; shown by more than color (`ui.flow.state.*`).
+   */
+  state?: "normal" | "changed" | "added" | "removed";
 }
 /**
  * D99: answer of `GET {url}?cursor=` of an activity block: the next older entries (0 to 100, same rules as the block's `items`) and the cursor after them, `null` when there are no more.

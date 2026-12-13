@@ -6203,5 +6203,28 @@ mustFail("D227: a csrf code request for an unknown number", "cases", C227_PEN, (
 mustFail("D227: a csrf forgot submit for an unknown email", "cases", C227_AEN, () => editJson(`${AEN}request.json`, (r) => { for (const st of r.steps.filter((x) => /^forgot-.*-csrf$/.test(x.id))) st.body.values.email = "nobody6@example.net"; }), "names member's own email or number");
 mustFail("D227: a phone csrf forgot after a counted send", "cases", C227_PEN, c226Move(PEN, ["forgot-no-csrf", "forgot-wrong-csrf"], "forgot-known-inertia"), "comes before every other request to its endpoint");
 mustFail("D227: a csrf forgot outside the leak scan", "cases", C227_AEN, () => editJson(`${AEN}case.json`, (c) => { for (const l of c.leaks ?? []) l.steps = l.steps.filter((x) => x !== "forgot-no-csrf"); }), "covers its csrf step too");
+// D228: the flow block and the waterfall chart.
+const FLW = "fixtures/detail/valid/blocks-flow.json";
+const flw = (edit) => () => editJson(FLW, (page) => edit(page.blocks[0], page.blocks[1]));
+mustFail("D228: a flow node id repeated", "schema", [FLW], flw((f) => { f.nodes[1].id = f.nodes[0].id; }), "is not unique (D228)");
+mustFail("D228: a flow lane id repeated", "schema", [FLW], flw((f) => { f.lanes[1].id = f.lanes[0].id; }), "is not unique (D228)");
+mustFail("D228: a flow node in no sent lane", "schema", [FLW], flw((f) => { f.nodes[3].lane = "outputs"; }), "names no lane");
+mustFail("D228: a flow node without a lane among lanes", "schema", [FLW], flw((f) => { delete f.nodes[3].lane; }), "has no lane while the block has lanes");
+mustFail("D228: a flow edge to no node", "schema", [FLW], flw((f) => { f.edges[0].to = "nowhere"; }), "an edge names no node");
+mustFail("D228: a flow edge to itself", "schema", [FLW], flw((f) => { f.edges[0].to = f.edges[0].from; }), "to itself");
+mustFail("D228: two flow edges one way", "schema", [FLW], flw((f) => { f.edges.push({ ...f.edges[0] }); delete f.edges.at(-1).label; }), "more than one edge");
+mustFail("D228: a flow node with a link and a drawer", "schema", [FLW], flw((f) => { f.nodes[0].href = "/offers"; }), "must NOT be valid");
+mustFail("D228: a flow value with markup keys", "schema", [FLW], flw((f) => { f.nodes[0].values[0].html = "<b>x</b>"; }), "\"additionalProperty\": \"html\"");
+mustFail("D228: a waterfall total off by a cent", "schema", [FLW], flw((f, w) => { w.data.series[0].values[3] = "104.24"; }), "is not the sum of the changes before it");
+mustFail("D228: waterfall totals unsorted", "schema", [FLW], flw((f, w) => { w.data.totals = [5, 3]; }), "ascending unique indexes");
+mustFail("D228: a waterfall with a gap", "schema", [FLW], flw((f, w) => { w.data.series[0].values[1] = null; }), "without gaps");
+mustFail("D228: totals on a bar chart", "schema", [FLW], flw((f, w) => { w.chart = "bar"; }), "only on a waterfall");
+mustFail("D228: a stacked waterfall", "schema", [FLW], flw((f, w) => { w.stacked = true; }), "must be equal to one of the allowed values");
+mustFail("D228: a flow block without a title", "schema", [FLW], flw((f) => { delete f.title; }), "missingProperty");
+mustFail("D228: over 1000 drawer rows in a flow block", "schema", [FLW], flw((f) => { for (const node of f.nodes) if (!node.href) node.drawer = { rows: Array.from({ length: 50 }, (_, k) => ({ label: `Row ${k}`, text: String(k) })) }; for (let k = 0; k < 18; k += 1) f.nodes.push({ drawer: { rows: Array.from({ length: 50 }, (_, j) => ({ label: `Row ${j}`, text: String(j) })) }, id: `extra-${k}`, lane: "rules", title: `Extra ${k}` }); }), "at most 1000 in a block");
+mustFail("D228: a waterfall without series", "schema", [FLW], flw((f, w) => { w.data = { labels: ["a", "b"] }; }), "\"missingProperty\": \"series\"");
+mustFail("D228: a waterfall with a negative total index", "schema", [FLW], flw((f, w) => { w.data.totals = [-1, 3]; }), "must be >= 0");
+const WFL = "fixtures/dashboard/defs/chartWidgetResponse/valid/waterfall.json";
+mustFail("D228: a lazy waterfall answer with a wrong total", "schema", [WFL], () => editJson(WFL, (data) => { data.series[0].values[5] = 105; }), "is not the sum of the changes before it");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
