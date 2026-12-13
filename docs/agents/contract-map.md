@@ -131,7 +131,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D157 | Activity block re-checks and another block's cursor as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/detail-activity` | 23 |
 | D158 | Recorded mail and the sign-up link in the access cases (XIT-313, SEC-5) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/account-enumeration`, `fixtures/access/sign-up-link` | 36 |
 | D159 | Fresh per-request headers in the notifications twin comparison | `schema/case-request.schema.json` | – | – |
-| D160 | A created secret as a required access case (XIT-312, SEC-4) | `schema/case-input.schema.json` | `fixtures/access/created-secret` | 23 |
+| D160 | A created secret as a required access case (XIT-312, SEC-4) | `schema/auth.schema.json`, `schema/case-input.schema.json` | `fixtures/access/created-secret` | 23 |
 | D161 | Cursor and idle-session lifetimes in the access cases (XIT-313, SEC-5) | `schema/case-input.schema.json`, `schema/case-request.schema.json`, `schema/common.schema.json` | `fixtures/access/detail-activity`, `fixtures/access/idle-session`, `fixtures/access/palette-scope` | 39 |
 | D162 | Sign-out in the access cases (XIT-312, SEC-4, 1.0 set) | `schema/case-input.schema.json`, `schema/case-request.schema.json` | `fixtures/access/notifications-scope`, `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 14 |
 | D163 | Headers on every answer kind (XIT-312, SEC-4, 1.0 set) | `schema/case-protocol.schema.json` | `fixtures/access/security-headers` | 20 |
@@ -212,3 +212,6 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D238 | Range on spliced, peer and expired signed URLs of cells and blocks (XIT-502) | – | `fixtures/access/signed-media-blocks`, `fixtures/access/signed-media-cells` | – |
 | D239 | Shaped ranges refused for another login session and past the lifetime of a signed URL (XIT-504) | – | `fixtures/access/signed-media` | 7 |
 | D240 | Ranges refused after a sign-out and after an access change of a signed URL (XIT-506) | – | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 8 |
+| D241 | The MCP consent page (`auth.consent`) (XIT-520) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 24 |
+| D242 | MCP access in the profile (`profile.mcp`) (XIT-520) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 23 |
+| D243 | MCP server security profile (XIT-520) | `schema/form.schema.json` | – | – |
