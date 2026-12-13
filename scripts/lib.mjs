@@ -443,8 +443,8 @@ export function passwordFieldNames(fields) {
   return names;
 }
 
-// D215: `profile.social` re-authenticates with the same two-factor codes.
-const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor", "profile.social"]);
+// D215: `profile.social` re-authenticates with the same two-factor codes; so do `auth.consent` (D241) and `profile.mcp` (D242).
+const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor", "profile.social", "auth.consent", "profile.mcp"]);
 
 /**
  * D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input.
@@ -510,7 +510,7 @@ export function phoneValueProblems(form) {
 export function authIdentifierProblems(form) {
   const preset = form?.preset;
   if (typeof preset !== "string") return [];
-  const providerProblems = providerIdProblems(form);
+  const providerProblems = [...providerIdProblems(form), ...mcpStateProblems(form)];
   if (providerProblems.length > 0) return providerProblems;
   const fields = Array.isArray(form.fields) ? form.fields : [];
   // D114: a phone account needs a number with a region.
@@ -720,6 +720,59 @@ export function providerIdProblems(form) {
     if (typeof account === "string" && (/^\d+$/.test(account) || account.includes("://") || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*$/.test(account))) problems.push(`social.providers ${provider.id}: account is display text, never the subject id, a URL or a token (D215)`);
   }
   return problems;
+}
+
+const MCP_LEVELS = ["read", "write", "full"];
+const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$/;
+/**
+ * D241: the preselected level and every level that re-authenticates are levels the actor may grant;
+ * a loopback redirect is never verified, and `loopbackOnly` goes with a loopback redirect host.
+ * D242: token and connection ids are unique; an item above `maxLevel` offers `level`; at `none` nothing
+ * but `revoke`; `create` only under the limit; the re-authentication field matches `mcp.reauth`.
+ */
+export function mcpStateProblems(form) {
+  const problems = [];
+  const consent = form?.consent;
+  if (consent && typeof consent === "object" && Array.isArray(consent.levels)) {
+    const allowed = new Set(consent.levels.filter((l) => l?.allowed === true).map((l) => l.id));
+    if (typeof consent.requested === "string" && !allowed.has(consent.requested)) problems.push(`consent.requested ${consent.requested} is a level the actor may not grant (D241)`);
+    for (const level of Array.isArray(consent.reauth) ? consent.reauth : []) {
+      if (!allowed.has(level)) problems.push(`consent.reauth names ${level}, a level the actor may not grant (D241)`);
+    }
+    const loopback = typeof consent.redirectHost === "string" && LOOPBACK_HOST.test(consent.redirectHost);
+    if (loopback && consent.client?.verified === true) problems.push("consent.client is verified with a loopback redirect; loopback is never verified (D241, D243)");
+    if (consent.loopbackOnly === true && !loopback) problems.push("consent.loopbackOnly with a public redirect host (D241)");
+  }
+  const mcp = form?.mcp;
+  if (mcp && typeof mcp === "object") {
+    for (const where of ["tokens", "connections"]) {
+      const ids = (Array.isArray(mcp[where]) ? mcp[where] : []).map((x) => String(x?.id));
+      const twice = ids.filter((id, i) => ids.indexOf(id) !== i);
+      if (twice.length > 0) problems.push(`mcp.${where}: id ${JSON.stringify(twice[0])} twice; ids are unique (D242)`);
+    }
+    const max = mcp.maxLevel === "none" ? -1 : MCP_LEVELS.indexOf(mcp.maxLevel);
+    for (const where of ["tokens", "connections"]) {
+      for (const item of Array.isArray(mcp[where]) ? mcp[where] : []) {
+        const actions = Array.isArray(item?.actions) ? item.actions : [];
+        if (mcp.maxLevel === "none") {
+          if (actions.includes("level")) problems.push(`mcp.${where} ${item.id}: level offered at maxLevel none; only revoke (D242)`);
+        } else if (MCP_LEVELS.indexOf(item?.level) > max && !actions.includes("level")) problems.push(`mcp.${where} ${item.id}: a level above maxLevel without the level action; the actor can always lower it (D242)`);
+      }
+    }
+    const create = Array.isArray(mcp.actions) && mcp.actions.includes("create");
+    if (create && mcp.maxLevel === "none") problems.push("mcp.actions offers create at maxLevel none (D242)");
+    if (create && Array.isArray(mcp.tokens) && Number.isInteger(mcp.limits?.tokens) && mcp.tokens.length >= mcp.limits.tokens) problems.push("mcp.actions offers create at the token limit (D242)");
+    const fields = Array.isArray(form.fields) ? form.fields : [];
+    if (mcp.reauth === "code" && !fields.some((f) => f?.name === "code")) problems.push("profile.mcp re-authenticates with code but has no code field (D242)");
+    if (mcp.reauth === "password" && !fields.some((f) => f?.type === "text" && f.inputType === "password" && f.autocomplete === "current-password")) problems.push("profile.mcp re-authenticates with the password but has no current-password input (D242)");
+  }
+  return problems;
+}
+
+/** D242: a secret comes with its token and starts with the token's prefix. */
+export function mcpResponseProblems(answer) {
+  if (typeof answer?.secret !== "string" || typeof answer?.token?.prefix !== "string") return [];
+  return answer.secret.startsWith(answer.token.prefix) ? [] : ["mcpResponse secret does not start with its token's prefix (D242)"];
 }
 
 export function secretInputProblems(form) {

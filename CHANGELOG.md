@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+Minor: an MCP server layer with OAuth 2.1 for AI agents (D241 to D243, additive keys and two new presets).
+
+- **D241:** new preset `auth.consent`, the page where a signed-in actor approves an AI agent's connection to the application's MCP server: closed `consent` state (an opaque stored request id, client name, host and verified mark, redirect host, loopback warning, levels, re-authentication levels, lifetimes; no OAuth parameter), a plain-JSON decision answered by `auth.schema.json#/$defs/consentResponse` (`{redirect}`, the agent's redirect URI, `https` or loopback `http` only, opened with a full navigation).
+- **D242:** new preset `profile.mcp`: personal MCP tokens and connected agents at levels `read`, `write`, `full` (closed `mcp` state without secrets, a prefix of at most 14 characters), plain-JSON create, level and revoke calls answered by `auth.schema.json#/$defs/mcpResponse`; a secret only in the answer that created or rotated it.
+- **D243:** the MCP server security profile (levels, effective reach, tokens, discovery and client metadata documents, PKCE, re-authentication, impersonation, revocation, tool rules, throttles, transport), restated as `docs/security.md` §10; a §9 row "MCP server" (Case + DSL, 1.x). New dictionary keys `auth.consent.*` and `auth.profile.mcp*`.
+
+### Behaviour to adopt
+
+- Backends (xitekit-rs): the MCP and OAuth crates follow D243; the consent and profile handlers and builders; send `auth.consent` and `profile.mcp` only to renderers pinned on this release (D241, D242).
+- Renderers: the consent page and the MCP access page with its one-time secret dialog (D241, D242).
+
 ## [1.4.0] - 2026-12-13
 
 The 1.1 rows of `docs/security.md` §9 passed since 1.3.0 (XIT-380 to XIT-506), released together. Minor: sign-in through an external identity provider (D215, additive keys and a new preset), required cases grown for rules already in D77, D106, D120, D141, D158, D160 and §6, `case-input` admits a `sensitive` header status column, a `belongs_to` include and six more formats in a detail fields block (D198), `case-request` gains `headAs`, `case-input` gains `child.editAbility` (D202) and `child.scope` (D205), one new required case for the owner's answer to an open point of D76 (D191), a `flow` detail block and a `waterfall` chart kind (D228), a new rule for Inertia submits of a secret form (D197), and a new rule for the child's edit ability (D202).

@@ -28,6 +28,7 @@ From "Still open" in `docs/decisions.md` (resolved ones are not listed). Q15 (th
 | 6 | More widget types (lists, progress) | Not in 1.0: `component` blocks (D77) and charts (D78) cover the known cases; new types stay additive. | Decide "not in 1.0" | owner (confirm) |
 | 27 | Other second factors (WebAuthn and passkeys, passwordless enrollment, SMS / email / messenger, push) | Product scope. Proposal: passkeys in 1.x, no SMS; 1.0 ships TOTP and recovery codes. Note that passkeys relax D76 (a `profile.twofactor` form without a password or `code` field is invalid today, `twoFactorResponse` is "exactly one of", the challenge refuses "both or neither"), so they are additive only for renderers pinned on that version. | Scope | **owner** |
 | — | Sign-in through external identity providers (OAuth, "Socialite"-style) | **Done**: D215 (owner 2026-12-11, strict v1): optional `providers` on `auth.login` (`localHref` start endpoints, built-in marks), the `profile.social` preset, a server-side flow record, one refusal for every cause and no path past the two-factor challenge; only existing accounts, links only from the re-authenticated profile. | Scope | owner |
+| — | An MCP server for AI agents with OAuth 2.1 and personal tokens | **Done** (contract): D241 to D243 (owner 2026-12-13): the `auth.consent` and `profile.mcp` presets, levels read, write and full within the actor's permissions, the security profile in `docs/security.md` §10; the server side ships in xitekit-rs. | Scope | owner |
 
 ## 3. The breaking batch (before 1.0)
 
