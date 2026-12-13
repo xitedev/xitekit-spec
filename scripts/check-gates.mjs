@@ -6416,5 +6416,39 @@ mustFail("D235: the repeated pair outside the leak scan", "cases", C227_PEN, () 
 mustFail("D235: a second wrong code after the held-back repeat", "cases", C227_PEN, c232Req((r, at) => { const i = r.steps.findIndex((x) => x.id === "register-unknown-again"); const k = r.steps.findIndex((x) => x.id === "register-known-again"); r.steps.splice(k + 1, 0, { ...structuredClone(at("code-after-register-known")), id: "code-again-known" }); r.steps.splice(i + 2, 0, { ...structuredClone(at("code-after-register-unknown")), id: "code-again-unknown", sameAs: "code-again-known" }); }), "at most one wrong code per pending request");
 mustFail("D235: only an Inertia repeat", "cases", C227_PEN, () => { c226Drop(PEN, ["register-known-again", "register-unknown-again"])(); editJson(`${PEN}request.json`, (r) => { r.steps.find((x) => x.id === "register-unknown-inertia").body.values.phone.number = "+380501230017"; }); editJson(`${PEN}expected.member.protocol.json`, (p) => { p.effects.sms = p.effects.sms.filter((x) => x.number !== "+380501230018"); }); editJson(`${PEN}case.json`, (c) => { c.leaks[0].steps = c.leaks[0].steps.filter((x) => !x.endsWith("-again")); }); }, "no JSON sign-up pair that repeats");
 mustFail("D235: a code login reuses the new number of a sign-up", "cases", C227_PEN, c232Req((r, at) => { at("code-login-unknown").body.values.phone.number = "+380501230017"; }), "an unknown number is used by one twin only");
+// D239: the shaped ranges refused for another login session and past the lifetime of a signed URL.
+{
+  const files = [`${SM}request.json`, `${SM}expected.manager.protocol.json`, `${SM}expected.readonly.protocol.json`];
+  const drop = (ids) => () => { for (const file of files) editJson(file, (p) => { p.steps = p.steps.filter((x) => !ids.includes(x.id)); }); };
+  const served = (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.statusIn = [200, 206]; st.file = { kind: "png", range: { start: 60, end: 69 } }; st.headers = { "Content-Type": "image/png", "Cache-Control": "no-store" }; };
+  for (const cause of ["session", "expired"]) {
+    const suffix = cause === "session" ? "new-session" : "expired";
+    for (const shape of ["tail", "reversed", "suffix", "open", "multi", "if-range"]) {
+      const id = `range-${shape}-${suffix}`;
+      mustFail(`D239: ${id} served`, "cases", files, () => d217Step(SM, id, served), `Content-Range pinned absent (${cause}, D217)`);
+      mustFail(`D239: the case without ${id}`, "cases", files, drop([id]), `range-${shape}-404-${cause}`);
+    }
+    mustFail(`D239: range-tail-${suffix} answered 416`, "cases", files, () => d217Step(SM, `range-tail-${suffix}`, (st) => { st.status = 416; st.headers["Content-Range"] = "bytes */70"; }), `Content-Range pinned absent (${cause}, D217)`);
+    const asked = (id, range) => () => editJson(`${SM}request.json`, (r) => { r.steps.find((x) => x.id === id).headers.Range = range; });
+    for (const [shape, range] of [["suffix", "bytes=-0"], ["open", "bytes=70-"], ["tail", "bytes=70-1000"], ["reversed", "bytes=1000-0"], ["multi", "bytes=5-1,9-3"], ["multi", "bytes=0-1,900-901"], ["if-range", "bytes=1000-1009"], ["if-range", "bytes=9-0"]]) mustFail(`D239: range-${shape}-${suffix} as ${range} counted`, "cases", files, asked(`range-${shape}-${suffix}`, range), `range-${shape}-404-${cause}`);
+    mustFail(`D239: range-reversed-${suffix} without Content-Range pinned`, "cases", files, () => d217Step(SM, `range-reversed-${suffix}`, (st) => { delete st.headers["Content-Range"]; }), "Content-Range pinned absent");
+    mustFail(`D239: range-suffix-${suffix} with a body`, "cases", files, () => d217Step(SM, `range-suffix-${suffix}`, (st) => { st.body = { message: "Not Found" }; }), "a bare 404");
+  }
+  mustFail("D239: the case without the plain range in a new session", "cases", files, drop(["range-new-session"]), "range-404-session");
+  mustFail("D239: the case without the plain expired range", "cases", files, drop(["range-expired"]), "range-404-expired");
+  mustFail("D239: an expired shaped range on a URL of the first session", "cases", files, () => editJson(`${SM}request.json`, (r) => { r.steps.find((x) => x.id === "range-tail-expired").url = "{{png}}"; }), "has also expired");
+  mustFail("D239: a new-session shaped range with altered values", "cases", files, () => editJson(`${SM}request.json`, (r) => { r.steps.find((x) => x.id === "range-tail-new-session").tamper = "values"; }), "would be refused anyway");
+  mustFail("D239: a shaped range served to an actor without the field", "cases", files, () => smStep("expected.readonly.protocol.json", "range-multi-expired", served), "Content-Range pinned absent (unissued");
+  mustFail("D239: a shaped range on a URL of a signed-out session", "cases", files, () => {
+    for (const file of files) editJson(file, (p) => {
+      const at = p.steps.findIndex((x) => x.id === "open-change");
+      const copy = JSON.parse(JSON.stringify(p.steps.find((x) => x.id === "range-tail-new-session")));
+      copy.id = "range-tail-out";
+      if (copy.url) copy.url = "{{out}}";
+      p.steps.splice(at + 1, 0, copy);
+    });
+  }, "has also signed out");
+  mustFail("D239: the expired shaped ranges past the first minute", "cases", files, () => editJson(`${SM}request.json`, (r) => { r.steps.find((x) => x.id === "range-tail-expired").at = 1100; }), "a ranged expired step is sent in the first minute");
+}
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
