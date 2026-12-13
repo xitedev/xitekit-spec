@@ -772,11 +772,12 @@ export type CaseAuth = {
     maxAttempts: number;
     decaySeconds: number;
   };
-  challenge: CaseAuthPage1;
-  forgot?: CaseAuthPage2;
+  password?: CaseAuthPage1;
+  challenge: CaseAuthPage2;
+  forgot?: CaseAuthPage3;
   register?: CaseAuthRegister;
   reset?: CaseAuthReset;
-  settings?: CaseAuthPage3;
+  settings?: CaseAuthPage4;
   /**
    * D138: the app offers remember-device on the challenge (D76 item 5). A valid TOTP code with `remember_device: true` sets the cookie `cookie` (expected `rememberDevice: "issued"`), a recovery code or a code without it sets none; a correct password with a token issued under the current credentials and not revoked (password reset, `disable`, `recovery-codes`) skips only the challenge. `maxDays` is the lifetime the test configuration sets, 30 at most. Not in phone cases.
    */
@@ -802,8 +803,8 @@ export type CaseAuth = {
    * D111: how the case's accounts are named. `email` (the default) or `phone` (D109): a phone case sends `values.phone` (`phone.schema.json`) in place of `values.email` on login, forgot and register, declares `codeLogin`, `code` and `codes`, and the actor carries a `phone`.
    */
   identifier?: "email" | "phone";
-  codeLogin?: CaseAuthPage4;
-  code?: CaseAuthPage5;
+  codeLogin?: CaseAuthPage5;
+  code?: CaseAuthPage6;
   codes?: CaseAuthCodes;
 };
 /**
@@ -4537,16 +4538,23 @@ export interface CaseAuthPage {
   endpoint: Endpoint2;
 }
 /**
- * The `auth.twofactor` page and its endpoint.
+ * D236: the `profile.password` page and its endpoint. A password change is an actor change (docs/security.md §1): an Inertia submit of exactly `current_password`, `password` and `password_confirmation` by a signed-in actor; with the current password and a new one confirmed it answers `303` to `url`, keeps the actor signed in, and the first page visit after it pins `bodyValues {"/clearHistory": true, "/encryptHistory": true}`; any other submit answers `303` to `url` and changes nothing. Later logins check the new password. Modelled in email cases without `rememberDevice` and recorded mail.
  */
 export interface CaseAuthPage1 {
   url: LocalHref3;
   endpoint: Endpoint2;
 }
 /**
- * D106: the `auth.forgot` page and its endpoint. Every accepted request, for a known or an unknown email, answers the same: `200` `auth.schema.json#/$defs/response` `{redirect: forgot.url, message: auth.forgot.sent}` to a JSON client; `303` to `forgot.url` to an Inertia visit, whose next visit carries the message as one `success` toast in `xk.notify`.
+ * The `auth.twofactor` page and its endpoint.
  */
 export interface CaseAuthPage2 {
+  url: LocalHref3;
+  endpoint: Endpoint2;
+}
+/**
+ * D106: the `auth.forgot` page and its endpoint. Every accepted request, for a known or an unknown email, answers the same: `200` `auth.schema.json#/$defs/response` `{redirect: forgot.url, message: auth.forgot.sent}` to a JSON client; `303` to `forgot.url` to an Inertia visit, whose next visit carries the message as one `success` toast in `xk.notify`.
+ */
+export interface CaseAuthPage3 {
   url: LocalHref3;
   endpoint: Endpoint2;
 }
@@ -4573,7 +4581,7 @@ export interface CaseAuthReset {
 /**
  * The `profile.twofactor` page and its form endpoint; its actions are `{endpoint}/enable`, `/confirm`, `/recovery-codes` and `/disable`.
  */
-export interface CaseAuthPage3 {
+export interface CaseAuthPage4 {
   url: LocalHref3;
   endpoint: Endpoint2;
 }
@@ -4587,14 +4595,14 @@ export interface CaseTwoFactorThrottle {
 /**
  * D111: the sign-in-by-code number form (D109 item 2) and its own endpoint. Every accepted submit answers `200` `auth.schema.json#/$defs/response` `{redirect: code.url, message: auth.otp.sent}` to a JSON client, or `303` to `code.url` with one `success` toast.
  */
-export interface CaseAuthPage4 {
+export interface CaseAuthPage5 {
   url: LocalHref3;
   endpoint: Endpoint2;
 }
 /**
  * D111: the `auth.otp` code page and its endpoint (D109).
  */
-export interface CaseAuthPage5 {
+export interface CaseAuthPage6 {
   url: LocalHref3;
   endpoint: Endpoint2;
 }
@@ -21281,7 +21289,7 @@ export interface CaseCommand {
  * This interface was referenced by `CaseInput`'s JSON-Schema
  * via the `definition` "authPage".
  */
-export interface CaseAuthPage6 {
+export interface CaseAuthPage7 {
   url: LocalHref3;
   endpoint: Endpoint2;
 }
