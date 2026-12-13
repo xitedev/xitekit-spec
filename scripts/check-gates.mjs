@@ -3454,6 +3454,22 @@ mustFail("D114: a resolve patch with a stray non-geographic value accepted", "sc
 mustFail("D114: a non-geographic phone-case actor", "cases", ["fixtures/access/phone-enumeration/actor.json"], () => editJson("fixtures/access/phone-enumeration/actor.json", (actors) => {
   actors.member.phone = { number: "+80012345678", country: null };
 }), "never non-geographic");
+// XIT-516: D114, D69 item 7 and D113 reach every place a form carries the value.
+mustFail("D114: a stray non-geographic value inside a group accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("if (row && typeof row === \"object\" && !Array.isArray(row)) problems.push(...strayPhoneProblems(", "if (false) problems.push(...strayPhoneProblems("));
+}, "expected invalid, but passed: form/invalid/nested-phone-non-geographic-value.json");
+mustFail("D114: a nested non-geographic profile phone accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("? allFields(fields).filter(", "? fields.filter("));
+}, "expected invalid, but passed: auth/invalid/profile-edit-phone-non-geographic-nested.json");
+mustFail("D69: an upload value other than kept {id} accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("...stepProblems(form), ...uploadValueProblems(form)];", "...stepProblems(form)];"));
+}, "expected invalid, but passed: form/invalid/upload-value-");
+mustFail("D113: a masked field with a confirmation input accepted", "schema", ["schema/field.schema.json"], () => editJson("schema/field.schema.json", (schema) => {
+  delete schema.$defs.base.allOf[0].then.properties.confirmation;
+}), "expected invalid, but passed: field/invalid/masked-confirmation.json");
 // D115: consumers ignore unknown keys.
 mustFail("D115: a consumer fixture that misses an unknown key", "schema", ["fixtures/table/consumer/added-keys.json"], () => editJson("fixtures/table/consumer/added-keys.json", (fixture) => {
   fixture.unknown = fixture.unknown.slice(1);

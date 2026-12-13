@@ -488,15 +488,70 @@ export function passwordValueProblems(form) {
 }
 
 /**
- * D114: a form or resolve patch never carries a `country: null` phone value for a field without `nonGeographic`.
+ * D114: a form or resolve patch never carries a `country: null` phone value for a field without `nonGeographic`,
+ * at the top level or inside a group or repeater (XIT-516).
  */
 export function phoneValueProblems(form) {
   const fields = Array.isArray(form?.fields) ? form.fields : [];
   const values = form?.values && typeof form.values === "object" ? form.values : {};
-  return fields
-    .filter((field) => field?.type === "phone" && field.nonGeographic !== true)
-    .filter((field) => [values[field.name]].flat().some((value) => value && typeof value === "object" && value.country === null))
-    .map((field) => `phone input ${field.name} carries a non-geographic value without nonGeographic (D114)`);
+  return strayPhoneProblems(fields, values, "");
+}
+
+function strayPhoneProblems(fields, values, path) {
+  const problems = [];
+  for (const field of fields) {
+    if (!field || typeof field !== "object" || typeof field.name !== "string" || !Object.hasOwn(values, field.name)) continue;
+    const at = path ? `${path}.${field.name}` : field.name;
+    if (field.type === "phone" && field.nonGeographic !== true) {
+      if ([values[field.name]].flat().some((value) => value && typeof value === "object" && value.country === null)) problems.push(`phone input ${at} carries a non-geographic value without nonGeographic (D114)`);
+    } else if ((field.type === "group" || field.type === "repeater") && Array.isArray(field.fields)) {
+      const rows = field.type === "repeater" ? (Array.isArray(values[field.name]) ? values[field.name] : []) : [values[field.name]];
+      rows.forEach((row, index) => {
+        if (row && typeof row === "object" && !Array.isArray(row)) problems.push(...strayPhoneProblems(field.fields, row, field.type === "repeater" ? `${at}.${index}` : at));
+      });
+    }
+  }
+  return problems;
+}
+
+/** The fields of `fields` and, at every depth, the children of their groups and repeaters. */
+function allFields(fields) {
+  return fields.flatMap((field) => (field && typeof field === "object" ? [field, ...(Array.isArray(field.fields) ? allFields(field.fields) : [])] : []));
+}
+
+/**
+ * D69 item 7 (XIT-516): the value a form sends for a `file` or `media_gallery` field is kept media only: `null`,
+ * one `{id}`, or a list of them for a `multiple` file or a gallery, each exactly `{id}` naming one of the field's
+ * `existing`, none twice. A form never sends an upload token back.
+ */
+function uploadValueProblems(form) {
+  const values = form?.values && typeof form.values === "object" ? form.values : {};
+  const problems = [];
+  for (const field of form.fields) {
+    if (!field || (field.type !== "file" && field.type !== "media_gallery") || !Object.hasOwn(values, field.name)) continue;
+    const value = values[field.name];
+    if (value === null) continue;
+    const where = `upload field ${field.name}`;
+    if (Array.isArray(value) && !(field.multiple === true || field.type === "media_gallery")) {
+      problems.push(`${where}: a list value, but the field takes one file (D69)`);
+      continue;
+    }
+    const existing = new Set((Array.isArray(field.existing) ? field.existing : []).map((media) => String(media?.id)));
+    const seen = new Set();
+    for (const item of [value].flat()) {
+      const keys = item && typeof item === "object" && !Array.isArray(item) ? Object.keys(item) : [];
+      if (keys.length !== 1 || keys[0] !== "id") {
+        problems.push(`${where}: every item is exactly {id}; a form never sends a token back (D69)`);
+      } else if (!["string", "number"].includes(typeof item.id) || !existing.has(String(item.id))) {
+        problems.push(`${where}: id ${JSON.stringify(item.id)} is none of existing (D69)`);
+      } else if (seen.has(String(item.id))) {
+        problems.push(`${where}: id ${JSON.stringify(item.id)} is listed twice (D69)`);
+      } else {
+        seen.add(String(item.id));
+      }
+    }
+  }
+  return problems;
 }
 
 /**
@@ -514,7 +569,7 @@ export function authIdentifierProblems(form) {
   if (providerProblems.length > 0) return providerProblems;
   const fields = Array.isArray(form.fields) ? form.fields : [];
   // D114: a phone account needs a number with a region.
-  const regionless = (preset.startsWith("auth.") || preset.startsWith("profile.")) ? fields.filter((field) => field?.type === "phone" && field.nonGeographic === true) : [];
+  const regionless = (preset.startsWith("auth.") || preset.startsWith("profile.")) ? allFields(fields).filter((field) => field?.type === "phone" && field.nonGeographic === true) : [];
   const regionProblems = regionless.map((field) => `${preset} phone input ${field.name} accepts non-geographic numbers; auth.* and profile.* forms never do (D114)`);
   if (!preset.startsWith("auth.")) return regionProblems;
   const named = (name) => fields.filter((field) => field?.name === name);
@@ -579,7 +634,7 @@ export function modelTargetProblems(form) {
  */
 export function inputNameProblems(form) {
   if (!form || typeof form !== "object" || !Array.isArray(form.fields)) return [];
-  const problems = [...nestedFieldProblems(form.fields), ...nestedValueProblems(form.fields, form.values, ""), ...stepProblems(form)];
+  const problems = [...nestedFieldProblems(form.fields), ...nestedValueProblems(form.fields, form.values, ""), ...stepProblems(form), ...uploadValueProblems(form)];
   const seen = new Set();
   for (const field of form.fields) {
     const names = typeof field?.name === "string" ? [field.name] : [];
