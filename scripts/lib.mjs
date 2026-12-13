@@ -520,10 +520,12 @@ function allFields(fields) {
 }
 
 /**
- * D69 item 7 (XIT-516): the value a form sends for a `file` or `media_gallery` field is kept media only: `null`,
- * one `{id}`, or a list of them for a `multiple` file or a gallery, each exactly `{id}` naming one of the field's
- * `existing`, none twice. A form never sends an upload token back.
+ * D69 items 6, 7 and 9 (XIT-516): the value a form or resolve patch sends for a `file` or `media_gallery` field is
+ * `null`, one item for a single file, or a list for a `multiple` file or a gallery (at most `maxFiles` and 1000
+ * items); each item exactly `{id}` naming one of the field's `existing`, or `{token}` of the token shape (kept on the
+ * `303` of a failed submit, item 9); no item twice.
  */
+const UPLOAD_TOKEN = /^[A-Za-z0-9._~-]{22,256}$/;
 function uploadValueProblems(form) {
   const values = form?.values && typeof form.values === "object" ? form.values : {};
   const problems = [];
@@ -532,23 +534,30 @@ function uploadValueProblems(form) {
     const value = values[field.name];
     if (value === null) continue;
     const where = `upload field ${field.name}`;
-    if (Array.isArray(value) && !(field.multiple === true || field.type === "media_gallery")) {
-      problems.push(`${where}: a list value, but the field takes one file (D69)`);
+    const list = field.multiple === true || field.type === "media_gallery";
+    if (Array.isArray(value) !== list) {
+      problems.push(list ? `${where}: one item, but the field takes a list (D69)` : `${where}: a list value, but the field takes one file (D69)`);
       continue;
     }
+    const items = [value].flat();
+    const cap = Math.min(typeof field.maxFiles === "number" ? field.maxFiles : 1000, 1000);
+    if (items.length > cap) problems.push(`${where}: ${items.length} items, more than the field takes (D69)`);
     const existing = new Set((Array.isArray(field.existing) ? field.existing : []).map((media) => String(media?.id)));
     const seen = new Set();
-    for (const item of [value].flat()) {
+    for (const item of items) {
       const keys = item && typeof item === "object" && !Array.isArray(item) ? Object.keys(item) : [];
-      if (keys.length !== 1 || keys[0] !== "id") {
-        problems.push(`${where}: every item is exactly {id}; a form never sends a token back (D69)`);
-      } else if (!["string", "number"].includes(typeof item.id) || !existing.has(String(item.id))) {
-        problems.push(`${where}: id ${JSON.stringify(item.id)} is none of existing (D69)`);
-      } else if (seen.has(String(item.id))) {
-        problems.push(`${where}: id ${JSON.stringify(item.id)} is listed twice (D69)`);
+      let identity = null;
+      if (keys.length === 1 && keys[0] === "id") {
+        if (["string", "number"].includes(typeof item.id) && existing.has(String(item.id))) identity = `id:${item.id}`;
+        else problems.push(`${where}: id ${JSON.stringify(item.id)} is none of existing (D69)`);
+      } else if (keys.length === 1 && keys[0] === "token") {
+        if (typeof item.token === "string" && UPLOAD_TOKEN.test(item.token)) identity = `token:${item.token}`;
+        else problems.push(`${where}: a malformed upload token (D69)`);
       } else {
-        seen.add(String(item.id));
+        problems.push(`${where}: every item is exactly {id} or {token} (D69)`);
       }
+      if (identity !== null && seen.has(identity)) problems.push(`${where}: an item is listed twice (D69)`);
+      if (identity !== null) seen.add(identity);
     }
   }
   return problems;

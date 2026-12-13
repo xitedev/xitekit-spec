@@ -3463,10 +3463,14 @@ mustFail("D114: a nested non-geographic profile phone accepted", "schema", ["scr
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("? allFields(fields).filter(", "? fields.filter("));
 }, "expected invalid, but passed: auth/invalid/profile-edit-phone-non-geographic-nested.json");
-mustFail("D69: an upload value other than kept {id} accepted", "schema", ["scripts/lib.mjs"], () => {
+mustFail("D69: an upload value other than kept {id} or a token accepted", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
   writeFileSync(at("scripts/lib.mjs"), text.replace("...stepProblems(form), ...uploadValueProblems(form)];", "...stepProblems(form)];"));
 }, "expected invalid, but passed: form/invalid/upload-value-");
+mustFail("D69: an upload resolve patch other than kept {id} or a token accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("...stepProblems(form), ...uploadValueProblems(form)];", "...stepProblems(form)];"));
+}, "expected invalid, but passed: form/defs/resolveResponse/invalid/upload-value-outside-existing.json");
 mustFail("D113: a masked field with a confirmation input accepted", "schema", ["schema/field.schema.json"], () => editJson("schema/field.schema.json", (schema) => {
   delete schema.$defs.base.allOf[0].then.properties.confirmation;
 }), "expected invalid, but passed: field/invalid/masked-confirmation.json");
