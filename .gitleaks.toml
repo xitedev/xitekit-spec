@@ -26,20 +26,26 @@ regexes = ['''^Synthetic-Pass-7781$''']
 # credentials of the case actors and synthetic TOTP keys, which the runners must send to the
 # servers under test. Same AND rule: a fixture or the gates script, and a secret that is exactly
 # one of these synthetic values. The base32 keys decode to "Hello!...", "TestSecret..." and
-# "This is a synthetic ..."; "rt-7c1d9e4a2b8f6035" is a synthetic reset token. The keys are only repeats of the known
-# blocks, so a real key pasted after a known prefix still fails.
+# "This is a synthetic ..." and "abcdefghijklmnopqrst"; "rt-7c1d9e4a2b8f6035" is a synthetic
+# reset token; the `xkmcp_pat_` values are the made-up personal MCP tokens of the D242
+# `mcpResponse` fixtures (an alphabet run after `Ab12` or `Zz99`). The keys are only repeats of
+# the known blocks, and every value is matched whole, so a real key pasted after a known prefix
+# still fails.
 [[allowlists]]
 description = "Synthetic actor passwords, TOTP keys and tokens in fixtures"
 condition = "AND"
 paths = [
-  '''^fixtures/(access|auth|case-actors)/''',
+  '''^fixtures/(access|auth|case-actors|case-request)/''',
   '''^scripts/check-gates\.mjs$''',
 ]
 regexTarget = "secret"
 regexes = [
-  '''^Synthetic-(Pass|Wrong)-[0-9]{4}$''',
+  '''^Synthetic-(Pass|Wrong|Other|Fresh)-[0-9]{4}$''',
+  '''^Synthetic-Mismatch-1$''',
   '''^(Join|Other)-Pass-[0-9]{4}$''',
   '''^(JBSWY3DPEHPK3PXP|KRSXG5CTMVRXEZLU)+(KRSX(G5C)?|JBSWY3DPEHPK3PX[A-H]|A)?$''',
   '''^KRUGS4ZANFZSAYJAON4W45DIMV2GSYZA$''',
+  '''^MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U$''',
   '''^rt-7c1d9e4a2b8f6035$''',
+  '''^xkmcp_pat_(Ab12|Zz99)x9Fq3LmN0pQrS7tUvWyZ2aBcDeFgHiJkLm(NoPqRsTuV)?$''',
 ]
