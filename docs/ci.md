@@ -10,12 +10,14 @@
 
 Jobs run on the xitedev self-hosted runners (`runs-on: [self-hosted, linux, x64]`), each inside the same container image, the official `node:22.23.5-bookworm` pinned by digest in the workflow. No tool comes from the host: Node.js (asserted with its ICU and CLDR versions), git and curl are in the image, ripgrep and gitleaks are downloaded by their jobs with a pinned sha256, and the container is removed after the job. The workspace, the runner's temp directory (the job's `HOME`, with the npm cache) and the action cache are host bind mounts, so rule 1 (ephemeral runners) still matters. Jobs run as root in the container with most capabilities dropped and `no-new-privileges`. Registering runners and changing repository or organisation settings are owner steps; workflows hold no secrets.
 
+`actions/checkout` v7 (Node 24) needs runner version 2.327.1 or later.
+
 Rules for self-hosted runners on this public repository:
 
 1. Ephemeral runners (one job, clean machine or container), no state between jobs.
 2. Fork pull requests never run here: the workflow has no `pull_request` or `pull_request_target` trigger, and outside collaborators need approval (repository setting).
 3. `permissions: contents: read`, `persist-credentials: false`, no secrets.
-4. Third-party actions pinned by full commit SHA (`actions/checkout` v4.3.1; Pages: `actions/upload-pages-artifact` v5.0.0, `actions/deploy-pages` v5.0.1) and the container image by digest; an organisation allowlist of actions is an owner setting.
+4. Third-party actions pinned by full commit SHA (`actions/checkout` v7.0.1; Pages: `actions/upload-pages-artifact` v5.0.0, `actions/deploy-pages` v5.0.1) and the container image by digest; an organisation allowlist of actions is an owner setting.
 5. Docker on the runner host (`container:` jobs need it). The runner mounts the Docker socket into every job container, so a job can control the host's Docker: only maintainers start runs (rule 2), and the owner should run the runner with rootless Docker or one throwaway VM per job. The runner user has no sudo. Egress only to the hosts the jobs need: the Docker Hub registry (registry-1.docker.io, auth.docker.io, production.cloudflare.docker.com), registry.npmjs.org, github.com, api.github.com, objects.githubusercontent.com, release-assets.githubusercontent.com and codeload.github.com (actions, ripgrep and gitleaks release assets).
 6. `timeout-minutes` on every job, `concurrency` cancels a superseded run.
 
