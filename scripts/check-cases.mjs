@@ -2503,9 +2503,11 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   const served = new Set();
   const revokedUrls = new Set();
   const seen = new Set();
+  const ended = new Set();
   let session = 0;
   request.steps.forEach((step, index) => {
     if (step.restart) session += 1;
+    if (input.signOut && step.method === "POST" && step.url === input.signOut.endpoint) ended.add(session);
     const answer = answers.get(step.id);
     if (!answer) return;
     const me = stepActor(step, actor);
@@ -2631,8 +2633,14 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
         // D221: a suffix, open-ended or multi-range request or an If-Range refused on an altered URL counts only for its own shape (D220 forms); for any other cause it counts for nothing.
         const d220 = rangeShape(step);
         // D221: only a modelled form on a URL whose signature or values were altered counts for its shape (a guest or spliced refusal proves another check).
-        const modelled = !["suffix", "open"].includes(d220) || (grant?.row && askedRange(headerOf(step, "Range"), SYNTHETIC_SIZES[grant.row.kind]));
-        const shape = d220 ? (SIGNED_ALTERED.includes(cause) && modelled ? `range-${d220}-404` : "range-shaped-404") : shapeOf && (altered || shapeOf === "range-past-404") ? shapeOf : shapeOf ? "range-shaped-404" : null;
+        // D239: a multi-range counts only when every member lies inside the file, and an If-Range only with a range inside it, so the server's own path for the form is taken.
+        const fileSize = grant?.row ? SYNTHETIC_SIZES[grant.row.kind] : NaN;
+        const members = (headerOf(step, "Range") ?? "").replace(/^bytes=/, "").split(",").map((m) => /^\s*([0-9]+)-([0-9]+)\s*$/.exec(m));
+        const inside = (m, whole) => m && Number(m[1]) <= Number(m[2]) && Number(m[1]) < fileSize && (!whole || Number(m[2]) < fileSize);
+        const modelled = d220 === "multi" ? members.every((m) => inside(m, false)) : d220 === "if-range" ? members.length === 1 && inside(members[0], true) : !["suffix", "open"].includes(d220) || (grant?.row && askedRange(headerOf(step, "Range"), fileSize));
+        // D239: refused for another login session or past its lifetime, a modelled form or a tail or reversed range counts for its own shape and that cause.
+        const later = ["session", "expired"].includes(cause);
+        const shape = d220 ? (SIGNED_ALTERED.includes(cause) && modelled ? `range-${d220}-404` : later && modelled ? `range-${d220}-404-${cause}` : "range-shaped-404") : shapeOf && (altered || shapeOf === "range-past-404") ? shapeOf : later && ["range-tail-404", "range-reversed-404"].includes(shapeOf) ? `${shapeOf}-${cause}` : shapeOf ? "range-shaped-404" : null;
         if (!step.as && !shapeOf && !d220 && altered) seen.add("range-404");
         const contentRange = Object.entries(answer.headers ?? {}).find(([h]) => h.toLowerCase() === "content-range");
         return expect(answer.status === 404 && bare && noStore(answer) && contentRange !== undefined && contentRange[1] === null, `a bare 404 with Cache-Control: no-store and Content-Range pinned absent (${cause}, D217)`, shape ?? `range-404-${cause}`);
@@ -2673,6 +2681,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
     }
     if (binding) {
       if (times[index] >= grant.time + ttl) fail(where, `step ${step.id}: a URL of another login session that has also expired; the refusal must have one cause (D134)`);
+      if (ended.has(grant.session)) fail(where, `step ${step.id}: a URL of another login session that has also signed out; the refusal must have one cause (D134, D239)`);
       return refused("session");
     }
     if (times[index] >= grant.time + ttl) {
@@ -2760,7 +2769,7 @@ function lintSignedMedia(where, dir, input, request, actorName, actor, protocol,
   if (refusedPeer.ok()) seen.add("peer-own");
   // D210: a media cells case pins the issuing rows and one refusal of each kind; the form cases pin every one.
   if (cells && new Set([...served].map((name) => String(issued.get(name)?.row?.[media.foreignKey]))).size > 1) seen.add("rows-served");
-  const need = cells ? (sees ? ["url", "200-inline", "200-attachment", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media-cells", "access/signed-media-blocks"].includes(manifest?.id) ? ["404-peer", "peer-own", "rows-served", "range-served-inline", "range-served-attachment", "range-404-values", "range-404-guest", "range-404-session", "range-404-spliced", "range-404-peer", "range-404-expired"] : [])] : ["no-url", "404-unissued"]) : [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out", ...(media.signed.redirect ? ["range-302"] : ["range-served-inline", "range-served-attachment", "range-past-served", "range-tail-served", "range-reversed-served", "range-tail-404", "range-reversed-404", ...D220_SHAPES.flatMap((x) => [`range-${x}-served`, `range-${x}-404`])]), "range-404-expired", "range-404-session", "range-404-revoked-see", "range-404-revoked-scope", "range-past-404"] : [])] : ["no-url", "404-unissued"])];
+  const need = cells ? (sees ? ["url", "200-inline", "200-attachment", "404-values", "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media-cells", "access/signed-media-blocks"].includes(manifest?.id) ? ["404-peer", "peer-own", "rows-served", "range-served-inline", "range-served-attachment", "range-404-values", "range-404-guest", "range-404-session", "range-404-spliced", "range-404-peer", "range-404-expired"] : [])] : ["no-url", "404-unissued"]) : [...(sees ? ["url", ...(media.signed.redirect ? ["302-inline", "302-attachment"] : ["200-inline", "200-attachment"]), ...SIGNED_ALTERED.map((m) => `404-${m}`), "404-spliced", "404-guest", "404-session", "404-expired", "404-unissued", "late", "expired-near", "issued-later", ...(["access/signed-media", "access/signed-media-redirect"].includes(manifest?.id) ? ["404-peer", "peer-own", "404-revoked-see", "404-revoked-scope", "200-after-change", "200-restored", "404-signed-out", ...(media.signed.redirect ? ["range-302"] : ["range-served-inline", "range-served-attachment", "range-past-served", "range-tail-served", "range-reversed-served", "range-tail-404", "range-reversed-404", ...D220_SHAPES.flatMap((x) => [`range-${x}-served`, `range-${x}-404`]), ...["tail", "reversed", ...D220_SHAPES].flatMap((x) => [`range-${x}-404-session`, `range-${x}-404-expired`])]), "range-404-expired", "range-404-session", "range-404-revoked-see", "range-404-revoked-scope", "range-past-404"] : [])] : ["no-url", "404-unissued"])];
   const missing = need.filter((k) => !seen.has(k));
   if (missing.length > 0) fail(where, `the signed media case pins every outcome for ${actorName}; missing ${JSON.stringify(missing)} (a 200 in the last minute of a URL issued after the clock moved, and a 404 in the first minute after min(ttlMinutes, 15), count as late, issued-later and expired-near, D134)`);
   const caseSeen = signedSeen.get(dir) ?? new Set();
