@@ -13,6 +13,10 @@ Minor: an MCP server layer with OAuth 2.1 for AI agents (D241 to D243, additive 
 - Backends (xitekit-rs): the MCP and OAuth crates follow D243; the consent and profile handlers and builders; send `auth.consent` and `profile.mcp` only to renderers pinned on this release (D241, D242).
 - Renderers: the consent page and the MCP access page with its one-time secret dialog (D241, D242).
 
+### Docs
+
+- The README is a short entry point; the file layout moved out (the map stays in `AGENTS.md`), the check table into `docs/checks.md`, and the stale package versions are gone. New `docs/overview.md` (how xitekit works) and `docs/README.md` (index of every doc). `check:agents` keeps `README.md` within 60 lines. No schema, fixture or dictionary change.
+
 ## [1.4.0] - 2026-12-13
 
 The 1.1 rows of `docs/security.md` §9 passed since 1.3.0 (XIT-380 to XIT-506), released together. Minor: sign-in through an external identity provider (D215, additive keys and a new preset), required cases grown for rules already in D77, D106, D120, D141, D158, D160 and §6, `case-input` admits a `sensitive` header status column, a `belongs_to` include and six more formats in a detail fields block (D198), `case-request` gains `headAs`, `case-input` gains `child.editAbility` (D202) and `child.scope` (D205), one new required case for the owner's answer to an open point of D76 (D191), a `flow` detail block and a `waterfall` chart kind (D228), a new rule for Inertia submits of a secret form (D197), and a new rule for the child's edit ability (D202).

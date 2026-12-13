@@ -138,6 +138,8 @@ if (process.argv.includes("--check")) {
   for (let n = FIRST; n <= last; n += 1) if (!mapped.has(n) && !new RegExp(`### D\\d+[^\\n]*\\bD${n}\\b`).test(decisions)) problems.push(`decision D${n} has no heading in docs/decisions.md`);
   const agents = readFileSync("AGENTS.md", "utf8");
   if (agents.split("\n").length > 200) problems.push("AGENTS.md is longer than 200 lines");
+  const readmeLines = readFileSync("README.md", "utf8").trimEnd().split("\n").length;
+  if (readmeLines > 60) problems.push(`README.md has ${readmeLines} lines (at most 60): prose goes into docs/, indexed in docs/README.md`);
   for (const [, path] of agents.matchAll(/`((?:docs|schema|scripts|fixtures|i18n|types|tests)\/[\w./-]*[\w/])`/g)) if (!/[*{}<>]/.test(path) && !existsSync(path)) problems.push(`AGENTS.md names ${path}, which does not exist`);
   for (const [, path] of readFileSync("llms.txt", "utf8").matchAll(/\]\(([^)]+)\)/g)) {
     const local = path.replace(/^https:\/\/raw\.githubusercontent\.com\/xitedev\/xitekit-spec\/main\//, "");

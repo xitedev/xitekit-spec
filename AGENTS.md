@@ -1,6 +1,6 @@
 # AGENTS.md — xitekit-spec
 
-Instructions for coding agents working in this repository. Humans: see `README.md` and `CONTRIBUTING.md`.
+Instructions for coding agents working in this repository. Humans: see `README.md`, `docs/README.md` and `CONTRIBUTING.md`.
 
 ## What this repository is
 
@@ -27,6 +27,8 @@ Status: stable, 1.x (`1.0.0` and later, semver per `docs/versioning.md`). Every 
 | `fixtures/{search,money,phone,mask,widget-query,head,csp,cookies}/` | codec and rule vectors (`case.json` with `vectors`) |
 | `i18n/en.json`, `i18n/uk.json` | shared dictionaries; `en` is the key set (D129: only en and uk) |
 | `types/index.d.ts` | generated from `schema/` by `npm run gen:types`; never edit by hand |
+| `docs/README.md`, `docs/overview.md` | the human index of the docs, and how xitekit works |
+| `docs/checks.md` | what each check script verifies (failures and traps: `docs/agents/commands.md`) |
 | `docs/decisions.md` | numbered decisions D14+; the reason behind every rule, and the open questions |
 | `docs/security.md` | the security model and what is machine-checked versus review-only |
 | `docs/fixtures.md` | fixture layout and the case DSL |
@@ -67,6 +69,7 @@ Each check is explained, with the meaning of its failures, in `docs/agents/comma
   - Every new security rule gets a required access case or an explicit review-only entry in `docs/security.md`.
   - Every new checker gets a negative gate in `scripts/check-gates.mjs` (see `docs/agents/security-checklist.md`).
 - **Closed objects.** Schemas use `additionalProperties: false` or `unevaluatedProperties: false`. A new key must be added to the schema, the fixtures and `types/`.
+- **Docs.** Prose for people goes into `docs/` and gets a line in `docs/README.md`; `README.md` stays a short entry point (at most 60 lines, `check:agents`). Agent guides go into `docs/agents/`.
 - **Links.** URLs on the wire are local hrefs (`common.schema.json#/$defs/localHref`), except where a decision allows otherwise.
 - **Safe-integer keys.** Record keys are strings or safe integers (D57).
 - **Unique names.** Field, column, filter and command names are unique within their scope (D28).
