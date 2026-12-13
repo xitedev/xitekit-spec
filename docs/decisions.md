@@ -3789,6 +3789,20 @@ D111 item 4 left repeated sign-ups to one new number review-only, and the oracle
 
 **Behaviour to adopt.** Backends end the login session's tokens and clear the browser history after a password change, as §1 and D133 already require, and pass `access/password-change`. Runners need no change beyond reading `auth.password`.
 
+### D237. Range on the signed URLs of cells and blocks (XIT-500)
+
+D210 and D211 put signed media URLs into table cells and detail blocks, and D214 to D221 pinned `Range` on the media endpoint and on the signed URLs of a form, but the D164 row left the signed URLs of cells and blocks without a `Range` step. A server whose range layer answers before the signature check of those URLs would hand out parts of files to anyone holding an altered or foreign URL. Additive: steps in two required cases, under the D217 rules that already hold for every signed URL.
+
+1. **Cases.** `access/signed-media-cells` and `access/signed-media-blocks` add `bytes=0-9` steps next to their plain ones: `range-png` and `range-svg` (served, `statusIn [200, 206]` with `file.range` and the headers of the plain answer, the SVG as an attachment), `range-values` (values altered) and `range-guest` (no session), and `range-new-session` (the old URL after a `restart`), each refused with a bare `404`, `Cache-Control: no-store` and `Content-Range` pinned absent. Actors without the URL get the bare `404` too.
+2. **Oracle.** The signed media oracle (D134, D217) already reads every step; for the actor who sees the media, both cases now require a served inline and attachment range and a ranged refusal for altered values, for a missing session and for an earlier session (`range-served-inline`, `range-served-attachment`, `range-404-values`, `range-404-guest`, `range-404-session`), also in the cross-actor lists.
+3. **Gates.** Each ranged refusal served; each refusal without `Content-Range` pinned; a range served to an actor without the URL; a served range refused or answered as the whole file; each step dropped on its own; in both cases.
+
+**Security.** A range layer that runs before the signature check serves parts of a file to anyone with the URL's path; a signed URL of a cell or block is as sensitive as one of a form.
+
+**Not yet checked.** The other range shapes of D216 to D221 on these URLs; a plain range on an expired, spliced (`queryFrom`) or peer URL of a cell or block, and on one altered by `truncate`, `append` or `repeat`; redirect mode for cells and blocks (both cases serve the file).
+
+**Behaviour to adopt.** None beyond D217: a `Range` on any signed URL runs every check first. Runners need no change.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).

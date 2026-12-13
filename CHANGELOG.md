@@ -56,6 +56,7 @@ Minor: sign-in through an external identity provider (D215, additive keys and a 
 - **D234:** A wrong code after a phone sign-up: `access/phone-enumeration` submits a wrong code with a new password right after each JSON sign-up pair; the actor's number and a new one both answer `422` under `code` alone (D109, D111 item 4). A closing sign-in with the password the pair tried fails. The oracle no longer refuses a code pair after a sign-up pair.
 - **D235:** A repeated sign-up to one new number: `access/phone-enumeration` sends its JSON sign-up pair again with the same new number while its sign-up is pending; both answer as before and the resend interval holds the repeat back (D109 item 4, D111 item 4). The oracle lets a sign-up pair reuse the new number of an earlier one.
 - **D236:** A password change is an actor change: optional `auth.password {url, endpoint}` in case inputs, and the new required case `access/password-change` (since 1.3.0): a served change answers `303` back, keeps the actor signed in, and the next page pins `clearHistory` and `encryptHistory`; afterwards only the new password signs in. Backends that kept the history after a password change now fail the case.
+- **D237:** Range on the signed URLs of cells and blocks: `access/signed-media-cells` and `access/signed-media-blocks` send `bytes=0-9` on a served URL (`statusIn [200, 206]` with `file.range`) and on an altered, session-less and old-session URL (bare `404`, `Content-Range` absent), as D217 requires for every signed URL.
 
 ### Behaviour to adopt
 

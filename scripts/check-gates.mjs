@@ -6369,6 +6369,24 @@ mustFail("D236: the case with a two-factor actor", "cases", C236.concat([`${PWC}
 mustFail("D236: auth.password on the login page", "cases", C236, () => editJson(`${PWC}input.json`, (i) => { i.auth.password.endpoint = "/_xk/auth/login"; }), "auth.password names a page and an endpoint of its own");
 mustFail("D236: auth.password in a phone case", "cases", ["fixtures/access/phone-enumeration/input.json"], () => editJson("fixtures/access/phone-enumeration/input.json", (i) => { i.auth.password = { endpoint: "/_xk/profile/password", url: "/profile/password" }; }), "auth.password is modelled in an email case without");
 mustFail("D236: auth.password in a mail case", "cases", ["fixtures/access/sign-up-link/input.json"], () => editJson("fixtures/access/sign-up-link/input.json", (i) => { i.auth.password = { endpoint: "/_xk/profile/password", url: "/profile/password" }; }), "auth.password is modelled in an email case without");
+// D237: Range on the signed URLs of table cells and detail blocks.
+const c237Drop = (dir, ids) => () => { for (const file of ["request.json", ...["manager", "readonly", "viewer"].map((a) => `expected.${a}.protocol.json`)]) editJson(`${dir}${file}`, (p) => { p.steps = p.steps.filter((x) => !ids.includes(x.id)); }); };
+for (const [name, dir, step] of [["cells", SMC, smcStep], ["blocks", SMB, smbStep]]) {
+  const files = [`${dir}request.json`, ...["manager", "readonly", "viewer"].map((a) => `${dir}expected.${a}.protocol.json`)];
+  const served = (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 206; st.file = { kind: "png", range: { start: 0, end: 9 } }; st.headers = { "Content-Type": "image/png" }; };
+  mustFail(`D237: a ranged ${name} URL with altered values served`, "cases", files, () => step("manager", "range-values", served), "a bare 404 with Cache-Control: no-store and Content-Range pinned absent");
+  mustFail(`D237: a ranged ${name} URL without a session served`, "cases", files, () => step("manager", "range-guest", served), "a bare 404 with Cache-Control: no-store and Content-Range pinned absent");
+  mustFail(`D237: a ranged ${name} URL in a new session served`, "cases", files, () => step("manager", "range-new-session", served), "a bare 404 with Cache-Control: no-store and Content-Range pinned absent");
+  for (const id of ["range-values", "range-guest", "range-new-session"]) mustFail(`D237: ${id} in the ${name} case without Content-Range pinned`, "cases", files, () => step("manager", id, (st) => { delete st.headers["Content-Range"]; }), "Content-Range pinned absent");
+  mustFail(`D237: a ranged ${name} URL served to an actor without it`, "cases", files, () => step("readonly", "range-png", served), "Content-Range pinned absent (unissued");
+  mustFail(`D237: a served ${name} range refused`, "cases", files, () => step("manager", "range-png", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 404; st.headers = { "Cache-Control": "no-store", "Content-Range": null }; }), "statusIn");
+  mustFail(`D237: a served ${name} range as the whole file`, "cases", files, () => step("manager", "range-png", (st) => { delete st.file.range; }), "statusIn");
+  mustFail(`D237: the ${name} case without a served range`, "cases", files, c237Drop(dir, ["range-png"]), "range-served-inline");
+  mustFail(`D237: the ${name} case without an attachment range`, "cases", files, c237Drop(dir, ["range-svg"]), "range-served-attachment");
+  mustFail(`D237: the ${name} case without a range on altered values`, "cases", files, c237Drop(dir, ["range-values"]), "range-404-values");
+  mustFail(`D237: the ${name} case without a session-less range`, "cases", files, c237Drop(dir, ["range-guest"]), "range-404-guest");
+  mustFail(`D237: the ${name} case without a range in a new session`, "cases", files, c237Drop(dir, ["range-new-session"]), "range-404-session");
+}
 // D235: a repeated sign-up pair to a pending new number answers as before.
 const M235 = "the unknown number answers unlike register-known-again";
 mustFail("D235: the repeated new number told it is pending", "cases", C227_PEN, c234("register-unknown-again", (st) => { st.body.message = "A code was already sent to this number."; }), M235);
