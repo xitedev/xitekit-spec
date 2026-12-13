@@ -57,6 +57,7 @@ Minor: sign-in through an external identity provider (D215, additive keys and a 
 - **D235:** A repeated sign-up to one new number: `access/phone-enumeration` sends its JSON sign-up pair again with the same new number while its sign-up is pending; both answer as before and the resend interval holds the repeat back (D109 item 4, D111 item 4). The oracle lets a sign-up pair reuse the new number of an earlier one.
 - **D236:** A password change is an actor change: optional `auth.password {url, endpoint}` in case inputs, and the new required case `access/password-change` (since 1.3.0): a served change answers `303` back, keeps the actor signed in, and the next page pins `clearHistory` and `encryptHistory`; afterwards only the new password signs in. Backends that kept the history after a password change now fail the case.
 - **D237:** Range on the signed URLs of cells and blocks: `access/signed-media-cells` and `access/signed-media-blocks` send `bytes=0-9` on a served URL (`statusIn [200, 206]` with `file.range`) and on an altered, session-less and old-session URL (bare `404`, `Content-Range` absent), as D217 requires for every signed URL.
+- **D238:** Range on spliced, peer and expired signed URLs of cells and blocks: `range-spliced`, `range-peer` and `range-expired` in `access/signed-media-cells` and `access/signed-media-blocks`, each a bare `404` with `Content-Range` absent.
 
 ### Behaviour to adopt
 
