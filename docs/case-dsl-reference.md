@@ -374,6 +374,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table` | CaseTable | – | – |
 | `table.columns` | array | minItems 1 | – |
 | `table.columns[].colors` | object | – | `badge`: color token per raw value. |
+| `table.columns[].columns` | array | minItems 1 | `stack` (D90): the child columns, each built like a column; their names key the cells, sort, filters and search. A child's `see` gates it alone; the stack's own `see` gates every child (XIT-515). |
 | `table.columns[].count` | boolean | – | `relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope. |
 | `table.columns[].currency` | `common.schema.json#/$defs/name` | – | `format: money`: column holding the currency code. |
 | `table.columns[].filterable` | boolean | – | – |
@@ -432,6 +433,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.includes` | array | minItems 1, maxItems 10 | D120, D141: the relations a plain-JSON client may ask for with `include=`, in the order the table declares them (at most 10). `name` is a key of `resource.relations` (`has_many`, or `belongs_to` on the related `id` for a to-one include, D194); `see` is the ability an actor needs for the relation to be in its `includes`; `columns` are the related resource's columns, with the same `see` and `sensitive` rules as table columns. Related rows pass the relation's own `scope`. |
 | `table.includes[].columns` | array | minItems 1 | – |
 | `table.includes[].columns[].colors` | object | – | `badge`: color token per raw value. |
+| `table.includes[].columns[].columns` | array | minItems 1 | `stack` (D90): the child columns, each built like a column; their names key the cells, sort, filters and search. A child's `see` gates it alone; the stack's own `see` gates every child (XIT-515). |
 | `table.includes[].columns[].count` | boolean | – | `relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope. |
 | `table.includes[].columns[].currency` | `common.schema.json#/$defs/name` | – | `format: money`: column holding the currency code. |
 | `table.includes[].columns[].filterable` | boolean | – | – |

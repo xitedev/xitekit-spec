@@ -21333,6 +21333,12 @@ export interface CaseColumn {
     | "checkbox"
     | "drag_handle"
     | "component";
+  /**
+   * `stack` (D90): the child columns, each built like a column; their names key the cells, sort, filters and search. A child's `see` gates it alone; the stack's own `see` gates every child (XIT-515).
+   *
+   * @minItems 1
+   */
+  columns?: [CaseColumn, ...CaseColumn[]];
   title?: string;
   source?: Path1;
   currency?: Name13;

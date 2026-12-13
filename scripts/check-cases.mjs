@@ -13,6 +13,7 @@ const REQUIRED_ACCESS_CASES = [
   "child-depth",
   "child-handle",
   "column-hidden",
+  "column-hidden-stack-child",
   "created-secret",
   "dashboard-widgets",
   "detail-activity",
@@ -177,8 +178,18 @@ function findLeak(leak, haystack, minDigits) {
 }
 
 function lintTable(where, schema, rowsFiles) {
-  const columns = new Map(schema.columns.map((c) => [c.name, c]));
-  const masked = new Set(schema.columns.filter((c) => c.masked).map((c) => c.name));
+  // Every column and every descendant of a stack: a stack's cells, sort, filter and search
+  // keys are its children's (D90).
+  const all = [];
+  const walk = (list) => {
+    for (const column of list ?? []) {
+      all.push(column);
+      walk(column.columns);
+    }
+  };
+  walk(schema.columns);
+  const columns = new Map(all.map((c) => [c.name, c]));
+  const masked = new Set(all.filter((c) => c.masked).map((c) => c.name));
   for (const key of schema.sort?.allowed ?? []) {
     const column = columns.get(key.replace(/^-/, ""));
     if (!column || column.sortable === false) {
