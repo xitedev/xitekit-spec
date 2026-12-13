@@ -2025,7 +2025,7 @@ mustFail("D162: an ordinary step after sign-out", "cases", [`${SOM}request.json`
 }), "after a sign-out only steps with its cookies");
 mustFail("D162: the case without a step with the signed-out cookies", "cases", [`${SOM}request.json`, `${SOM}expected.manager.protocol.json`, `${SOM}expected.readonly.protocol.json`], () => {
   for (const file of [`${SOM}request.json`, `${SOM}expected.manager.protocol.json`, `${SOM}expected.readonly.protocol.json`]) editJson(file, (doc) => {
-    doc.steps = doc.steps.filter((s) => s.id !== "signed-out");
+    doc.steps = doc.steps.filter((s) => s.id !== "signed-out" && !/^range-(.+-)?signed-out$/.test(s.id));
     if (doc.vars) delete doc.vars.out;
   });
   editJson(`${SOM}expected.manager.protocol.json`, (protocol) => {
@@ -6449,6 +6449,38 @@ mustFail("D235: a code login reuses the new number of a sign-up", "cases", C227_
     });
   }, "has also signed out");
   mustFail("D239: the expired shaped ranges past the first minute", "cases", files, () => editJson(`${SM}request.json`, (r) => { r.steps.find((x) => x.id === "range-tail-expired").at = 1100; }), "a ranged expired step is sent in the first minute");
+}
+// D240: ranges refused after a sign-out and after an access change of a signed URL.
+{
+  const files = [`${SM}request.json`, `${SM}expected.manager.protocol.json`, `${SM}expected.readonly.protocol.json`];
+  const drop = (ids) => () => { for (const file of files) editJson(file, (p) => { p.steps = p.steps.filter((x) => !ids.includes(x.id)); }); };
+  const served = (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.statusIn = [200, 206]; st.file = { kind: "png", range: { start: 60, end: 69 } }; st.headers = { "Content-Type": "image/png", "Cache-Control": "no-store" }; };
+  mustFail("D240: range-signed-out served", "cases", files, () => d217Step(SM, "range-signed-out", served), "Content-Range pinned absent (signed-out, D217)");
+  mustFail("D240: the case without range-signed-out", "cases", files, drop(["range-signed-out"]), "range-404-signed-out");
+  for (const [suffix, cause] of [["signed-out", "signed-out"], ["moved", "revoked-scope"], ["stripped", "revoked-see"]]) {
+    for (const shape of ["tail", "reversed", "suffix", "open", "multi", "if-range"]) {
+      const id = `range-${shape}-${suffix}`;
+      mustFail(`D240: ${id} served`, "cases", files, () => d217Step(SM, id, served), `Content-Range pinned absent (${cause}, D217)`);
+      mustFail(`D240: the case without ${id}`, "cases", files, drop([id]), `range-${shape}-404-${cause}`);
+    }
+    mustFail(`D240: range-tail-${suffix} answered 416`, "cases", files, () => d217Step(SM, `range-tail-${suffix}`, (st) => { st.status = 416; st.headers["Content-Range"] = "bytes */70"; }), `Content-Range pinned absent (${cause}, D217)`);
+    mustFail(`D240: range-multi-${suffix} as a degenerate multi-range counted`, "cases", files, () => editJson(`${SM}request.json`, (r) => { r.steps.find((x) => x.id === `range-multi-${suffix}`).headers.Range = "bytes=5-1,9-3"; }), `range-multi-404-${cause}`);
+  }
+  for (const [suffix, cause] of [["new-session", "session"], ["expired", "expired"], ["signed-out", "signed-out"], ["moved", "revoked-scope"], ["stripped", "revoked-see"]]) {
+    mustFail(`D240: range-past-${suffix} answered 416`, "cases", files, () => d217Step(SM, `range-past-${suffix}`, (st) => { st.status = 416; st.headers["Content-Range"] = "bytes */70"; }), `Content-Range pinned absent (${cause}, D217)`);
+    mustFail(`D240: the case without range-past-${suffix}`, "cases", files, drop([`range-past-${suffix}`]), `range-past-404-${cause}`);
+  }
+  for (const [suffix, cause] of [["signed-out", "signed-out"], ["moved", "revoked-scope"], ["stripped", "revoked-see"]]) {
+    mustFail(`D240: range-reversed-${suffix} without Content-Range pinned`, "cases", files, () => d217Step(SM, `range-reversed-${suffix}`, (st) => { delete st.headers["Content-Range"]; }), `Content-Range pinned absent (${cause}, D217)`);
+    mustFail(`D240: range-reversed-${suffix} without no-store`, "cases", files, () => d217Step(SM, `range-reversed-${suffix}`, (st) => { delete st.headers["Cache-Control"]; }), `Content-Range pinned absent (${cause}, D217)`);
+  }
+  mustFail("D240: the ranged steps after losing see sent after the plain one", "cases", files, () => { for (const file of files) editJson(file, (p) => { const i = p.steps.findIndex((x) => x.id === "signed-stripped"); const [plain] = p.steps.splice(i, 1); p.steps.splice(p.steps.findIndex((x) => x.id === "range-stripped"), 0, plain); }); }, "range-before-plain-revoked-see");
+  mustFail("D240: a truncated ranged step after the sign-out", "cases", files, () => editJson(`${SM}request.json`, (r) => { r.steps.find((x) => x.id === "range-tail-signed-out").tamper = "truncate"; }), "the sign-out is the only cause (D162)");
+  mustFail("D240: a truncated ranged step after an access change", "cases", files, () => editJson(`${SM}request.json`, (r) => { r.steps.find((x) => x.id === "range-tail-moved").tamper = "truncate"; }), "the change is the only cause (D153)");
+  mustFail("D240: the access change URL never served before the change", "cases", files, drop(["signed-kept"]), "must have been served");
+  for (const id of ["range-tail-moved", "range-multi-stripped"]) mustFail(`D240: ${id} served to an actor without the field`, "cases", files, () => smStep("expected.readonly.protocol.json", id, served), "Content-Range pinned absent (unissued");
+  mustFail("D240: a ranged signed-out step without the signed-out cookies", "cases", files, () => editJson(`${SM}request.json`, (r) => { delete r.steps.find((x) => x.id === "range-tail-signed-out").jarFrom; }), "only steps with its cookies (jarFrom)");
+  mustFail("D240: a shaped signed-out range served to an actor without the field", "cases", files, () => smStep("expected.readonly.protocol.json", "range-open-signed-out", served), "Content-Range pinned absent (unissued");
 }
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

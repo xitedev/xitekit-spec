@@ -59,6 +59,7 @@ Minor: sign-in through an external identity provider (D215, additive keys and a 
 - **D237:** Range on the signed URLs of cells and blocks: `access/signed-media-cells` and `access/signed-media-blocks` send `bytes=0-9` on a served URL (`statusIn [200, 206]` with `file.range`) and on an altered, session-less and old-session URL (bare `404`, `Content-Range` absent), as D217 requires for every signed URL.
 - **D238:** Range on spliced, peer and expired signed URLs of cells and blocks: `range-spliced`, `range-peer` and `range-expired` in `access/signed-media-cells` and `access/signed-media-blocks`, each a bare `404` with `Content-Range` absent.
 - **D239:** the shaped ranges of D219 and D221 (tail, reversed, suffix, open-ended, multi-range, `If-Range`) on a signed URL of another login session and past its lifetime: twelve steps in `access/signed-media`, each a bare `404` with `Content-Range` absent, now required outcomes (`range-<shape>-404-session`, `range-<shape>-404-expired`).
+- **D240:** ranges on a signed URL after a sign-out and after an access change: `access/signed-media` adds `range-signed-out`, the six shaped forms and a range past the end after `signed-out` (with the signed-out session's cookies), after `range-moved`, and in a `range-stripped` group now sent before the plain `signed-stripped`; a range past the end also joins the D239 steps. Each is a bare `404` with `Content-Range` absent, required per shape and cause.
 
 ### Behaviour to adopt
 
