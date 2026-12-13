@@ -7412,11 +7412,13 @@ const PEER_CASES = ["access/upload-token", "access/created-secret", "access/chil
  * the signed-in calls and the guest submits named in CSRF_CASES, each followed right away by the
  * same request with its token: served, or (D229, a write other than `POST`) refused by the ability.
  * D230: a forged sign-out is followed by a call of the same session, served, and the real sign-out.
+ * D231: a forged code submit's control sends a wrong code and is refused for it (422), which shows
+ * only that the token was accepted, not that the pending code was kept.
  */
 // D226, D227: guest submits of the sign-in presets too, each endpoint required with both values.
-const CSRF_CASES = { "access/security-headers": { kind: "signed-in", signOutCsrf: true }, "access/two-factor-challenge": { kind: "guest", endpoints: ["login", "challenge"] }, "access/sign-up-link": { kind: "guest", endpoints: ["register", "reset"] }, "access/account-enumeration": { kind: "guest", endpoints: ["forgot"] }, "access/phone-enumeration": { kind: "guest", endpoints: ["codeLogin", "forgot"] }, "access/form-readonly": { kind: "signed-in", methods: ["PUT"], signOut: false, refused: true } };
+const CSRF_CASES = { "access/security-headers": { kind: "signed-in", signOutCsrf: true }, "access/two-factor-challenge": { kind: "guest", endpoints: ["login", "challenge"] }, "access/sign-up-link": { kind: "guest", endpoints: ["register", "reset"] }, "access/account-enumeration": { kind: "guest", endpoints: ["forgot"] }, "access/phone-enumeration": { kind: "guest", endpoints: ["codeLogin", "forgot", "code"], wrongCode: ["code"] }, "access/form-readonly": { kind: "signed-in", methods: ["PUT"], signOut: false, refused: true } };
 function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
-  const { kind, endpoints = [], methods = ["POST"], signOut = true, refused = false, signOutCsrf = false } = CSRF_CASES[manifest.id] ?? {};
+  const { kind, endpoints = [], methods = ["POST"], signOut = true, refused = false, signOutCsrf = false, wrongCode = [] } = CSRF_CASES[manifest.id] ?? {};
   const steps = request.steps.filter((s) => s.csrf !== undefined);
   for (const [actorName, { protocol }] of perActor) {
     for (const answer of protocol.steps) {
@@ -7484,6 +7486,14 @@ function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
     }
     const control = request.steps.slice(at + 1).find((s) => s.csrf === undefined && !s.anonymous && !s.as && s.jarFrom === undefined && s.method === step.method && s.url === step.url && canonical(s.body) === canonical(step.body) && canonical(s.headers ?? null) === canonical(step.headers ?? null));
     const between = control ? request.steps.slice(at + 1, request.steps.indexOf(control)) : [];
+    // D231: a forged code submit carries the actor's own pending code: the last request before its csrf run is the actor's own code request, served, and the control is no twin.
+    if (wrongCode.includes(preset)) {
+      const before = request.steps.slice(0, at).filter((s) => s.csrf === undefined).at(-1);
+      const ownNumber = (actorName) => before?.body?.values?.phone?.number === actors[actorName]?.phone?.number;
+      const served = (actorName) => perActor.get(actorName)?.protocol.steps.find((a) => a.id === before?.id)?.status === 200;
+      const owns = before && pathOf(before.url) === input.auth?.codeLogin?.endpoint && !before.sameAs && [...perActor.keys()].every((a) => ownNumber(a) && served(a));
+      if (!owns || control?.sameAs || control?.at !== undefined || control?.restart || before?.at !== undefined) fail(where, `step ${step.id}: a forged code submit comes right after the actor's own code request (served, no sameAs) and before its own control (no sameAs, at or restart) (D231)`);
+    }
     // D226: the control is the next request with a token, so the refusal is all that came between.
     if (!control || between.some((s) => s.csrf === undefined)) fail(where, `step ${step.id}: the same request is sent again with its token right after it (only csrf steps between), as the positive control (D225, D226)`);
     else {
@@ -7491,8 +7501,12 @@ function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
       for (const [actorName, { protocol }] of perActor) {
         const status = protocol.steps.find((s) => s.id === control.id)?.status;
         statuses.push(status);
+        // D231: a code submit whose control sends a wrong code on purpose is refused for the code (422): the token was accepted.
+        if (wrongCode.includes(preset)) {
+          if (status !== 422) fail(where, `step ${step.id}: its positive control ${control.id} is refused for its code (422), past the token, for ${actorName} (D231)`);
+        }
         // D229: in a case that names refused actors, an actor who may not make the write is refused by its ability (403) once the token checks out.
-        if (!(status === 200 || (refused && status === 403))) fail(where, `step ${step.id}: its positive control ${control.id} is ${refused ? "answered past the session and the token (200, or 403 by the ability)" : "served (200)"} for ${actorName}, so the refusal changed nothing (D225, D226${refused ? ", D229" : ""})`);
+        else if (!(status === 200 || (refused && status === 403))) fail(where, `step ${step.id}: its positive control ${control.id} is ${refused ? "answered past the session and the token (200, or 403 by the ability)" : "served (200)"} for ${actorName}, so the refusal changed nothing (D225, D226${refused ? ", D229" : ""})`);
       }
       if (refused && !statuses.includes(200)) fail(where, `step ${step.id}: its positive control ${control.id} is served (200) for at least one actor (D229)`);
       if (refused && !statuses.includes(403)) fail(where, `step ${step.id}: its positive control ${control.id} is refused by the ability (403) for at least one actor, so the token is checked before the ability (D229)`);
