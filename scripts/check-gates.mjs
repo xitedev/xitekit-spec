@@ -6289,5 +6289,27 @@ mustFail("D232: a code reset control served", "cases", C227_PEN, c225Answer(`${P
 mustFail("D232: a code reset control refused for its password", "cases", C227_PEN, c225Answer(`${PEN}expected.member.protocol.json`, "reset-code-known", (st) => { st.body.errors = { password: ["x"] }; }), "refused for the code alone");
 mustFail("D232: a forged code reset without a code", "cases", C227_PEN, c232Req((r, at) => { delete at("reset-code-no-csrf").body.values.code; }), "a forged code submit sends a code");
 mustFail("D231: a code control with restart", "cases", C227_PEN, c232Req((r, at) => { at("code-known").restart = true; }), "comes right after the actor's own code request");
+// D233: a code page visited before any request for a code redirects to the number form.
+const c233 = (id, change) => c225Answer(`${PEN}expected.member.protocol.json`, id, change);
+const M233 = "before any request for its code redirects (303)";
+mustFail("D233: the code page served before any request", "cases", C227_PEN, c233("code-page-unrequested", (st) => { delete st.location; st.status = 200; }), M233);
+mustFail("D233: the reset page served before any request", "cases", C227_PEN, c233("reset-page-unrequested", (st) => { delete st.location; st.status = 200; }), M233);
+mustFail("D233: the code page redirected with 302", "cases", C227_PEN, c233("code-page-unrequested", (st) => { st.status = 302; }), M233);
+mustFail("D233: the reset page redirected with 302", "cases", C227_PEN, c233("reset-page-unrequested", (st) => { st.status = 302; }), M233);
+mustFail("D233: the reset page served after a code login", "cases", C227_PEN, c233("reset-page-after-code-request", (st) => { delete st.location; st.status = 200; }), M233);
+mustFail("D233: the code page answered by statusIn", "cases", C227_PEN, c233("code-page-unrequested", (st) => { delete st.status; delete st.location; st.statusIn = [200, 302, 303]; }), M233);
+mustFail("D233: the code page redirected to the login", "cases", C227_PEN, c233("code-page-unrequested", (st) => { st.location = "/login"; }), "redirects (303) to /login/code-request");
+mustFail("D233: the reset page redirected to the code sign-in", "cases", C227_PEN, c233("reset-page-unrequested", (st) => { st.location = "/login/code-request"; }), "redirects (303) to /forgot-password");
+mustFail("D233: a looser robots rule", "cases", C227_PEN, c233("code-page-unrequested", (st) => { st.headersLike["X-Robots-Tag"] = "noindex"; }), "with exactly the robots rule pinned");
+mustFail("D233: another headersLike rule", "cases", C227_PEN, c233("code-page-unrequested", (st) => { st.headersLike["Cache-Control"] = "no-store"; }), "with exactly the robots rule pinned");
+mustFail("D233: a redirect with a body pin", "cases", C227_PEN, c233("reset-page-unrequested", (st) => { st.body = {}; }), "no body, schema or other key");
+mustFail("D233: a redirect with ignore", "cases", C227_PEN, c233("reset-page-unrequested", (st) => { st.ignore = ["/x"]; }), "no body, schema or other key");
+mustFail("D233: an unrequested visit as plain JSON", "cases", C227_PEN, c232Req((r, at) => { at("code-page-unrequested").headers = { Accept: "application/json" }; }), "a plain Inertia visit of the code page");
+mustFail("D233: an unrequested visit with a query", "cases", C227_PEN, c232Req((r, at) => { at("code-page-unrequested").url = "/login/code?x=1"; }), "a plain Inertia visit of the code page");
+mustFail("D233: an unrequested visit with restart", "cases", C227_PEN, c232Req((r, at) => { at("reset-page-unrequested").restart = true; }), "a plain Inertia visit of the code reset page");
+mustFail("D233: the case without the unrequested code page", "cases", C227_PEN, c226Drop(PEN, ["code-page-unrequested"]), "visits the code page before any request");
+mustFail("D233: the case without the unrequested reset page", "cases", C227_PEN, c226Drop(PEN, ["reset-page-unrequested"]), "visits the code reset page before any request");
+mustFail("D233: the unrequested code page after the code login", "cases", C227_PEN, c226Move(PEN, ["code-page-unrequested"], "code-known"), "visits the code page before any request");
+mustFail("D233: the case without the reset page after a code login", "cases", C227_PEN, c226Drop(PEN, ["reset-page-after-code-request"]), "visits the code reset page after a code login");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

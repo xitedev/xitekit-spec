@@ -2009,7 +2009,7 @@ D109 left its rules review-only until the case DSL could express them. This adds
    - The adapter lifts the per-session and per-client caps (D26, D109 item 4), because the case asks for many distinct numbers. The per-number limits stay, because they are what `effects.sms` checks.
    - The adapter provides the sender fake. It records codes only; the optional notice of D109 item 2 is switched off under the case, or neither recorded nor counted against the limits.
    - The adapter's code generator never issues an all-zero code; the wrong code of every code pair is all zeros (6 to 8 digits).
-4. **Still review-only:** timing, the GET of a code page without a pending request, the per-prefix and global budgets, number changes, the SMS text, a wrong code after a sign-up for an existing number, repeated sign-ups to one new number, and the session binding of a pending request (the pairs run in one session, so the unknown twin's code page could be served by the actor's still pending request). The email-only parts of the sign-in replay (`lintAuth`'s reset token and throttled challenge) do not run in phone cases.
+4. **Still review-only:** timing, the GET of a code page without a pending request (*before any request done, D233*), the per-prefix and global budgets, number changes, the SMS text, a wrong code after a sign-up for an existing number, repeated sign-ups to one new number, and the session binding of a pending request (the pairs run in one session, so the unknown twin's code page could be served by the actor's still pending request). The email-only parts of the sign-in replay (`lintAuth`'s reset token and throttled challenge) do not run in phone cases.
 
 **Behaviour to adopt.** Backend libraries (xitekit-rs; xitekit-php when it conforms in 1.x) ship phone accounts (D109) and pass `access/phone-enumeration` with a test adapter that declares the phone presets, the limits and the sender fake, like the two-factor cases. An application that does not offer phone accounts does not enable them; nothing changes for it.
 
@@ -3731,6 +3731,20 @@ D231 left the code reset submit (`auth.reset.endpoint` with a code and a new pas
 **Not yet checked.** As D231: a forged reset that counted a try or ended the pending reset passes, since the control's `422` is also the answer of a missing code; a forged reset with the right code (the case never submits the code the sender recorded, so a reset that runs before the token check when the code is right passes; a step that submits the recorded code would close it); an email reset link (D226) is a token in the link, not a code; the rest of D225's list.
 
 **Behaviour to adopt.** Backends keep the reset submit under the CSRF check, before the code. Runners need no change.
+
+### D233. A code page visited before any request (XIT-482)
+
+D109 item 2 ("Visiting a code page") says a code page `GET` without a pending request in the session redirects (`303`) to the form that asks for the number, but D111 item 4 left it review-only: a code page served to anyone who opens its URL shows the flow without a number. Additive: three steps in one case and a rule of its oracle. Backends that served code pages unrequested now fail a required case.
+
+1. **Case.** `access/phone-enumeration` visits, after its first document load and before any request for a code, the code page (`code-page-unrequested`, `auth.code.url`) and the code reset page (`reset-page-unrequested`, `auth.reset.url`), and visits the code reset page again after the code login and before any forgot submit (`reset-page-after-code-request`): a pending request is per purpose. Each is a plain Inertia visit answered `303` to the page that asks for the number (`auth.codeLogin.url`, `auth.forgot.url`) with the robots rule (D177). The leak scan of the account name covers them.
+2. **Oracle.** In `access/phone-enumeration`, every `GET` of a code page in the running actor's own session before any request in that login session (since the last `restart`) that could make one pending for its purpose (a code login or sign-up for the code page, a forgot submit for the code reset page) is a plain Inertia visit (only `id`, `method`, `url` and headers exactly `{"X-Inertia": "true"}`, after a step of a live session) answered exactly `303` with that `location`, exactly the robots rule in `headersLike` and no body, schema or other key. The case must have such a visit of each page before any request at all, and one of the code reset page after a code login.
+3. **Gates.** Each page served, redirected with `302` or answered by `statusIn`; the reset page served after a code login; each redirected elsewhere; a looser robots rule or another `headersLike` rule; a body pin or `ignore`; sent as plain JSON, with a query or with `restart`; each step dropped; the unrequested code page moved after the code login.
+
+**Security.** A code page that renders without a pending request lets anyone probe the flow; one pending flag shared by both purposes would show the reset form after a code login.
+
+**Not yet checked.** The visit after a pending request ended (expired, used, or ended by a sign-in); the code page after only a forgot submit (the case's step order puts the code login first); a pending request of another session, and a backend that looks one up by something other than the session (the pairs run in one session, D111 item 4); a visit after a `restart` or after a request sent from another cookie jar (the oracle exempts nothing there, but no step pins it); the document load of a code page; the email flows (a reset page without a token is D158's).
+
+**Behaviour to adopt.** Backends redirect a code page with no pending request of its purpose in the session, as D109 item 2 already requires. Runners need no change.
 
 ## Still open
 

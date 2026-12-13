@@ -52,6 +52,7 @@ Minor: sign-in through an external identity provider (D215, additive keys and a 
 - **D230:** CSRF on the sign-out: `access/security-headers` refuses the sign-out without a token and with a wrong one (`419` for every actor, no `Clear-Site-Data`) while signed in; a later call of the same login session is still served (refused after the real sign-out), and the real sign-out still answers `303`.
 - **D231:** CSRF on the phone code submit: `access/phone-enumeration` refuses the code submit without a token and with a wrong one (`419`) before the same submit with its token, refused for its wrong code (`422`); right after the actor's own code request. The `422` shows the token was accepted, not that the pending code was kept.
 - **D232:** CSRF on the code reset submit: `access/phone-enumeration` refuses the code reset without a token and with a wrong one (`419`) right after the actor's own forgot submit, before the same submit with its token, refused for its wrong code (`422`). The `422` shows the token was accepted, not that the pending reset was kept or uncounted; the forgot before it is an actual send (D231's code request too).
+- **D233:** A code page visited before any request: `access/phone-enumeration` visits the code page and the code reset page before any request for a code, and the code reset page again after a code login; each answers `303` to the page that asks for the number, with the robots rule (D109 item 2). Backends that served code pages unrequested now fail the case.
 
 ### Behaviour to adopt
 
