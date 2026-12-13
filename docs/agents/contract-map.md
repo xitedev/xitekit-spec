@@ -40,7 +40,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D66 | Who issues and rotates `state.token` | `schema/command.schema.json`, `schema/common.schema.json`, `schema/form.schema.json`, `schema/selection.schema.json`, `schema/upload.schema.json` | `fixtures/access/locked-selection` | – |
 | D67 | `model.version` | `schema/detail.schema.json`, `schema/form.schema.json` | – | 1 |
 | D68 | Numbers, display links, machine checks, partial `errors`, reorder bound | `schema/command.schema.json`, `schema/common.schema.json`, `schema/dashboard.schema.json`, `schema/detail.schema.json`, `schema/field.schema.json`, `schema/filter.schema.json`, `schema/form.schema.json`, `schema/layout.schema.json`, `schema/menu.schema.json`, `schema/page.schema.json`, `schema/table-data.schema.json`, `schema/table.schema.json` | – | 5 |
-| D69 | Upload answer and the value of `file` and `media_gallery` | `schema/case-input.schema.json`, `schema/common.schema.json`, `schema/detail.schema.json`, `schema/field.schema.json`, `schema/upload.schema.json` | `fixtures/access/upload-token` | 7 |
+| D69 | Upload answer and the value of `file` and `media_gallery` | `schema/case-input.schema.json`, `schema/common.schema.json`, `schema/detail.schema.json`, `schema/field.schema.json`, `schema/upload.schema.json` | `fixtures/access/upload-token` | 8 |
 | D70 | The record of a live validation | `schema/form.schema.json` | `fixtures/access/validate-scope` | – |
 | D71 | Translatable values of every field type | `schema/field.schema.json` | – | – |
 | D72 | Widget state in the page URL | `schema/case.schema.json`, `schema/dashboard.schema.json`, `schema/detail.schema.json`, `schema/table.schema.json` | `fixtures/widget-query/namespace/case.json` | 2 |
