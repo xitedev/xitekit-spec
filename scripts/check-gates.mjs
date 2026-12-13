@@ -3529,10 +3529,10 @@ mustFail("D116: a malformed since after 1.0", "cases", ["SPEC_VERSION", "fixture
     manifest.since = "1.0";
   });
 }, "is not a 1.x minor version (D116)");
-mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json", "fixtures/access/signed-media-cells/case.json", "fixtures/access/signed-media-blocks/case.json", "fixtures/access/detail-sections/case.json", "fixtures/access/password-change/case.json"], () => {
+mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json", "fixtures/access/signed-media-cells/case.json", "fixtures/access/signed-media-blocks/case.json", "fixtures/access/detail-sections/case.json", "fixtures/access/password-change/case.json", "fixtures/access/column-hidden-stack-child/case.json"], () => {
   writeFileSync(at("SPEC_VERSION"), "0.8.0-alpha.24\n");
   // Before 1.0 every required case is the baseline, a case added later (D191, D210, D211, D212) included.
-  for (const id of ["two-factor-shared-lock", "signed-media-cells", "signed-media-blocks", "detail-sections", "password-change"]) editJson(`fixtures/access/${id}/case.json`, (manifest) => { manifest.since = "1.0.0"; });
+  for (const id of ["two-factor-shared-lock", "signed-media-cells", "signed-media-blocks", "detail-sections", "password-change", "column-hidden-stack-child"]) editJson(`fixtures/access/${id}/case.json`, (manifest) => { manifest.since = "1.0.0"; });
   editJson("fixtures/access/scoping/case.json", (manifest) => {
     delete manifest.since;
   });
