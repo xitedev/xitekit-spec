@@ -10,6 +10,7 @@ Minor: an MCP server layer with OAuth 2.1 for AI agents (D241 to D243, additive 
 
 ### Behaviour to adopt
 
+- **Hidden stack children (XIT-515):** a gated child of a `stack`, and every child of a hidden stack, takes its query keys with it like a hidden column: its name, sort key and filter name leave `sort.allowed`, `filters` and `search`, and a query naming them is ignored as `unknown`; dotted paths under a hidden `relation` column (`brand.title` under `brand`) go too. New required access case `access/column-hidden-stack-child`; the case DSL gains `columns` on a `stack` column (`case-input.schema.json`), and `check:cases` reads a stack's children as columns. Case runners build a stack's children like columns.
 - Backends (xitekit-rs): the MCP and OAuth crates follow D243; the consent and profile handlers and builders; send `auth.consent` and `profile.mcp` only to renderers pinned on this release (D241, D242).
 - Renderers: the consent page and the MCP access page with its one-time secret dialog (D241, D242).
 

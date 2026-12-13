@@ -33,7 +33,7 @@ Order on every call: `400` without `X-Xitekit` (plain-JSON calls), the session (
 | Endpoint | What the server checks on every call | Record |
 | --- | --- | --- |
 | Page visit, full or partial reload (`only: [...]`) | page ability; the record through the scope (detail and edit pages); what the actor may see of the payload | §6a, D16, D54 |
-| Table data, filters, sort, search, pagination | table ability; row scope (`meta.total` counted inside it); hidden columns absent from `sort.allowed`, `filters`, `search`; masked columns not sortable, filterable or searchable | §6a.1–3, D41, D48 |
+| Table data, filters, sort, search, pagination | table ability; row scope (`meta.total` counted inside it); hidden columns (a gated stack child, every child of a hidden stack, and dotted paths under a hidden relation included) absent from `sort.allowed`, `filters`, `search`; masked columns not sortable, filterable or searchable | §6a.1–3, D41, D48 |
 | Lazy widgets (stat, table, chart) | widget visibility; scope of every figure and row; the URL is not a grant | D14, D56; every chart, lazy-stat, list and progress refresh (D78, D110, D119) re-authorized like the first request and never extending an idle-session window |
 | Selection (`selection`) | table ability; state keyed by table id and actor; `all` counts only the scope | Q17, D66 |
 | Row, global and bulk commands (`buttons/{key}`, `actions/{key}`) | command ability **per row** (S3), scope of every key, the locked state | D39, D40, D66 |
