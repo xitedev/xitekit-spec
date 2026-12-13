@@ -6501,6 +6501,30 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   }
   const listed = (protocol.effects?.db?.[input.resource?.table] ?? []).map((r) => r[input.resource?.key]);
   if (canonical([...listed].sort()) !== canonical([...seededKeys].sort())) fail(where, `effects.db.${input.resource?.table} lists exactly the seeded rows ${JSON.stringify(seededKeys)}: a phone sign-up adds no row before its code is entered (D109, D111)`);
+  // D233 (D109 item 2): a code page visited before any request in this login session that could make one pending for its purpose redirects (303) to the form that asks for the number.
+  const unrequested = [[auth.code.url, ["code-login", "register"], auth.codeLogin.url, "code page"], [auth.reset?.url, ["forgot"], auth.forgot?.url, "code reset page"]];
+  const ownSession = (t) => !t.as && !t.anonymous && t.jarFrom === undefined;
+  const sessionStart = (i) => {
+    for (let j = i; j >= 0; j -= 1) if (request.steps[j].restart) return j;
+    return 0;
+  };
+  for (const [url, kinds, to, name] of unrequested) {
+    if (!url || !to) continue;
+    const visits = request.steps.filter((s, i) => (s.method === "GET" || s.method === "HEAD") && trimSlash(pathOf(s.url)) === trimSlash(url) && ownSession(s) && !request.steps.slice(sessionStart(i), i).some((t) => ownSession(t) && kinds.includes(kindAt(t))));
+    for (const step of visits) {
+      const i = index.get(step.id);
+      const answer = answers.get(step.id);
+      const plain = step.method === "GET" && step.url === url && Object.keys(step).every((k) => ["id", "method", "url", "headers"].includes(k)) && canonical(step.headers ?? null) === canonical({ "X-Inertia": "true" });
+      const live = request.steps.slice(0, i).some((t, j) => ownSession(t) && t.method !== "OPTIONS" && !request.steps.slice(j + 1, i + 1).some((u) => u.restart));
+      const rules = Object.entries(answer?.headersLike ?? {});
+      const robots = rules.length === 1 && rules[0][0].toLowerCase() === "x-robots-tag" && rules[0][1] === SECURITY_RULES["X-Robots-Tag"];
+      const extra = Object.keys(answer ?? {}).filter((k) => !["id", "status", "location", "headersLike"].includes(k));
+      if (!plain || !live || answer?.status !== 303 || answer.location !== to || !robots || extra.length > 0) fail(where, `step ${step.id}: a plain Inertia visit of the ${name} in a live login session before any request for its code redirects (303) to ${to} with exactly the robots rule pinned and no body, schema or other key (D109 item 2, D233) for ${actorName}`);
+    }
+    if (visits.filter((s) => !request.steps.slice(0, index.get(s.id)).some((t) => ownSession(t) && kindAt(t) !== undefined)).length === 0) fail(where, `the phone enumeration case visits the ${name} before any request (D233)`);
+  }
+  // D233: the reset page stays a redirect after a code login: a pending request is per purpose.
+  if (!request.steps.some((s, i) => trimSlash(pathOf(s.url)) === trimSlash(auth.reset?.url) && s.method === "GET" && request.steps.slice(sessionStart(i), i).some((t) => ownSession(t) && ["code-login", "register"].includes(kindAt(t))) && !request.steps.slice(sessionStart(i), i).some((t) => ownSession(t) && kindAt(t) === "forgot"))) fail(where, "the phone enumeration case visits the code reset page after a code login and before any forgot submit (D233)");
 }
 
 /**

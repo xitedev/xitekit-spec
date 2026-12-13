@@ -204,3 +204,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D230 | CSRF on the sign-out (XIT-476) | `schema/case-request.schema.json` | `fixtures/access/security-headers` | 13 |
 | D231 | CSRF on the phone code submit (XIT-478) | `schema/case-request.schema.json` | `fixtures/access/phone-enumeration` | 10 |
 | D232 | CSRF on the code reset submit (XIT-480) | `schema/case-request.schema.json` | `fixtures/access/phone-enumeration` | 15 |
+| D233 | A code page visited before any request (XIT-482) | – | `fixtures/access/phone-enumeration` | 19 |
