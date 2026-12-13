@@ -3626,7 +3626,7 @@ D81 item 2 sends `generate` the request `{values, key?}` and item 4 authorizes i
 
 **Security.** A backend that skips the check on `/_xk/` calls or on the login submit, accepts a token of another shape, or lets a cross-site request without a token through when a session cookie is present fails one of the cases. The login submit is the login-CSRF case: a forged sign-in into the attacker's account.
 
-**Not yet checked.** Other preset submits (forgot, reset, register, two-factor; *reset, register and two-factor done, D226*), Inertia submits (their `419` is a page, D127), `PUT` and `DELETE` calls, the sign-out, the channel authorization endpoint (D137); a request without `Sec-Fetch-Site` (a non-browser client, plain HTTP) or with `same-site` or `none`; a token of another login session, a prefix or a case variant of the real token, and a double-submit check not bound to the session; a guest login without any cookie; refused logins not counted toward the login limit.
+**Not yet checked.** Other preset submits (forgot, reset, register, two-factor; *reset, register and two-factor done, D226*), Inertia submits (their `419` is a page, D127), `PUT` and `DELETE` calls (*a form save `PUT` done, D229*), the sign-out, the channel authorization endpoint (D137); a request without `Sec-Fetch-Site` (a non-browser client, plain HTTP) or with `same-site` or `none`; a token of another login session, a prefix or a case variant of the real token, and a double-submit check not bound to the session; a guest login without any cookie; refused logins not counted toward the login limit.
 
 **Behaviour to adopt.** Runners send `csrf` steps as item 1 says and accept `419` on them. Backends verify the CSRF token on every state-changing request, with or without a session cookie, guest submits included, and answer `419`.
 
@@ -3674,6 +3674,20 @@ A downstream app needs to show how a result was reached (inputs, the rules appli
 **Not yet checked.** A case that pins a `flow` block's filtering for an actor (the access cases render no flow block yet); `sankey` (not added).
 
 **Behaviour to adopt.** Servers send `flow` blocks and `waterfall` charts only to renderers pinned on the release that carries D228. Renderers implement item 3 and the waterfall (item 4) with the table view. Backend libraries ship builders that emit valid blocks and data.
+
+### D229. CSRF on a form save `PUT` (XIT-474)
+
+D225 listed `PUT` and `DELETE` calls as not yet checked: every CSRF step so far was a `POST`. A form save is the most common state-changing call of a signed-in actor, and its method is `PUT` (D20). Additive: more steps under D225's option.
+
+1. **Case.** `access/form-readonly` sends its save without a token (`save-no-csrf`) and with a wrong one (`save-wrong-csrf`) right before the same save with its token; every actor (admin, manager, readonly) gets `419`.
+2. **Oracle.** `CSRF_CASES` names per case the methods its csrf steps may use (`POST` by default; `PUT` here), whether it signs out, and whether some actor's control is refused by its ability. A case named without a sign-out is signed in throughout: its input has no `signOut` and no `auth`, and the case is not a sign-in case; every other signed-in case keeps D225's rule that csrf steps come before its sign-out. In a case with refused actors, each control is `200` or `403`, at least one actor's is `200` and at least one actor's is `403`: the readonly actor's forged saves are `419` while its save with the token is `403`, so the token is checked before the save ability (D169's order). Every other case still needs `200` for every control.
+3. **Gates.** Each new step served, and answered `403`; each dropped; a csrf `POST` where the case allows `PUT`, and csrf `PUT` steps where `access/security-headers` allows only `POST`; a control answered `419`, `404` or `409`, or missing; no control served; no control refused by the ability; a sign-out in a case signed in throughout; `access/security-headers` without its sign-out.
+
+**Security.** A cross-site JSON `PUT` needs a CORS preflight, which `access/security-headers` pins as never granted; the routes left to a forger are a method override on a form `POST` (`_method`, `X-HTTP-Method-Override`) and same-site origins. The token check on `PUT` is what stops them, and it runs before the ability, so an actor who may not save learns nothing from a forged save beyond `419`. As in D225, every csrf step also sends `Sec-Fetch-Site: cross-site`, so a backend that refuses on fetch metadata alone, without a token check on `PUT`, passes this case.
+
+**Not yet checked.** `DELETE` calls (no access case deletes yet); a method override (`_method` or `X-HTTP-Method-Override` on a `POST`); the token checked before validation (`422`) and before the record lookup (`404`); a forged save's own effects: the control writes the same values, so `effects` cannot tell a write by the forged save from the control's for admin and manager (a backend that wrote and then answered `419` is caught there only if it refuses the control's stale `updatedAt`, which no rule requires); for readonly, `effects` pin the seeded values. The rest of D225's list.
+
+**Behaviour to adopt.** Backends verify the token on every method that changes state, `PUT` included (laravel-rust 0.3.0's `PreventRequestForgery` lets only `GET`, `HEAD` and `OPTIONS` through without one). Runners need no change.
 
 ## Still open
 

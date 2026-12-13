@@ -6226,5 +6226,25 @@ mustFail("D228: a waterfall without series", "schema", [FLW], flw((f, w) => { w.
 mustFail("D228: a waterfall with a negative total index", "schema", [FLW], flw((f, w) => { w.data.totals = [-1, 3]; }), "must be >= 0");
 const WFL = "fixtures/dashboard/defs/chartWidgetResponse/valid/waterfall.json";
 mustFail("D228: a lazy waterfall answer with a wrong total", "schema", [WFL], () => editJson(WFL, (data) => { data.series[0].values[5] = 105; }), "is not the sum of the changes before it");
+// D229: CSRF on a form save PUT.
+const FRO = "fixtures/access/form-readonly/";
+const C229 = [`${FRO}request.json`, `${FRO}expected.admin.protocol.json`, `${FRO}expected.manager.protocol.json`, `${FRO}expected.readonly.protocol.json`];
+const c229Drop = (ids) => () => { editJson(`${FRO}request.json`, (r) => { r.steps = r.steps.filter((x) => !ids.includes(x.id)); }); for (const a of ["admin", "manager", "readonly"]) editJson(`${FRO}expected.${a}.protocol.json`, (p) => { p.steps = p.steps.filter((x) => !ids.includes(x.id)); }); };
+mustFail("D229: a forged save served", "cases", C229, () => editJson(`${FRO}expected.admin.protocol.json`, (p) => { const st = p.steps.find((x) => x.id === "save-no-csrf"); Object.assign(st, JSON.parse(JSON.stringify(p.steps.find((x) => x.id === "save"))), { id: "save-no-csrf" }); }), "is refused with a bare 419");
+mustFail("D229: a forged save with a wrong token served", "cases", C229, () => editJson(`${FRO}expected.readonly.protocol.json`, (p) => { p.steps.find((x) => x.id === "save-wrong-csrf").status = 403; }), "is refused with a bare 419");
+mustFail("D229: the case without save-no-csrf", "cases", C229, c229Drop(["save-no-csrf"]), "the case has no csrf absent step");
+mustFail("D229: the case without save-wrong-csrf", "cases", C229, c229Drop(["save-wrong-csrf"]), "the case has no csrf wrong step");
+mustFail("D229: a csrf POST where the case allows PUT", "cases", C229, () => editJson(`${FRO}request.json`, (r) => { r.steps.find((x) => x.id === "save-no-csrf").method = "POST"; }), "csrf is on a plain-JSON PUT under /_xk/");
+mustFail("D229: a control refused for its token", "cases", C229, () => editJson(`${FRO}expected.readonly.protocol.json`, (p) => { p.steps.find((x) => x.id === "save").status = 419; }), "answered past the session and the token");
+const c229Control = (actor, change) => () => editJson(`${FRO}expected.${actor}.protocol.json`, (p) => { change(p.steps.find((x) => x.id === "save"), p); });
+mustFail("D229: a control answered 404", "cases", C229, c229Control("manager", (st) => { st.status = 404; }), "answered past the session and the token (200, or 403 by the ability)");
+mustFail("D229: a control answered 409", "cases", C229, c229Control("admin", (st) => { st.status = 409; }), "answered past the session and the token (200, or 403 by the ability)");
+mustFail("D229: a control without an answer", "cases", C229, c229Control("admin", (st, p) => { p.steps = p.steps.filter((x) => x !== st); }), "answered past the session and the token (200, or 403 by the ability)");
+mustFail("D229: no control served", "cases", C229, () => { for (const a of ["admin", "manager"]) editJson(`${FRO}expected.${a}.protocol.json`, (p) => { const st = p.steps.find((x) => x.id === "save"); for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 403; }); }, "is served (200) for at least one actor");
+mustFail("D229: no control refused by the ability", "cases", C229, c229Control("readonly", (st, p) => { Object.assign(st, readJson(`${FRO}expected.manager.protocol.json`).steps.find((x) => x.id === "save")); }), "so the token is checked before the ability");
+mustFail("D229: a forged save without a token refused by the ability", "cases", C229, () => editJson(`${FRO}expected.readonly.protocol.json`, (p) => { p.steps.find((x) => x.id === "save-no-csrf").status = 403; }), "is refused with a bare 419");
+mustFail("D229: a sign-out in a case signed in throughout", "cases", [`${FRO}input.json`, ...C229], () => editJson(`${FRO}input.json`, (i) => { i.signOut = { endpoint: "/logout" }; }), "is signed in throughout");
+mustFail("D229: security-headers without its sign-out", "cases", [`${SH}input.json`, ...C225_SH], () => editJson(`${SH}input.json`, (i) => { delete i.signOut; }), "csrf is sent while signed in");
+mustFail("D229: a csrf PUT where the case allows only POST", "cases", C225_SH, () => { editJson(`${SH}request.json`, (r) => { for (const x of r.steps) if (["json-no-csrf", "json-wrong-csrf", "json"].includes(x.id)) x.method = "PUT"; }); }, "csrf is on a plain-JSON POST under /_xk/");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
