@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-13
+
 Minor: an MCP server layer with OAuth 2.1 for AI agents (D241 to D243, additive keys and two new presets).
 
 - **D241:** new preset `auth.consent`, the page where a signed-in actor approves an AI agent's connection to the application's MCP server: closed `consent` state (an opaque stored request id, client name, host and verified mark, redirect host, loopback warning, levels, re-authentication levels, lifetimes; no OAuth parameter), a plain-JSON decision answered by `auth.schema.json#/$defs/consentResponse` (`{redirect}`, the agent's redirect URI, `https` or loopback `http` only, opened with a full navigation).
