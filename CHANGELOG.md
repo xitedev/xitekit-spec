@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-13
+
+Minor: an idle-session warning (D244, an additive shared key, a response shape, a protocol endpoint and dictionary keys) and a server rule that the notifications poll never extends an idle session.
+
+- **D244:** `xk.session` (`sessionSettings`: `idleSeconds` 900 to 86400, `warnSeconds` 30 to 600) on `app` pages of a session the server ends when idle; `GET /_xk/session` answers `sessionStatus` `{remaining}` without extending the session, `POST /_xk/session` (CSRF, only on the user's click) extends it; the renderer warns `warnSeconds` before the end in a modal with "stay" and "sign out", checks the status first so tabs of one session agree, and hands `401`/`419` to session expiry. Amends D75 and D161: the notifications poll, the status call and channel authorization never extend an idle session. New dictionary keys `ui.session.*`. Fixtures `shared-props/defs/sessionSettings/*`, `shared-props/defs/sessionStatus/*`, `shared-props/valid/app-session.json`.
+
+### Behaviour to adopt
+
+- Backends: send `xk.session` with the enforced lifetime only to renderers pinned on 1.6.0 or later, serve `GET` and `POST /_xk/session`, and stop counting the notifications poll as activity.
+- Renderers: the warning dialog and status checks of D244 item 4.
+
 ## [1.5.0] - 2026-12-13
 
 Minor: an MCP server layer with OAuth 2.1 for AI agents (D241 to D243, additive keys and two new presets).

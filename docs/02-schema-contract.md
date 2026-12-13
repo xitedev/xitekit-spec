@@ -299,6 +299,7 @@ Query string — **Spatie-стиль** `filter[x]=…`, `sort=-id`, `page`, `per
   - DB-нотифікації через `/_xk/notifications` (+ Reverb-подія `xk.notifications.changed` з `{}` (D82) або polling `poll_ms`).
 - **Меню:** `shared.xk.menu`. Сервер віддає дерево вже з виконаними `canSee` і `canSeeWhen`, з бейджами.
 - **Command palette:** `GET /_xk/palette?q=&module=&cursor=` → `{modules:[{id,title,icon?,items:[{id,title,subtitle,icon,action:{url|event}}],cursor?}]}`; вмикається `xk.palette.search` (D79).
+- **Idle session:** `GET /_xk/session` → `{remaining}` (не продовжує сесію), `POST /_xk/session` → `{remaining}` (продовжує, лише за кліком); вмикається `xk.session` (D244).
 - **i18n:** `shared.xk.i18n` — словники `xitekit::table.*`, `xitekit::form.*` для поточної локалі. Locale switch = `POST /_xk/locale` + full reload.
 
 ## 6a. Доступ і чутливість у контракті (сервер вирішує, клієнт лише показує)
