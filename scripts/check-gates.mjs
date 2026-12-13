@@ -6387,6 +6387,23 @@ for (const [name, dir, step] of [["cells", SMC, smcStep], ["blocks", SMB, smbSte
   mustFail(`D237: the ${name} case without a session-less range`, "cases", files, c237Drop(dir, ["range-guest"]), "range-404-guest");
   mustFail(`D237: the ${name} case without a range in a new session`, "cases", files, c237Drop(dir, ["range-new-session"]), "range-404-session");
 }
+// D238: Range on spliced, peer and expired signed URLs of cells and blocks.
+for (const [name, dir, step] of [["cells", SMC, smcStep], ["blocks", SMB, smbStep]]) {
+  const files = [`${dir}request.json`, ...["manager", "readonly", "viewer"].map((a) => `${dir}expected.${a}.protocol.json`)];
+  const served = (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 206; st.file = { kind: "png", range: { start: 0, end: 9 } }; st.headers = { "Content-Type": "image/png" }; };
+  for (const [id, tag] of [["range-spliced", "range-404-spliced"], ["range-peer", "range-404-peer"], ["range-expired", "range-404-expired"]]) {
+    mustFail(`D238: ${id} in the ${name} case served`, "cases", files, () => step("manager", id, served), "a bare 404 with Cache-Control: no-store and Content-Range pinned absent");
+    mustFail(`D238: ${id} in the ${name} case without Content-Range pinned`, "cases", files, () => step("manager", id, (st) => { delete st.headers["Content-Range"]; }), "Content-Range pinned absent");
+    mustFail(`D238: the ${name} case without ${id}`, "cases", files, c237Drop(dir, [id]), tag);
+  }
+  const req = (id, edit) => () => editJson(`${dir}request.json`, (r) => edit(r.steps.find((st) => st.id === id)));
+  mustFail(`D238: range-expired in the ${name} case past the first minute`, "cases", files, req("range-expired", (st) => { st.at = 1300; }), "a ranged expired step is sent in the first minute");
+  mustFail(`D238: range-expired in the ${name} case on a URL of the first session`, "cases", files, req("range-expired", (st) => { st.url = "{{png}}"; }), "has also expired");
+  mustFail(`D238: range-spliced in the ${name} case after a restart`, "cases", files, req("range-spliced", (st) => { st.restart = true; }), "would be refused anyway");
+  mustFail(`D238: range-peer in the ${name} case with altered values`, "cases", files, req("range-peer", (st) => { st.tamper = "values"; }), "so the actor is the only cause");
+  mustFail(`D238: range-peer in the ${name} case served to an actor without it`, "cases", files, () => step("readonly", "range-peer", served), "Content-Range pinned absent (unissued");
+  mustFail(`D238: range-spliced in the ${name} case with a body`, "cases", files, () => step("manager", "range-spliced", (st) => { st.body = { message: "Not Found" }; }), "a bare 404");
+}
 // D235: a repeated sign-up pair to a pending new number answers as before.
 const M235 = "the unknown number answers unlike register-known-again";
 mustFail("D235: the repeated new number told it is pending", "cases", C227_PEN, c234("register-unknown-again", (st) => { st.body.message = "A code was already sent to this number."; }), M235);

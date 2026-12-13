@@ -209,3 +209,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D235 | A repeated sign-up to one new number (XIT-486) | – | `fixtures/access/phone-enumeration` | 10 |
 | D236 | A password change is an actor change (XIT-488) | `schema/case-input.schema.json` | `fixtures/access/password-change` | 32 |
 | D237 | Range on the signed URLs of cells and blocks (XIT-500) | – | `fixtures/access/signed-media-blocks`, `fixtures/access/signed-media-cells` | – |
+| D238 | Range on spliced, peer and expired signed URLs of cells and blocks (XIT-502) | – | `fixtures/access/signed-media-blocks`, `fixtures/access/signed-media-cells` | – |

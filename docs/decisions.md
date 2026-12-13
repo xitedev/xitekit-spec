@@ -3803,6 +3803,20 @@ D210 and D211 put signed media URLs into table cells and detail blocks, and D214
 
 **Behaviour to adopt.** None beyond D217: a `Range` on any signed URL runs every check first. Runners need no change.
 
+### D238. Range on spliced, peer and expired signed URLs of cells and blocks (XIT-502)
+
+D237 left a plain `Range` on an expired, spliced or peer signed URL of a table cell or detail block unchecked. Each is a refusal D134, D151 and D171 already pin without `Range`; a range layer that skipped the expiry, the query binding or the actor binding would serve parts of files that the plain request refuses. Additive: steps in two required cases under D217.
+
+1. **Cases.** `access/signed-media-cells` and `access/signed-media-blocks` add `bytes=0-9` steps right after their plain refusals: `range-spliced` (the query of another URL, `queryFrom`), `range-peer` (another actor's live URL) and `range-expired` (the URL past its lifetime), each a bare `404` with `Cache-Control: no-store` and `Content-Range` pinned absent, for every actor.
+2. **Oracle.** For the actor who sees the media, both cases now also require `range-404-spliced`, `range-404-peer` and `range-404-expired`, also in the cross-actor lists. A ranged expired step is sent in the first minute after `min(ttlMinutes, 15)`, on every signed media case, so a range layer that skips the D171 cap cannot pass.
+3. **Gates.** For the actor who sees the media, each step served, each without `Content-Range` pinned, and each dropped; `range-expired` past the first minute or on a URL of the first session; `range-spliced` after a restart or with a body; `range-peer` with altered values or served to an actor without the media; in both cases.
+
+**Security.** Every check of a signed URL runs before the range layer, whatever the cause of the refusal.
+
+**Not yet checked.** The other range shapes of D216 to D221 on these URLs; ranges on URLs altered by `truncate`, `append` or `repeat` (the cells and blocks cases alter only the values); redirect mode for cells and blocks; a range on a never-issued URL for the actor who sees the media.
+
+**Behaviour to adopt.** None beyond D217. Runners need no change.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
