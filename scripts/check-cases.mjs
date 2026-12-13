@@ -6235,6 +6235,8 @@ function lintEnumeration(where, dir, manifest, input, request, actorName, actor,
  * D109 answer; afterwards the reset-tried password fails and the actor's own signs in. `effects.sms` is
  * exactly the codes D109 sends: sign-in and reset codes only to the active number, sign-up codes only
  * to new numbers, at most one per number per `codes.resendSeconds` and `codes.dailyCap` a day.
+ * D234: a wrong code with a new password after a sign-up pair; D235: a sign-up pair that repeats an
+ * earlier pair's new number (the only reuse of an unknown number), one wrong code per accepted request.
  */
 function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, actor, protocol) {
   const auth = input.auth ?? {};
@@ -6303,6 +6305,7 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   const visitKind = new Map();
   const usedUnknown = new Set();
   const afterRegister = new Set();
+  const registeredUnknown = new Set();
   const named = new Set();
   for (const step of twins) {
     if (named.has(step.sameAs)) fail(where, `step ${step.id}: ${step.sameAs} already has a twin; each known step has one (D111)`);
@@ -6343,8 +6346,13 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
       if (!parsed?.isValid() || parsed.number !== unknown.phone.number || parsed.country !== unknown.phone.country || numbers.has(unknown.phone.number) || unknown.phone.number === mine) {
         fail(where, `step ${step.id}: the unknown twin uses a valid E.164 number of its country that no account has (D111)`);
       }
-      if (usedUnknown.has(numberOf(step))) fail(where, `step ${step.id}: an unknown number is used by one twin only`);
+      // D235: a repeated sign-up pair sends again the unknown number of an earlier sign-up pair, which a pending sign-up does not make taken.
+      const repeat = kind === "register" && registeredUnknown.has(numberOf(step));
+      if (repeat) {
+        seen.add(`register-repeat-${inertia ? "inertia" : "json"}`);
+      } else if (usedUnknown.has(numberOf(step))) fail(where, `step ${step.id}: an unknown number is used by one twin only, except by the unknown twin of a repeated sign-up pair (D235)`);
       usedUnknown.add(numberOf(step));
+      if (kind === "register") registeredUnknown.add(numberOf(step));
       if (kind === "login") {
         if (!filled(known.password) || known.password === actor.password || Object.keys(known).some((k) => !["phone", "password", "remember"].includes(k))) fail(where, `step ${twin.id}: a login pair sends phone, a non-empty wrong password and remember only`);
         want = inertia ? { status: 303, location: auth.login.url } : { status: 422, schema: VALIDATION_ERROR, body: { errors: { phone: [EN["auth.failed"]] } } };
@@ -6422,6 +6430,8 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   const sends = [];
   const wrong = new Map();
   const triedRequests = new Set();
+  const accepted = [];
+  const acceptedAt = new Map();
   const held = { interval: false, cap: false };
   request.steps.forEach((s, i) => {
     const kind = kindAt(s);
@@ -6432,13 +6442,25 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
         return;
       }
       const n = numberOf(request.steps[ask]);
-      if (triedRequests.has(ask)) fail(where, `step ${s.id}: a case sends at most one wrong code per pending request (D111)`);
-      triedRequests.add(ask);
+      // D235: a request held back by the per-number schedule keeps the pending request it found, so tries are counted per accepted request.
+      const pendingKey = `${kind}|${acceptedAt.get(ask) ?? ask}`;
+      if (triedRequests.has(pendingKey)) fail(where, `step ${s.id}: a case sends at most one wrong code per pending request (D111, D235)`);
+      triedRequests.add(pendingKey);
       wrong.set(n, (wrong.get(n) ?? 0) + 1);
       return;
     }
     if (!["code-login", "forgot", "register"].includes(kind)) return;
     const n = numberOf(s);
+    const family = kind;
+    const mineAccepted = accepted.filter((x) => x.number === n);
+    const lastAccepted = mineAccepted[mineAccepted.length - 1];
+    const sameFamily = [...mineAccepted].reverse().find((x) => x.family === family);
+    if (lastAccepted && times[i] - lastAccepted.time < auth.codes.resendSeconds && sameFamily) acceptedAt.set(i, sameFamily.index);
+    else if (mineAccepted.filter((x) => x.time > times[i] - 86400).length >= auth.codes.dailyCap && sameFamily) acceptedAt.set(i, sameFamily.index);
+    else {
+      accepted.push({ number: n, family, time: times[i], index: i });
+      acceptedAt.set(i, i);
+    }
     const purpose = { "code-login": "sign-in", forgot: "reset", register: "sign-up" }[kind];
     if (purpose === "sign-up" ? numbers.has(n) : !numbers.has(n)) return;
     const t = times[i];
@@ -6464,6 +6486,7 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   for (const kind of ["login", "code-login", "forgot", "register", "code", "reset-code"]) {
     for (const via of ["json", "inertia"]) if (!seen.has(`${kind}-${via}`)) fail(where, `the phone enumeration case has no ${kind}-${via} pair for ${actorName} (D111)`);
   }
+  if (!seen.has("register-repeat-json")) fail(where, `the phone enumeration case has no JSON sign-up pair that repeats the new number of an earlier sign-up pair for ${actorName} (D235)`);
   if (!seen.has("code-after-register-json")) fail(where, `the phone enumeration case has no JSON wrong-code pair right after a sign-up pair for ${actorName} (D234)`);
   for (const purpose of ["sign-in", "reset", "sign-up"]) {
     if (!expected.some((x) => x.purpose === purpose)) fail(where, `the phone enumeration case lets the sender record a ${purpose} code (D111)`);

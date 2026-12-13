@@ -2009,7 +2009,7 @@ D109 left its rules review-only until the case DSL could express them. This adds
    - The adapter lifts the per-session and per-client caps (D26, D109 item 4), because the case asks for many distinct numbers. The per-number limits stay, because they are what `effects.sms` checks.
    - The adapter provides the sender fake. It records codes only; the optional notice of D109 item 2 is switched off under the case, or neither recorded nor counted against the limits.
    - The adapter's code generator never issues an all-zero code; the wrong code of every code pair is all zeros (6 to 8 digits).
-4. **Still review-only:** timing, the GET of a code page without a pending request (*before any request done, D233*), the per-prefix and global budgets, number changes, the SMS text, a wrong code after a sign-up for an existing number (*JSON pair done, D234*), repeated sign-ups to one new number, and the session binding of a pending request (the pairs run in one session, so the unknown twin's code page could be served by the actor's still pending request). The email-only parts of the sign-in replay (`lintAuth`'s reset token and throttled challenge) do not run in phone cases.
+4. **Still review-only:** timing, the GET of a code page without a pending request (*before any request done, D233*), the per-prefix and global budgets, number changes, the SMS text, a wrong code after a sign-up for an existing number (*JSON pair done, D234*), repeated sign-ups to one new number (*within the interval done, D235*), and the session binding of a pending request (the pairs run in one session, so the unknown twin's code page could be served by the actor's still pending request). The email-only parts of the sign-in replay (`lintAuth`'s reset token and throttled challenge) do not run in phone cases.
 
 **Behaviour to adopt.** Backend libraries (xitekit-rs; xitekit-php when it conforms in 1.x) ship phone accounts (D109) and pass `access/phone-enumeration` with a test adapter that declares the phone presets, the limits and the sender fake, like the two-factor cases. An application that does not offer phone accounts does not enable them; nothing changes for it.
 
@@ -3759,6 +3759,20 @@ D111 item 4 left a wrong code after a sign-up pair review-only: the oracle refus
 **Not yet checked.** The Inertia form of the pair (only the JSON pair runs); a backend that uses no passwords and refuses the extra inputs; the right code for the new number (the case never submits a recorded code); tries counted on the shadow request of a taken number; the new password is only checked to be non-empty, other than the actor's and matched by its confirmation (a backend with a stricter password policy would refuse a weaker one under `password` too); repeated sign-ups to one new number and the session binding (D111 item 4).
 
 **Behaviour to adopt.** Backends keep a shadow pending sign-up for a taken number and answer its code submit like a wrong code, as D109 already requires. Runners need no change.
+
+### D235. A repeated sign-up to one new number (XIT-486)
+
+D111 item 4 left repeated sign-ups to one new number review-only, and the oracle let each unknown number serve one twin only. A new number with a pending sign-up has no account yet; a backend that answered a second sign-up for it with "a code was already sent" or a refusal, while a taken number gets the usual answer, would tell the two apart, and one that sent a fresh code on every repeat would let anyone flood that number. Additive: two steps in one case and a rule of its oracle.
+
+1. **Case.** `access/phone-enumeration` sends its JSON sign-up pair again right after the D234 code pair: `register-known-again` for the actor's number and its twin `register-unknown-again` for the same new number as `register-unknown`, whose sign-up is still pending. Both answer as the first pair (`200` with the code-sent message and the code page). No time passes, so the resend interval holds the repeat back and `effects.sms` records no second sign-up code. The leak scan of the account name covers both steps.
+2. **Oracle.** The unknown twin of a sign-up pair may reuse the new number of an earlier sign-up pair's unknown twin (no other number may be reused, as before); every other pair rule still holds, and the sender model counts the repeat against the number's interval and daily cap. The required case must have such a JSON pair; its place in the sign-up window is free, since no time passes there. Tries are counted per accepted request: a request the per-number interval or daily cap holds back keeps the pending request of its purpose, so a case sends at most one wrong code to it.
+3. **Gates.** The repeat told that a code is pending, refused or throttled; the pair dropped; a repeat of a number that only a code login used; a second sign-up code recorded within the interval; a step outside the leak scan; a second wrong code after the held-back repeat; only an Inertia repeat; a code login reusing the new number of a sign-up.
+
+**Security.** A pending sign-up must not change the answer for its number, and its repeats stay under the per-number limits that every other request shares (D109 item 4).
+
+**Not yet checked.** A repeat after the interval (the sign-up window of D107 and D234 admits no step with `at`, so the case cannot show the second code being sent; the first code being void is not modelled); the Inertia form of the repeat; a repeat from another session; a repeat with another name.
+
+**Behaviour to adopt.** Backends answer a repeated sign-up for a pending new number like any sign-up and keep it under the per-number interval, as D109 already requires. Runners need no change.
 
 ## Still open
 
