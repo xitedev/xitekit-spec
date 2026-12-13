@@ -35,6 +35,7 @@ const REQUIRED_ACCESS_CASES = [
   "options-scope",
   "owner-form-calls",
   "page-form-errors",
+  "password-change",
   "palette-scope",
   "phone-enumeration",
   "relation-counts",
@@ -6680,6 +6681,9 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
   const everEnrolled = new Set();
   const setupSeen = new Set();
   const twoFactorSeen = new Set();
+  const passwordSeen = new Set();
+  const passwordChanges = [];
+  const changeRefused = new Set();
   // D178: the declared login submit limit per email, failures only, cleared by a correct password.
   const loginFailures = new Map();
   const loginCleared = new Map();
@@ -6742,6 +6746,8 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     return age < remembers.maxDays * 86400;
   };
   if (remembers && phone) fail(where, "a phone case does not declare rememberDevice; the code sign-in path is not modelled for it (D138)");
+  if (auth.password && (remembers || phone || mailing)) fail(where, "auth.password is modelled in an email case without auth.rememberDevice and recorded mail (D236)");
+  if (auth.password && ([auth.login.url, auth.home, auth.challenge?.url, auth.settings?.url, auth.forgot?.url, auth.reset?.url, auth.register?.url, ...exempt].includes(auth.password.url) || [auth.login.endpoint, auth.challenge?.endpoint, auth.settings?.endpoint, auth.forgot?.endpoint, auth.reset?.endpoint, auth.register?.endpoint].includes(auth.password.endpoint))) fail(where, "auth.password names a page and an endpoint of its own (D236)");
   let challenge = null;
   let pendingSetup = null;
   const failures = [];
@@ -7228,6 +7234,40 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
       return;
     }
 
+    // D236: a password change is an actor change (docs/security.md §1): the actor stays signed in and the first page after it pins clearHistory.
+    if (auth.password && step.method === "POST" && path === auth.password.endpoint) {
+      const keys = Object.keys(values).sort().join();
+      if (!signedIn || confined() || !inertia || keys !== "current_password,password,password_confirmation" || step.sameAs !== undefined || step.deviceOf !== undefined || step.account !== undefined) {
+        fail(where, `step ${step.id}: a password change is an Inertia submit of exactly current_password, password and password_confirmation by a signed-in actor (D236)`);
+        return;
+      }
+      const fresh = typeof values.password === "string" && values.password !== "" && values.password === values.password_confirmation;
+      if (fresh && values.password === password) ambiguous(step, "a new password equal to the current one");
+      const ok = values.current_password === password && fresh && values.password !== password;
+      if (!ok) {
+        expect(step, answer.status === 303 && answer.location === auth.password.url, `a refused password change answers 303 to ${auth.password.url} (D20)`);
+        if (fresh && values.password !== password && values.current_password !== password) {
+          // A refusal for the current password alone: its next visit shows the error under current_password, and its password never signs in.
+          const next = request.steps[i + 1];
+          const visit = next && answers.get(next.id);
+          const shows = next?.method === "GET" && pathOf(next.url) === auth.password.url && headerOf(next, "X-Inertia") === "true" && visit?.status === 200 && (visit.has ?? []).includes("/props/errors/current_password");
+          if (!shows) fail(where, `step ${step.id}: a password change with a wrong current password is followed by the Inertia visit of ${auth.password.url} with has /props/errors/current_password (D236)`);
+          changeRefused.add(values.password);
+          passwordSeen.add("refused-wrong-current");
+        }
+        return;
+      }
+      if (actorChanged) fail(where, `step ${step.id}: a password change before a page visit after the sign-in; the case visits a page after every sign-in (D135)`);
+      if (rememberCookie || enrolled || pendingSetup !== null || actor.twoFactorRequired === true) fail(where, `step ${step.id}: a password change after a remember-me sign-in or with two-factor is not modelled (D236)`);
+      expect(step, answer.status === 303 && answer.location === auth.password.url, `a password change answers 303 to ${auth.password.url} and keeps the actor signed in (D236)`);
+      passwordSeen.add("changed");
+      passwordChanges.push({ index: i, from: password, to: values.password });
+      password = values.password;
+      credentials += 1;
+      lastSignIn = null;
+      actorChanged = true;
+      return;
+    }
     if (auth.reset && step.method === "POST" && path === auth.reset.endpoint) {
       const ok = resetToken !== undefined && values.token === resetToken && values.email === actor.email && typeof values.password === "string" && values.password !== "" && values.password === values.password_confirmation;
       if (!ok) {
@@ -7391,7 +7431,7 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
             expect(step, values["/props/xk/user/name"] === account.name, `the first page of a finished sign-up shows the latest sign-up's name ${JSON.stringify(account.name)} at /props/xk/user/name (D107, D158)`);
             mailSeen.add("latest-name");
           }
-          expect(step, values["/clearHistory"] === true && values["/encryptHistory"] === true, 'the first page after a sign-in pins bodyValues {"/clearHistory": true, "/encryptHistory": true} (docs/security.md §7, D135)');
+          expect(step, values["/clearHistory"] === true && values["/encryptHistory"] === true, 'the first page after a sign-in or a password change pins bodyValues {"/clearHistory": true, "/encryptHistory": true} (docs/security.md §7, D135, D236)');
         }
       }
       return;
@@ -7408,6 +7448,19 @@ function lintAuth(where, manifest, input, request, actorName, actor, protocol) {
     const missing = need.filter((k) => !mailSeen.has(k));
     if (missing.length > 0) fail(where, `the sign-up link case pins every outcome; missing ${JSON.stringify(missing)} (D158)`);
     if (!request.steps.some((s) => s.sameAs !== undefined && pendingRefusals.has(s.sameAs))) fail(where, `the sign-up link case pins a reset with a wrong token for a pending email answered like one for an unknown email: a sameAs twin names a link submit refused only for naming a pending email (D158, D187)`);
+  }
+  if (manifest.id === "access/password-change") {
+    if (!auth.password || actor.twoFactor || actor.twoFactorRequired === true) fail(where, "the password change case declares auth.password and runs an actor without two-factor (D236)");
+    if (!passwordSeen.has("refused-wrong-current")) fail(where, "the password change case has a change refused for a wrong current password alone (D236)");
+    const change = passwordChanges[0];
+    if (!change) fail(where, "the password change case has a served password change (D236)");
+    else {
+      const later = request.steps.slice(change.index + 1);
+      const restartAt = later.findIndex((s) => s.restart === true);
+      const logins = (pw) => later.slice(Math.max(restartAt, 0)).filter((s) => s.method === "POST" && pathOf(s.url) === auth.login.endpoint && s.body?.values?.email === actor.email && s.body?.values?.password === pw);
+      if (restartAt < 0 || logins(change.from).length === 0 || logins(change.to).length === 0) fail(where, "the password change case signs in after the change, in a new browser session, with the old password (refused) and the new one (D236)");
+      for (const pw of changeRefused) if (logins(pw).length === 0) fail(where, `the password change case signs in after the change with the password ${pw} of the refused change, which is refused (D236)`);
+    }
   }
   if (manifest.id === "access/two-factor-setup") {
     if (actor.twoFactor) fail(where, "the setup case runs an actor without a provisioned twoFactor, so every factor is the server's (D155)");

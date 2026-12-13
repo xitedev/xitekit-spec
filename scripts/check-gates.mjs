@@ -3509,10 +3509,10 @@ mustFail("D116: a malformed since after 1.0", "cases", ["SPEC_VERSION", "fixture
     manifest.since = "1.0";
   });
 }, "is not a 1.x minor version (D116)");
-mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json", "fixtures/access/signed-media-cells/case.json", "fixtures/access/signed-media-blocks/case.json", "fixtures/access/detail-sections/case.json"], () => {
+mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json", "fixtures/access/signed-media-cells/case.json", "fixtures/access/signed-media-blocks/case.json", "fixtures/access/detail-sections/case.json", "fixtures/access/password-change/case.json"], () => {
   writeFileSync(at("SPEC_VERSION"), "0.8.0-alpha.24\n");
   // Before 1.0 every required case is the baseline, a case added later (D191, D210, D211, D212) included.
-  for (const id of ["two-factor-shared-lock", "signed-media-cells", "signed-media-blocks", "detail-sections"]) editJson(`fixtures/access/${id}/case.json`, (manifest) => { manifest.since = "1.0.0"; });
+  for (const id of ["two-factor-shared-lock", "signed-media-cells", "signed-media-blocks", "detail-sections", "password-change"]) editJson(`fixtures/access/${id}/case.json`, (manifest) => { manifest.since = "1.0.0"; });
   editJson("fixtures/access/scoping/case.json", (manifest) => {
     delete manifest.since;
   });
@@ -6166,7 +6166,7 @@ mustFail("D225: the login control dropped", "cases", C225_TFC, c225Request(TFC, 
 const SUL = "fixtures/access/sign-up-link/";
 const C226_SUL = [`${SUL}request.json`, `${SUL}expected.member.protocol.json`, `${SUL}case.json`];
 const C226_TFC = [...C225_TFC, `${TFC}case.json`];
-const c226Drop = (dir, ids) => () => { editJson(`${dir}request.json`, (request) => { request.steps = request.steps.filter((x) => !ids.includes(x.id)); }); editJson(`${dir}expected.member.protocol.json`, (protocol) => { protocol.steps = protocol.steps.filter((x) => !ids.includes(x.id)); }); editJson(`${dir}case.json`, (c) => { for (const l of c.leaks ?? []) l.steps = l.steps.filter((x) => !ids.includes(x)); }); };
+const c226Drop = (dir, ids) => () => { editJson(`${dir}request.json`, (request) => { request.steps = request.steps.filter((x) => !ids.includes(x.id)); }); editJson(`${dir}expected.member.protocol.json`, (protocol) => { protocol.steps = protocol.steps.filter((x) => !ids.includes(x.id)); }); editJson(`${dir}case.json`, (c) => { for (const l of c.leaks ?? []) if (l.steps) l.steps = l.steps.filter((x) => !ids.includes(x)); }); };
 const c226Served = (dir, id, from) => c225Answer(`${dir}expected.member.protocol.json`, id, (st, p) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; Object.assign(st, JSON.parse(JSON.stringify(p.steps.find((x) => x.id === from))), { id }); });
 mustFail("D226: a forged challenge submit served", "cases", C226_TFC, c226Served(TFC, "code-no-csrf", "code-accepted"), "is refused with a bare 419");
 mustFail("D226: a forged sign-up served", "cases", C226_SUL, c226Served(SUL, "register-wrong-csrf", "register-a1"), "is refused with a bare 419");
@@ -6332,6 +6332,43 @@ mustFail("D234: the password a sign-up code pair tried signs in", "cases", C227_
 mustFail("D234: the case without the sign-in with the sign-up code pair's password", "cases", C227_PEN, c226Drop(PEN, ["login-sign-up-password"]), "that a code pair after a sign-up (D234) tried");
 mustFail("D234: another step in the phone sign-up window", "cases", C227_PEN, c232Req((r, at) => { const i = r.steps.findIndex((x) => x.id === "code-after-register-unknown"); r.steps.splice(i + 1, 0, { id: "window-extra", method: "GET", url: "/login", headers: { "X-Inertia": "true" } }); }), "only sign-up pairs, the code pairs after them and their visits run between");
 mustFail("D234: the code pair after a sign-up moved past the home visit", "cases", C227_PEN, c226Move(PEN, ["code-after-register-known", "code-after-register-unknown"], "login-attempted-password"), "only sign-up pairs, the code pairs after them");
+// D236: a password change is an actor change.
+const PWC = "fixtures/access/password-change/";
+const C236 = [`${PWC}request.json`, `${PWC}expected.member.protocol.json`, `${PWC}case.json`, `${PWC}input.json`];
+const c236 = (id, change) => c225Answer(`${PWC}expected.member.protocol.json`, id, change);
+const c236Req = (change) => () => editJson(`${PWC}request.json`, (r) => { change(r, (id) => r.steps.find((x) => x.id === id)); });
+mustFail("D236: the page after a password change without clearHistory", "cases", C236, c236("after-change", (st) => { delete st.bodyValues; }), "the first page after a sign-in or a password change pins");
+mustFail("D236: the page after a password change with clearHistory false", "cases", C236, c236("after-change", (st) => { st.bodyValues["/clearHistory"] = false; }), "the first page after a sign-in or a password change pins");
+mustFail("D236: a password change answered 200", "cases", C236, c236("change", (st) => { delete st.location; st.status = 200; }), "a password change answers 303 to /profile/password and keeps the actor signed in");
+mustFail("D236: a password change sent to the login page", "cases", C236, c236("change", (st) => { st.location = "/login"; }), "a password change answers 303 to /profile/password");
+mustFail("D236: a refused password change sent elsewhere", "cases", C236, c236("change-wrong-current", (st) => { st.location = "/dashboard"; }), "a refused password change answers 303 to /profile/password");
+mustFail("D236: a password change as plain JSON", "cases", C236, c236Req((r, at) => { at("change").headers = { Accept: "application/json" }; }), "a password change is an Inertia submit of exactly");
+mustFail("D236: a password change with another key", "cases", C236, c236Req((r, at) => { at("change").body.values.name = "Member User"; }), "a password change is an Inertia submit of exactly");
+mustFail("D236: a password change signed out", "cases", C236, c236Req((r, at) => { at("change").restart = true; }), "a password change is an Inertia submit of exactly");
+mustFail("D236: the case without the refused change", "cases", C236, c226Drop(PWC, ["change-wrong-current", "after-wrong-current"]), "refused for a wrong current password alone");
+mustFail("D236: the case without the served change", "cases", C236, c226Drop(PWC, ["change", "after-change"]), "has a served password change");
+mustFail("D236: the case without the old password refused", "cases", C236, c226Drop(PWC, ["login-old-password"]), "signs in after the change, in a new browser session");
+mustFail("D236: the case without the new password signing in", "cases", C236, c226Drop(PWC, ["login-new-password", "home-after-new-password"]), "signs in after the change, in a new browser session");
+mustFail("D236: the old password still signs in", "cases", C236, c236("login-old-password", (st) => { st.status = 200; st.schema = "auth.schema.json#/$defs/response"; st.body = { redirect: "/dashboard" }; st.setCookies = "strict"; }), "login-old-password");
+mustFail("D236: a change before the page after the sign-in", "cases", C236, c226Move(PWC, ["change", "after-change"], "home-after-login"), "a password change before a page visit after the sign-in");
+mustFail("D236: the case without auth.password", "cases", C236, () => editJson(`${PWC}input.json`, (i) => { delete i.auth.password; }), "declares auth.password");
+mustFail("D236: auth.password in a remember-device case", "cases", ["fixtures/access/two-factor-remember-device/input.json"], () => editJson("fixtures/access/two-factor-remember-device/input.json", (i) => { i.auth.password = { endpoint: "/_xk/profile/password", url: "/profile/password" }; }), "auth.password is modelled in an email case without");
+mustFail("D236: the refused change without its errors pin", "cases", C236, c236("after-wrong-current", (st) => { delete st.has; }), "with has /props/errors/current_password");
+mustFail("D236: the refused change's password signs in", "cases", C236, c236("login-refused-change-password", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 200; st.schema = "auth.schema.json#/$defs/response"; st.body = { redirect: "/dashboard" }; st.setCookies = "strict"; }), "login-refused-change-password");
+mustFail("D236: the case without the refused change's password tried", "cases", C236, c226Drop(PWC, ["login-refused-change-password"]), "of the refused change, which is refused");
+mustFail("D236: the refusal for a mismatched confirmation only", "cases", C236, c236Req((r, at) => { const v = at("change-wrong-current").body.values; v.current_password = "Synthetic-Pass-4821"; v.password_confirmation = "Synthetic-Mismatch-1"; }), "refused for a wrong current password alone");
+mustFail("D236: a new password equal to the current one", "cases", C236, c236Req((r, at) => { const v = at("change-wrong-current").body.values; v.current_password = "Synthetic-Pass-4821"; v.password = "Synthetic-Pass-4821"; v.password_confirmation = "Synthetic-Pass-4821"; }), "a new password equal to the current one");
+mustFail("D236: the actor signed out by the change", "cases", C236, c236("after-change", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 303; st.location = "/login"; }), "a signed-in visit is answered 200");
+mustFail("D236: the new password refused", "cases", C236, c236("login-new-password", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 422; st.schema = "validation-error.schema.json"; st.body = { errors: { email: ["These credentials do not match our records."] } }; }), "login-new-password");
+mustFail("D236: encryptHistory false after the change", "cases", C236, c236("after-change", (st) => { st.bodyValues["/encryptHistory"] = false; }), "the first page after a sign-in or a password change pins");
+mustFail("D236: a refused change answered 422", "cases", C236, c236("change-wrong-current", (st) => { delete st.location; st.status = 422; }), "a refused password change answers 303");
+mustFail("D236: a restart right after the change", "cases", C236, c236Req((r, at) => { at("after-change").restart = true; }), "restart before a page visit after the sign-in");
+mustFail("D236: a change with sameAs", "cases", C236, c236Req((r, at) => { at("change").sameAs = "change-wrong-current"; }), "a password change is an Inertia submit of exactly");
+mustFail("D236: a change after a remember-me sign-in", "cases", C236, c236Req((r, at) => { at("login").body.values.remember = true; }), "a password change after a remember-me sign-in or with two-factor is not modelled");
+mustFail("D236: the case with a two-factor actor", "cases", C236.concat([`${PWC}actor.json`]), () => editJson(`${PWC}actor.json`, (a) => { a.member.twoFactorRequired = true; }), "runs an actor without two-factor");
+mustFail("D236: auth.password on the login page", "cases", C236, () => editJson(`${PWC}input.json`, (i) => { i.auth.password.endpoint = "/_xk/auth/login"; }), "auth.password names a page and an endpoint of its own");
+mustFail("D236: auth.password in a phone case", "cases", ["fixtures/access/phone-enumeration/input.json"], () => editJson("fixtures/access/phone-enumeration/input.json", (i) => { i.auth.password = { endpoint: "/_xk/profile/password", url: "/profile/password" }; }), "auth.password is modelled in an email case without");
+mustFail("D236: auth.password in a mail case", "cases", ["fixtures/access/sign-up-link/input.json"], () => editJson("fixtures/access/sign-up-link/input.json", (i) => { i.auth.password = { endpoint: "/_xk/profile/password", url: "/profile/password" }; }), "auth.password is modelled in an email case without");
 // D235: a repeated sign-up pair to a pending new number answers as before.
 const M235 = "the unknown number answers unlike register-known-again";
 mustFail("D235: the repeated new number told it is pending", "cases", C227_PEN, c234("register-unknown-again", (st) => { st.body.message = "A code was already sent to this number."; }), M235);
