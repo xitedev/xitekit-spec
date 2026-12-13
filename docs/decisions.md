@@ -3640,7 +3640,7 @@ D225 refused a forged signed-in `/_xk/` call and a forged login, but not the oth
 
 **Security.** Login CSRF has siblings: a forged challenge submit completes an attacker's half-finished sign-in in the victim's browser, a forged sign-up or reset acts on an address the attacker picks. The first sign-up also pins D169's rule that guest endpoints verify CSRF without a session.
 
-**Not yet checked.** The forgot submit and the phone code submits (*forgot and the code request done, D227; the code submit done, D231*); work done before the refusal that leaves no trace in the later steps (a pending row without mail, the same password set without consuming the token); the rest of D225's list.
+**Not yet checked.** The forgot submit and the phone code submits (*forgot and the code request done, D227; the code submit done, D231; the code reset done, D232*); work done before the refusal that leaves no trace in the later steps (a pending row without mail, the same password set without consuming the token); the rest of D225's list.
 
 **Behaviour to adopt.** Backends keep CSRF verification on every guest preset endpoint, before any work (no mail, no password change, no sign-in). Runners need no change.
 
@@ -3717,6 +3717,20 @@ D227 left the phone code submit (`auth.code.endpoint`, the code a sign-in by pho
 **Not yet checked.** That a forged code submit counted or ended nothing: the per-number failure budget (10) is not reached within the case, a per-code try limit is not modelled (the D111 tries rule sees no csrf step), and a forged submit that ends the pending code or the guest session passes, since the control's `422` is also the answer of a missing code; a runner duty like D227's or a step that submits the code the sender recorded would close it; the code reset submit (`auth.reset.endpoint` with a code); the rest of D225's list.
 
 **Behaviour to adopt.** Backends keep the code submit under the CSRF check, before the code and its counters. Runners need no change.
+
+### D232. CSRF on the code reset submit (XIT-480)
+
+D231 left the code reset submit (`auth.reset.endpoint` with a code and a new password, after a forgot submit by phone) without a CSRF step. A forged reset carries the victim's pending reset session; a backend that counted it would let any page burn the victim's code tries, and one that checked the code before the token would let a forger guess codes through the victim's browser. Additive: more steps under D225's option.
+
+1. **Case.** `access/phone-enumeration` sends its code reset without a token (`reset-code-no-csrf`) and with a wrong one (`reset-code-wrong-csrf`) right after the actor's own forgot submit and before `reset-code-known`; each answers `419`. The leak scan of `reset-code-known` covers them (D226).
+2. **Oracle.** As D231, with `reset` among the case's endpoints and in `wrongCode`: the control sends a wrong code on purpose and answers `422` with errors under `code` alone; the forged steps send a code and no token or number; the last request before them is the actor's own forgot submit (served, no `sameAs`, no `at`), an actual send (no earlier send to that number within `codes.resendSeconds`, under `codes.dailyCap`; the same now holds for D231's code request); and the control is no twin and carries no `at` or `restart`.
+3. **Gates.** One new step answered like the control, the other signed in; each dropped; the control served, refused for its token or for its password, or with `restart`; the forgot before them with `at`, not served, or held back by the resend interval; the forged steps moved before the unknown number's twin or after the code login, or sent without a code; a forged step outside the leak scan; csrf on the register submit, which this case does not name (the D227 and D231 gates that named the code and reset submits moved there).
+
+**Security.** Backends must check the token before the code, its tries and the new password; the case shows only the `419`, as in D231.
+
+**Not yet checked.** As D231: a forged reset that counted a try or ended the pending reset passes, since the control's `422` is also the answer of a missing code; a forged reset with the right code (the case never submits the code the sender recorded, so a reset that runs before the token check when the code is right passes; a step that submits the recorded code would close it); an email reset link (D226) is a token in the link, not a code; the rest of D225's list.
+
+**Behaviour to adopt.** Backends keep the reset submit under the CSRF check, before the code. Runners need no change.
 
 ## Still open
 
