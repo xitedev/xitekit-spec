@@ -30,7 +30,8 @@ regexes = ['''^Synthetic-Pass-7781$''']
 # reset token; the `xkmcp_pat_` values are the made-up personal MCP tokens of the D242
 # `mcpResponse` fixtures (an alphabet run after `Ab12` or `Zz99`). The keys are only repeats of
 # the known blocks, and every value is matched whole, so a real key pasted after a known prefix
-# still fails.
+# still fails. The pairing of a value with one file is not pinned (only the directories are):
+# pinning it would need one allowlist per file.
 [[allowlists]]
 description = "Synthetic actor passwords, TOTP keys and tokens in fixtures"
 condition = "AND"
