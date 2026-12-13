@@ -211,3 +211,4 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D237 | Range on the signed URLs of cells and blocks (XIT-500) | – | `fixtures/access/signed-media-blocks`, `fixtures/access/signed-media-cells` | – |
 | D238 | Range on spliced, peer and expired signed URLs of cells and blocks (XIT-502) | – | `fixtures/access/signed-media-blocks`, `fixtures/access/signed-media-cells` | – |
 | D239 | Shaped ranges refused for another login session and past the lifetime of a signed URL (XIT-504) | – | `fixtures/access/signed-media` | 7 |
+| D240 | Ranges refused after a sign-out and after an access change of a signed URL (XIT-506) | – | `fixtures/access/signed-media-redirect`, `fixtures/access/signed-media` | 8 |
