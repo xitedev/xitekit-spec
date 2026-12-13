@@ -215,7 +215,7 @@ function lintTable(where, schema, rowsFiles) {
         if (masked.has(name) && row.cells[name].v !== null && row.cells[name].masked !== true) {
           fail(at, `row ${row.key} sends an unmasked value for masked column ${name}`);
         }
-        const mask = schema.columns.find((c) => c.name === name)?.mask;
+        const mask = columns.get(name)?.mask;
         if (masked.has(name) && !maskShapeOk(mask, row.cells[name].v)) fail(at, `row ${row.key}: masked cell ${name} does not have the shape of its ${mask?.kind} mask (D113)`);
       }
       if (("buttons" in row) !== rowCommands.size > 0) {

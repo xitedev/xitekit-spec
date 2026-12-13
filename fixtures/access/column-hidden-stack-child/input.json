@@ -58,7 +58,6 @@
       {
         "column": "internal_code",
         "name": "internal_code",
-        "see": "items.internal.view",
         "strategy": "prefix",
         "type": "text"
       }
