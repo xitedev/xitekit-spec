@@ -3284,7 +3284,7 @@ mustFail("phone-enumeration: two wrong codes for one pending request", "cases", 
 for (const [outcome, ids] of [
   ["no code-login-json pair", ["code-login-known", "code-login-unknown", "code-known", "code-unknown"]],
   ["no reset-code-inertia pair", ["reset-code-known-inertia", "reset-code-known-inertia-visit", "reset-code-unknown-inertia", "reset-code-unknown-inertia-visit"]],
-  ["no register-json pair", ["register-known", "register-unknown"]],
+  ["no register-json pair", ["register-known", "register-unknown", "code-after-register-known", "code-after-register-unknown", "register-known-again", "register-unknown-again"]],
 ]) mustFail(`phone-enumeration: ${outcome}`, "cases", [PE_REQ, PE_EXP], peDrop(...ids), outcome.replace("no ", "has no "));
 mustFail("phone-enumeration: case missing", "cases", [PE], () => rmSync(at(PE), { recursive: true, force: true }), "fixtures/access/phone-enumeration: required access case is missing");
 mustFail("phone-enumeration: an email identifier", "cases", [PE_IN], () => editJson(PE_IN, (i) => { delete i.auth.identifier; }), "declares auth.identifier phone");
@@ -6332,5 +6332,17 @@ mustFail("D234: the password a sign-up code pair tried signs in", "cases", C227_
 mustFail("D234: the case without the sign-in with the sign-up code pair's password", "cases", C227_PEN, c226Drop(PEN, ["login-sign-up-password"]), "that a code pair after a sign-up (D234) tried");
 mustFail("D234: another step in the phone sign-up window", "cases", C227_PEN, c232Req((r, at) => { const i = r.steps.findIndex((x) => x.id === "code-after-register-unknown"); r.steps.splice(i + 1, 0, { id: "window-extra", method: "GET", url: "/login", headers: { "X-Inertia": "true" } }); }), "only sign-up pairs, the code pairs after them and their visits run between");
 mustFail("D234: the code pair after a sign-up moved past the home visit", "cases", C227_PEN, c226Move(PEN, ["code-after-register-known", "code-after-register-unknown"], "login-attempted-password"), "only sign-up pairs, the code pairs after them");
+// D235: a repeated sign-up pair to a pending new number answers as before.
+const M235 = "the unknown number answers unlike register-known-again";
+mustFail("D235: the repeated new number told it is pending", "cases", C227_PEN, c234("register-unknown-again", (st) => { st.body.message = "A code was already sent to this number."; }), M235);
+mustFail("D235: the repeated new number refused", "cases", C227_PEN, c234("register-unknown-again", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 422; st.schema = "validation-error.schema.json"; st.body = { errors: { phone: ["x"] } }; }), M235);
+mustFail("D235: the repeated new number throttled", "cases", C227_PEN, c234("register-unknown-again", (st) => { for (const k of Object.keys(st)) if (k !== "id") delete st[k]; st.status = 429; }), M235);
+mustFail("D235: the case without the repeated sign-up pair", "cases", C227_PEN, c226Drop(PEN, ["register-known-again", "register-unknown-again"]), "repeats the new number of an earlier sign-up pair");
+mustFail("D235: a repeat of a code-login unknown number", "cases", C227_PEN, c232Req((r, at) => { at("register-unknown-again").body.values.phone.number = "+380501230013"; }), "an unknown number is used by one twin only");
+mustFail("D235: the repeat sends a code within the interval", "cases", C227_PEN, () => editJson(`${PEN}expected.member.protocol.json`, (p) => { const i = p.effects.sms.findIndex((x) => x.purpose === "sign-up"); p.effects.sms.splice(i + 1, 0, { number: "+380501230017", purpose: "sign-up" }); }), "effects.sms is exactly the codes D109 sends");
+mustFail("D235: the repeated pair outside the leak scan", "cases", C227_PEN, () => editJson(`${PEN}case.json`, (c) => { c.leaks[0].steps = c.leaks[0].steps.filter((x) => x !== "register-unknown-again"); }), "a leak on every step");
+mustFail("D235: a second wrong code after the held-back repeat", "cases", C227_PEN, c232Req((r, at) => { const i = r.steps.findIndex((x) => x.id === "register-unknown-again"); const k = r.steps.findIndex((x) => x.id === "register-known-again"); r.steps.splice(k + 1, 0, { ...structuredClone(at("code-after-register-known")), id: "code-again-known" }); r.steps.splice(i + 2, 0, { ...structuredClone(at("code-after-register-unknown")), id: "code-again-unknown", sameAs: "code-again-known" }); }), "at most one wrong code per pending request");
+mustFail("D235: only an Inertia repeat", "cases", C227_PEN, () => { c226Drop(PEN, ["register-known-again", "register-unknown-again"])(); editJson(`${PEN}request.json`, (r) => { r.steps.find((x) => x.id === "register-unknown-inertia").body.values.phone.number = "+380501230017"; }); editJson(`${PEN}expected.member.protocol.json`, (p) => { p.effects.sms = p.effects.sms.filter((x) => x.number !== "+380501230018"); }); editJson(`${PEN}case.json`, (c) => { c.leaks[0].steps = c.leaks[0].steps.filter((x) => !x.endsWith("-again")); }); }, "no JSON sign-up pair that repeats");
+mustFail("D235: a code login reuses the new number of a sign-up", "cases", C227_PEN, c232Req((r, at) => { at("code-login-unknown").body.values.phone.number = "+380501230017"; }), "an unknown number is used by one twin only");
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
