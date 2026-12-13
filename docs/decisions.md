@@ -3640,7 +3640,7 @@ D225 refused a forged signed-in `/_xk/` call and a forged login, but not the oth
 
 **Security.** Login CSRF has siblings: a forged challenge submit completes an attacker's half-finished sign-in in the victim's browser, a forged sign-up or reset acts on an address the attacker picks. The first sign-up also pins D169's rule that guest endpoints verify CSRF without a session.
 
-**Not yet checked.** The forgot submit and the phone code submits (*forgot and the code request done, D227*); work done before the refusal that leaves no trace in the later steps (a pending row without mail, the same password set without consuming the token); the rest of D225's list.
+**Not yet checked.** The forgot submit and the phone code submits (*forgot and the code request done, D227; the code submit done, D231*); work done before the refusal that leaves no trace in the later steps (a pending row without mail, the same password set without consuming the token); the rest of D225's list.
 
 **Behaviour to adopt.** Backends keep CSRF verification on every guest preset endpoint, before any work (no mail, no password change, no sign-in). Runners need no change.
 
@@ -3703,6 +3703,20 @@ D225 left the sign-out without a CSRF step. A forged sign-out from another site 
 **Not yet checked.** The forgery as a browser sends it from another site: a plain form `POST` (`application/x-www-form-urlencoded`, no `X-Inertia`), which a backend checking the token only on Inertia or XHR requests would let through; a sign-out reachable by `GET` (an `<img>` forgery) or by a method override; side effects of a forged sign-out other than the login session: remember-me or device tokens revoked, other sessions ended, channel sockets closed (D82), a rotated CSRF token; the sign-out of a pending two-factor challenge; the rest of D225's list.
 
 **Behaviour to adopt.** Backends keep the sign-out under the CSRF check (laravel-rust's `PreventRequestForgery` does unless the route is excepted), answer a token mismatch on an Inertia request with an empty or `{message}` body rather than an HTML error page, and send `Clear-Site-Data` only on a sign-out that happened. Runners need no change.
+
+### D231. CSRF on the phone code submit (XIT-478)
+
+D227 left the phone code submit (`auth.code.endpoint`, the code a sign-in by phone sends) without a CSRF step. A forged code submit carries the victim's pending code session: if a backend counted it, any page could burn the victim's failure budget and lock them out of signing in by phone. Additive: more steps under D225's option.
+
+1. **Case.** `access/phone-enumeration` sends its code submit without a token (`code-no-csrf`) and with a wrong one (`code-wrong-csrf`) right before the same submit with its token (`code-known`), after the code request; each answers `419`. The leak scan of `code-known` covers them (D226).
+2. **Oracle.** `CSRF_CASES` adds `code` to the case's endpoints, with one step of each value. The case's own submit sends a wrong code on purpose (its answer is compared with an unknown number's, D111), so its positive control is refused for the code (`422`) rather than served: `wrongCode` names the endpoints whose control answers `422`. The `422` proves only that the token was accepted; it does not show the pending code is still live (a missing code answers the same). The forged steps come right after the actor's own code request (served, naming the actor's own number, no `sameAs`), and the control is not a `sameAs` twin and carries no `at` or `restart`, so the forgery carries a pending code.
+3. **Gates.** Each new step answered like the control or signed in; each dropped; the control signed in or refused for its token; the forged steps moved before the unknown number's twin; a forged step outside the leak scan; csrf on the reset submit, which this case does not name.
+
+**Security.** Backends must check the token before the code and its counters, so a forged submit counts toward neither the code failure budget (D111) nor the login limit; the case shows only the `419`. As in D225, every csrf step also sends `Sec-Fetch-Site: cross-site`, so a backend that refuses on fetch metadata alone passes.
+
+**Not yet checked.** That a forged code submit counted or ended nothing: the per-number failure budget (10) is not reached within the case, a per-code try limit is not modelled (the D111 tries rule sees no csrf step), and a forged submit that ends the pending code or the guest session passes, since the control's `422` is also the answer of a missing code; a runner duty like D227's or a step that submits the code the sender recorded would close it; the code reset submit (`auth.reset.endpoint` with a code); the rest of D225's list.
+
+**Behaviour to adopt.** Backends keep the code submit under the CSRF check, before the code and its counters. Runners need no change.
 
 ## Still open
 
