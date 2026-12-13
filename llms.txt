@@ -5,7 +5,8 @@
 ## Start here
 
 - [AGENTS.md](AGENTS.md): repository map, commands, rules and traps for coding agents
-- [README.md](README.md): overview, layout and checks
+- [docs/overview.md](docs/overview.md): how xitekit works (parts, a page on the wire, calls, security, conformance)
+- [docs/README.md](docs/README.md): index of every doc
 - [docs/agents/contract-map.md](docs/agents/contract-map.md): decision → schemas → fixtures → gates
 - [docs/agents/commands.md](docs/agents/commands.md): every check and what its failures mean
 - [docs/agents/security-checklist.md](docs/agents/security-checklist.md): what to verify before every commit
