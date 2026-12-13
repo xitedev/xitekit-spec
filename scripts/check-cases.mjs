@@ -6302,6 +6302,7 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   const seen = new Set();
   const visitKind = new Map();
   const usedUnknown = new Set();
+  const afterRegister = new Set();
   const named = new Set();
   for (const step of twins) {
     if (named.has(step.sameAs)) fail(where, `step ${step.id}: ${step.sameAs} already has a twin; each known step has one (D111)`);
@@ -6365,7 +6366,12 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
       const before = (s) => lastRequest(index.get(s.id), requestKinds[kind]);
       const knownAsk = before(twin);
       const unknownAsk = before(step);
-      if (kindAt(request.steps[knownAsk]) === "register") fail(where, `step ${twin.id}: a wrong code after a sign-up pair is not modelled (D111 item 4)`);
+      // D234: a wrong code after a sign-up pair: the code page of a sign-up asks for the new password too (D109 item 2), valid and matching, so only the code is refused; an existing number got no code, and its session's code page refuses every code alike.
+      if (kindAt(request.steps[knownAsk]) === "register") {
+        afterRegister.add(twin.id).add(step.id);
+        seen.add(`code-after-register-${inertia ? "inertia" : "json"}`);
+        if (Object.keys(known).sort().join() !== "code,password,password_confirmation" || !filled(known.password) || known.password === actor.password || known.password !== known.password_confirmation) fail(where, `step ${twin.id}: a code pair after a sign-up pair sends the code, a new password other than the actor's and its matching confirmation, nothing else (D109, D234)`);
+      }
       if (knownAsk < 0 || numberOf(request.steps[knownAsk]) !== mine) fail(where, `step ${twin.id}: the known code twin follows a request for the actor's number (D111)`);
       if (unknownAsk <= index.get(twin.id) || numberOf(request.steps[unknownAsk]) === mine || knownAsk < 0 || request.steps[unknownAsk]?.sameAs !== request.steps[knownAsk].id) fail(where, `step ${step.id}: the unknown code twin follows the unknown twin of the request ${twin.id} follows (D111)`);
       if ((knownAsk >= 0 && !stillAt(knownAsk, index.get(twin.id))) || (unknownAsk >= 0 && !stillAt(unknownAsk, index.get(step.id)))) fail(where, `step ${step.id}: no time passes and no restart comes between a code request and its code twin, so only the code is wrong (D111)`);
@@ -6458,6 +6464,7 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   for (const kind of ["login", "code-login", "forgot", "register", "code", "reset-code"]) {
     for (const via of ["json", "inertia"]) if (!seen.has(`${kind}-${via}`)) fail(where, `the phone enumeration case has no ${kind}-${via} pair for ${actorName} (D111)`);
   }
+  if (!seen.has("code-after-register-json")) fail(where, `the phone enumeration case has no JSON wrong-code pair right after a sign-up pair for ${actorName} (D234)`);
   for (const purpose of ["sign-in", "reset", "sign-up"]) {
     if (!expected.some((x) => x.purpose === purpose)) fail(where, `the phone enumeration case lets the sender record a ${purpose} code (D111)`);
   }
@@ -6472,14 +6479,14 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
   const lastPair = Math.max(...twins.map((s) => index.get(s.id)));
   const loginOf = (s) => s.method === "POST" && pathOf(s.url) === auth.login.endpoint && s.sameAs === undefined;
   if (request.steps.slice(0, lastPair).some((s) => loginOf(s) && numberOf(s) === mine && s.body.values.password === actor.password)) fail(where, "the pairs run signed out, so no sign-in comes before the last pair (D106)");
-  const registers = twins.filter((s) => kindAt(s) === "register" || ["register"].includes(visitKind.get(s.id)));
+  const registers = twins.filter((s) => kindAt(s) === "register" || ["register"].includes(visitKind.get(s.id)) || afterRegister.has(s.id) || (visitKind.get(s.id) === "code" && afterRegister.has(request.steps[index.get(s.id) - 1]?.id)));
   if (registers.length > 0) {
     const first = Math.min(...request.steps.map((s, i) => (kindAt(s) === "register" ? i : Infinity)));
     const last = Math.max(...registers.map((s) => index.get(s.id)));
     const ids = new Set(registers.flatMap((s) => [s.id, s.sameAs]));
     const home = request.steps[last + 1];
     const answer = home && answers.get(home.id);
-    if (request.steps.slice(first, last + 1).some((s) => !ids.has(s.id)) || request.steps.slice(first, last + 2).some((s) => s.restart) || home?.at !== undefined) fail(where, "only sign-up pairs and their visits run between the first sign-up and the home visit, with no restart and no at (D107)");
+    if (request.steps.slice(first, last + 1).some((s) => !ids.has(s.id)) || request.steps.slice(first, last + 2).some((s) => s.restart) || home?.at !== undefined) fail(where, "only sign-up pairs, the code pairs after them and their visits run between the first sign-up and the home visit, with no restart and no at (D107, D234)");
     const ok = home?.method === "GET" && pathOf(home.url) === auth.home && headerOf(home, "X-Inertia") === "true" && answer && (answer.status === 302 || answer.status === 303) && answer.location === auth.login.url;
     if (!ok) fail(where, `the step right after the last sign-up pair visits ${auth.home} and is sent to ${auth.login.url}: a sign-up never signs in (D107, D109)`);
   }
@@ -6488,9 +6495,10 @@ function lintPhoneEnumeration(where, dir, manifest, input, request, actorName, a
     const a = answers.get(s.id);
     return a && a.status === 422 && a.ignore === undefined && canonical(a.body) === canonical({ errors: { phone: [EN["auth.failed"]] } });
   };
-  const tried = new Set(twins.filter((s) => kindAt(s) === "reset-code").map((s) => s.body?.values?.password));
-  for (const password of tried) {
-    if (!after.some((s) => numberOf(s) === mine && s.body?.values?.password === password && failsWith(s))) fail(where, `the phone enumeration case signs in after the pairs with ${mine} and the password ${password} that a reset-code pair tried, which fails with 422 auth.failed under phone (D111)`);
+  const tried = new Map(twins.filter((s) => kindAt(s) === "reset-code").map((s) => [s.body?.values?.password, "a reset-code pair"]));
+  for (const s of twins) if (afterRegister.has(s.id) && !tried.has(s.body?.values?.password)) tried.set(s.body?.values?.password, "a code pair after a sign-up (D234)");
+  for (const [password, by] of tried) {
+    if (!after.some((s) => numberOf(s) === mine && s.body?.values?.password === password && failsWith(s))) fail(where, `the phone enumeration case signs in after the pairs with ${mine} and the password ${password} that ${by} tried, which fails with 422 auth.failed under phone (D111)`);
   }
   const ownAt = after.findIndex((s) => numberOf(s) === mine && s.body?.values?.password === actor.password);
   if (ownAt < 0) fail(where, "the phone enumeration case ends with a sign-in with the actor's number and own password, which still works (D111)");
