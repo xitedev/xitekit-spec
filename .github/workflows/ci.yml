@@ -1,12 +1,17 @@
 name: CI
 
-# Manual runs only (owner 2026-12-07): never on push or pull_request. A maintainer starts it from
-# the Actions tab on a branch of this repository. Runs on the xitedev self-hosted runners, every
+# Runs on every push to main, on pull requests into main from branches of this repository, and
+# by hand (owner decision 2026-12-15); fork pull requests are skipped by the guard on every job.
+# Runs on the xitedev self-hosted runners, every
 # job inside the same pinned container image, so no tool comes from the host (the workspace and
 # the runner's temp directories are still host bind mounts; see docs/ci.md).
 # The image is the official Node.js 22.23.5 (Debian bookworm) with git and curl; the money format
 # vectors record ICU 78.3 / CLDR 48.0, which 22.23.5 ships. Bump the tag and the digest together.
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +29,8 @@ concurrency:
 jobs:
   validate:
     name: validate
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: node:22.23.5-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844
@@ -64,6 +71,8 @@ jobs:
 
   license-check:
     name: license-check
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: node:22.23.5-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844
@@ -81,6 +90,8 @@ jobs:
 
   scrub:
     name: scrub
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: node:22.23.5-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844
@@ -106,6 +117,8 @@ jobs:
 
   gitleaks:
     name: gitleaks
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: node:22.23.5-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844

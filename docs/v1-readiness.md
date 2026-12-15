@@ -84,7 +84,7 @@ MUSTs and SHOULDs no checker or case enforces today (`docs/security.md` §9, `do
 | Item | Why it matters for 1.0 | Proposed resolution | Who |
 | --- | --- | --- | --- |
 | A case runner against real backends | The required access cases are checked for consistency here; a backend proves conformance only by running them. | xitekit-rs test adapter (D91: credentials, limits) and a runner that passes every required case; xitekit-php runs the same cases in 1.x. | packages |
-| CI | Workflow prepared for the xitedev self-hosted runners, manual runs only (`workflow_dispatch`, `docs/ci.md`, XIT-246); `npm run check:all` mirrors it locally. | Owner starts runs when wanted; a green manual run on `main` before the 1.0 tag. | **owner** |
+| CI | Workflow prepared for the xitedev self-hosted runners, on push to `main` and same-repository pull requests since 2026-12-15 (`docs/ci.md`, XIT-246); `npm run check:all` mirrors it locally. | Owner starts runs when wanted; a green manual run on `main` before the 1.0 tag. | **owner** |
 | `docs/02-schema-contract.md` | **Done** (XIT-304): kept as a non-normative overview (XIT-197) with stable section numbers; an errata table lists what changed, the §2, §2.1 and §4 examples are schema-valid copies of fixtures, the preset map moved to `docs/columns.md`, and §7 points to `docs/fixtures.md`. | — | spec |
 | README | **Done** at `1.0.0`: the status line names the 1.x stability promise. | — | spec |
 
