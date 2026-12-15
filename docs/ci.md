@@ -27,7 +27,7 @@ Every job of `ci.yml` and `pages.yml` runs in its container; nothing is shared w
 except what the GitHub runner itself bind-mounts into every job container: the work directory
 (`/__w`, with the checkout, `_temp`, `_actions` and the tool cache `_tool`), the job's
 `HOME` (`/github/home`) and `/var/run/docker.sock`. The workflows keep their own state off
-those mounts: `GIT_CONFIG_GLOBAL`, `XDG_CACHE_HOME`, `NPM_CONFIG_CACHE` point into the container's `/tmp/xk`, so
+those mounts: `GIT_CONFIG_GLOBAL`, `XDG_CACHE_HOME`, `NPM_CONFIG_CACHE` point into the container's `/tmp`, so
 `git config --global` (the `safe.directory` step), caches and tools vanish with the
 container. The checkout is cleaned (`git clean -ffdx`) by `actions/checkout` at the start of
 every job. The Docker socket mount is added by the runner and cannot be removed from a
