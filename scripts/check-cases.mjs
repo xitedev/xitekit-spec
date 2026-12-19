@@ -4,10 +4,12 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { fixturesDir, headText, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk, applyMask } from "./lib.mjs";
+import { fixturesDir, headText, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk, applyMask, csvGuard, exportDisposition, viewStateProblems } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
+  "table-export",
+  "table-views",
   "account-enumeration",
   "action-per-row-policy",
   "child-depth",
@@ -2095,6 +2097,389 @@ function lintMaskedQuery(where, dir, input, request, actorName, actor, protocol,
     const want = (input.table?.columns ?? []).filter((c) => masked.has(c.name)).flatMap((c) => [c.sortable && `sort:${c.name}`, c.filterable && `filter:${c.name}`, c.searchable && `search:${c.name}`]).filter(Boolean);
     const absent = [...want, "baseline", ...((input.table?.search?.fields ?? []).some((f) => masked.has(f)) ? ["search-term"] : [])].filter((k) => !seen.has(k));
     if (absent.length > 0) fail(where, `the masked-sort-blocked case tries each declared sort, filter and search on every column ${actorName} gets masked, in steps that compare, and a lone global term that only a masked field of a listed row matches; missing ${JSON.stringify(absent)} (D208, D209)`);
+  }
+}
+
+const EXPORT_TYPES = { csv: "text/csv; charset=utf-8", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+const EXPORT_SKIPPED = new Set(["actions", "checkbox", "drag_handle", "component", "media"]);
+const EXPORT_PARAMS = new Set(["format", "sort", "page", "perPage", "selection"]);
+const exportSeen = new Map();
+const answerHeader = (answer, name) => Object.entries(answer?.headers ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
+/** D247: NULLs last (or first with `sortNulls`) in both directions, then the key ascending. */
+function tableOrder(rows, sort, input, usable) {
+  const key = input.resource?.key ?? "id";
+  const keys = String(sort ?? "").split(",").filter(Boolean).filter((k) => usable(k.replace(/^-/, "")));
+  const compare = (a, b) => (typeof a === "number" && typeof b === "number" ? a - b : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0);
+  return [...rows].sort((x, y) => {
+    for (const k of keys) {
+      const name = k.replace(/^-/, "");
+      const column = (input.table?.columns ?? []).find((c) => c.name === name);
+      const source = column?.source ?? name;
+      const [a, b] = [x[source], y[source]];
+      const first = column?.sortNulls === "first";
+      if (a === null && b !== null) return first ? -1 : 1;
+      if (b === null && a !== null) return first ? 1 : -1;
+      if (a === null && b === null) continue;
+      const c = compare(a, b);
+      if (c !== 0) return k.startsWith("-") ? -c : c;
+    }
+    return compare(x[key], y[key]);
+  });
+}
+/**
+ * D245: every `GET {endpoint}/export` step of a table case is recomputed from the seed: `400` without
+ * `X-Xitekit` or for a format the table does not offer, `404` for another table or a table without
+ * `export`, `403` without the export ability, the filter `422` of D41, the `422` under `export` past
+ * `maxRows`, otherwise the file of the actor's table: its visible columns (hidden ones absent, masked
+ * ones as their mask), the scope, the text filters, the sort with NULLs last and the key last (D247),
+ * `page` and `perPage` ignored, `selection=1` limited to selected keys inside the scope, CSV cells
+ * guarded and XLSX text as string cells. Every export answer is `no-store`. The table schema carries
+ * `export` exactly for actors with the export ability.
+ */
+function lintExport(where, dir, input, request, actorName, actor, protocol, files, manifest) {
+  const table = input.table;
+  if (!table || manifest?.subject !== "table") return;
+  const has = (ability) => !ability || (actor.abilities ?? []).includes(ability);
+  const ex = table.export;
+  const schema = files.get(`expected.${actorName}.schema.json`);
+  if (schema?.kind === "table") {
+    const want = ex && has(ex.ability) ? Object.fromEntries(Object.entries({ formats: ex.formats, maxRows: ex.maxRows, delimiter: ex.delimiter, filename: ex.filename }).filter(([, v]) => v !== undefined)) : undefined;
+    if (canonical(schema.export) !== canonical(want)) fail(where, `the table schema of ${actorName} carries ${JSON.stringify(schema.export)} as export, expected ${JSON.stringify(want)}: only an actor with the export ability gets it, never through see (D245 item 1)`);
+  }
+  const isExport = (step) => step.method === "GET" && /^\/_xk\/table\/[^/]+\/export$/.test(pathOf(step.url));
+  if (!request.steps.some(isExport)) {
+    if (manifest.id === "access/table-export") fail(where, "access/table-export has no export step (D245)");
+    return;
+  }
+  for (const step of request.steps.filter((s) => isExport(s) || pathOf(s.url) === `${table.endpoint}/selection`)) {
+    const modifiers = ["restart", "as", "becomes", "at", "jarFrom", "tamper", "queryFrom", "anonymous"].filter((k) => step[k] !== undefined);
+    if (modifiers.length > 0) fail(where, `step ${step.id}: the export oracle models one login session of the running actor, so an export or selection step carries no ${modifiers.join(", ")} (D245)`);
+  }
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const seen = exportSeen.get(manifest.id) ?? new Set();
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const keyName = input.resource?.key ?? "id";
+  const scoped = scopedRows(db, input, actor);
+  const inScope = new Set(scoped.map((r) => String(r[keyName])));
+  const masked = (c) => Boolean(c.sensitive) && !(typeof c.sensitive.unmask === "string" && has(c.sensitive.unmask));
+  const columns = (table.columns ?? []).filter((c) => has(c.see) && !EXPORT_SKIPPED.has(c.type)).flatMap((c) => (c.type === "stack" ? (c.columns ?? []).filter((k) => has(k.see)).map((k) => ({ ...k, title: `${c.title} · ${k.title}` })) : [c]));
+  const allColumns = (table.columns ?? []).flatMap((c) => (c.type === "stack" ? c.columns ?? [] : [c]));
+  const usable = (name) => (table.sort?.allowed ?? []).includes(name) && columns.some((c) => c.name === name && !masked(c));
+  const clockDate = String(manifest.clock ?? "").slice(0, 10);
+  const selection = new Set();
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    const path = pathOf(step.url);
+    if (step.method === "POST" && path === `${table.endpoint}/selection`) {
+      const op = step.body?.op;
+      const keys = (step.body?.keys ?? []).map(String);
+      if (op === "add") keys.filter((k) => inScope.has(k)).forEach((k) => selection.add(k));
+      else if (op === "remove") keys.forEach((k) => selection.delete(k));
+      else if (op === "clear") selection.clear();
+      else fail(where, `step ${step.id}: the export oracle models selection add, remove and clear, not ${JSON.stringify(op)} (D245)`);
+      if (op === "add" && keys.some((k) => !inScope.has(k))) seen.add(`selection-outside:${actorName}`);
+      continue;
+    }
+    if (!isExport(step)) continue;
+    if (answerHeader(answer, "Cache-Control") !== "no-store") fail(where, `step ${step.id}: every export answer, a refusal included, carries Cache-Control: no-store for ${actorName} (D245 item 4)`);
+    const params = [...new URLSearchParams(step.url.split("?")[1] ?? "")];
+    const format = params.find(([k]) => k === "format")?.[1];
+    let want;
+    if (!sendsXitekit(step)) want = { status: 400 };
+    else if (path !== `${table.endpoint}/export` || !ex) want = { status: 404 };
+    else if (!has(ex.ability)) want = { status: 403 };
+    // D245 item 3: the format is checked after the export ability, so a refused actor learns nothing of `formats`.
+    else if (!ex.formats.includes(format)) want = { status: 400 };
+    if (want === undefined) {
+      let rows = scoped;
+      let refused;
+      for (const [param, raw] of params) {
+        const name = /^filter\[([^\]]+)\]$/.exec(param)?.[1];
+        if (name === undefined) {
+          if (!EXPORT_PARAMS.has(param)) fail(where, `step ${step.id}: the export oracle models format, filter[...], sort, page, perPage and selection, not ${param} (D245)`);
+          continue;
+        }
+        const filter = (table.filters ?? []).find((f) => f.name === name);
+        const column = allColumns.find((c) => c.name === (filter?.column ?? name));
+        if (!filter || !has(filter.see) || !column || !columns.some((c) => c.name === column.name) || masked(column)) continue;
+        if (filter.type !== "text") fail(where, `step ${step.id}: the export oracle models text filters, not ${filter.type} (D245)`);
+        if (/^\p{White_Space}*$/u.test(raw)) continue;
+        const value = raw.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+        if (/[\u0000-\u001f\u007f-\u009f]/.test(value)) {
+          refused ??= { status: 422, body: { errors: { [`filter.${name}`]: [EN["table.filter.invalid"].replace("{filter}", column.title ?? name)] } } };
+          continue;
+        }
+        const source = column.source ?? column.name;
+        rows = rows.filter((r) => r[source] !== null && (filter.strategy === "prefix" ? String(r[source]).toLowerCase().startsWith(value.toLowerCase()) : String(r[source]) === value));
+      }
+      if (params.some(([k, v]) => k === "selection" && v === "1")) {
+        rows = rows.filter((r) => selection.has(String(r[keyName])));
+        seen.add(`selection:${actorName}`);
+      }
+      const sortParam = params.find(([k]) => k === "sort")?.[1];
+      const sort = sortParam !== undefined && sortParam.split(",").some((k) => usable(k.replace(/^-/, ""))) ? sortParam : table.sort?.default;
+      rows = tableOrder(rows, sort, input, usable);
+      const max = ex.maxRows ?? 10000;
+      if (refused) want = refused;
+      else if (rows.length > max) want = { status: 422, body: { errors: { export: [EN["ui.table.export.too_many"].replace("{max}", String(max))] } } };
+      else {
+        // D245 item 5: a `sensitive` column is its mask in every file, whoever exports it.
+        const numeric = (c, raw) => !c.sensitive && (["id", "number"].includes(c.format) || typeof raw === "number");
+        const exact = (text) => /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(text) && text.replace(/^-?0*\.?0*/, "").replace(".", "").length <= 15;
+        const cell = (c, row) => {
+          const raw = row[c.source ?? c.name] ?? null;
+          const value = raw === null ? null : c.sensitive ? applyMask(c.sensitive.mask, raw) : raw;
+          if (format === "csv") return csvGuard(value, { number: numeric(c, raw) });
+          if (value === null) return null;
+          return numeric(c, raw) && exact(String(value)) ? { n: String(value) } : { s: typeof value === "string" ? value : String(value) };
+        };
+        const body = [columns.map((c) => (format === "csv" ? csvGuard(c.title) : { s: c.title })), ...rows.map((row) => columns.map((c) => cell(c, row)))];
+        if (format === "xlsx") for (const line of body) while (line.length > 0 && line[line.length - 1] === null) line.pop();
+        want = {
+          status: 200,
+          export: { format, rows: body },
+          headers: { "Cache-Control": "no-store", "Content-Disposition": exportDisposition(ex.filename ?? table.id, clockDate, format), "Content-Type": EXPORT_TYPES[format], "X-Content-Type-Options": "nosniff" },
+        };
+        seen.add(`${format}:${actorName}`);
+        if (columns.some((c) => c.sensitive && rows.some((r) => (r[c.source ?? c.name] ?? null) !== null))) seen.add("masked");
+        if ((table.columns ?? []).some((c) => c.see && !has(c.see))) seen.add("hidden");
+        if (format === "csv" && body.slice(1).some((line) => line.some((v) => typeof v === "string" && v.startsWith("'")))) seen.add("guarded");
+        if (format === "xlsx" && body.slice(1).some((line) => line.some((v) => typeof v?.s === "string" && /^ *[=+\-@]/.test(v.s)))) seen.add("formula-text");
+        if (params.some(([k]) => k === "page" || k === "perPage")) seen.add("page-ignored");
+        const sortColumns = String(sort ?? "").split(",").map((k) => k.replace(/^-/, "")).filter(usable);
+        if (sortColumns.some((name) => rows.some((r) => r[(allColumns.find((c) => c.name === name)?.source) ?? name] === null))) seen.add("nulls");
+      }
+    }
+    if (want.status === 403) seen.add("forbidden");
+    if (want.status === 404) seen.add("not-found");
+    if (want.status === 400) seen.add(sendsXitekit(step) ? "bad-format" : "no-header");
+    if (want.status === 422) seen.add(want.body?.errors?.export ? "too-many" : "filter-422");
+    const label = `step ${step.id}: ${actorName}`;
+    if (answer.status !== want.status) {
+      fail(where, `${label} gets ${answer.status}, the export rules give ${want.status} (D245)`);
+      continue;
+    }
+    if (want.status === 200) {
+      if (canonical(answer.export) !== canonical(want.export)) fail(where, `${label}: the file is ${JSON.stringify(answer.export)}, expected ${JSON.stringify(want.export)} (D245 items 5 and 7, D247)`);
+      for (const [name, value] of Object.entries(want.headers)) if (answerHeader(answer, name) !== value) fail(where, `${label}: header ${name} is ${JSON.stringify(answerHeader(answer, name))}, expected ${JSON.stringify(value)} (D245 item 4)`);
+    } else if (want.body) {
+      if (canonical(answer.body) !== canonical(want.body) || answer.schema !== "validation-error.schema.json") fail(where, `${label}: the 422 is ${JSON.stringify(answer.body)} with ${answer.schema}, expected ${JSON.stringify(want.body)} with validation-error.schema.json (D41, D245 item 6)`);
+    } else if (answer.export !== undefined || answer.bodyFile !== undefined || (answer.body !== undefined && canonical(Object.keys(answer.body ?? {})) !== canonical(["message"]))) {
+      fail(where, `${label}: a ${want.status} export refusal has no file and no body beyond {message} (D245 item 3)`);
+    }
+  }
+  db.close();
+  exportSeen.set(manifest.id, seen);
+  if (manifest.id === "access/table-export" && actorName === manifest.actors[manifest.actors.length - 1]) {
+    const exporters = manifest.actors.filter((a) => (caseActors[a]?.abilities ?? []).includes(ex?.ability));
+    const want = ["no-header", "bad-format", "not-found", "forbidden", "too-many", "filter-422", "masked", "hidden", "guarded", "formula-text", "page-ignored", "nulls", ...exporters.flatMap((a) => [`csv:${a}`, `xlsx:${a}`, `selection:${a}`]), ...exporters.filter((a) => !(caseActors[a]?.abilities ?? []).includes(input.scope?.bypass)).map((a) => `selection-outside:${a}`)];
+    const absent = want.filter((k) => !seen.has(k));
+    if (absent.length > 0) fail(where, `access/table-export pins every export rule across its actors; missing ${JSON.stringify(absent)} (D245)`);
+  }
+}
+
+const VIEW_SAVE = "table.schema.json#/$defs/viewSaveResponse";
+const viewsSeen = new Map();
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const WHITE_TRIM = /^\p{White_Space}+|\p{White_Space}+$/gu;
+/** D246 item 5: the pairs of a view the actor may use now, and the dropped ones as `meta.ignored` entries. */
+function viewReduce(table, who, state) {
+  const has = (ability) => !ability || (who.abilities ?? []).includes(ability);
+  const column = (name) => (table.columns ?? []).find((c) => c.name === name && has(c.see));
+  const masked = (c) => Boolean(c?.sensitive) && !(typeof c.sensitive.unmask === "string" && has(c.sensitive.unmask));
+  const kept = [];
+  const ignored = [];
+  const why = (c) => (!c ? "unknown" : masked(c) ? "masked" : "not_allowed");
+  for (const [key, value] of state) {
+    const filtered = /^filter\[([^[\]]+)\](\[[^[\]]*\])?$/.exec(key);
+    const searched = /^search\[([^[\]]+)\]$/.exec(key);
+    if (filtered) {
+      const filter = (table.filters ?? []).find((f) => f.name === filtered[1]);
+      const c = column(filter?.column ?? filtered[1]);
+      if (filter && has(filter.see) && c && !masked(c)) kept.push([key, value]);
+      else ignored.push({ param: key, reason: why(c) });
+    } else if (searched) {
+      const c = column(searched[1]);
+      if ((table.search?.allowlist ?? []).includes(searched[1]) && c && !masked(c)) kept.push([key, value]);
+      else ignored.push({ param: key, reason: why(c) });
+    } else if (key === "search" || key === "strict") {
+      const on = table.search?.enabled !== false && table.search !== undefined && (key === "search" || table.search.strictToggle === true);
+      if (on) kept.push([key, value]);
+      else ignored.push({ param: key, reason: "disabled", value });
+    } else if (key === "sort") {
+      const good = [];
+      for (const part of value.split(",")) {
+        const c = column(part.replace(/^-/, ""));
+        if (c && !masked(c) && (table.sort?.allowed ?? []).includes(c.name)) good.push(part);
+        else ignored.push({ param: "sort", reason: why(c), value: part });
+      }
+      if (good.length > 0) kept.push(["sort", good.join(",")]);
+    } else if (key === "perPage") {
+      const options = table.perPageOptions;
+      if (!options) ignored.push({ param: key, reason: "disabled", value });
+      else if (options.includes(Number(value)) || Number(value) === table.perPage) kept.push([key, value]);
+      else ignored.push({ param: key, reason: "not_allowed", value });
+    } else if (key === "page") ignored.push({ param: key, reason: "not_allowed", value });
+    else ignored.push({ param: key, reason: "unknown" });
+  }
+  return { kept, ignored };
+}
+/**
+ * D246: the view endpoints of a table case are replayed against a store per owner (the running
+ * actor, and each actor of an `as` step): `400` without `X-Xitekit`, a bare `404` for another table,
+ * a table without `views` and any id that is not a live view of the caller (another actor's, an
+ * unknown or a deleted one), the `422`s of item 4 under `name` and `state` (nothing stored), and
+ * otherwise the list, the view or the save answer with every state reduced to the pairs the caller
+ * may use at that step (item 5 and 6), `meta.ignored` exactly the pairs a save dropped, and one
+ * default. Every answer is `no-store`; the table schema carries `views` with `max`; a page visit of
+ * the table pins the default view's reduced state under `props.schema.views`.
+ */
+function lintViews(where, dir, input, request, actorName, actor, protocol, files, manifest) {
+  const table = input.table;
+  if (!table || manifest?.subject !== "table") return;
+  const isViews = (step) => /^\/_xk\/table\/[^/]+\/views(\/[^/]+)?$/.test(pathOf(step.url));
+  const schema = files.get(`expected.${actorName}.schema.json`);
+  if (schema?.kind === "table") {
+    const want = table.views ? { max: table.views.max ?? 20 } : undefined;
+    if (canonical(schema.views) !== canonical(want)) fail(where, `the table schema of ${actorName} carries ${JSON.stringify(schema.views)} as views, expected ${JSON.stringify(want)}, with no default view at the start (D246 item 1)`);
+  }
+  if (!request.steps.some(isViews)) {
+    if (manifest.id === "access/table-views") fail(where, "access/table-views has no views step (D246)");
+    return;
+  }
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const seen = viewsSeen.get(manifest.id) ?? new Set();
+  const max = table.views?.max ?? 20;
+  const stores = new Map();
+  const byVar = new Map();
+  const storeOf = (owner) => stores.get(owner) ?? stores.set(owner, []).get(owner);
+  const out = (who, view) => ({ default: view.default, id: view.id, name: view.name, state: viewReduce(table, who, view.state).kept });
+  const viewBody = (who, view, ignored) => (ignored.length > 0 ? { view: out(who, view), meta: { ignored } } : { view: out(who, view) });
+  const withoutIds = (value) => JSON.parse(JSON.stringify(value ?? null, (k, v) => (k === "id" && typeof v === "string" ? undefined : v)));
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    const who = stepActor(step, actor);
+    const owner = step.as ? `as:${step.as}` : "self";
+    const path = pathOf(step.url);
+    if (step.method === "GET" && path === table.url && headerOf(step, "X-Inertia") !== undefined && table.views) {
+      const defaultView = storeOf(owner).find((v) => v.default);
+      const state = defaultView ? viewReduce(table, who, defaultView.state).kept : [];
+      const want = { max, ...(state.length > 0 ? { defaultState: state } : {}) };
+      const got = answer.bodyValues?.["/props/schema/views"];
+      if (canonical(got) !== canonical(want)) fail(where, `step ${step.id}: a page visit of the table pins /props/schema/views ${JSON.stringify(want)} for ${actorName}, the default view's state reduced to the pairs the actor may use now (D246 item 6)`);
+      if (state.length > 0) seen.add("default-state");
+      if (defaultView && accessChanged(step) && state.length < viewReduce(table, actor, defaultView.state).kept.length) seen.add("default-state-reduced");
+      continue;
+    }
+    if (!isViews(step)) continue;
+    const label = `step ${step.id}: ${actorName}`;
+    if (answerHeader(answer, "Cache-Control") !== "no-store") fail(where, `${label}: every views answer, a refusal included, carries Cache-Control: no-store (D246 item 4)`);
+    const idVar = /\/views\/\{\{([a-z][a-zA-Z0-9]*)\}\}$/.exec(step.url)?.[1];
+    const single = /\/views\/[^/]+$/.test(path);
+    const bad = (key, text) => ({ status: 422, schema: "validation-error.schema.json", body: { errors: { [key]: [text] } } });
+    let want;
+    let created;
+    if (!sendsXitekit(step)) want = { status: 400 };
+    else if (!path.startsWith(`${table.endpoint}/views`) || !table.views) want = { status: 404 };
+    else if (single && !["GET", "PUT", "DELETE"].includes(step.method)) want = { status: 405 };
+    else if (!single && !["GET", "POST"].includes(step.method)) want = { status: 405 };
+    else {
+      const store = storeOf(owner);
+      const target = single ? byVar.get(idVar) : undefined;
+      const live = target && target.owner === owner && store.includes(target.view) ? target.view : undefined;
+      const checkName = (raw, self) => {
+        if (typeof raw !== "string") return bad("name", EN["ui.table.views.name_invalid"]);
+        const name = raw.replace(WHITE_TRIM, "");
+        if (name === "" || [...name].length > 60 || CONTROL.test(name)) return bad("name", EN["ui.table.views.name_invalid"]);
+        if (store.some((v) => v !== self && v.name === name)) return bad("name", EN["ui.table.views.name_taken"]);
+        return name;
+      };
+      // D246 item 4: the first rule a state breaks, so a case can pin each cause.
+      const stateCause = (state) => {
+        if (!state.every((pair) => Array.isArray(pair) && pair.length === 2 && pair.every((part) => typeof part === "string"))) return "shape";
+        if (state.length > 100) return "pairs";
+        if (state.some(([k, v]) => [...k].length > 200 || [...v].length > 1000)) return "long";
+        if (state.reduce((n, [k, v]) => n + new TextEncoder().encode(k).length + new TextEncoder().encode(v).length, 0) > 4096) return "bytes";
+        if (state.some(([k, v]) => CONTROL.test(k) || CONTROL.test(v.replace(WHITE_TRIM, "")))) return "control";
+        return undefined;
+      };
+      const checkState = (state) => {
+        const cause = stateCause(state);
+        if (cause) seen.add(`refused-state-${cause}`);
+        return cause ? bad("state", EN["ui.table.views.state_invalid"]) : undefined;
+      };
+      if (single && !live) {
+        want = { status: 404 };
+        seen.add(target && target.owner !== owner ? "foreign" : target ? "deleted" : "unknown");
+      } else if (step.method === "GET" && !single) {
+        want = { status: 200, schema: "table.schema.json#/$defs/viewList", body: { items: store.map((v) => out(who, v)) } };
+        if (stores.size > 1 || [...byVar.values()].some((t) => t.owner !== owner)) seen.add("list-own-only");
+        if (accessChanged(step) && store.some((v) => viewReduce(table, who, v.state).kept.length < viewReduce(table, actor, v.state).kept.length)) seen.add("reduced-after-change");
+      } else if (step.method === "GET") want = { status: 200, schema: "table.schema.json#/$defs/view", body: out(who, live) };
+      else if (step.method === "DELETE") {
+        store.splice(store.indexOf(live), 1);
+        want = { status: 204 };
+        seen.add("deleted-ok");
+      } else {
+        const body = step.body ?? {};
+        const name = body.name !== undefined || step.method === "POST" ? checkName(body.name, live) : live.name;
+        const state = body.state !== undefined ? body.state : live?.state ?? [];
+        const stateRefused = typeof name === "string" && !(step.method === "POST" && store.length >= max) ? (Array.isArray(state) ? checkState(state) : bad("state", EN["ui.table.views.state_invalid"])) : undefined;
+        if (typeof name !== "string") want = name;
+        else if (step.method === "POST" && store.length >= max) want = bad("name", EN["ui.table.views.limit"].replace("{max}", String(max)));
+        else if (stateRefused) want = stateRefused;
+        if (want) seen.add(`refused-${Object.keys(want.body.errors)[0]}${want.body.errors.name?.[0] === EN["ui.table.views.limit"].replace("{max}", String(max)) ? "-limit" : ""}`);
+        else {
+          const { kept, ignored } = body.state !== undefined ? viewReduce(table, who, state) : { kept: live.state, ignored: [] };
+          const view = live ?? { id: undefined, default: false };
+          view.name = name;
+          view.state = kept;
+          if (body.default !== undefined) view.default = body.default === true;
+          if (view.default) for (const other of store) if (other !== view) other.default = false;
+          if (!live) {
+            store.push(view);
+            created = view;
+          }
+          want = { status: step.method === "POST" ? 201 : 200, schema: VIEW_SAVE, body: viewBody(who, view, ignored) };
+          const named = (i) => (i.param === "sort" ? i.value?.replace(/^-/, "") : (table.filters ?? []).find((f) => `filter[${f.name}]` === i.param.replace(/\[[^[\]]*\]$/, "") || `filter[${f.name}]` === i.param)?.column ?? /^(?:filter|search)\[([^[\]]+)\]/.exec(i.param)?.[1]);
+          if (ignored.some((i) => i.reason === "unknown" && (table.columns ?? []).some((c) => c.name === named(i) && c.see && !(who.abilities ?? []).includes(c.see)))) seen.add("hidden-dropped");
+          if (ignored.some((i) => i.reason === "masked")) seen.add("masked-dropped");
+          if (ignored.some((i) => i.param === "page")) seen.add("page-dropped");
+          if (typeof body.name === "string" && body.name !== name) seen.add("trimmed");
+          if ([...stores].some(([other, views]) => other !== owner && views.some((v) => v.name === name))) seen.add("name-own-scope");
+          if (body.default !== undefined && store.filter((v) => v.default).length === 1 && store.length > 1) seen.add("default-moved");
+        }
+      }
+    }
+    if (want.status === 400) seen.add("no-header");
+    if (want.status === 404 && !path.startsWith(`${table.endpoint}/`)) seen.add("other-table");
+    if (answer.status !== want.status) {
+      fail(where, `${label} gets ${answer.status}, the views rules give ${want.status} (D246)`);
+      continue;
+    }
+    if (want.body !== undefined) {
+      if (answer.schema !== want.schema || canonical(withoutIds(answer.body)) !== canonical(withoutIds(want.body))) fail(where, `${label}: the answer is ${JSON.stringify(answer.body)} with ${answer.schema}, expected ${JSON.stringify(want.body)} with ${want.schema}, ids aside (D246)`);
+      const ids = (function collect(value, path = "") {
+        if (Array.isArray(value)) return value.flatMap((v, i) => collect(v, `${path}/${i}`));
+        if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => (k === "id" && typeof v === "string" ? [`${path}/id`] : collect(v, `${path}/${k}`)));
+        return [];
+      })(answer.body);
+      for (const pointer of ids) if (!(answer.ignore ?? []).includes(pointer)) fail(where, `${label}: the view id at ${pointer} is server-generated and opaque, so it is in ignore (D246 item 2)`);
+    } else if (answer.body !== undefined || answer.bodyFile !== undefined) fail(where, `${label}: a ${want.status} views answer has no body (D246 item 3)`);
+    if (created) {
+      const name = Object.entries(answer.capture ?? {}).find(([, from]) => from === "/view/id")?.[0];
+      if (name === undefined) fail(where, `${label}: a created view's id is captured from /view/id, so later steps can name it (D246)`);
+      else byVar.set(name, { owner, view: created });
+    }
+  }
+  viewsSeen.set(manifest.id, seen);
+  if (manifest.id === "access/table-views" && actorName === manifest.actors[manifest.actors.length - 1]) {
+    const want = ["no-header", "other-table", "foreign", "unknown", "deleted", "deleted-ok", "list-own-only", "hidden-dropped", "masked-dropped", "page-dropped", "trimmed", "default-moved", "default-state", "refused-name", "refused-name-limit", "refused-state-pairs", "refused-state-long", "refused-state-bytes", "refused-state-control", "reduced-after-change", "default-state-reduced", "name-own-scope"];
+    const absent = want.filter((k) => !seen.has(k));
+    if (absent.length > 0) fail(where, `access/table-views pins every views rule across its actors; missing ${JSON.stringify(absent)} (D246)`);
   }
 }
 
@@ -7537,7 +7922,7 @@ function submittedPasswords(form, request) {
  * actors, the case is not a sign-in case, the step carries none of the session or URL modifiers,
  * and its answer is the same in every actor's protocol file.
  */
-const PEER_CASES = ["access/upload-token", "access/created-secret", "access/child-handle", "access/action-per-row-policy", "access/signed-media", "access/signed-media-redirect", "access/signed-media-cells", "access/signed-media-blocks", "access/detail-activity", "access/palette-scope"];
+const PEER_CASES = ["access/table-views", "access/upload-token", "access/created-secret", "access/child-handle", "access/action-per-row-policy", "access/signed-media", "access/signed-media-redirect", "access/signed-media-cells", "access/signed-media-blocks", "access/detail-activity", "access/palette-scope"];
 /**
  * D225, D226, D229: CSRF enforced. A `csrf` step carries the session's cookies (if any) without a
  * valid token and is refused with `419`, changing nothing: the oracles that follow never see it. On
@@ -7549,9 +7934,9 @@ const PEER_CASES = ["access/upload-token", "access/created-secret", "access/chil
  * its code request is the code login's or, for a reset, the forgot submit's.
  */
 // D226, D227: guest submits of the sign-in presets too, each endpoint required with both values.
-const CSRF_CASES = { "access/security-headers": { kind: "signed-in", signOutCsrf: true }, "access/two-factor-challenge": { kind: "guest", endpoints: ["login", "challenge"] }, "access/sign-up-link": { kind: "guest", endpoints: ["register", "reset"] }, "access/account-enumeration": { kind: "guest", endpoints: ["forgot"] }, "access/phone-enumeration": { kind: "guest", endpoints: ["codeLogin", "forgot", "code", "reset"], wrongCode: ["code", "reset"] }, "access/form-readonly": { kind: "signed-in", methods: ["PUT"], signOut: false, refused: true } };
+const CSRF_CASES = { "access/security-headers": { kind: "signed-in", signOutCsrf: true }, "access/two-factor-challenge": { kind: "guest", endpoints: ["login", "challenge"] }, "access/sign-up-link": { kind: "guest", endpoints: ["register", "reset"] }, "access/account-enumeration": { kind: "guest", endpoints: ["forgot"] }, "access/phone-enumeration": { kind: "guest", endpoints: ["codeLogin", "forgot", "code", "reset"], wrongCode: ["code", "reset"] }, "access/form-readonly": { kind: "signed-in", methods: ["PUT"], signOut: false, refused: true }, "access/table-views": { kind: "signed-in", methods: ["POST", "PUT", "DELETE"], signOut: false, created: true } };
 function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
-  const { kind, endpoints = [], methods = ["POST"], signOut = true, refused = false, signOutCsrf = false, wrongCode = [] } = CSRF_CASES[manifest.id] ?? {};
+  const { kind, endpoints = [], methods = ["POST"], signOut = true, refused = false, signOutCsrf = false, wrongCode = [], created = false } = CSRF_CASES[manifest.id] ?? {};
   const steps = request.steps.filter((s) => s.csrf !== undefined);
   for (const [actorName, { protocol }] of perActor) {
     for (const answer of protocol.steps) {
@@ -7653,7 +8038,8 @@ function lintCsrf(where, manifest, input, request, perActor, actors = {}) {
           if (status !== 422) fail(where, `step ${step.id}: its positive control ${control.id} is refused for its code (422), past the token, for ${actorName} (D231${preset === "reset" ? ", D232" : ""})`);
         }
         // D229: in a case that names refused actors, an actor who may not make the write is refused by its ability (403) once the token checks out.
-        else if (!(status === 200 || (refused && status === 403))) fail(where, `step ${step.id}: its positive control ${control.id} is ${refused ? "answered past the session and the token (200, or 403 by the ability)" : "served (200)"} for ${actorName}, so the refusal changed nothing (D225, D226${refused ? ", D229" : ""})`);
+        // D246: a view save that creates answers 201.
+        else if (!(status === 200 || (created && [201, 204].includes(status)) || (refused && status === 403))) fail(where, `step ${step.id}: its positive control ${control.id} is ${refused ? "answered past the session and the token (200, or 403 by the ability)" : created ? "served (200 or 201)" : "served (200)"} for ${actorName}, so the refusal changed nothing (D225, D226${refused ? ", D229" : ""}${created ? ", D246" : ""})`);
       }
       if (refused && !statuses.includes(200)) fail(where, `step ${step.id}: its positive control ${control.id} is served (200) for at least one actor (D229)`);
       if (refused && !statuses.includes(403)) fail(where, `step ${step.id}: its positive control ${control.id} is refused by the ability (403) for at least one actor, so the token is checked before the ability (D229)`);
@@ -7712,6 +8098,11 @@ const BECOMES_CASES = {
     const endpoint = (input.form?.fields ?? []).find((f) => f.child)?.child.endpoint;
     const path = pathOf(step.url);
     return headerOf(step, "X-Xitekit-Parent") !== undefined && endpoint !== undefined && (path === endpoint || path.startsWith(`${endpoint}/`));
+  },
+  // D246: the views list and calls, and the table's data, read with the access of the moment.
+  "access/table-views": (step, input) => {
+    const path = pathOf(step.url);
+    return path.startsWith(`${input.table?.endpoint}/views`) || (step.method === "GET" && [input.table?.url, input.table?.endpoint].includes(path));
   },
   // D175: the activity calls of the page, known and unknown blocks, re-checked after the change.
   "access/detail-activity": (step, input) => {
@@ -7919,6 +8310,8 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintMediaCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
     lintMaskedQuery(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintEnumCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
+    lintExport(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
+    lintViews(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     if (manifest.subject === "detail") lintDetailBlocks(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSecretNoStore(`${where}/expected.${actor}.protocol.json`, actor, protocol, files);
@@ -7961,7 +8354,8 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     const own = protocol.steps.filter((s) => !peerIds.has(s.id));
     const visible = [...files].filter(([name]) => name.startsWith(`expected.${actor}.`) && !name.endsWith(".protocol.json")).map(([, value]) => value);
     // A Location header is client-visible too (a 302/303 to `?token=…` would leak).
-    const haystack = [...visible, ...own.map((s) => s.body ?? null), ...own.map((s) => s.location ?? null)].flatMap((v) => strings(v));
+    // D245: an export file is what the actor downloads, so its cells are scanned too.
+    const haystack = [...visible, ...own.map((s) => s.body ?? null), ...own.map((s) => s.location ?? null), ...own.map((s) => s.export ?? null)].flatMap((v) => strings(v));
     // D20: a submitted password never comes back, in values, errors or anywhere else.
     for (const [stepId, name, value] of submittedPasswords((load(join(dir, "input.json")) ?? {}).form, request)) {
       const hit = haystack.find((s) => s.includes(value));
@@ -7986,7 +8380,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
       if (!leak.actors.includes(actor)) continue;
       // A leak with `steps` covers only those steps' answers (D91: a guest step must not show the account).
       const scoped = leak.steps
-        ? own.filter((s) => leak.steps.includes(s.id)).flatMap((s) => [s.body ?? null, s.location ?? null, s.bodyFile ? files.get(s.bodyFile) ?? null : null]).flatMap((v) => strings(v))
+        ? own.filter((s) => leak.steps.includes(s.id)).flatMap((s) => [s.body ?? null, s.location ?? null, s.export ?? null, s.bodyFile ? files.get(s.bodyFile) ?? null : null]).flatMap((v) => strings(v))
         : haystack;
       for (const value of leak.values) {
         const hit = findLeak(value, scoped, minDigits);

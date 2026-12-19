@@ -964,6 +964,7 @@ export function filterDefaultProblems(filter) {
 export function tableProblems(table) {
   if (!table || typeof table !== "object") return [];
   const problems = [...searchSpecProblems(table.search)];
+  problems.push(...viewStateProblems("views.defaultState", table.views?.defaultState));
   const unique = (items, what, key, decision) => {
     const seen = new Set();
     for (const item of Array.isArray(items) ? items : []) {
@@ -1539,4 +1540,57 @@ function cspPolicyProblems(policy) {
   if (!form || !form.includes("'self'") || form.some((t) => t.includes("*") || /^[a-z][a-z0-9+.-]*:$/.test(t))) problems.push("form-action holds 'self' and no wildcard or scheme source");
   only("frame-ancestors", ["'none'", "'self'"]);
   return problems;
+}
+
+/** D245 item 7: a plain decimal number, written unguarded in a number column of a CSV export. */
+const EXPORT_PLAIN_NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/;
+/** D245 item 7: the text of one CSV cell (a title of the first row included) after the formula guard, before quoting. */
+export function csvGuard(value, { number = false } = {}) {
+  if (value === null || value === undefined) return "";
+  const text = typeof value === "string" ? value : String(value);
+  const plainNumber = (number || typeof value === "number") && EXPORT_PLAIN_NUMBER.test(text);
+  return !plainNumber && /^([\t\r\n]|\p{White_Space}*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])/u.test(text) ? `'${text}` : text;
+}
+/** D245 item 7: one CSV field of an export: the formula guard, then RFC 4180 quoting. */
+export function csvField(value, { number = false, delimiter = "," } = {}) {
+  const text = csvGuard(value, { number });
+  return text.includes(delimiter) || /["\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/** D245 item 4: the `Content-Disposition` value of an export. */
+export function exportDisposition(base, date, format) {
+  let name = String(base)
+    .replace(/\p{White_Space}/gu, " ")
+    .replace(/[/\\:*?"<>|\u0000-\u001f\u007f-\u009f\p{Cf}]/gu, "")
+    .replace(/ +/g, " ")
+    .replace(/^[. ]+/, "")
+    .replace(/ +$/, "");
+  name = [...name].slice(0, 120).join("").replace(/\p{White_Space}+$/u, "");
+  if (name === "") name = "export";
+  const full = `${name}-${date}.${format}`;
+  const ascii = [...full].map((c) => (/^[\x20-\x7e]$/.test(c) ? c : "_")).join("");
+  const star = [...new TextEncoder().encode(full)].map((b) => (/^[A-Za-z0-9!#$&+.^_`|~-]$/.test(String.fromCharCode(b)) ? String.fromCharCode(b) : `%${b.toString(16).toUpperCase().padStart(2, "0")}`)).join("");
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${star}`;
+}
+
+/** D247 item 3: accent folding of Latin letters only, after the case folding of Q9. */
+export function foldAccents(text) {
+  let out = "";
+  let latinBase = false;
+  for (const c of String(text).normalize("NFD")) {
+    if (/\p{Mn}/u.test(c)) {
+      if (!latinBase) out += c;
+      continue;
+    }
+    latinBase = /\p{Script=Latin}/u.test(c);
+    out += c;
+  }
+  return out.normalize("NFC");
+}
+
+/** D246: a view state holds at most 4096 bytes of UTF-8 in its keys and values together. */
+export function viewStateProblems(where, state) {
+  if (!Array.isArray(state)) return [];
+  const bytes = state.reduce((n, pair) => n + (Array.isArray(pair) ? pair.reduce((m, part) => m + new TextEncoder().encode(String(part)).length, 0) : 0), 0);
+  return bytes > 4096 ? [`${where}: the view state holds ${bytes} bytes of keys and values, more than 4096 (D246)`] : [];
 }

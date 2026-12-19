@@ -3529,10 +3529,10 @@ mustFail("D116: a malformed since after 1.0", "cases", ["SPEC_VERSION", "fixture
     manifest.since = "1.0";
   });
 }, "is not a 1.x minor version (D116)");
-mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json", "fixtures/access/signed-media-cells/case.json", "fixtures/access/signed-media-blocks/case.json", "fixtures/access/detail-sections/case.json", "fixtures/access/password-change/case.json", "fixtures/access/column-hidden-stack-child/case.json"], () => {
+mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json", "fixtures/access/signed-media-cells/case.json", "fixtures/access/signed-media-blocks/case.json", "fixtures/access/detail-sections/case.json", "fixtures/access/password-change/case.json", "fixtures/access/column-hidden-stack-child/case.json", "fixtures/access/table-export/case.json", "fixtures/access/table-views/case.json"], () => {
   writeFileSync(at("SPEC_VERSION"), "0.8.0-alpha.24\n");
   // Before 1.0 every required case is the baseline, a case added later (D191, D210, D211, D212) included.
-  for (const id of ["two-factor-shared-lock", "signed-media-cells", "signed-media-blocks", "detail-sections", "password-change", "column-hidden-stack-child"]) editJson(`fixtures/access/${id}/case.json`, (manifest) => { manifest.since = "1.0.0"; });
+  for (const id of ["two-factor-shared-lock", "signed-media-cells", "signed-media-blocks", "detail-sections", "password-change", "column-hidden-stack-child", "table-export", "table-views"]) editJson(`fixtures/access/${id}/case.json`, (manifest) => { manifest.since = "1.0.0"; });
   editJson("fixtures/access/scoping/case.json", (manifest) => {
     delete manifest.since;
   });
@@ -6552,6 +6552,64 @@ mustFail("D235: a code login reuses the new number of a sign-up", "cases", C227_
   for (const id of ["range-tail-moved", "range-multi-stripped"]) mustFail(`D240: ${id} served to an actor without the field`, "cases", files, () => smStep("expected.readonly.protocol.json", id, served), "Content-Range pinned absent (unissued");
   mustFail("D240: a ranged signed-out step without the signed-out cookies", "cases", files, () => editJson(`${SM}request.json`, (r) => { delete r.steps.find((x) => x.id === "range-tail-signed-out").jarFrom; }), "only steps with its cookies (jarFrom)");
   mustFail("D240: a shaped signed-out range served to an actor without the field", "cases", files, () => smStep("expected.readonly.protocol.json", "range-open-signed-out", served), "Content-Range pinned absent (unissued");
+}
+// D245–D247: export cells and file names, NULLS last, Latin-only folding, the export and views oracles.
+{
+  const CSV = "fixtures/export/csv-cell/case.json";
+  const FN = "fixtures/export/filename/case.json";
+  const NL = "fixtures/sort/nulls/case.json";
+  const vec = (file, i, edit) => () => editJson(file, (m) => { edit(m.vectors[i]); });
+  mustFail("D245: a formula written without the guard", "vectors", [CSV], vec(CSV, 1, (v) => { v.expected = "\"=HYPERLINK(\"\"https://example.com\"\")\""; }), "fixtures/export/csv-cell/case.json vectors[1]");
+  mustFail("D245: a phone in a text column left unguarded", "vectors", [CSV], vec(CSV, 2, (v) => { v.expected = "+380501234567"; }), "fixtures/export/csv-cell/case.json vectors[2]");
+  mustFail("D245: a file name without filename*", "vectors", [FN], vec(FN, 0, (v) => { v.expected = "attachment; filename=\"items-2026-12-04.csv\""; }), "fixtures/export/filename/case.json vectors[0]");
+  mustFail("D247: NULLs first in ascending order", "vectors", [NL], vec(NL, 0, (v) => { v.expected = [[2, 4, 3, 1, 5]]; }), "fixtures/sort/nulls/case.json vectors[0]");
+  mustFail("D247: ties of NULL by key descending", "vectors", [NL], vec(NL, 0, (v) => { v.expected = [[3, 1, 5, 4, 2]]; }), "fixtures/sort/nulls/case.json vectors[0]");
+  mustFail("D247: Ukrainian ї folded to і", "vectors", ["fixtures/search/fold/yi/case.json"], () => editJson("fixtures/search/fold/yi/case.json", (m) => { m.expected_ids = [12]; }), "search/fold/yi");
+  mustFail("D247: й folded to и", "vectors", ["fixtures/search/fold/plain-i/case.json"], () => editJson("fixtures/search/fold/plain-i/case.json", (m) => { m.expected_ids = [10, 11]; }), "search/fold/plain-i");
+  mustFail("D245: a guarded title written bare", "vectors", [CSV], vec(CSV, 26, (v) => { v.expected = "\uff1dSUM(1)"; }), "vectors[26]");
+  mustFail("D245: a leading dot kept after white space", "vectors", [FN], () => editJson(FN, (m) => { m.vectors.find((v) => v.input.base === ". .hidden").expected = "attachment; filename=\".hidden-2026-12-04.csv\"; filename*=UTF-8''.hidden-2026-12-04.csv"; }), "fixtures/export/filename/case.json");
+  mustFail("D247: lodz folded to Łódź", "vectors", ["fixtures/search/fold/latin-only-l/case.json"], () => editJson("fixtures/search/fold/latin-only-l/case.json", (m) => { m.expected_ids = [12]; }), "search/fold/latin-only-l");
+  mustFail("D247: ё folded to е", "vectors", ["fixtures/search/fold/yo/case.json"], () => editJson("fixtures/search/fold/yo/case.json", (m) => { m.expected_ids = [13]; }), "search/fold/yo");
+  mustFail("D246: a default view state over 4096 bytes accepted", "schema", ["scripts/lib.mjs"], () => editText("scripts/lib.mjs", (s) => s.replace('  problems.push(...viewStateProblems("views.defaultState", table.views?.defaultState));\n', "")), "views-default-state-4097-bytes");
+
+  const TE = "fixtures/access/table-export/";
+  const teFiles = [`${TE}request.json`, `${TE}expected.admin.protocol.json`, `${TE}expected.manager.protocol.json`, `${TE}expected.readonly.protocol.json`];
+  const teStep = (actor, id, edit) => () => editJson(`${TE}expected.${actor}.protocol.json`, (p) => { edit(p.steps.find((s) => s.id === id)); });
+  mustFail("D245: a hidden column in the manager's file", "cases", teFiles, teStep("manager", "csv", (s) => { s.export.rows = s.export.rows.map((r, i) => [...r, i === 0 ? "Internal Code" : "AC-001"]); }), "the file is");
+  mustFail("D245: a masked phone exported raw", "cases", teFiles, teStep("manager", "xlsx", (s) => { s.export.rows[2][3] = { s: "+380501234567" }; }), "the file is");
+  mustFail("D245: a formula cell without the guard", "cases", teFiles, teStep("manager", "selection", (s) => { s.export.rows[1][2] = { f: "HYPERLINK(1)" }; }), "the file is");
+  mustFail("D245: a CSV formula without the leading quote", "cases", teFiles, teStep("manager", "csv-hidden-sort", (s) => { s.export.rows[1][2] = s.export.rows[1][2].replace(/^'/, ""); }), "the file is");
+  mustFail("D245: an export refusal without no-store", "cases", teFiles, teStep("readonly", "csv", (s) => { delete s.headers; }), "no-store");
+  mustFail("D245: the export served to an actor without the export ability", "cases", teFiles, teStep("readonly", "xlsx", (s) => { s.status = 200; }), "gets 200");
+  mustFail("D245: the selection ignored by the export", "cases", teFiles, teStep("manager", "selection", (s) => { s.export.rows.push([{ n: "6" }, { s: "Zeta Set" }, { s: "Plain, \"quoted\" note" }, { s: "•••• 0111" }, { s: "draft" }]); }), "the file is");
+  mustFail("D245: a file name with the table title", "cases", teFiles, teStep("manager", "xlsx", (s) => { s.headers["Content-Disposition"] = "attachment; filename=\"Items.xlsx\""; }), "Content-Disposition");
+  mustFail("D245: an unmask holder's file with the clear phone", "cases", teFiles, () => editJson(`${TE}expected.admin.protocol.json`, (p) => { const s = p.steps.find((x) => x.export); s.export.rows = s.export.rows.map((r, i) => (i === 0 ? r : r.map((c) => (typeof c === "string" && c.startsWith("•") ? "'+380501234567" : c?.s?.startsWith?.("•") ? { s: "+380501234567" } : c)))); }), "");
+  mustFail("D245: the format checked before the export ability", "cases", teFiles, teStep("readonly", "bad-format", (s) => { s.status = 400; }), "gets 400");
+  mustFail("D245: the case without the invalid filter", "cases", teFiles, () => { for (const file of teFiles) editJson(file, (p) => { p.steps = p.steps.filter((s) => s.id !== "filter-invalid"); }); }, "missing");
+  mustFail("D245: the export key sent to an actor without the ability", "cases", [`${TE}expected.readonly.schema.json`], () => editJson(`${TE}expected.readonly.schema.json`, (s) => { s.export = { formats: ["csv", "xlsx"], maxRows: 4 }; }), "only an actor with the export ability");
+
+  const TV = "fixtures/access/table-views/";
+  const tvFiles = [`${TV}request.json`, `${TV}expected.admin.protocol.json`, `${TV}expected.manager.protocol.json`, `${TV}expected.remote.protocol.json`];
+  const tvStep = (actor, id, edit) => () => editJson(`${TV}expected.${actor}.protocol.json`, (p) => { edit(p.steps.find((s) => s.id === id)); });
+  mustFail("D246: a colleague's view listed", "cases", tvFiles, tvStep("manager", "list", (s) => { s.body.items.push({ default: false, id: "vw-placeholder-0000000", name: "Colleague view", state: [] }); s.ignore.push(`/items/${s.body.items.length - 1}/id`); }), "the answer is");
+  mustFail("D246: a hidden column's filter stored", "cases", tvFiles, tvStep("manager", "create", (s) => { s.body.view.state.push(["filter[internal_code]", "AC"]); s.body.meta.ignored.shift(); }), "the answer is");
+  mustFail("D246: page kept in a view", "cases", tvFiles, tvStep("admin", "create", (s) => { s.body.view.state.push(["page", "2"]); s.body.meta.ignored = s.body.meta.ignored.filter((i) => i.param !== "page"); if (s.body.meta.ignored.length === 0) delete s.body.meta; }), "the answer is");
+  mustFail("D246: a colleague's view opened by id", "cases", tvFiles, tvStep("manager", "peer-get", (s) => { s.status = 200; }), "gets 200");
+  mustFail("D246: a colleague's view deleted", "cases", tvFiles, tvStep("remote", "peer-delete", (s) => { s.status = 204; }), "gets 204");
+  mustFail("D246: an unknown view id without no-store", "cases", tvFiles, tvStep("admin", "unknown-get", (s) => { delete s.headers; }), "no-store");
+  mustFail("D246: a view id compared", "cases", tvFiles, tvStep("admin", "create", (s) => { s.ignore = []; }), "server-generated and opaque");
+  mustFail("D246: a stored pair shown after an access change", "cases", tvFiles, tvStep("admin", "list-after-change", (s) => { s.body.items[0].state.push(["filter[internal_code]", "AC"]); }), "the answer is");
+  mustFail("D246: an eleventh view kept past max", "cases", tvFiles, tvStep("manager", "limit", (s) => { for (const k of Object.keys(s)) if (k !== "id") delete s[k]; s.status = 201; s.headers = { "Cache-Control": "no-store" }; }), "gets 201");
+  mustFail("D246: a value over 1000 code points stored", "cases", tvFiles, tvStep("manager", "state-long", (s) => { s.status = 201; delete s.body; delete s.schema; }), "gets 201");
+  mustFail("D246: a control character in a sort value stored", "cases", tvFiles, tvStep("admin", "state-sort-control", (s) => { s.status = 201; delete s.body; delete s.schema; }), "gets 201");
+  mustFail("D246: a forged PUT served", "cases", tvFiles, tvStep("manager", "default-second-no-csrf", (s) => { s.status = 200; }), "bare 419");
+  mustFail("D246: a colleague's name counted as taken", "cases", tvFiles, tvStep("remote", "create-peer-name", (s) => { for (const k of Object.keys(s)) if (k !== "id" && k !== "headers") delete s[k]; s.status = 422; s.schema = "validation-error.schema.json"; s.body = { errors: { name: ["You already have a view with this name."] } }; }), "gets 422");
+  mustFail("D246: the default state shown unreduced after an access change", "cases", tvFiles, tvStep("admin", "page-after-change", (s) => { s.bodyValues["/props/schema/views"].defaultState.push(["filter[internal_code]", "AC"]); }), "D246 item 6");
+  mustFail("D246: the case without the page visits of the default view", "cases", [...tvFiles, `${TV}case.json`], () => {
+    for (const file of tvFiles) editJson(file, (p) => { p.steps = p.steps.filter((s) => !["page-default", "page-after-change"].includes(s.id)); });
+    editJson(`${TV}case.json`, (m) => { for (const leak of m.leaks) if (leak.steps) leak.steps = leak.steps.filter((id) => !["page-default", "page-after-change"].includes(id)); });
+  }, "default-state");
+  mustFail("D246: views sent in the schema without a declaration", "cases", [`${TV}input.json`], () => editJson(`${TV}input.json`, (i) => { delete i.table.views; }), "D246");
 }
 console.log(`check-gates: ${passed} gate test(s) passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

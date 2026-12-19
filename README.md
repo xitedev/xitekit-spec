@@ -2,7 +2,7 @@
 
 The contract of [xitekit](docs/overview.md), a toolkit for server-driven admin and client-cabinet interfaces: JSON Schemas, conformance fixtures and access cases for tables, forms, dashboards, detail and auth pages. No runtime code.
 
-Stable, 1.x (`SPEC_VERSION` is `1.6.0`): within 1.x a minor only adds, so JSON valid under 1.N stays valid ([`docs/versioning.md`](docs/versioning.md)). The released schemas are served at their `$id`, one directory per release: https://xitedev.github.io/xitekit-spec/1.0.0/.
+Stable, 1.x (`SPEC_VERSION` is `1.7.0`): within 1.x a minor only adds, so JSON valid under 1.N stays valid ([`docs/versioning.md`](docs/versioning.md)). The released schemas are served at their `$id`, one directory per release: https://xitedev.github.io/xitekit-spec/1.0.0/.
 
 ## The parts of xitekit
 

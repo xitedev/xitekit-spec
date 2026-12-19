@@ -23,7 +23,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `expected_ignored` | array | – | The `meta.ignored` entries the answer must carry. |
 | `id` | string | pattern `^[a-z0-9-]+(/[a-z0-9-]+)+$` | Path of the case directory under `fixtures/`. |
 | `input` | RelativeFile | – | Path relative to the case directory. |
-| `kind` | "scenario" \\| "search" \\| "money" \\| "phone" \\| "widgetQuery" \\| "mask" \\| "documentTitle" \\| "cspStrict" \\| "cookieStrict" \\| "cookieRememberDevice" \\| "cookieTwinNames"; or const "scenario"; or const "search"; or const "money"; or const "phone"; or const "widgetQuery"; or const "mask"; or const "documentTitle"; or const "cspStrict"; or const "cookieStrict"; or const "cookieRememberDevice"; or const "cookieTwinNames" | – | Case kind: `scenario` runs requests against a backend; every other kind is a list of vectors for one codec, run by unit tests. |
+| `kind` | "scenario" \\| "search" \\| "money" \\| "phone" \\| "widgetQuery" \\| "mask" \\| "documentTitle" \\| "cspStrict" \\| "cookieStrict" \\| "cookieRememberDevice" \\| "cookieTwinNames" \\| "exportCell" \\| "exportFilename" \\| "sort"; or const "scenario"; or const "search"; or const "money"; or const "phone"; or const "widgetQuery"; or const "mask"; or const "documentTitle"; or const "cspStrict"; or const "cookieStrict"; or const "cookieRememberDevice"; or const "cookieTwinNames"; or const "exportCell"; or const "exportFilename"; or const "sort" | – | Case kind: `scenario` runs requests against a backend; every other kind is a list of vectors for one codec, run by unit tests. |
 | `leaks` | array | – | Values that must not occur anywhere the listed actors can read: expected schema, rows and step bodies here, and the actual response bodies (error bodies included) when a runner executes the case. A value is matched as a substring; a value with at least 7 digits (more than any mask `keep`) is also matched on digits only, so formatted forms such as `+380 50 123 4567` or `050 123 4567` count as leaks. |
 | `leaks[].actors` | array | minItems 1 | Actors that must never receive these values. |
 | `leaks[].reason` | string | minLength 1 | Why the values must not reach these actors, for readers. |
@@ -38,7 +38,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `url` | string | pattern `^/[^\s#]*$` | The table request URL with its search query. |
 | `vectors` | array | minItems 1 | Money codec vectors: each names an `op`, its `input` and the `expected` result or `error`. |
 | `vectors[].error` | MoneyError; or "not_a_number" \\| "non_geographic" \\| "invalid_number" | – | The error the operation must raise instead of a result. |
-| `vectors[].expected` | `money.schema.json`; or object; or string; or array; or one of several shapes; or string \\| null; or boolean | – | The exact result of the operation. Or, in another shape: The names in code-unit order, one per line, each followed by `; cleared` when that line clears its cookie. |
+| `vectors[].expected` | `money.schema.json`; or object; or string; or array; or one of several shapes; or string \\| null; or boolean | minItems 1 | The exact result of the operation. Or, in another shape: The names in code-unit order, one per line, each followed by `; cleared` when that line clears its cookie. Or, in another shape: The field exactly as written between delimiters (quoted when needed). Or, in another shape: The `Content-Disposition` header value. Or, in another shape: The keys of every page, in order. |
 | `vectors[].expected.formatted` | string | minLength 1 | – |
 | `vectors[].expected.international` | string | – | – |
 | `vectors[].expected.national` | string | – | – |
@@ -46,12 +46,15 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `vectors[].expected.value` | `phone.schema.json` | – | – |
 | `vectors[].input` | object; or string | – | Arguments of the operation. |
 | `vectors[].input.amount` | string | – | – |
+| `vectors[].input.base` | string | – | `export.filename`, else the table id; any text, since the vectors show the cleaning. |
 | `vectors[].input.brandTitle` | string | – | – |
 | `vectors[].input.breadcrumb` | string | – | – |
 | `vectors[].input.by` | integer | minimum 1 | – |
 | `vectors[].input.country` | string | pattern `^[A-Z]{2}$` | Default region for input without a `+` prefix (the field option). |
 | `vectors[].input.currency` | string | – | – |
+| `vectors[].input.date` | `common.schema.json#/$defs/date` | – | – |
 | `vectors[].input.defaultTitle` | string | – | – |
+| `vectors[].input.delimiter` | "," \\| ";" | – | – |
 | `vectors[].input.device` | object | – | – |
 | `vectors[].input.device.cookie` | string | minLength 1 | – |
 | `vectors[].input.device.issued` | boolean | – | – |
@@ -59,22 +62,30 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `vectors[].input.deviceCookie` | string | – | D138: the remember-device cookie name, which never counts as the live session cookie. |
 | `vectors[].input.dictionaryTitle` | string | – | – |
 | `vectors[].input.features` | `dashboard.schema.json#/$defs/tableFeatures` | – | – |
+| `vectors[].input.format` | "csv" \\| "xlsx" | – | – |
 | `vectors[].input.head` | `shared-props.schema.json#/$defs/head` | – | – |
 | `vectors[].input.locale` | `common.schema.json#/$defs/locale` | – | – |
 | `vectors[].input.mask` | `common.schema.json#/$defs/mask` | – | – |
 | `vectors[].input.money` | `money.schema.json` | – | – |
 | `vectors[].input.nonGeographic` | boolean | – | D114: the field option `nonGeographic`. |
 | `vectors[].input.now` | string | format date-time | – |
+| `vectors[].input.nulls` | "last" \\| "first" | – | The column's `sortNulls` (default `last`). |
+| `vectors[].input.number` | boolean | – | The cell belongs to a number or money column, so a value that is a D19 decimal is written unguarded. |
 | `vectors[].input.page` | QueryPairs | – | A decoded query string (`application/x-www-form-urlencoded`, as `URLSearchParams` yields it) as ordered `[key, value]` pairs; keys are flat strings, never decoded into nested objects. |
 | `vectors[].input.payloadTitle` | string | – | – |
+| `vectors[].input.perPage` | integer | minimum 1, maximum 50 | – |
 | `vectors[].input.precision` | integer | minimum 0, maximum 8 | – |
 | `vectors[].input.rate` | `money.schema.json#/$defs/amount` | – | – |
+| `vectors[].input.rows` | array | minItems 1, maxItems 50 | Rows `{key, value}`: an integer key and a text, integer or null value, in insertion order. |
+| `vectors[].input.rows[].key` | integer | minimum 1 | – |
+| `vectors[].input.rows[].value` | string \\| integer \\| null | – | – |
 | `vectors[].input.scale` | integer | minimum 0, maximum 8 | Display scale; defaults to the currency exponent. |
 | `vectors[].input.setCookie` | array | – | The `Set-Cookie` header lines of one answer, one cookie each, as the application sent them. |
+| `vectors[].input.sort` | "value" \\| "-value" | – | `value` or `-value`. |
 | `vectors[].input.state` | QueryPairs | – | A decoded query string (`application/x-www-form-urlencoded`, as `URLSearchParams` yields it) as ordered `[key, value]` pairs; keys are flat strings, never decoded into nested objects. |
 | `vectors[].input.text` | string | – | – |
 | `vectors[].input.to` | `money.schema.json#/$defs/currency` | – | – |
-| `vectors[].input.value` | string \\| number \\| boolean \\| array \\| object \\| null | – | A cell's `v` or a form's `values[name]`. |
+| `vectors[].input.value` | string \\| number \\| boolean \\| array \\| object \\| null; or string \\| integer \\| boolean \\| null | – | A cell's `v` or a form's `values[name]`. Or, in another shape: The text the cell would hold (`formatted`, else `v` as text), or a JSON number or boolean `v`. |
 | `vectors[].input.widget` | `common.schema.json#/$defs/identifier` | – | – |
 | `vectors[].note` | string | – | What the vector shows, for readers. |
 | `vectors[].op` | const "canonicalize"; or const "divide"; or const "convert"; or const "format"; or const "parse"; or const "serialize"; or const "write"; or "read" \\| "write" \\| "serialize"; or const "apply"; or const "title" | – | The codec operation the vector exercises. |
@@ -400,6 +411,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.columns[].sensitive.reveal` | Ability | – | – |
 | `table.columns[].sensitive.unmask` | Ability | – | – |
 | `table.columns[].sortable` | boolean | – | – |
+| `table.columns[].sortNulls` | "last" \\| "first" | – | D247: where rows whose sort value is NULL go, in both directions (default `last`): `sort=x` and `sort=-x` both list them after every row with a value unless the column declares `first`. A server declaration; never on the wire. |
 | `table.columns[].source` | `common.schema.json#/$defs/path` | – | Database column or relation path; defaults to `name`. |
 | `table.columns[].title` | string | – | – |
 | `table.columns[].type` | "text" \\| "badge" \\| "relation" \\| "media" \\| "link" \\| "stack" \\| "actions" \\| "checkbox" \\| "drag_handle" \\| "component" | – | – |
@@ -421,6 +433,12 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.commands[].throttle.maxAttempts` | integer | minimum 1, maximum 1000 | – |
 | `table.commands[].title` | string | – | – |
 | `table.endpoint` | `common.schema.json#/$defs/endpoint` | – | – |
+| `table.export` | object | – | D245: the table's export (`table.schema.json#/$defs/export`). `ability` is the export ability an actor needs (never implied by `see`) for `export` to be in its table schema and for `GET {endpoint}/export` to serve a file. The file is named `<filename or table id>-<clock date, UTC>.<format>`. |
+| `table.export.ability` | Ability | – | – |
+| `table.export.delimiter` | `table.schema.json#/$defs/export/properties/delimiter` | – | – |
+| `table.export.filename` | `table.schema.json#/$defs/export/properties/filename` | – | – |
+| `table.export.formats` | `table.schema.json#/$defs/export/properties/formats` | – | – |
+| `table.export.maxRows` | `table.schema.json#/$defs/export/properties/maxRows` | – | – |
 | `table.filters` | array | – | – |
 | `table.filters[].column` | `common.schema.json#/$defs/name` | – | – |
 | `table.filters[].default` | `filter.schema.json#/$defs/value` | – | The filter's `default` (D36), sent in the table schema and applied by the server when a step's URL has no `filter[name]` parameter of any shape; a blank parameter clears it (D37). |
@@ -459,6 +477,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.includes[].columns[].sensitive.reveal` | Ability | – | – |
 | `table.includes[].columns[].sensitive.unmask` | Ability | – | – |
 | `table.includes[].columns[].sortable` | boolean | – | – |
+| `table.includes[].columns[].sortNulls` | "last" \\| "first" | – | D247: where rows whose sort value is NULL go, in both directions (default `last`): `sort=x` and `sort=-x` both list them after every row with a value unless the column declares `first`. A server declaration; never on the wire. |
 | `table.includes[].columns[].source` | `common.schema.json#/$defs/path` | – | Database column or relation path; defaults to `name`. |
 | `table.includes[].columns[].title` | string | – | – |
 | `table.includes[].columns[].type` | "text" \\| "badge" \\| "relation" \\| "media" \\| "link" \\| "stack" \\| "actions" \\| "checkbox" \\| "drag_handle" \\| "component" | – | – |
@@ -474,6 +493,8 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `table.sort` | `table.schema.json#/$defs/sort` | – | – |
 | `table.title` | string | – | – |
 | `table.url` | `common.schema.json#/$defs/endpoint` | – | Page URL that serves the table. |
+| `table.views` | object | – | D246: saved views of the table (`table.schema.json#/$defs/views`): every actor who gets the table keeps up to `max` views (default 20) of its own. |
+| `table.views.max` | `table.schema.json#/$defs/views/properties/max` | – | – |
 
 ## `actor.json` (`schema/case-actors.schema.json`)
 
@@ -557,6 +578,11 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `steps[].capture` | object | – | D126: values this actor's answer issues, kept for later steps of the same actor (`{{name}}` in `case-request`); the answer to an `as` step issues them to the other actor and keeps them for the running actor's later steps (D151): a JSON pointer into the body (`/token`), or `header:<Name>` (exactly one such header; a missing or repeated one fails the step). The value must exist and be a string or a safe integer; one used in a header must be visible ASCII. A missing value fails the step. A body pointer needs a pinned `body` or `bodyFile` (where it resolves to a string or safe integer listed in `ignore`) or a `schema`. The runner treats every captured value as a leak value in the running actor's later answers. |
 | `steps[].csp` | const "strict" | – | D133: `strict`: the `Content-Security-Policy` header (repeated headers joined with `, `) passes the strict rule of `docs/fixtures.md` (vectors `fixtures/csp/strict`, `cspStrictProblems` in `scripts/lib.mjs`). |
 | `steps[].document` | const true | – | D133: the body is an HTML document (a full page load) that the runner does not compare. Only on a `200` `GET` step without `body`, `bodyFile` or `schema`. |
+| `steps[].export` | object | – | D245: the body is a table export file, parsed by the runner and compared cell by cell with `rows` (the header row first). `csv`: the body starts with the UTF-8 BOM, every record (the last included) ends with CRLF, fields are split by the table's `export.delimiter` (`,` by default) and unquoted as RFC 4180 says; each cell is the field's text. `xlsx`: a ZIP package with exactly one worksheet; the rows of that sheet, each cell `{s}` for a string cell (shared or inline string), `{n}` for a number cell with its value as a decimal string (compared exactly as a decimal), `null` for an empty or absent cell up to the row's last non-empty one; `_xHHHH_` escapes are decoded; a formula (`<f>`), a formula-string cell (`t="str"`), a `definedName`, an external link part, a hyperlink relationship with `TargetMode="External"`, a data validation or conditional format, or a part that is not XML anywhere in the package fails the step. Only on a `200` step without `body`, `bodyFile`, `schema`, `file` or `document`. The leak scan reads the decoded CSV text and the text of every XML part of the XLSX package, document properties included. |
+| `steps[].export.format` | const "csv"; or const "xlsx"; or "csv" \\| "xlsx" | – | The file format the runner parses the answer as (D245 item 5). |
+| `steps[].export.rows` | array | minItems 1 | Every row of the file in order, the header row first; CSV cells are the decoded field strings, XLSX cells are `{s}` (a shared or inline string), `{n}` (a number, plain decimal) or `null` (an empty cell). |
+| `steps[].export.rows[][].n` | string | pattern `^-?(0\|[1-9][0-9]*)(\.[0-9]+)?$` | The number as a plain decimal string (`-12.5`, `1200`), compared by value. |
+| `steps[].export.rows[][].s` | string | – | An XLSX string cell: the text the runner reads from the shared or inline string. |
 | `steps[].file` | object | – | D130: the body is the synthetic file of `kind` (`docs/fixtures.md`, D126), byte for byte, as the test adapter stored it from the seed. Only on a `200` step without `body`, `bodyFile` or `schema`; D214: with `range`, only on a step with `statusIn` `[200, 206]`, and the body is the whole file on 200 or that part of it on 206; D216: or `[200, 416]` for a range that starts past the end of the file (200 the whole file, 416 no body). |
 | `steps[].file.kind` | "text" \\| "png" \\| "svg-script" \\| "html" | – | The synthetic file the answer body must equal byte for byte (D130). |
 | `steps[].file.range` | object | – | D214: the byte range the step's `Range` header asks for: a 206 body is bytes `start` to `end` (both included, counted from 0) of the synthetic file, a 200 body the whole file. D216: a `start` at or past the file's size is unsatisfiable: the step has `statusIn` `[200, 416]`. D218: so is a `start` after `end` (invalid); an `end` at or past the size ends the part at the file's last byte. |
