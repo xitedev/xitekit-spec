@@ -217,5 +217,5 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D243 | MCP server security profile (XIT-520) | `schema/form.schema.json` | – | – |
 | D244 | Idle-session warning and passive background requests (XIT-550) | `schema/shared-props.schema.json` | `fixtures/access/idle-session` | – |
 | D245 | Table export to CSV and XLSX (XIT-557) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case.schema.json`, `schema/table.schema.json` | `fixtures/access/table-export`, `fixtures/export/csv-cell`, `fixtures/export/filename` | 17 |
-| D246 | Saved table views (XIT-557) | `schema/case-input.schema.json`, `schema/table.schema.json` | `fixtures/access/table-views` | 17 |
+| D246 | Saved table views (XIT-557) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/table.schema.json` | `fixtures/access/table-views` | 17 |
 | D247 | NULLS last, a stable order and opt-in accent folding (XIT-557) | `schema/case-input.schema.json`, `schema/case.schema.json`, `schema/search.schema.json` | – | 6 |
