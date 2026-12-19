@@ -2337,6 +2337,13 @@ function viewReduce(table, who, state) {
  * the table pins the default view's reduced state under `props.schema.views`.
  */
 function lintViews(where, dir, input, request, actorName, actor, protocol, files, manifest) {
+  // D246: `reissue` exempts only a view id the running actor captures from its own save.
+  const sentAs = new Map(request.steps.map((s) => [s.id, s.as]));
+  for (const answer of protocol.steps) {
+    for (const name of answer.reissue ?? []) {
+      if (answer.capture?.[name] !== "/view/id" || sentAs.get(answer.id) !== undefined) fail(where, `step ${answer.id}: reissue names ${name}, which is no view id the running actor's own step captures from /view/id (D246)`);
+    }
+  }
   const table = input.table;
   if (!table || manifest?.subject !== "table") return;
   const isViews = (step) => /^\/_xk\/table\/[^/]+\/views(\/[^/]+)?$/.test(pathOf(step.url));
@@ -2472,7 +2479,11 @@ function lintViews(where, dir, input, request, actorName, actor, protocol, files
     if (created) {
       const name = Object.entries(answer.capture ?? {}).find(([, from]) => from === "/view/id")?.[0];
       if (name === undefined) fail(where, `${label}: a created view's id is captured from /view/id, so later steps can name it (D246)`);
-      else byVar.set(name, { owner, view: created });
+      else {
+        byVar.set(name, { owner, view: created });
+        // The list and the view answers carry it again, so it is no leak value of the actor.
+        if (!step.as && !(answer.reissue ?? []).includes(name)) fail(where, `${label}: the actor's own view id ${name} is listed in reissue: later answers carry it again (D126, D246)`);
+      }
     }
   }
   viewsSeen.set(manifest.id, seen);

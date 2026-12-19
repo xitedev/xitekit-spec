@@ -3988,6 +3988,8 @@ Owner 2026-12-19 (XIT-556): a user saves the table's current filters, search, so
 
 **Security.** A view is a bookmark the server keeps, not a grant: it is checked when saved, reduced on every answer and run through every query rule when applied, so it can neither widen access nor carry the name of a column the actor no longer sees. One `404` for every foreign or unknown id and an opaque id keep views from being enumerated across actors and tenants. `no-store` keeps filter values out of caches.
 
+**Case DSL.** A view id the running actor captures from its own save (`/view/id`) is named in the step's `reissue`: the list and view answers carry it again, so it fills placeholders but is no leak value of the actor's later answers (D126); every other captured value, a colleague's view id captured by an `as` step included, still is.
+
 **Not yet checked.** Deletion with the user, the membership and the table; the tenant half of the binding (a case runs one tenant per actor, so `access/table-views` pins the actor half only); the table half against another table with views (a case has one table, so its other-table step pins only an unknown table); widget views; the renderer's one-time `replace`. §9 row "Saved views".
 
 **Behaviour to adopt.** Backends: the view store and endpoints, the save-time check and the reduction of every answer, `defaultState`, and `access/table-views`; send `views` only to renderers pinned on 1.7.0 or later. Renderers: a views menu (apply, save the current state, rename, delete with confirmation, mark as default), applying by URL and showing dropped pairs through the D44 notice, the default view's one `replace`.
