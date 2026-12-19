@@ -7,8 +7,8 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | Decision | Title | Schemas | Fixtures and cases | Gates |
 | --- | --- | --- | --- | --- |
 | D35 | Boolean filter: three states | `schema/filter.schema.json` | – | – |
-| D36 | Filter `default`: validated by the server when it builds the schema, applied by the server when the parameter is missing | `schema/case-input.schema.json`, `schema/filter.schema.json`, `schema/table-data.schema.json` | `fixtures/access/table-query-rules` | 3 |
-| D37 | Blank filter values | `schema/case-input.schema.json`, `schema/field.schema.json`, `schema/filter.schema.json`, `schema/table-data.schema.json` | `fixtures/access/table-query-rules` | 2 |
+| D36 | Filter `default`: validated by the server when it builds the schema, applied by the server when the parameter is missing | `schema/case-input.schema.json`, `schema/filter.schema.json`, `schema/table-data.schema.json`, `schema/table.schema.json` | `fixtures/access/table-query-rules` | 3 |
+| D37 | Blank filter values | `schema/case-input.schema.json`, `schema/field.schema.json`, `schema/filter.schema.json`, `schema/table-data.schema.json`, `schema/table.schema.json` | `fixtures/access/table-query-rules` | 2 |
 | D38 | `meta.filters` reports the typed state | `schema/table-data.schema.json` | `fixtures/access/table-query-rules` | – |
 | D39 | Global `action` commands | `schema/command.schema.json`, `schema/detail.schema.json`, `schema/table.schema.json` | – | – |
 | D40 | Answers to row and global action calls | `schema/case-input.schema.json`, `schema/command.schema.json`, `schema/common.schema.json`, `schema/page.schema.json`, `schema/table.schema.json`, `schema/validation-error.schema.json` | `fixtures/access/action-per-row-policy` | 8 |
@@ -19,7 +19,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D45 | Values of a `select` field | `schema/field.schema.json` | – | – |
 | D46 | Two confirmations | `schema/form.schema.json`, `schema/layout.schema.json` | – | – |
 | D47 | Response headers and rate limits in the case DSL | `schema/case-input.schema.json`, `schema/case-protocol.schema.json` | `fixtures/access/rate-limited-submit` | 10 |
-| D48 | Invalid filter values and Inertia visits | `schema/case-request.schema.json`, `schema/filter.schema.json`, `schema/page.schema.json`, `schema/table-data.schema.json`, `schema/validation-error.schema.json` | `fixtures/access/filter-invalid-422`, `fixtures/access/table-query-rules` | 2 |
+| D48 | Invalid filter values and Inertia visits | `schema/case-request.schema.json`, `schema/filter.schema.json`, `schema/page.schema.json`, `schema/table-data.schema.json`, `schema/table.schema.json`, `schema/validation-error.schema.json` | `fixtures/access/filter-invalid-422`, `fixtures/access/table-query-rules` | 2 |
 | D49 | Proposal, not a decision: a detail page and richer stat values | – | – | – |
 | D50 | Rate limits beyond submits; the throttle key; a kept email | `schema/auth.schema.json`, `schema/case-protocol.schema.json`, `schema/common.schema.json`, `schema/upload.schema.json` | `fixtures/access/rate-limited-submit` | – |
 | D51 | Form rules for renderers and backends | `schema/field.schema.json`, `schema/form.schema.json`, `schema/page.schema.json` | – | – |
@@ -37,7 +37,7 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D63 | `attrs` on `select` and `async_select` | `schema/field.schema.json` | – | – |
 | D64 | `delta.label` | `schema/dashboard.schema.json` | – | – |
 | D65 | Layout without `shared.xk.layout` | `schema/layout.schema.json`, `schema/page.schema.json`, `schema/shared-props.schema.json` | – | – |
-| D66 | Who issues and rotates `state.token` | `schema/command.schema.json`, `schema/common.schema.json`, `schema/form.schema.json`, `schema/selection.schema.json`, `schema/upload.schema.json` | `fixtures/access/locked-selection` | – |
+| D66 | Who issues and rotates `state.token` | `schema/command.schema.json`, `schema/common.schema.json`, `schema/form.schema.json`, `schema/selection.schema.json`, `schema/table.schema.json`, `schema/upload.schema.json` | `fixtures/access/locked-selection` | – |
 | D67 | `model.version` | `schema/detail.schema.json`, `schema/form.schema.json` | – | 1 |
 | D68 | Numbers, display links, machine checks, partial `errors`, reorder bound | `schema/command.schema.json`, `schema/common.schema.json`, `schema/dashboard.schema.json`, `schema/detail.schema.json`, `schema/field.schema.json`, `schema/filter.schema.json`, `schema/form.schema.json`, `schema/layout.schema.json`, `schema/menu.schema.json`, `schema/page.schema.json`, `schema/table-data.schema.json`, `schema/table.schema.json` | – | 5 |
 | D69 | Upload answer and the value of `file` and `media_gallery` | `schema/case-input.schema.json`, `schema/common.schema.json`, `schema/detail.schema.json`, `schema/field.schema.json`, `schema/upload.schema.json` | `fixtures/access/upload-token` | 8 |
@@ -179,8 +179,8 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D205 | An edit handle reaches only keys inside the child's own scope (XIT-430) | `schema/case-input.schema.json` | `fixtures/access/child-handle` | 21 |
 | D206 | Enum cells (XIT-432) | `schema/case-input.schema.json`, `schema/column.schema.json` | `fixtures/access/detail-blocks` | 18 |
 | D207 | Enum cells in table rows (XIT-434) | `schema/case-input.schema.json` | `fixtures/access/masked-sort-blocked` | 22 |
-| D208 | Sorting and filtering a masked column, checked (XIT-436) | – | `fixtures/access/masked-sort-blocked` | 11 |
-| D209 | The global search term skips masked columns, checked (XIT-438) | – | `fixtures/access/masked-sort-blocked` | 5 |
+| D208 | Sorting and filtering a masked column, checked (XIT-436) | `schema/table.schema.json` | `fixtures/access/masked-sort-blocked` | 11 |
+| D209 | The global search term skips masked columns, checked (XIT-438) | `schema/table.schema.json` | `fixtures/access/masked-sort-blocked` | 5 |
 | D210 | Signed URLs in media cells (XIT-440) | `schema/case-input.schema.json` | `fixtures/access/signed-media-cells` | 17 |
 | D211 | Signed URLs in media blocks (XIT-442) | `schema/case-input.schema.json` | `fixtures/access/signed-media-blocks` | 20 |
 | D212 | The header and values in the sections layout (XIT-444) | `schema/case-input.schema.json` | `fixtures/access/detail-sections` | 19 |
@@ -216,3 +216,6 @@ One row per decision from D35: the schemas whose text cites it, the fixtures and
 | D242 | MCP access in the profile (`profile.mcp`) (XIT-520) | `schema/auth.schema.json`, `schema/form.schema.json` | – | 23 |
 | D243 | MCP server security profile (XIT-520) | `schema/form.schema.json` | – | – |
 | D244 | Idle-session warning and passive background requests (XIT-550) | `schema/shared-props.schema.json` | `fixtures/access/idle-session` | – |
+| D245 | Table export to CSV and XLSX (XIT-557) | `schema/case-input.schema.json`, `schema/case-protocol.schema.json`, `schema/case.schema.json`, `schema/table.schema.json` | `fixtures/access/table-export`, `fixtures/export/csv-cell`, `fixtures/export/filename` | 17 |
+| D246 | Saved table views (XIT-557) | `schema/case-input.schema.json`, `schema/table.schema.json` | `fixtures/access/table-views` | 17 |
+| D247 | NULLS last, a stable order and opt-in accent folding (XIT-557) | `schema/case-input.schema.json`, `schema/case.schema.json`, `schema/search.schema.json` | – | 6 |

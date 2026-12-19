@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, setCookiesStrictProblems, rememberDeviceProblems, twinCookieNames, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems } from "./lib.mjs";
+import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, setCookiesStrictProblems, rememberDeviceProblems, twinCookieNames, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems, csvField, exportDisposition, foldAccents } from "./lib.mjs";
 
 let failed = 0;
 let checked = 0;
@@ -193,6 +193,27 @@ function parsePhone({ text, country, nonGeographic = false }) {
   };
 }
 
+// ---------------------------------------------------------------- sort
+
+/**
+ * D247: NULLS last (or first) in both directions with the `x IS NULL` key MySQL, MariaDB and SQLite
+ * need, then the resource key ascending, read page by page with LIMIT and OFFSET as a server would.
+ */
+function sortPages({ rows, sort, nulls = "last", perPage }) {
+  const db = new DatabaseSync(":memory:");
+  db.exec("CREATE TABLE t (k INTEGER PRIMARY KEY, v)");
+  const insert = db.prepare("INSERT INTO t (k, v) VALUES (?, ?)");
+  for (const row of rows) insert.run(row.key, row.value);
+  const direction = sort.startsWith("-") ? "DESC" : "ASC";
+  const order = `v IS NULL ${nulls === "first" ? "DESC" : "ASC"}, v ${direction}, k ASC`;
+  const pages = [];
+  for (let offset = 0; offset < rows.length; offset += perPage) {
+    pages.push(db.prepare(`SELECT k FROM t ORDER BY ${order} LIMIT ? OFFSET ?`).all(perPage, offset).map((r) => r.k));
+  }
+  db.close();
+  return pages;
+}
+
 // ---------------------------------------------------------------- search
 
 const NORMALIZERS = {
@@ -210,6 +231,8 @@ function openDatabase(seedPath) {
   // SQLite lower() folds ASCII only; the contract folds every letter (Unicode default case
   // mapping, locale-independent), like a UDF on SQLite or an ICU collation on pgsql.
   db.function("xk_lower", { deterministic: true }, text((v) => v.toLowerCase()));
+  // D247: accents of Latin letters only; Cyrillic й, ї, ё, ў keep their marks.
+  db.function("xk_fold", { deterministic: true }, text(foldAccents));
   for (const [name, fn] of Object.entries(NORMALIZERS)) {
     db.function(`xk_${name}`, { deterministic: true }, text(fn));
   }
@@ -236,8 +259,12 @@ function fieldPredicate(ctx, field, token, how, args) {
     return null;
   }
   term = term.toLowerCase();
+  // D247: folding applies to the text itself, never to normalizer output.
+  const fold = ctx.spec.foldAccents === true && !normalizer;
+  if (fold) term = foldAccents(term);
   const target = relationName ? `r.${quote(column)}` : `t.${quote(column)}`;
-  const expr = `xk_lower(${normalizer ? `xk_${normalizer}(${target})` : target})`;
+  const lowered = `xk_lower(${normalizer ? `xk_${normalizer}(${target})` : target})`;
+  const expr = fold ? `xk_fold(${lowered})` : lowered;
   let predicate;
   if (how.op === "eq") {
     predicate = `${expr} = ?`;
@@ -553,6 +580,21 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     case "cookieTwinNames":
       manifest.vectors.forEach((vector, i) => {
         expectEqual(`${where} vectors[${i}]`, twinCookieNames(vector.input.setCookie, vector.input.now), vector.expected);
+      });
+      break;
+    case "exportCell":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, csvField(vector.input.value, { number: vector.input.number === true, delimiter: vector.input.delimiter ?? "," }), vector.expected);
+      });
+      break;
+    case "exportFilename":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, exportDisposition(vector.input.base, vector.input.date, vector.input.format), vector.expected);
+      });
+      break;
+    case "sort":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, sortPages(vector.input), vector.expected);
       });
       break;
     case "widgetQuery":
