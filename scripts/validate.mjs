@@ -141,6 +141,11 @@ function payloadProblems(ref, value) {
   if (ref === "table#/$defs/viewList") return (Array.isArray(value?.items) ? value.items : []).flatMap((v, i) => viewStateProblems(`items/${i}`, v?.state));
   if (ref === "command") return Array.isArray(value?.fields) ? secretInputProblems({ fields: value.fields }) : [];
   if (ref === "case-input") return caseInputProblems(value);
+  // D248: tool names are unique within a dev MCP server.
+  if (ref === "dev-mcp") {
+    const names = (value?.tools ?? []).map((tool) => tool?.name);
+    return names.filter((name, i) => names.indexOf(name) !== i).map((name) => `dev MCP tool ${name} is listed twice (D248)`);
+  }
   if (ref === "filter") return filterDefaultProblems(value);
   const spec =
     ref === "search" ? value
@@ -319,6 +324,8 @@ function checkProtocolBodies(file, protocol) {
 // Fixtures the renderer and backends pin by name; a rename or deletion must fail here rather
 // than silently shrink what consumers test against.
 const REQUIRED_FIXTURES = [
+  "dev-mcp/valid/xitekit.json",
+  "dev-mcp/defs/redaction/valid/keys.json",
   "table/consumer/added-keys.json",
   "table-data/consumer/added-keys.json",
   "form/consumer/added-field-key.json",

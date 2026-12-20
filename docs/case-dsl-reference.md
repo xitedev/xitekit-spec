@@ -23,7 +23,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `expected_ignored` | array | – | The `meta.ignored` entries the answer must carry. |
 | `id` | string | pattern `^[a-z0-9-]+(/[a-z0-9-]+)+$` | Path of the case directory under `fixtures/`. |
 | `input` | RelativeFile | – | Path relative to the case directory. |
-| `kind` | "scenario" \\| "search" \\| "money" \\| "phone" \\| "widgetQuery" \\| "mask" \\| "documentTitle" \\| "cspStrict" \\| "cookieStrict" \\| "cookieRememberDevice" \\| "cookieTwinNames" \\| "exportCell" \\| "exportFilename" \\| "sort"; or const "scenario"; or const "search"; or const "money"; or const "phone"; or const "widgetQuery"; or const "mask"; or const "documentTitle"; or const "cspStrict"; or const "cookieStrict"; or const "cookieRememberDevice"; or const "cookieTwinNames"; or const "exportCell"; or const "exportFilename"; or const "sort" | – | Case kind: `scenario` runs requests against a backend; every other kind is a list of vectors for one codec, run by unit tests. |
+| `kind` | "scenario" \\| "search" \\| "money" \\| "phone" \\| "widgetQuery" \\| "mask" \\| "documentTitle" \\| "cspStrict" \\| "cookieStrict" \\| "cookieRememberDevice" \\| "cookieTwinNames" \\| "exportCell" \\| "exportFilename" \\| "sort" \\| "devSchema" \\| "devDocsPage" \\| "devDocsSearch"; or const "scenario"; or const "search"; or const "money"; or const "phone"; or const "widgetQuery"; or const "mask"; or const "documentTitle"; or const "cspStrict"; or const "cookieStrict"; or const "cookieRememberDevice"; or const "cookieTwinNames"; or const "exportCell"; or const "exportFilename"; or const "sort"; or const "devSchema"; or const "devDocsPage"; or const "devDocsSearch" | – | Case kind: `scenario` runs requests against a backend; every other kind is a list of vectors for one codec, run by unit tests. |
 | `leaks` | array | – | Values that must not occur anywhere the listed actors can read: expected schema, rows and step bodies here, and the actual response bodies (error bodies included) when a runner executes the case. A value is matched as a substring; a value with at least 7 digits (more than any mask `keep`) is also matched on digits only, so formatted forms such as `+380 50 123 4567` or `050 123 4567` count as leaks. |
 | `leaks[].actors` | array | minItems 1 | Actors that must never receive these values. |
 | `leaks[].reason` | string | minLength 1 | Why the values must not reach these actors, for readers. |
@@ -38,7 +38,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `url` | string | pattern `^/[^\s#]*$` | The table request URL with its search query. |
 | `vectors` | array | minItems 1 | Money codec vectors: each names an `op`, its `input` and the `expected` result or `error`. |
 | `vectors[].error` | MoneyError; or "not_a_number" \\| "non_geographic" \\| "invalid_number" | – | The error the operation must raise instead of a result. |
-| `vectors[].expected` | `money.schema.json`; or object; or string; or array; or one of several shapes; or string \\| null; or boolean | minItems 1 | The exact result of the operation. Or, in another shape: The names in code-unit order, one per line, each followed by `; cleared` when that line clears its cookie. Or, in another shape: The field exactly as written between delimiters (quoted when needed). Or, in another shape: The `Content-Disposition` header value. Or, in another shape: The keys of every page, in order. |
+| `vectors[].expected` | `money.schema.json`; or object; or string; or array; or one of several shapes; or string \\| null; or boolean; or `dev-mcp.schema.json#/$defs/docsIndex/properties/pages/items`; or `dev-mcp.schema.json#/$defs/searchDocsResult/properties/matches` | minItems 1 | The exact result of the operation. Or, in another shape: The names in code-unit order, one per line, each followed by `; cleared` when that line clears its cookie. Or, in another shape: The field exactly as written between delimiters (quoted when needed). Or, in another shape: The `Content-Disposition` header value. Or, in another shape: The keys of every page, in order. |
 | `vectors[].expected.formatted` | string | minLength 1 | – |
 | `vectors[].expected.international` | string | – | – |
 | `vectors[].expected.national` | string | – | – |
@@ -46,6 +46,7 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `vectors[].expected.value` | `phone.schema.json` | – | – |
 | `vectors[].input` | object; or string | – | Arguments of the operation. |
 | `vectors[].input.amount` | string | – | – |
+| `vectors[].input.area` | string | – | – |
 | `vectors[].input.base` | string | – | `export.filename`, else the table id; any text, since the vectors show the cleaning. |
 | `vectors[].input.brandTitle` | string | – | – |
 | `vectors[].input.breadcrumb` | string | – | – |
@@ -61,20 +62,25 @@ Paths use `.` for object keys, `[]` for array items and `{}` for the values of a
 | `vectors[].input.device.maxDays` | integer | minimum 1, maximum 30 | – |
 | `vectors[].input.deviceCookie` | string | – | D138: the remember-device cookie name, which never counts as the live session cookie. |
 | `vectors[].input.dictionaryTitle` | string | – | – |
+| `vectors[].input.fallbackTitle` | string | – | – |
 | `vectors[].input.features` | `dashboard.schema.json#/$defs/tableFeatures` | – | – |
 | `vectors[].input.format` | "csv" \\| "xlsx" | – | – |
 | `vectors[].input.head` | `shared-props.schema.json#/$defs/head` | – | – |
+| `vectors[].input.indexes` | array | – | – |
 | `vectors[].input.locale` | `common.schema.json#/$defs/locale` | – | – |
+| `vectors[].input.markdown` | string | – | – |
 | `vectors[].input.mask` | `common.schema.json#/$defs/mask` | – | – |
 | `vectors[].input.money` | `money.schema.json` | – | – |
 | `vectors[].input.nonGeographic` | boolean | – | D114: the field option `nonGeographic`. |
 | `vectors[].input.now` | string | format date-time | – |
 | `vectors[].input.nulls` | "last" \\| "first" | – | The column's `sortNulls` (default `last`). |
 | `vectors[].input.number` | boolean | – | The cell belongs to a number or money column, so a value that is a D19 decimal is written unguarded. |
-| `vectors[].input.page` | QueryPairs | – | A decoded query string (`application/x-www-form-urlencoded`, as `URLSearchParams` yields it) as ordered `[key, value]` pairs; keys are flat strings, never decoded into nested objects. |
+| `vectors[].input.page` | QueryPairs; or string | – | A decoded query string (`application/x-www-form-urlencoded`, as `URLSearchParams` yields it) as ordered `[key, value]` pairs; keys are flat strings, never decoded into nested objects. |
+| `vectors[].input.payload` | object | – | – |
 | `vectors[].input.payloadTitle` | string | – | – |
 | `vectors[].input.perPage` | integer | minimum 1, maximum 50 | – |
 | `vectors[].input.precision` | integer | minimum 0, maximum 8 | – |
+| `vectors[].input.query` | string | – | – |
 | `vectors[].input.rate` | `money.schema.json#/$defs/amount` | – | – |
 | `vectors[].input.rows` | array | minItems 1, maxItems 50 | Rows `{key, value}`: an integer key and a text, integer or null value, in insertion order. |
 | `vectors[].input.rows[].key` | integer | minimum 1 | – |

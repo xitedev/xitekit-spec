@@ -17,6 +17,7 @@
 ## Security
 
 - [Security model](security.md): what every backend and renderer must check, never send and never store; what is machine-checked (§9); the MCP server profile (§10)
+- [Development MCP server](dev-mcp.md): the local, read-only MCP server for coding agents (D248)
 
 ## Conformance
 

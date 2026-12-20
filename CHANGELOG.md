@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-20
+
+Minor: the development MCP server for coding agents (D248). A new schema `dev-mcp.schema.json`, two pinned fixtures (`dev-mcp/valid/xitekit.json`, the tool list; `dev-mcp/defs/redaction/valid/keys.json`, the redaction allowlist) and three vector kinds. No existing wire shape changes.
+
+- **D248:** a stdio-only server with two runtime locks (`XITEKIT_DEV_MCP=true` and the environment `local` or `testing`), with six read-only tools: `search-docs` and `read-doc` over the docs of the installed versions (`docsIndex`, `devDocsPage`, `devSearch`), `list-pages`, `describe-page` (each declared element with its ability and whether the user receives it), `page-schema` (the payload a user receives, run through the GET handler in a rolled-back transaction with fakes, values redacted by an allowlist over the wire schemas, answered only when the payload validates) and `doctor` (stable finding codes, setting names but never values). New vector kinds `devSchema` (`fixtures/dev-schema/redact`), `devDocsPage` (`fixtures/dev-docs/page`) and `devDocsSearch` (`fixtures/dev-docs/search`); `check:vectors` also checks that the allowlist classifies every wire-schema property and that no access case's expected page payload keeps a seed literal or a leak value after redaction.
+
+### Behaviour to adopt
+
+- Backends: the server and its two locks, the run in a rolled-back transaction with faked side effects, the six tools with the tool list word for word, the docs index at build time (vendor the spec's `docs/`), the redaction table, the conformance of D248 item 6 in the case runner, and a coding-agents guide.
+- Renderers: ship `docs.json` (a `docsIndex`, `source: "renderer"`) and the spec version in the package. No rendering change.
+
 ## [1.7.0] - 2026-12-19
 
 Minor: table export to CSV and XLSX (D245), personal saved table views (D246), and one order and search rule on every database with opt-in Latin accent folding (D247). Additive keys, endpoints, shapes, dictionary keys, vector kinds and two required cases (`since: "1.7.0"`, so a conformance claim for 1.6 stays valid).

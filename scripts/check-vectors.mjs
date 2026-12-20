@@ -4,7 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, setCookiesStrictProblems, rememberDeviceProblems, twinCookieNames, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems, csvField, exportDisposition, foldAccents } from "./lib.mjs";
+import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, setCookiesStrictProblems, rememberDeviceProblems, twinCookieNames, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems, csvField, exportDisposition, foldAccents, devSchema, devDocsPage, devSearch } from "./lib.mjs";
+import { readdirSync, existsSync } from "node:fs";
 
 let failed = 0;
 let checked = 0;
@@ -503,6 +504,73 @@ function widgetSerialize({ page }) {
 
 // ---------------------------------------------------------------- driver
 
+const DEV_REDACTION = "fixtures/dev-mcp/defs/redaction/valid/keys.json";
+let devTable;
+function devRedaction() {
+  devTable ??= loadJson(join(root, DEV_REDACTION)).value;
+  return devTable;
+}
+
+// D248 item 5: the table names every declared property once, and no access case's expected
+// payload keeps a value of its seed or one of its leak values after redaction.
+function checkDevRedaction() {
+  const table = devRedaction();
+  const declared = new Set();
+  (function collect(node) {
+    if (Array.isArray(node)) return node.forEach(collect);
+    if (!node || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if ((key === "properties" || key === "patternProperties") && value && typeof value === "object") Object.keys(value).forEach((name) => declared.add(name));
+      collect(value);
+    }
+  })(listFiles(join(root, "schema"), (name) => name.endsWith(".schema.json") && !name.startsWith("case") && !name.startsWith("dev-mcp.")).map((path) => loadJson(path).value));
+  const keep = new Set(table.keep);
+  const data = new Set(table.data);
+  for (const name of declared) {
+    checked += 1;
+    if (!keep.has(name) && !data.has(name)) fail(`${DEV_REDACTION}: declared property ${name} is in neither keep nor data (D248 item 5)`);
+  }
+  for (const name of [...keep, ...data]) if (!declared.has(name)) fail(`${DEV_REDACTION}: ${name} is not a property of a wire schema (D248 item 5)`);
+  for (const name of keep) if (data.has(name)) fail(`${DEV_REDACTION}: ${name} is in both keep and data (D248 item 5)`);
+  for (const name of [...table.hrefs, ...table.flags, ...table.recordRoot]) if (!keep.has(name)) fail(`${DEV_REDACTION}: ${name} in hrefs, flags or recordRoot must be in keep (D248 item 5)`);
+
+  const accessDir = join(fixturesDir, "access");
+  for (const name of readdirSync(accessDir).sort()) {
+    const dir = join(accessDir, name);
+    const seedPath = join(dir, "seed.sql");
+    const input = readText(join(dir, "input.json"));
+    const manifest = loadJson(join(dir, "case.json")).value;
+    const seed = existsSync(seedPath) ? readText(seedPath) : "";
+    const literals = [...seed.matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1].replaceAll("''", "'"))
+      .filter((text) => [...text].length >= 4 && !input.includes(JSON.stringify(text).slice(1, -1)));
+    const scan = (label, actor, payload) => {
+      const leaks = (manifest.leaks ?? []).filter((leak) => !leak.steps && (!leak.actors || leak.actors.includes(actor))).flatMap((leak) => leak.values);
+      const answer = JSON.stringify(devSchema(payload, table));
+      for (const value of new Set([...literals, ...leaks])) {
+        checked += 1;
+        if (answer.includes(JSON.stringify(value).slice(1, -1))) fail(`fixtures/access/${name}/${label}: page-schema keeps ${JSON.stringify(value)} (D248 item 5)`);
+      }
+    };
+    for (const file of readdirSync(dir).filter((f) => /^expected\.[^.]+(?:\.[a-z][a-z0-9-]*)?\.schema\.json$/.test(f)).sort()) {
+      scan(file, file.split(".")[1], loadJson(join(dir, file)).value);
+    }
+    // Inline bodies of GET steps that answer a payload kind page-schema accepts (D248 item 4).
+    const requests = loadJson(join(dir, "request.json")).value;
+    const methods = new Map((requests.steps ?? []).map((step) => [step.id, step.method]));
+    for (const file of readdirSync(dir).filter((f) => /^expected\.[^.]+\.protocol\.json$/.test(f)).sort()) {
+      const actor = file.split(".")[1];
+      for (const step of loadJson(join(dir, file)).value.steps ?? []) {
+        const body = step.body;
+        if (methods.get(step.id) === "GET" && body && ["table", "form", "dashboard", "detail"].includes(body.kind)) scan(`${file} step ${step.id}`, actor, body);
+      }
+    }
+    for (const file of readdirSync(dir).filter((f) => /^expected\..*\.json$/.test(f) && !/\.(schema|protocol|rows)\.json$/.test(f)).sort()) {
+      const body = loadJson(join(dir, file)).value;
+      if (body && typeof body === "object" && ["table", "form", "dashboard", "detail"].includes(body.kind)) scan(file, file.split(".")[1], body);
+    }
+  }
+}
+
 function fail(message) {
   failed += 1;
   console.error(message);
@@ -603,10 +671,27 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
         expectEqual(`${where} vectors[${i}]`, run(vector.input), vector.expected);
       });
       break;
+    case "devSchema":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, devSchema(vector.input.payload, devRedaction()), vector.expected);
+      });
+      break;
+    case "devDocsPage":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, devDocsPage(vector.input.page, vector.input.markdown, vector.input.fallbackTitle), vector.expected);
+      });
+      break;
+    case "devDocsSearch":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, devSearch(vector.input.indexes, vector.input.query, vector.input.area), vector.expected);
+      });
+      break;
     default:
       fail(`${where}: unknown case kind ${manifest.kind}`);
   }
 }
+
+checkDevRedaction();
 
 if (failed > 0) {
   console.error(`check-vectors: ${failed} failure(s)`);

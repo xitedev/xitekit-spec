@@ -1594,3 +1594,158 @@ export function viewStateProblems(where, state) {
   const bytes = state.reduce((n, pair) => n + (Array.isArray(pair) ? pair.reduce((m, part) => m + new TextEncoder().encode(String(part)).length, 0) : 0), 0);
   return bytes > 4096 ? [`${where}: the view state holds ${bytes} bytes of keys and values, more than 4096 (D246)`] : [];
 }
+
+// D248: the payload a dev MCP server answers with `page-schema`, without what records, users and
+// sessions put in it. `table` is `dev-mcp.schema.json#/$defs/redaction` (fixtures/dev-mcp/defs/redaction/valid/keys.json).
+export const DEV_REDACTED = (value) => {
+  if (value === null) return null;
+  if (Array.isArray(value)) return "[redacted:array]";
+  return `[redacted:${typeof value}]`;
+};
+
+export function devSchema(value, table) {
+  const keep = new Set(table.keep);
+  const data = new Set(table.data);
+  const hrefs = new Set(table.hrefs);
+  const flags = new Set(table.flags);
+  const walk = (node, key) => {
+    if (Array.isArray(node)) return node.map((item) => walk(item, key));
+    if (node && typeof node === "object") {
+      // A null prototype keeps a member named `__proto__` as a member, as other languages do.
+      const out = Object.create(null);
+      for (const [name, child] of Object.entries(node)) {
+        if (data.has(name) || !keep.has(name)) out[name] = DEV_REDACTED(child);
+        else if (flags.has(name) && typeof child !== "boolean") out[name] = DEV_REDACTED(child);
+        else out[name] = walk(child, name);
+      }
+      return out;
+    }
+    if (typeof node === "string" && hrefs.has(key)) return devHref(node);
+    return node;
+  };
+  const out = walk(value, null);
+  if (value?.kind === "form" || value?.kind === "detail") {
+    // A detail page and a form that edits a record take their title from the record; any form's
+    // subtitle and description may be computed from the user or the record (a verification address).
+    const isRecordPage = value.kind === "detail" || value.model != null;
+    for (const name of table.recordRoot) {
+      if (Object.hasOwn(value, name) && (name !== "title" || isRecordPage)) out[name] = DEV_REDACTED(value[name]);
+    }
+  }
+  return out;
+}
+
+// The path of a local href stays; its query and fragment carry values (filters, search, signatures).
+// Anything that is not a local path (an absolute URL, `mailto:`, `tel:`) is replaced whole.
+export function devHref(text) {
+  if (!text.startsWith("/") || text.startsWith("//")) return DEV_REDACTED(text);
+  const cut = text.search(/[?#]/);
+  return cut === -1 ? text : `${text.slice(0, cut)}${text[cut] === "?" ? "?[redacted]" : "#[redacted]"}`;
+}
+
+// D248 item 3: one page of the docs index from one Markdown file. ATX headings of depth 1 to 3
+// outside fenced code start sections; text before the first heading belongs to the page title.
+export function devDocsPage(page, markdown, fallbackTitle) {
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const sections = [];
+  let current = null;
+  let fence = null;
+  let title = null;
+  const body = [];
+  const flush = () => {
+    if (current) sections.push({ ...current, text: body.join("\n").trim() });
+    body.length = 0;
+  };
+  for (const line of lines) {
+    // A fence closes only on the same character, at least as long, with no info string (CommonMark).
+    const fenceMark = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    let isFenceLine = false;
+    if (fenceMark) {
+      if (fence === null && !(fenceMark[1][0] === "`" && fenceMark[2].includes("`"))) {
+        fence = fenceMark[1];
+        isFenceLine = true;
+      } else if (fence !== null && fenceMark[1][0] === fence[0] && fenceMark[1].length >= fence.length && fenceMark[2].trim() === "") {
+        fence = null;
+        isFenceLine = true;
+      }
+    }
+    const heading = fence === null && !isFenceLine ? /^ {0,3}(#{1,3})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line) : null;
+    if (heading) {
+      if (current || body.join("").trim() !== "") {
+        if (!current) current = { heading: fallbackTitle, depth: 1 };
+        flush();
+      }
+      current = { heading: heading[2].trim(), depth: heading[1].length };
+      if (title === null && current.depth === 1) title = current.heading;
+    } else {
+      body.push(line);
+    }
+  }
+  if (!current) current = { heading: fallbackTitle, depth: 1 };
+  flush();
+  return { page, title: title ?? fallbackTitle, sections };
+}
+
+const DEV_TOKEN = /[^\p{L}\p{N}]+/u;
+const devFold = (text) => text.normalize("NFKC").toLowerCase();
+
+// D248 item 3: the ranked matches of `search-docs` over the indexes in their order (spec, backend, renderer).
+export function devSearch(indexes, query, area) {
+  const tokens = [...new Set(devFold(query).split(DEV_TOKEN).filter(Boolean))];
+  if (tokens.length === 0) return [];
+  const hits = [];
+  for (const index of indexes) {
+    if (area && ["spec", "backend", "renderer"].includes(area) && index.source !== area) continue;
+    for (const page of index.pages) {
+      if (area && !["spec", "backend", "renderer"].includes(area) && !page.page.startsWith(area)) continue;
+      for (const [section_index, section] of page.sections.entries()) {
+        const heading = devFold(section.heading);
+        const text = devFold(section.text);
+        if (!tokens.every((t) => heading.includes(t) || text.includes(t))) continue;
+        const score = tokens.reduce((sum, t) => sum + (heading.includes(t) ? 3 : 0) + (text.includes(t) ? 1 : 0), 0);
+        hits.push({ score, order: hits.length, page, section, index: section_index });
+      }
+    }
+  }
+  hits.sort((a, b) => b.score - a.score || a.order - b.order);
+  return hits.slice(0, 10).map(({ page, section, index }) => ({
+    page: page.page,
+    title: page.title,
+    heading: section.heading,
+    section: index,
+    excerpt: devExcerpt(section.text, tokens),
+  }));
+}
+
+// Up to 200 code points of the section's text, from 80 before the first token found in it.
+function devExcerpt(original, tokens) {
+  const chars = [...original.replace(/\s+/g, " ").trim()];
+  const flat = chars.join("");
+  const lower = devFold(flat);
+  let at = -1;
+  for (const t of tokens) {
+    const i = lower.indexOf(t);
+    if (i !== -1 && (at === -1 || i < at)) at = i;
+  }
+  // Positions in the folded text can drift from the original after NFKC; clamp to the original.
+  const start = Math.max(0, Math.min(at === -1 ? 0 : [...lower.slice(0, at)].length - 80, chars.length));
+  const end = Math.min(chars.length, start + 200);
+  return `${start > 0 ? "…" : ""}${chars.slice(start, end).join("")}${end < chars.length ? "…" : ""}`;
+}
+
+// D248 item 3: `read-doc`: a whole page, or one section (by its index in the page) with the
+// sections under it; above 200000 code points, the outline of what was asked instead.
+export const DEV_READ_LIMIT = 200000;
+export function devReadDoc(page, section) {
+  let sections = page.sections;
+  if (section !== undefined) {
+    if (!Number.isInteger(section) || section < 0 || section >= sections.length) return null;
+    let end = section + 1;
+    while (end < sections.length && sections[end].depth > sections[section].depth) end += 1;
+    sections = sections.slice(section, end);
+  }
+  const markdown = `${sections.map((s) => `${"#".repeat(s.depth)} ${s.heading}\n\n${s.text}`.trimEnd()).join("\n\n")}\n`;
+  if ([...markdown].length <= DEV_READ_LIMIT) return { page: page.page, title: page.title, markdown };
+  const first = section ?? 0;
+  return { page: page.page, title: page.title, outline: sections.map((s, i) => ({ section: first + i, heading: s.heading, depth: s.depth })) };
+}
