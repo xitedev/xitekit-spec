@@ -6569,7 +6569,7 @@ mustFail("D235: a code login reuses the new number of a sign-up", "cases", C227_
   mustFail("D248: a redaction vector that keeps a value", "vectors", [RED], vec(RED, 0, (v) => { v.expected.values = { name: "Alpha Widget" }; }), "fixtures/dev-schema/redact/case.json vectors[0]");
   const DPAGE = "fixtures/dev-docs/page/case.json";
   const DSEARCH = "fixtures/dev-docs/search/case.json";
-  mustFail("D248: a child form handle kept", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.data = t.data.filter((n) => n !== "parent"); t.keep.push("parent"); }), "page-schema keeps");
+  mustFail("D248: a child form handle kept", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.data = t.data.filter((n) => n !== "parent"); t.keep.push("parent"); }), "dev-schema/redact/case.json vectors[");
   mustFail("D248: a consent request id kept", "vectors", [KEYS, RED], () => editJson(KEYS, (t) => { t.data = t.data.filter((n) => n !== "request"); t.keep.push("request"); }), "dev-schema/redact/case.json vectors[");
   mustFail("D248: a flag that keeps a string", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.flags = t.flags.filter((n) => n !== "secret"); }), "dev-schema/redact/case.json vectors[");
   mustFail("D248: a case DSL name in the table", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.keep.push("leaks"); }), "leaks is not a property of a wire schema");
