@@ -116,13 +116,14 @@
     },
     "redaction": {
       "title": "DevSchemaRedaction",
-      "description": "D248 item 5: what `page-schema` keeps of a payload. An object member whose name is in `keep` is walked; any other member (a name in `data`, or a name no schema declares) is replaced with `\"[redacted:<type>]\"` (`string`, `number`, `boolean`, `array`, `object`; `null` stays `null`). A string under a name in `hrefs` keeps its path, and its query or fragment becomes `?[redacted]` or `#[redacted]`. On a detail page, and on a form with a `model`, the root members named in `recordRoot` are replaced too. `keep` and `data` together are every property name the schemas of this version declare, and they share none (`check:vectors`).",
+      "description": "D248 item 5: what `page-schema` keeps of a payload. An object member whose name is in `keep` is walked; any other member (a name in `data`, or a name no schema declares) is replaced with `\"[redacted:<type>]\"` (`string`, `number`, `boolean`, `array`, `object`; `null` stays `null`). A member named in `flags` keeps only a boolean; any other value there is replaced. A string under a name in `hrefs` keeps the path of a local href, and its query or fragment becomes `?[redacted]` or `#[redacted]`; a string there that is not a local path is replaced whole. On every form and detail page the root members named in `recordRoot` are replaced, except `title` on a form without a `model`. `keep` and `data` together are every property name the wire schemas of this version declare (every schema but `case*` and `dev-mcp`), and they share none (`check:vectors`).",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "keep",
         "data",
         "hrefs",
+        "flags",
         "recordRoot"
       ],
       "properties": {
@@ -145,6 +146,15 @@
           }
         },
         "hrefs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "flags": {
           "type": "array",
           "uniqueItems": true,
           "items": {
@@ -178,12 +188,6 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "page",
-              "title",
-              "heading",
-              "excerpt"
-            ],
             "properties": {
               "page": {
                 "type": "string",
@@ -201,23 +205,47 @@
                 "minLength": 1,
                 "maxLength": 200
               },
+              "section": {
+                "description": "The section's index in its page, for `read-doc`.",
+                "type": "integer",
+                "minimum": 0
+              },
               "excerpt": {
                 "type": "string",
                 "maxLength": 400
               }
-            }
+            },
+            "required": [
+              "page",
+              "title",
+              "heading",
+              "section",
+              "excerpt"
+            ]
           }
         }
       }
     },
     "readDocResult": {
       "title": "DevReadDocResult",
+      "description": "The Markdown asked for, or, when it is longer than 200000 code points, its outline: each section's index, heading and depth, to read one at a time.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "page",
-        "title",
-        "markdown"
+        "title"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "markdown"
+          ]
+        },
+        {
+          "required": [
+            "outline"
+          ]
+        }
       ],
       "properties": {
         "page": {
@@ -234,6 +262,35 @@
         "markdown": {
           "type": "string",
           "maxLength": 200000
+        },
+        "outline": {
+          "type": "array",
+          "maxItems": 5000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "section",
+              "heading",
+              "depth"
+            ],
+            "properties": {
+              "section": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "heading": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              }
+            }
+          }
         }
       }
     },
@@ -247,6 +304,7 @@
       "properties": {
         "pages": {
           "type": "array",
+          "maxItems": 2000,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -282,6 +340,7 @@
               "menu": {
                 "description": "The menu entry that opens the page, if any: its title and the titles of its groups, outermost first.",
                 "type": "array",
+                "maxItems": 10,
                 "items": {
                   "type": "string",
                   "minLength": 1,
@@ -346,6 +405,7 @@
         },
         "elements": {
           "type": "array",
+          "maxItems": 5000,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -451,7 +511,7 @@
           "maxLength": 200
         },
         "schema": {
-          "description": "The Xitekit payload (an Inertia page's `props.schema`, or a JSON payload such as a form load) after `#/$defs/redaction`.",
+          "description": "The Xitekit payload (an Inertia page's `props.schema`, or a JSON payload of kind `table`, `form`, `dashboard` or `detail`) after `#/$defs/redaction`, sent only when the answer validated against its wire schema.",
           "type": "object"
         },
         "shared": {
@@ -470,6 +530,7 @@
       "properties": {
         "findings": {
           "type": "array",
+          "maxItems": 1000,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -490,7 +551,6 @@
                   "page.failed",
                   "command.no-ability",
                   "export.open-to-viewers",
-                  "config.debug",
                   "config.session-cookie",
                   "config.csp",
                   "config.trusted-proxies"
@@ -517,14 +577,28 @@
                 "maxLength": 500
               },
               "message": {
+                "description": "The backend's fixed text for the code, with only the route, the element and setting names put in: never an exception message, SQL, a stack trace or a value.",
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 2000
+                "maxLength": 1000
               },
               "fix": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 2000
+                "maxLength": 1000
+              },
+              "actor": {
+                "description": "The `as` user key the call named, echoed back.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "$ref": "common.schema.json#/$defs/safeInteger"
+                  }
+                ]
               }
             }
           }

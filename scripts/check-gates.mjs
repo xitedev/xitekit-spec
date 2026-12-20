@@ -6567,6 +6567,16 @@ mustFail("D235: a code login reuses the new number of a sign-up", "cases", C227_
   mustFail("D248: a property in both keep and data", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.keep.push("values"); }), "values is in both keep and data");
   mustFail("D248: a detail page title kept", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.recordRoot = t.recordRoot.filter((n) => n !== "title"); }), "page-schema keeps");
   mustFail("D248: a redaction vector that keeps a value", "vectors", [RED], vec(RED, 0, (v) => { v.expected.values = { name: "Alpha Widget" }; }), "fixtures/dev-schema/redact/case.json vectors[0]");
+  const DPAGE = "fixtures/dev-docs/page/case.json";
+  const DSEARCH = "fixtures/dev-docs/search/case.json";
+  mustFail("D248: a child form handle kept", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.data = t.data.filter((n) => n !== "parent"); t.keep.push("parent"); }), "page-schema keeps");
+  mustFail("D248: a consent request id kept", "vectors", [KEYS, RED], () => editJson(KEYS, (t) => { t.data = t.data.filter((n) => n !== "request"); t.keep.push("request"); }), "dev-schema/redact/case.json vectors[");
+  mustFail("D248: a flag that keeps a string", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.flags = t.flags.filter((n) => n !== "secret"); }), "dev-schema/redact/case.json vectors[");
+  mustFail("D248: a case DSL name in the table", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.keep.push("leaks"); }), "leaks is not a property of a wire schema");
+  mustFail("D248: an href name that is data", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.hrefs.push("values"); }), "values in hrefs, flags or recordRoot must be in keep");
+  mustFail("D248: a case leak value survives", "vectors", ["fixtures/access/column-hidden/case.json"], () => editJson("fixtures/access/column-hidden/case.json", (m) => { m.leaks.push({ reason: "gate", values: ["Name"] }); }), "page-schema keeps \"Name\"");
+  mustFail("D248: a docs page vector with the wrong title", "vectors", [DPAGE], vec(DPAGE, 0, (v) => { v.expected.title = "tables"; }), "fixtures/dev-docs/page/case.json vectors[0]");
+  mustFail("D248: a search vector ranking text above a heading", "vectors", [DSEARCH], vec(DSEARCH, 0, (v) => { v.expected.reverse(); }), "fixtures/dev-docs/search/case.json vectors[0]");
   mustFail("D248: a dev MCP tool that writes", "schema", [SERVER], () => editJson(SERVER, (s) => { s.tools[0].annotations.readOnlyHint = false; }), "expected valid, but failed: dev-mcp/valid/xitekit.json");
   mustFail("D248: a dev MCP tool listed twice", "schema", [SERVER], () => editJson(SERVER, (s) => { s.tools.push(s.tools[0]); }), "listed twice");
   mustFail("D245: a formula written without the guard", "vectors", [CSV], vec(CSV, 1, (v) => { v.expected = "\"=HYPERLINK(\"\"https://example.com\"\")\""; }), "fixtures/export/csv-cell/case.json vectors[1]");

@@ -2289,6 +2289,10 @@ export type Matches =
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
     ]
@@ -2297,32 +2301,20 @@ export type Matches =
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
-        excerpt: string;
-      },
-    ]
-  | [
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
     ]
@@ -2331,56 +2323,30 @@ export type Matches =
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-    ]
-  | [
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
     ]
@@ -2389,80 +2355,40 @@ export type Matches =
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-    ]
-  | [
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
     ]
@@ -2471,104 +2397,50 @@ export type Matches =
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-    ]
-  | [
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
-        excerpt: string;
-      },
-      {
-        page: string;
-        title: string;
-        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
     ]
@@ -2577,60 +2449,408 @@ export type Matches =
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
       {
         page: string;
         title: string;
         heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        /**
+         * The section's index in its page, for `read-doc`.
+         */
+        section: number;
         excerpt: string;
       },
     ];
@@ -4043,6 +4263,27 @@ export type LocalHref14 = string;
  * Same-origin absolute path under `/_xk/` for a lazily loaded widget (or a detail activity page, D99), without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget), `#/$defs/statWidgetResponse` (lazy stat, D56), `#/$defs/chartWidgetResponse` (lazy chart, D78), `#/$defs/listWidgetResponse` or `#/$defs/progressWidgetResponse` (D119), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.
  */
 export type WidgetUrl4 = Endpoint;
+/**
+ * The Markdown asked for, or, when it is longer than 200000 code points, its outline: each section's index, heading and depth, to read one at a time.
+ *
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "readDocResult".
+ */
+export type DevReadDocResult = {
+  [k: string]: unknown | undefined;
+} & {
+  page: string;
+  title: string;
+  markdown?: string;
+  /**
+   * @maxItems 5000
+   */
+  outline?: {
+    section: number;
+    heading: string;
+    depth: number;
+  }[];
+};
 /**
  * `shared.xk.layout` (§8.5). `kind` picks the page chrome: `app` (signed-in shell with sidebar and topbar), `guest` (public pages that are not auth pages) and `auth` (sign-in, registration, password reset, email verification and two-factor pages: a centered card without app navigation). `auth` allows only `brand`, `showLocaleSwitcher` and `showThemeToggle`; `topbar`, `showNotifications` and `collapsibleSidebar` are invalid with it. A form with an `auth.*` preset is always rendered with `kind: "auth"`: the server must send it for those pages, overriding any global layout (docs/decisions.md, D18); without `shared.xk.layout` the client falls back to `auth` for them, and renders every other page in `guest`, never inferring `app` from `user` (D65). A server SHOULD send `layout` on every page. Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.
  */
@@ -24210,7 +24451,7 @@ export interface DevMcpTool {
   };
 }
 /**
- * D248 item 5: what `page-schema` keeps of a payload. An object member whose name is in `keep` is walked; any other member (a name in `data`, or a name no schema declares) is replaced with `"[redacted:<type>]"` (`string`, `number`, `boolean`, `array`, `object`; `null` stays `null`). A string under a name in `hrefs` keeps its path, and its query or fragment becomes `?[redacted]` or `#[redacted]`. On a detail page, and on a form with a `model`, the root members named in `recordRoot` are replaced too. `keep` and `data` together are every property name the schemas of this version declare, and they share none (`check:vectors`).
+ * D248 item 5: what `page-schema` keeps of a payload. An object member whose name is in `keep` is walked; any other member (a name in `data`, or a name no schema declares) is replaced with `"[redacted:<type>]"` (`string`, `number`, `boolean`, `array`, `object`; `null` stays `null`). A member named in `flags` keeps only a boolean; any other value there is replaced. A string under a name in `hrefs` keeps the path of a local href, and its query or fragment becomes `?[redacted]` or `#[redacted]`; a string there that is not a local path is replaced whole. On every form and detail page the root members named in `recordRoot` are replaced, except `title` on a form without a `model`. `keep` and `data` together are every property name the wire schemas of this version declare (every schema but `case*` and `dev-mcp`), and they share none (`check:vectors`).
  *
  * This interface was referenced by `DevMcpServer`'s JSON-Schema
  * via the `definition` "redaction".
@@ -24219,6 +24460,7 @@ export interface DevSchemaRedaction {
   keep: string[];
   data: string[];
   hrefs: string[];
+  flags: string[];
   recordRoot: string[];
 }
 /**
@@ -24230,18 +24472,12 @@ export interface DevSearchDocsResult {
 }
 /**
  * This interface was referenced by `DevMcpServer`'s JSON-Schema
- * via the `definition` "readDocResult".
- */
-export interface DevReadDocResult {
-  page: string;
-  title: string;
-  markdown: string;
-}
-/**
- * This interface was referenced by `DevMcpServer`'s JSON-Schema
  * via the `definition` "pageList".
  */
 export interface DevPageList {
+  /**
+   * @maxItems 2000
+   */
   pages: {
     /**
      * The route template, its parameters in braces: `/items/{item}`.
@@ -24254,8 +24490,21 @@ export interface DevPageList {
     name: string;
     /**
      * The menu entry that opens the page, if any: its title and the titles of its groups, outermost first.
+     *
+     * @maxItems 10
      */
-    menu?: string[];
+    menu?:
+      | []
+      | [string]
+      | [string, string]
+      | [string, string, string]
+      | [string, string, string, string]
+      | [string, string, string, string, string]
+      | [string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string, string, string]
+      | [string, string, string, string, string, string, string, string, string, string];
     /**
      * The ability the page declares for opening it, if it declares one.
      */
@@ -24277,6 +24526,9 @@ export interface DevPageDescription {
    */
   status: number;
   kind?: "table" | "form" | "detail" | "dashboard" | "auth" | "custom";
+  /**
+   * @maxItems 5000
+   */
   elements: {
     kind:
       | "field"
@@ -24323,7 +24575,7 @@ export interface DevPageSchemaResult {
    */
   component?: string;
   /**
-   * The Xitekit payload (an Inertia page's `props.schema`, or a JSON payload such as a form load) after `#/$defs/redaction`.
+   * The Xitekit payload (an Inertia page's `props.schema`, or a JSON payload of kind `table`, `form`, `dashboard` or `detail`) after `#/$defs/redaction`, sent only when the answer validated against its wire schema.
    */
   schema?: {};
   /**
@@ -24336,6 +24588,9 @@ export interface DevPageSchemaResult {
  * via the `definition` "doctorReport".
  */
 export interface DevDoctorReport {
+  /**
+   * @maxItems 1000
+   */
   findings: {
     /**
      * D248 item 7: a stable code.
@@ -24348,15 +24603,21 @@ export interface DevDoctorReport {
       | "page.failed"
       | "command.no-ability"
       | "export.open-to-viewers"
-      | "config.debug"
       | "config.session-cookie"
       | "config.csp"
       | "config.trusted-proxies";
     severity: "error" | "warning";
     route?: string | null;
     element?: string | null;
+    /**
+     * The backend's fixed text for the code, with only the route, the element and setting names put in: never an exception message, SQL, a stack trace or a value.
+     */
     message: string;
     fix: string;
+    /**
+     * The `as` user key the call named, echoed back.
+     */
+    actor?: string | SafeInteger;
   }[];
 }
 /**

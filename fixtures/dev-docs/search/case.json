@@ -14,12 +14,14 @@
           "excerpt": "TableExport with its own ability.",
           "heading": "Export",
           "page": "backend/guide/tables",
+          "section": 1,
           "title": "Tables"
         },
         {
           "excerpt": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long tex…",
           "heading": "D245",
           "page": "spec/decisions",
+          "section": 1,
           "title": "Decisions"
         }
       ],
@@ -153,6 +155,7 @@
           "excerpt": "Table export: formats, maxRows, its own ability. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long text. Long tex…",
           "heading": "D245",
           "page": "spec/decisions",
+          "section": 1,
           "title": "Decisions"
         }
       ],
@@ -224,6 +227,7 @@
           "excerpt": "TableExport with its own ability.",
           "heading": "Export",
           "page": "backend/guide/tables",
+          "section": 1,
           "title": "Tables"
         }
       ],
@@ -295,6 +299,7 @@
           "excerpt": "Пошук не залежить від регістру: Експорт.",
           "heading": "Пошук",
           "page": "backend/guide/tables",
+          "section": 2,
           "title": "Tables"
         }
       ],
@@ -428,6 +433,7 @@
           "excerpt": "… text. Long text. Long text. Long text. Long text. Long text. Long text. Export ends.",
           "heading": "D245",
           "page": "spec/decisions",
+          "section": 1,
           "title": "Decisions"
         }
       ],
