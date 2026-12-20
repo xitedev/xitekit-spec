@@ -1594,3 +1594,138 @@ export function viewStateProblems(where, state) {
   const bytes = state.reduce((n, pair) => n + (Array.isArray(pair) ? pair.reduce((m, part) => m + new TextEncoder().encode(String(part)).length, 0) : 0), 0);
   return bytes > 4096 ? [`${where}: the view state holds ${bytes} bytes of keys and values, more than 4096 (D246)`] : [];
 }
+
+// D248: the page a dev MCP server answers with `page-schema`, without what records, users and
+// sessions put in it. `table` is `dev-mcp.schema.json#/$defs/redaction` (fixtures/dev-mcp/defs/redaction/valid/keys.json).
+export const DEV_REDACTED = (value) => {
+  if (value === null) return null;
+  if (Array.isArray(value)) return "[redacted:array]";
+  return `[redacted:${typeof value}]`;
+};
+
+export function devSchema(value, table) {
+  const keep = new Set(table.keep);
+  const data = new Set(table.data);
+  const hrefs = new Set(table.hrefs);
+  const walk = (node, key) => {
+    if (Array.isArray(node)) return node.map((item) => walk(item, key));
+    if (node && typeof node === "object") {
+      const out = {};
+      for (const [name, child] of Object.entries(node)) {
+        out[name] = data.has(name) || !keep.has(name) ? DEV_REDACTED(child) : walk(child, name);
+      }
+      return out;
+    }
+    if (typeof node === "string" && hrefs.has(key)) return devHref(node);
+    return node;
+  };
+  const out = walk(value, null);
+  // A detail page and a form that edits a record take their title and status from the record.
+  const isRecordPage = value?.kind === "detail" || (value?.kind === "form" && value?.model != null);
+  if (isRecordPage && out && typeof out === "object") {
+    for (const name of table.recordRoot) if (Object.hasOwn(value, name)) out[name] = DEV_REDACTED(value[name]);
+  }
+  return out;
+}
+
+// The path of a local href stays; its query and fragment carry values (filters, search, signatures).
+export function devHref(text) {
+  const cut = text.search(/[?#]/);
+  return cut === -1 ? text : `${text.slice(0, cut)}${text[cut] === "?" ? "?[redacted]" : "#[redacted]"}`;
+}
+
+// D248 item 3: one page of the docs index from one Markdown file. ATX headings of depth 1 to 3
+// outside fenced code start sections; text before the first heading belongs to the page title.
+export function devDocsPage(page, markdown, fallbackTitle) {
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const sections = [];
+  let current = null;
+  let fence = null;
+  let title = null;
+  const body = [];
+  const flush = () => {
+    if (current) sections.push({ ...current, text: body.join("\n").trim() });
+    body.length = 0;
+  };
+  for (const line of lines) {
+    const fenceMark = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fenceMark) {
+      if (fence === null) fence = fenceMark[1][0];
+      else if (fenceMark[1][0] === fence) fence = null;
+    }
+    const heading = fence === null && !fenceMark ? /^ {0,3}(#{1,3})[ \t]+(.+?)[ \t#]*$/.exec(line) : null;
+    if (heading) {
+      if (current || body.join("").trim() !== "") {
+        if (!current) current = { heading: fallbackTitle, depth: 1 };
+        flush();
+      }
+      current = { heading: heading[2].trim(), depth: heading[1].length };
+      if (title === null && current.depth === 1) title = current.heading;
+    } else {
+      body.push(line);
+    }
+  }
+  if (!current) current = { heading: fallbackTitle, depth: 1 };
+  flush();
+  return { page, title: title ?? fallbackTitle, sections };
+}
+
+const DEV_TOKEN = /[^\p{L}\p{N}]+/u;
+const devFold = (text) => text.normalize("NFKC").toLowerCase();
+
+// D248 item 3: the ranked matches of `search-docs` over the indexes in their order (spec, backend, renderer).
+export function devSearch(indexes, query, area) {
+  const tokens = [...new Set(devFold(query).split(DEV_TOKEN).filter(Boolean))];
+  if (tokens.length === 0) return [];
+  const hits = [];
+  for (const index of indexes) {
+    if (area && ["spec", "backend", "renderer"].includes(area) && index.source !== area) continue;
+    for (const page of index.pages) {
+      if (area && !["spec", "backend", "renderer"].includes(area) && !page.page.startsWith(area)) continue;
+      for (const section of page.sections) {
+        const heading = devFold(section.heading);
+        const text = devFold(section.text);
+        if (!tokens.every((t) => heading.includes(t) || text.includes(t))) continue;
+        const score = tokens.reduce((sum, t) => sum + (heading.includes(t) ? 3 : 0) + (text.includes(t) ? 1 : 0), 0);
+        hits.push({ score, order: hits.length, page, section });
+      }
+    }
+  }
+  hits.sort((a, b) => b.score - a.score || a.order - b.order);
+  return hits.slice(0, 10).map(({ page, section }) => ({
+    page: page.page,
+    title: page.title,
+    heading: section.heading,
+    excerpt: devExcerpt(section.text, tokens),
+  }));
+}
+
+// Up to 200 code points of the section's text, from 80 before the first token found in it.
+function devExcerpt(original, tokens) {
+  const chars = [...original.replace(/\s+/g, " ").trim()];
+  const flat = chars.join("");
+  const lower = devFold(flat);
+  let at = -1;
+  for (const t of tokens) {
+    const i = lower.indexOf(t);
+    if (i !== -1 && (at === -1 || i < at)) at = i;
+  }
+  // Positions in the folded text can drift from the original after NFKC; clamp to the original.
+  const start = Math.max(0, Math.min(at === -1 ? 0 : [...lower.slice(0, at)].length - 80, chars.length));
+  const end = Math.min(chars.length, start + 200);
+  return `${start > 0 ? "…" : ""}${chars.slice(start, end).join("")}${end < chars.length ? "…" : ""}`;
+}
+
+// D248 item 3: `read-doc`: a whole page, or one section with the sections under it.
+export function devReadDoc(page, heading) {
+  let sections = page.sections;
+  if (heading !== undefined) {
+    const at = sections.findIndex((s) => s.heading === heading);
+    if (at === -1) return null;
+    let end = at + 1;
+    while (end < sections.length && sections[end].depth > sections[at].depth) end += 1;
+    sections = sections.slice(at, end);
+  }
+  const markdown = sections.map((s) => `${"#".repeat(s.depth)} ${s.heading}\n\n${s.text}`.trimEnd()).join("\n\n");
+  return { page: page.page, title: page.title, markdown: `${markdown}\n` };
+}

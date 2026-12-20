@@ -1,4 +1,4 @@
-/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.7.0. Do not edit. */
+/* Generated from schema/*.schema.json by scripts/gen-types.mjs for spec 1.8.0. Do not edit. */
 
 /**
  * Auth and profile pages (§8.6): an ordinary `kind: "form"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.
@@ -1487,7 +1487,7 @@ export type CaseFactor =
  */
 export type Name18 = string;
 /**
- * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain. `cspStrict` cases are D133 vectors of the strict Content-Security-Policy rule. `cookieStrict` cases are D135 vectors of the strict `Set-Cookie` rule. `cookieRememberDevice` cases are D138 vectors of the remember-device cookie rule. `cookieTwinNames` cases are D174 vectors of the cookie names a `sameAs` pair compares. `exportCell` and `exportFilename` cases are D245 vectors of the CSV formula guard and the export file name. `sort` cases are D247 vectors of NULL placement and the key tie-breaker, run on SQLite.
+ * Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain. `cspStrict` cases are D133 vectors of the strict Content-Security-Policy rule. `cookieStrict` cases are D135 vectors of the strict `Set-Cookie` rule. `cookieRememberDevice` cases are D138 vectors of the remember-device cookie rule. `cookieTwinNames` cases are D174 vectors of the cookie names a `sameAs` pair compares. `exportCell` and `exportFilename` cases are D245 vectors of the CSV formula guard and the export file name. `sort` cases are D247 vectors of NULL placement and the key tie-breaker, run on SQLite. `devSchema`, `devDocsPage` and `devDocsSearch` cases are D248 vectors of the development MCP server's redaction, docs index and docs search.
  */
 export type ConformanceCase =
   | ScenarioCase
@@ -1503,7 +1503,10 @@ export type ConformanceCase =
   | CookieTwinNamesCase
   | ExportCellCase
   | ExportFilenameCase
-  | SortCase;
+  | SortCase
+  | DevSchemaCase
+  | DevDocsPageCase
+  | DevDocsSearchCase;
 /**
  * Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`. A `dashboard` subject declares `dashboard` in `input.json`; its expected schema files are `kind: "dashboard"`. An `auth` subject declares `auth` in `input.json` and runs one actor with credentials (D76).
  */
@@ -2193,6 +2196,444 @@ export type SortCase = CaseHead & {
     }[],
   ];
 };
+/**
+ * D248 item 5: vectors of `page-schema` redaction with the table `fixtures/dev-mcp/defs/redaction/valid/keys.json`: `input.payload` is a payload, `expected` what the tool answers for it.
+ */
+export type DevSchemaCase = CaseHead & {
+  kind?: "devSchema";
+  /**
+   * @minItems 1
+   */
+  vectors: [
+    {
+      note?: string;
+      input: {
+        payload: {};
+      };
+      expected: {};
+    },
+    ...{
+      note?: string;
+      input: {
+        payload: {};
+      };
+      expected: {};
+    }[],
+  ];
+};
+/**
+ * D248 item 3: vectors of how one Markdown file becomes one page of the docs index.
+ */
+export type DevDocsPageCase = CaseHead & {
+  kind?: "devDocsPage";
+  /**
+   * @minItems 1
+   */
+  vectors: [
+    {
+      note?: string;
+      input: {
+        page: string;
+        markdown: string;
+        fallbackTitle: string;
+      };
+      expected: Items;
+    },
+    ...{
+      note?: string;
+      input: {
+        page: string;
+        markdown: string;
+        fallbackTitle: string;
+      };
+      expected: Items;
+    }[],
+  ];
+};
+/**
+ * D248 item 3: vectors of `search-docs` ranking and excerpts over the given indexes.
+ */
+export type DevDocsSearchCase = CaseHead & {
+  kind?: "devDocsSearch";
+  /**
+   * @minItems 1
+   */
+  vectors: [
+    {
+      note?: string;
+      input: {
+        indexes: DevDocsIndex[];
+        query: string;
+        area?: string;
+      };
+      expected: Matches;
+    },
+    ...{
+      note?: string;
+      input: {
+        indexes: DevDocsIndex[];
+        query: string;
+        area?: string;
+      };
+      expected: Matches;
+    }[],
+  ];
+};
+/**
+ * @maxItems 10
+ */
+export type Matches =
+  | []
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ]
+  | [
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+      {
+        page: string;
+        title: string;
+        heading: string;
+        excerpt: string;
+      },
+    ];
 /**
  * Table column (§2.2 v1.1). Ten primitives: `text`, `badge`, `relation`, `media`, `link`, `stack`, `actions`, `checkbox`, `drag_handle`, `component`. `text` takes a `format` from the registry; any column takes composable `decorations`. Legacy class names (IdColumn, MoneyColumn, ...) are server-side presets that expand to these primitives (docs/columns.md). There is no `html` type. A column the actor may not see is absent; a masked column stays with `masked: true` and is never sortable, filterable or searchable (§6a.2-3).
  */
@@ -4026,6 +4467,7 @@ export interface XitekitSpec {
   common?: Common;
   dashboard?: Dashboard;
   detail?: Detail;
+  "dev-mcp"?: DevMcpServer;
   diff?: Diff;
   envelope?: InertiaPageEnvelope;
   field?: Field;
@@ -22329,7 +22771,10 @@ export interface CaseHead {
     | "cookieTwinNames"
     | "exportCell"
     | "exportFilename"
-    | "sort";
+    | "sort"
+    | "devSchema"
+    | "devDocsPage"
+    | "devDocsSearch";
   /**
    * Short human title of the case.
    */
@@ -22472,6 +22917,36 @@ export interface HeadSettings {
    * `noindex` emits `<meta name="robots" content="noindex, nofollow">`; `index` emits none and turns on Open Graph (`<meta property="og:title|og:site_name|og:description|og:type">`). On `app` and `auth` pages (the effective layout kind, D18, D65) the renderer always emits `noindex, nofollow` and no Open Graph, whatever this says or when it is absent. On `guest` pages an absent `robots` leaves robots unmanaged. `index` is valid only with `layout.kind: "guest"` (`check:schema`), and servers send it only on pages that are public without a session and whose URL carries no token; a renderer treats `index` on any other page as `noindex`.
    */
   robots?: "noindex" | "index";
+}
+export interface Items {
+  page: string;
+  title: string;
+  /**
+   * @minItems 1
+   */
+  sections: [
+    {
+      heading: string;
+      depth: number;
+      text: string;
+    },
+    ...{
+      heading: string;
+      depth: number;
+      text: string;
+    }[],
+  ];
+}
+/**
+ * D248 item 3: the docs a server searches, built from the Markdown of the installed versions when the package is built.
+ *
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "docsIndex".
+ */
+export interface DevDocsIndex {
+  source: "spec" | "backend" | "renderer";
+  version: string;
+  pages: Items[];
 }
 export interface TextFormatOptions {
   /**
@@ -23684,6 +24159,205 @@ export interface DetailActivityPage {
    */
   items: DetailActivityEntry[];
   cursor: string | null;
+}
+/**
+ * D248: the development MCP server for coding agents. The root is the server's tool list (`fixtures/dev-mcp/valid/xitekit.json`): its `instructions`, the `closed` text it answers outside `local` and `testing`, and each tool with its input schema and the `$defs` entry its structured output follows. The server is never part of a production surface: stdio only, off unless the application turns it on, read-only, and it never answers with a record value, a secret or a token (`#/$defs/redaction`).
+ */
+export interface DevMcpServer {
+  /**
+   * The MCP `instructions` the server sends at initialize, word for word.
+   */
+  instructions: string;
+  /**
+   * The text of the error every call answers, and of the server's instructions, when the application's environment is neither `local` nor `testing` or the server is not turned on. `tools/list` is then empty.
+   */
+  closed: string;
+  /**
+   * @minItems 1
+   */
+  tools: [DevMcpTool, ...DevMcpTool[]];
+}
+/**
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "tool".
+ */
+export interface DevMcpTool {
+  name: string;
+  title: string;
+  description: string;
+  /**
+   * The MCP `inputSchema`, sent as written: a closed JSON Schema 2020-12 object.
+   */
+  inputSchema: {
+    type: "object";
+    additionalProperties: false;
+  };
+  /**
+   * The `$defs` entry of this schema that the tool's `structuredContent` follows; a server sends that definition, with its references resolved, as the tool's `outputSchema`.
+   */
+  output:
+    | "searchDocsResult"
+    | "readDocResult"
+    | "pageList"
+    | "pageDescription"
+    | "pageSchemaResult"
+    | "doctorReport";
+  annotations: {
+    readOnlyHint: true;
+    destructiveHint: false;
+    idempotentHint: true;
+    openWorldHint: false;
+  };
+}
+/**
+ * D248 item 5: what `page-schema` keeps of a payload. An object member whose name is in `keep` is walked; any other member (a name in `data`, or a name no schema declares) is replaced with `"[redacted:<type>]"` (`string`, `number`, `boolean`, `array`, `object`; `null` stays `null`). A string under a name in `hrefs` keeps its path, and its query or fragment becomes `?[redacted]` or `#[redacted]`. On a detail page, and on a form with a `model`, the root members named in `recordRoot` are replaced too. `keep` and `data` together are every property name the schemas of this version declare, and they share none (`check:vectors`).
+ *
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "redaction".
+ */
+export interface DevSchemaRedaction {
+  keep: string[];
+  data: string[];
+  hrefs: string[];
+  recordRoot: string[];
+}
+/**
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "searchDocsResult".
+ */
+export interface DevSearchDocsResult {
+  matches: Matches;
+}
+/**
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "readDocResult".
+ */
+export interface DevReadDocResult {
+  page: string;
+  title: string;
+  markdown: string;
+}
+/**
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "pageList".
+ */
+export interface DevPageList {
+  pages: {
+    /**
+     * The route template, its parameters in braces: `/items/{item}`.
+     */
+    route: string;
+    kind: "table" | "form" | "detail" | "dashboard" | "auth" | "custom";
+    /**
+     * The route's name, or its path when it has none.
+     */
+    name: string;
+    /**
+     * The menu entry that opens the page, if any: its title and the titles of its groups, outermost first.
+     */
+    menu?: string[];
+    /**
+     * The ability the page declares for opening it, if it declares one.
+     */
+    ability?: string | null;
+  }[];
+}
+/**
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "pageDescription".
+ */
+export interface DevPageDescription {
+  route: LocalHref;
+  /**
+   * The `as` user key the call named, echoed back.
+   */
+  actor: string | SafeInteger;
+  /**
+   * The HTTP status the actor's request answered. Only a `200` lists elements.
+   */
+  status: number;
+  kind?: "table" | "form" | "detail" | "dashboard" | "auth" | "custom";
+  elements: {
+    kind:
+      | "field"
+      | "column"
+      | "filter"
+      | "command"
+      | "widget"
+      | "section"
+      | "block"
+      | "tab"
+      | "export"
+      | "views";
+    /**
+     * Where the element is declared, as a dotted path of ids and names: `columns.price`, `buttons.row.publish`, `sections.costs.items.cost`.
+     */
+    path: string;
+    name: string;
+    /**
+     * The ability the element's declaration checks, or `null` when it checks none.
+     */
+    ability: string | null;
+    /**
+     * Whether the actor receives the element. A declaration the actor does not receive is listed by path, name and ability only.
+     */
+    seen: boolean;
+    flags?: (
+      "secret" | "masked" | "sensitive" | "revealable" | "readonly" | "hidden" | "required"
+    )[];
+  }[];
+}
+/**
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "pageSchemaResult".
+ */
+export interface DevPageSchemaResult {
+  route: LocalHref;
+  /**
+   * The `as` user key the call named, echoed back.
+   */
+  actor: string | SafeInteger;
+  status: number;
+  /**
+   * The Inertia component of a page answer.
+   */
+  component?: string;
+  /**
+   * The Xitekit payload (an Inertia page's `props.schema`, or a JSON payload such as a form load) after `#/$defs/redaction`.
+   */
+  schema?: {};
+  /**
+   * An Inertia page's `props.xk` after `#/$defs/redaction`.
+   */
+  shared?: {};
+}
+/**
+ * This interface was referenced by `DevMcpServer`'s JSON-Schema
+ * via the `definition` "doctorReport".
+ */
+export interface DevDoctorReport {
+  findings: {
+    /**
+     * D248 item 7: a stable code.
+     */
+    code:
+      | "spec.version-mismatch"
+      | "renderer.missing"
+      | "page.invalid"
+      | "page.rule"
+      | "page.failed"
+      | "command.no-ability"
+      | "export.open-to-viewers"
+      | "config.debug"
+      | "config.session-cookie"
+      | "config.csp"
+      | "config.trusted-proxies";
+    severity: "error" | "warning";
+    route?: string | null;
+    element?: string | null;
+    message: string;
+    fix: string;
+  }[];
 }
 /**
  * Audit or print diff (§8.8). The server resolves relations and applies masks; the client shows old → new as text without HTML. Values are JSON scalars, money, phone, or lists of scalars.

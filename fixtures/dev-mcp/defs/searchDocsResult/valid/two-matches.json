@@ -1,0 +1,16 @@
+{
+  "matches": [
+    {
+      "excerpt": "table.export (optional): formats, maxRows …",
+      "heading": "D245",
+      "page": "spec/decisions",
+      "title": "Decisions"
+    },
+    {
+      "excerpt": "TableExport::new() with its own ability …",
+      "heading": "Export",
+      "page": "backend/guide/tables",
+      "title": "Tables"
+    }
+  ]
+}

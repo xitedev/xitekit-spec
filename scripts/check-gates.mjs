@@ -6559,6 +6559,16 @@ mustFail("D235: a code login reuses the new number of a sign-up", "cases", C227_
   const FN = "fixtures/export/filename/case.json";
   const NL = "fixtures/sort/nulls/case.json";
   const vec = (file, i, edit) => () => editJson(file, (m) => { edit(m.vectors[i]); });
+  const KEYS = "fixtures/dev-mcp/defs/redaction/valid/keys.json";
+  const RED = "fixtures/dev-schema/redact/case.json";
+  const SERVER = "fixtures/dev-mcp/valid/xitekit.json";
+  mustFail("D248: the record label moved from data to keep", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.data = t.data.filter((n) => n !== "model"); t.keep.push("model"); }), "page-schema keeps");
+  mustFail("D248: a declared property left out of the table", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.data = t.data.filter((n) => n !== "values"); }), "declared property values is in neither keep nor data");
+  mustFail("D248: a property in both keep and data", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.keep.push("values"); }), "values is in both keep and data");
+  mustFail("D248: a detail page title kept", "vectors", [KEYS], () => editJson(KEYS, (t) => { t.recordRoot = t.recordRoot.filter((n) => n !== "title"); }), "page-schema keeps");
+  mustFail("D248: a redaction vector that keeps a value", "vectors", [RED], vec(RED, 0, (v) => { v.expected.values = { name: "Alpha Widget" }; }), "fixtures/dev-schema/redact/case.json vectors[0]");
+  mustFail("D248: a dev MCP tool that writes", "schema", [SERVER], () => editJson(SERVER, (s) => { s.tools[0].annotations.readOnlyHint = false; }), "expected valid, but failed: dev-mcp/valid/xitekit.json");
+  mustFail("D248: a dev MCP tool listed twice", "schema", [SERVER], () => editJson(SERVER, (s) => { s.tools.push(s.tools[0]); }), "listed twice");
   mustFail("D245: a formula written without the guard", "vectors", [CSV], vec(CSV, 1, (v) => { v.expected = "\"=HYPERLINK(\"\"https://example.com\"\")\""; }), "fixtures/export/csv-cell/case.json vectors[1]");
   mustFail("D245: a phone in a text column left unguarded", "vectors", [CSV], vec(CSV, 2, (v) => { v.expected = "+380501234567"; }), "fixtures/export/csv-cell/case.json vectors[2]");
   mustFail("D245: a file name without filename*", "vectors", [FN], vec(FN, 0, (v) => { v.expected = "attachment; filename=\"items-2026-12-04.csv\""; }), "fixtures/export/filename/case.json vectors[0]");
