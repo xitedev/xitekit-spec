@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, setCookiesStrictProblems, rememberDeviceProblems, twinCookieNames, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems, csvField, exportDisposition, foldAccents, devSchema, devDocsPage, devSearch } from "./lib.mjs";
+import { ISO_4217_EDITION, ISO_4217_MINOR, applyMask, cspStrictProblems, setCookiesStrictProblems, rememberDeviceProblems, twinCookieNames, documentTitle, fixturesDir, listFiles, loadJson, readText, rel, root, searchSpecProblems, csvField, exportDisposition, foldAccents, devSchema, devDocsPage, devSearch, changeLogSecret } from "./lib.mjs";
 import { readdirSync, existsSync } from "node:fs";
 
 let failed = 0;
@@ -523,7 +523,7 @@ function checkDevRedaction() {
       if ((key === "properties" || key === "patternProperties") && value && typeof value === "object") Object.keys(value).forEach((name) => declared.add(name));
       collect(value);
     }
-  })(listFiles(join(root, "schema"), (name) => name.endsWith(".schema.json") && !name.startsWith("case") && !name.startsWith("dev-mcp.")).map((path) => loadJson(path).value));
+  })(listFiles(join(root, "schema"), (name) => name.endsWith(".schema.json") && !name.startsWith("case") && !name.startsWith("dev-mcp.") && !name.startsWith("change-log.")).map((path) => loadJson(path).value));
   const keep = new Set(table.keep);
   const data = new Set(table.data);
   for (const name of declared) {
@@ -684,6 +684,11 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     case "devDocsSearch":
       manifest.vectors.forEach((vector, i) => {
         expectEqual(`${where} vectors[${i}]`, devSearch(vector.input.indexes, vector.input.query, vector.input.area), vector.expected);
+      });
+      break;
+    case "changeLogSecret":
+      manifest.vectors.forEach((vector, i) => {
+        expectEqual(`${where} vectors[${i}]`, changeLogSecret(vector.input.name), vector.expected);
       });
       break;
     default:

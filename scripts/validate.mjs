@@ -70,7 +70,7 @@ for (const [schemaId, id] of ids) {
 // Wire keys defined by the contract are camelCase (docs/decisions.md, Q8). `$v` is the
 // version marker; the listed keys belong to the conformance harness, not to the wire.
 const WIRE_KEY = /^[a-z][A-Za-z0-9]*$/;
-const KEY_EXCEPTIONS = new Set(["$v", "case.schema.json:expected_ids", "case.schema.json:expected_ignored"]);
+const KEY_EXCEPTIONS = new Set(["$v", "case.schema.json:expected_ids", "case.schema.json:expected_ignored", ...["log_name", "subject_type", "subject_id", "causer_type", "causer_id", "attribute_changes", "batch_uuid", "created_at", "updated_at"].map((column) => `change-log.schema.json:${column}`)]);
 const SUBSCHEMA_MAPS = ["properties", "patternProperties", "$defs", "dependentSchemas"];
 const SUBSCHEMA_LISTS = ["allOf", "anyOf", "oneOf", "prefixItems"];
 const SUBSCHEMA_ONE = ["items", "not", "if", "then", "else", "additionalProperties", "unevaluatedProperties", "propertyNames", "contains", "unevaluatedItems"];
@@ -326,6 +326,8 @@ function checkProtocolBodies(file, protocol) {
 const REQUIRED_FIXTURES = [
   "dev-mcp/valid/xitekit.json",
   "dev-mcp/defs/redaction/valid/keys.json",
+  "change-log/valid/updated.json",
+  "detail/valid/blocks-changes.json",
   "table/consumer/added-keys.json",
   "table-data/consumer/added-keys.json",
   "form/consumer/added-field-key.json",
