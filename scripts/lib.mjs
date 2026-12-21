@@ -387,6 +387,13 @@ export function detailProblems(page) {
         }
       }
       if (block?.type === "flow") problems.push(...flowProblems(block));
+      if (block?.type === "changes") {
+        const changed = new Set();
+        for (const item of Array.isArray(block.items) ? block.items : []) {
+          if (changed.has(item?.name)) problems.push(`block ${block.id}: changed field ${item.name} is listed twice (D249)`);
+          changed.add(item?.name);
+        }
+      }
       if (block?.type !== "fields") continue;
       for (const item of Array.isArray(block.items) ? block.items : []) {
         if (names.has(item?.name)) problems.push(`item name ${item.name} is not unique`);
@@ -1748,4 +1755,208 @@ export function devReadDoc(page, section) {
   if ([...markdown].length <= DEV_READ_LIMIT) return { page: page.page, title: page.title, markdown };
   const first = section ?? 0;
   return { page: page.page, title: page.title, outline: sections.map((s, i) => ({ section: first + i, heading: s.heading, depth: s.depth })) };
+}
+
+/**
+ * D249 item 3: whether an attribute name is secret by name alone. The name is normalized (acronym and
+ * camelCase runs split, lower-cased, every run of other characters one `_`) and split on `_`; it is secret
+ * when one of its words is `password`, `passwd`, `passcode`, `secret`, `token`, `pin`, `apikey`,
+ * `credential`, `credentials`, `hash` or `salt`, when it starts with `password`, `otp`, `recovery` or
+ * `two_factor`, or when it ends with `_key`.
+ */
+export function changeLogSecret(name) {
+  const snake = String(name)
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  const tokens = snake.split("_");
+  if (tokens.some((t) => ["password", "passwd", "passcode", "secret", "token", "pin", "apikey", "credential", "credentials", "hash", "salt"].includes(t))) return true;
+  if (["password", "otp", "recovery", "two_factor"].some((prefix) => snake.startsWith(prefix))) return true;
+  return snake.endsWith("_key");
+}
+
+/** D249 item 10: the display text of a stored value. */
+function changeLogText(value) {
+  if (value === null || value === undefined) return null;
+  let text;
+  if (typeof value === "string") text = value;
+  else if (typeof value === "number" || typeof value === "boolean") text = String(value);
+  else text = JSON.stringify(value, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+  const points = [...text];
+  return points.length > 1000 ? `${points.slice(0, 999).join("")}…` : text;
+}
+
+/**
+ * D249 items 7 to 10: what the change log of a case (`input.changeLog`) answers `who` (`{id, abilities,
+ * attributes}`) for a `GET` of `path` with the query `params` (`[name, value]` pairs), given the seed in
+ * `db` and the dictionary `en`. Returns `{status}` for a refusal, `{status: 200, rows}` (table-data) for the
+ * list data call, `{status: 200, schema}` for the list page (`page: true`) and `{status: 200, detail}` for an
+ * entry page; `{status: 400, unmodelled}` for a query this oracle does not model.
+ */
+export function changeLogRead(db, input, who, path, params, en, page = false) {
+  const log = input.changeLog;
+  // `ability` and `see` left out are open; a bypass, `unregistered` or unmask ability left out is held by nobody.
+  const has = (ability) => !ability || (who.abilities ?? []).includes(ability);
+  const granted = (ability) => ability !== undefined && (who.abilities ?? []).includes(ability);
+  if (!has(log.ability)) return { status: 403 };
+  const attr = (name) => (name === "id" ? who.id : who.attributes?.[name] ?? null);
+  const reaches = (scope, row) => !scope || granted(scope.bypass) || scope.where.every(({ column, actor }) => row[column] !== undefined && row[column] !== null && String(row[column]) === String(attr(actor)));
+  const subjects = new Map(log.subjects.map((s) => [s.type, s]));
+  const readable = log.subjects.filter((s) => has(s.ability));
+  const perPage = log.perPage ?? 25;
+  const label = (key) => en[key] ?? key;
+  const ORIGINS = ["ui", "api", "mcp", "console", "queue", "system"];
+  const EVENTS = ["created", "updated", "deleted"];
+
+  if (page) {
+    const select = (name, options) => ({ name, options, strategy: "exact", title: label(`ui.changes.filter.${name}`), type: "select" });
+    const filters = [
+      ...(readable.length > 0 ? [select("type", readable.map((s) => ({ label: s.title, value: s.type })))] : []),
+      select("event", EVENTS.map((e) => ({ label: label(`ui.changes.event.${e}`), value: e }))),
+      select("origin", ORIGINS.map((o) => ({ label: label(`ui.changes.origin.${o}`), value: o }))),
+      { name: "subject", strategy: "exact", title: label("ui.changes.filter.subject"), type: "text" },
+    ];
+    const column = (name, type, extra = {}) => ({ name, title: label(`ui.changes.column.${name}`), type, ...extra });
+    return {
+      status: 200,
+      schema: {
+        $v: 1,
+        actions: [],
+        buttons: { global: [], row: [] },
+        columns: [column("at", "text", { format: "datetime", sortable: true }), column("event", "badge"), column("subject", "text"), column("causer", "text"), column("origin", "badge"), column("fields", "text")],
+        endpoint: "/_xk/table/change-log",
+        filters,
+        id: "change-log",
+        kind: "table",
+        pagination: { perPage },
+        selectable: false,
+        sort: { allowed: ["at"], default: "-at" },
+        title: label("ui.changes.title"),
+      },
+    };
+  }
+
+  const entries = db.prepare(`SELECT * FROM "${log.table}"`).all().map((row) => ({ ...row, attribute_changes: JSON.parse(row.attribute_changes), properties: JSON.parse(row.properties) }));
+  const view = (entry) => {
+    const subject = subjects.get(entry.subject_type);
+    const changes = entry.attribute_changes ?? {};
+    const xk = entry.properties?.xitekit ?? {};
+    const origin = ORIGINS.includes(xk.origin) ? xk.origin : "system";
+    const secretChanged = new Set(xk.secretChanged ?? []);
+    const stored = [...new Set([...Object.keys(changes.old ?? {}), ...Object.keys(changes.attributes ?? {})])];
+    let registered = false;
+    if (subject && has(subject.ability)) {
+      const record = db.prepare(`SELECT * FROM "${subject.table}" WHERE "id" = ?`).get(entry.subject_id);
+      if (record) {
+        if (!reaches(subject.scope, record)) return null;
+        registered = true;
+      } else if (!subject.scope || granted(subject.scope.bypass)) {
+        registered = true;
+      } else if (subject.scopeSnapshot && xk.scope) {
+        const where = new Map(subject.scope.where.map((w) => [w.column, w.actor]));
+        if (subject.scopeSnapshot.length > 0 && subject.scopeSnapshot.every((column) => where.has(column) && Object.hasOwn(xk.scope, column) && String(xk.scope[column]) === String(attr(where.get(column))))) registered = true;
+      }
+    } else if (subject) {
+      return null;
+    }
+    if (!registered && !granted(log.unregistered)) return null;
+    const value = (side, name) => changeLogText(Object.hasOwn(changes[side] ?? {}, name) ? changes[side][name] : null);
+    const item = (name, label_, masked) => {
+      if (masked) return { label: label_, masked: true, name };
+      const out = { label: label_, name };
+      if (entry.event !== "created") out.old = value("old", name);
+      if (entry.event !== "deleted") out.new = value("attributes", name);
+      return out;
+    };
+    let items;
+    if (registered) {
+      items = subject.fields
+        .filter((f) => has(f.see) && (stored.includes(f.name) || secretChanged.has(f.name)))
+        .map((f) => item(f.name, f.label, f.secret === true || changeLogSecret(f.name) || secretChanged.has(f.name) || (f.sensitive !== undefined && !granted(f.sensitive.unmask))));
+      if (entry.event === "updated" && items.length === 0) return null;
+    } else {
+      items = [...new Set([...stored, ...secretChanged])].sort().map((name) => item(name, name, true));
+    }
+    const title = registered ? subject.title : entry.subject_type;
+    const subjectCell = { text: `${title} #${entry.subject_id}`, v: `${entry.subject_type}:${entry.subject_id}` };
+    let causer;
+    if (entry.causer_id === null || entry.causer_id === undefined) causer = { text: label("ui.changes.causer.system"), v: null };
+    else {
+      const user = entry.causer_type === log.causers.type ? db.prepare(`SELECT * FROM "${log.causers.table}" WHERE "id" = ?`).get(entry.causer_id) : undefined;
+      causer = user && reaches(log.causers.scope, user) ? { v: user[log.causers.label] } : { text: label("ui.changes.causer.someone"), v: null };
+    }
+    const cells = {
+      at: { format: "datetime", v: entry.created_at },
+      causer,
+      event: { text: label(`ui.changes.event.${entry.event}`), v: entry.event },
+      fields: { v: items.map((i) => i.label) },
+      origin: { text: label(`ui.changes.origin.${origin}`), v: origin },
+      subject: subjectCell,
+    };
+    return { entry, cells, items };
+  };
+
+  const base = log.url;
+  if (path !== base) {
+    const id = path.startsWith(`${base}/`) ? path.slice(base.length + 1) : null;
+    if (id === null || !/^[1-9][0-9]{0,15}$/.test(id)) return { status: 404 };
+    const entry = entries.find((e) => String(e.id) === id);
+    const seen = entry ? view(entry) : null;
+    if (!seen) return { status: 404 };
+    const { cells, items } = seen;
+    const fieldItem = (name) => ({ label: label(`ui.changes.column.${name}`), name, value: cells[name] });
+    return {
+      status: 200,
+      detail: {
+        $v: 1,
+        blocks: [
+          { id: "entry", items: ["at", "event", "subject", "causer", "origin"].map(fieldItem), title: label("ui.changes.entry"), type: "fields" },
+          { event: seen.entry.event, id: "changes", items, title: label("ui.changes.title"), type: "changes" },
+        ],
+        endpoint: `/_xk/change-log/${seen.entry.id}`,
+        id: "change-log.show",
+        kind: "detail",
+        model: { key: seen.entry.id },
+        title: cells.subject.text,
+      },
+    };
+  }
+
+  let shown = entries.map(view).filter(Boolean);
+  const filters = {};
+  let pageNo = 1;
+  let sort = "-at";
+  const ignored = [];
+  for (const [name, raw] of params) {
+    const filter = /^filter\[([a-z]+)\]$/.exec(name)?.[1];
+    if (name === "page") {
+      pageNo = /^[1-9][0-9]*$/.test(raw) ? Number(raw) : 1;
+      continue;
+    }
+    if (name === "sort") {
+      if (raw === "at" || raw === "-at") sort = raw;
+      else return { status: 400, unmodelled: `sort ${raw}` };
+      continue;
+    }
+    const value = raw.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+    if (filter === undefined || value === "") return { status: 400, unmodelled: name };
+    const options = { type: readable.length > 0 ? readable.map((s) => s.type) : null, event: EVENTS, origin: ORIGINS }[filter];
+    if (filter === "subject") {
+      filters.subject = value;
+      shown = shown.filter((s) => `${s.entry.subject_type}:${s.entry.subject_id}` === value && (subjects.has(s.entry.subject_type) ? has(subjects.get(s.entry.subject_type).ability) : false));
+    } else if (options) {
+      if (!options.includes(value)) return { status: 422, body: { errors: { [`filter.${filter}`]: [en["table.filter.invalid"].replace("{filter}", label(`ui.changes.filter.${filter}`))] } } };
+      filters[filter] = value;
+      shown = shown.filter((s) => (filter === "type" ? s.entry.subject_type : filter === "event" ? s.entry.event : s.cells.origin.v) === value);
+    } else {
+      return { status: 400, unmodelled: name };
+    }
+  }
+  shown.sort((a, b) => (a.entry.created_at < b.entry.created_at ? -1 : a.entry.created_at > b.entry.created_at ? 1 : a.entry.id - b.entry.id) * (sort === "-at" ? -1 : 1));
+  const total = shown.length;
+  const lastPage = Math.max(1, Math.ceil(total / perPage));
+  const rows = shown.slice((pageNo - 1) * perPage, pageNo * perPage).map((s) => ({ cells: s.cells, key: s.entry.id }));
+  return { status: 200, rows: { meta: { filters, ignored, lastPage, page: pageNo, perPage, search: { fields: {}, strict: false, term: "" }, sort, total }, rows } };
 }

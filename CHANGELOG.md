@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-20
+
+Minor: a change log of records with a built-in page (D249). A new storage schema `change-log.schema.json`, a new detail block `changes`, dictionary keys `ui.changes.*`, a vector kind `changeLogSecret`, a DSL subject `changeLog` and a required case `access/change-log` (`since: "1.9.0"`).
+
+- **D249:** opted-in models write one entry per create, update and delete in the write's transaction, in the spatie laravel-activitylog v5 `activity_log` layout (morph names only), with `properties.xitekit {v, origin, secretChanged?, scope?}`; secret attributes (declared, hidden, encrypted, or secret by name per `changeLogSecret`, vectors `fixtures/change-log-secret/names`) are never stored and a stored secret-named value is never read; `origin` (`ui`, `api`, `mcp`, `console`, `queue`, `system`) is set by the server only. Reading goes through a subject registry (ability, scope, fields, optional scope snapshot) and is filtered in the query; the built-in list (`change-log` table), entry page (`change-log.show` with a `fields` and a `changes` block) and the record history block show only entries, fields and causers the actor may see, masked items without values, and one bare `404` for a hidden or unknown entry.
+
+### Behaviour to adopt
+
+- Backends: the opt-in, write rules, registry, list, entry page and history helper of D249; pass `access/change-log` and the secret-name vectors; send a `changes` block only to renderers pinned on 1.9.0 or later.
+- Renderers: draw the `changes` block (field, before, after; masked items; the event badge) and the new dictionary keys.
+
 ## [1.8.0] - 2026-12-20
 
 Minor: the development MCP server for coding agents (D248). A new schema `dev-mcp.schema.json`, two pinned fixtures (`dev-mcp/valid/xitekit.json`, the tool list; `dev-mcp/defs/redaction/valid/keys.json`, the redaction allowlist) and three vector kinds. No existing wire shape changes.

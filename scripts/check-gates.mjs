@@ -32,7 +32,13 @@ symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
 const at = (path) => join(work, path);
 const readJson = (path) => JSON.parse(readFileSync(at(path), "utf8"));
 const writeJson = (path, value) => writeFileSync(at(path), `${JSON.stringify(value, null, 2)}\n`);
-const editText = (path, edit) => writeFileSync(at(path), edit(readFileSync(at(path), "utf8")));
+const editText = (path, edit) => {
+  const before = readFileSync(at(path), "utf8");
+  const after = edit(before);
+  // An edit that matches nothing would let a gate pass without breaking anything.
+  if (after === before) throw new Error(`gate edit of ${path} changed nothing`);
+  writeFileSync(at(path), after);
+};
 const editJson = (path, edit) => {
   const value = readJson(path);
   edit(value);
@@ -3529,10 +3535,10 @@ mustFail("D116: a malformed since after 1.0", "cases", ["SPEC_VERSION", "fixture
     manifest.since = "1.0";
   });
 }, "is not a 1.x minor version (D116)");
-mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json", "fixtures/access/signed-media-cells/case.json", "fixtures/access/signed-media-blocks/case.json", "fixtures/access/detail-sections/case.json", "fixtures/access/password-change/case.json", "fixtures/access/column-hidden-stack-child/case.json", "fixtures/access/table-export/case.json", "fixtures/access/table-views/case.json"], () => {
+mustPass("D116: a missing since before 1.0 only warns", "cases", ["SPEC_VERSION", "fixtures/access/scoping/case.json", "fixtures/access/two-factor-shared-lock/case.json", "fixtures/access/signed-media-cells/case.json", "fixtures/access/signed-media-blocks/case.json", "fixtures/access/detail-sections/case.json", "fixtures/access/password-change/case.json", "fixtures/access/column-hidden-stack-child/case.json", "fixtures/access/table-export/case.json", "fixtures/access/table-views/case.json", "fixtures/access/change-log/case.json"], () => {
   writeFileSync(at("SPEC_VERSION"), "0.8.0-alpha.24\n");
   // Before 1.0 every required case is the baseline, a case added later (D191, D210, D211, D212) included.
-  for (const id of ["two-factor-shared-lock", "signed-media-cells", "signed-media-blocks", "detail-sections", "password-change", "column-hidden-stack-child", "table-export", "table-views"]) editJson(`fixtures/access/${id}/case.json`, (manifest) => { manifest.since = "1.0.0"; });
+  for (const id of ["two-factor-shared-lock", "signed-media-cells", "signed-media-blocks", "detail-sections", "password-change", "column-hidden-stack-child", "table-export", "table-views", "change-log"]) editJson(`fixtures/access/${id}/case.json`, (manifest) => { manifest.since = "1.0.0"; });
   editJson("fixtures/access/scoping/case.json", (manifest) => {
     delete manifest.since;
   });
@@ -6552,6 +6558,27 @@ mustFail("D235: a code login reuses the new number of a sign-up", "cases", C227_
   for (const id of ["range-tail-moved", "range-multi-stripped"]) mustFail(`D240: ${id} served to an actor without the field`, "cases", files, () => smStep("expected.readonly.protocol.json", id, served), "Content-Range pinned absent (unissued");
   mustFail("D240: a ranged signed-out step without the signed-out cookies", "cases", files, () => editJson(`${SM}request.json`, (r) => { delete r.steps.find((x) => x.id === "range-tail-signed-out").jarFrom; }), "only steps with its cookies (jarFrom)");
   mustFail("D240: a shaped signed-out range served to an actor without the field", "cases", files, () => smStep("expected.readonly.protocol.json", "range-open-signed-out", served), "Content-Range pinned absent (unissued");
+}
+// D249: secret names, the changes block and the change log oracle.
+{
+  const SEC = "fixtures/change-log-secret/names/case.json";
+  const CL = "fixtures/access/change-log/";
+  const clRows = (actor, step, edit) => () => editJson(`${CL}expected.${actor}.${step}.rows.json`, edit);
+  const clDetail = (actor, step, edit) => () => editJson(`${CL}expected.${actor}.${step}.schema.json`, edit);
+  const clStep = (actor, id, edit) => () => editJson(`${CL}expected.${actor}.protocol.json`, (p) => { edit(p.steps.find((s) => s.id === id)); });
+  mustFail("D249: api_token stored as not secret", "vectors", [SEC], () => editJson(SEC, (m) => { m.vectors.find((v) => v.input.name === "api_token").expected = false; }), "fixtures/change-log-secret/names/case.json vectors[");
+  mustFail("D249: camelCase names not split", "vectors", ["scripts/lib.mjs"], () => editText("scripts/lib.mjs", (t) => t.replace('    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")\n    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")\n', "")), "fixtures/change-log-secret/names/case.json vectors[");
+  mustFail("D249: a masked changed field with a value", "schema", ["schema/detail.schema.json"], () => editJson("schema/detail.schema.json", (d) => { delete d.$defs.changesItem.dependentSchemas; }), "changes-masked-with-value.json");
+  mustFail("D249: an entry outside the scope in the manager's list", "cases", [`${CL}expected.manager.list.rows.json`], clRows("manager", "list", (r) => { r.rows[3].key = 5; }), "the answer is");
+  mustFail("D249: a hidden entry counted in total", "cases", [`${CL}expected.manager.list.rows.json`], clRows("manager", "list", (r) => { r.meta.total = 8; }), "the answer is");
+  mustFail("D249: a sensitive value shown without the unmask ability", "cases", [`${CL}expected.manager.entry-sensitive.schema.json`], clDetail("manager", "entry-sensitive", (d) => { d.blocks[1].items[0] = { label: "Price", name: "price", new: "6.00", old: "5.00" }; }), "the answer is");
+  mustFail("D249: an update of hidden fields only shown", "cases", [`${CL}expected.manager.protocol.json`], clStep("manager", "entry-hidden-only", (s) => { s.status = 200; }), "the change log rules give 404");
+  mustFail("D249: a hidden entry with a body unlike an unknown one", "cases", [`${CL}expected.manager.protocol.json`], clStep("manager", "entry-out-of-scope", (s) => { s.body = { message: "Not found", reason: "scope" }; }), "carries no body beyond {message}");
+  mustFail("D249: a hidden entry with another message than an unknown one", "cases", [`${CL}expected.manager.protocol.json`], clStep("manager", "entry-out-of-scope", (s) => { s.body = { message: "Outside your team" }; }), "differs from step");
+  mustFail("D249: a change log answer without no-store", "cases", [`${CL}expected.manager.protocol.json`], clStep("manager", "list", (s) => { delete s.headers; }), "Cache-Control: no-store");
+  mustFail("D249: the unregistered ability reaching a record outside the scope", "cases", [`${CL}expected.auditor.protocol.json`], clStep("auditor", "entry-out-of-scope", (s) => { s.status = 200; delete s.headers; }), "the change log rules give 404");
+  mustFail("D249: a causer of another team named", "cases", [`${CL}expected.manager.entry-secret-changed.schema.json`], clDetail("manager", "entry-secret-changed", (d) => { d.blocks[0].items[3].value = { v: "Other Lead" }; }), "the answer is");
+  mustFail("D249: the old access after a change", "cases", [`${CL}expected.manager.protocol.json`], clStep("manager", "entry-after-change", (s) => { s.status = 200; s.bodyFile = "expected.manager.entry-sensitive.schema.json"; s.schema = "detail.schema.json"; }), "the change log rules give 404");
 }
 // D245–D247: export cells and file names, NULLS last, Latin-only folding, the export and views oracles.
 {

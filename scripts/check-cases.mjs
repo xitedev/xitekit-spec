@@ -4,10 +4,11 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
-import { fixturesDir, headText, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk, applyMask, csvGuard, exportDisposition, viewStateProblems } from "./lib.mjs";
+import { fixturesDir, headText, listFiles, loadJson, oneTimeFieldNames, passwordFieldNames, readText, rel, root, totp, twoFactorResponseProblems, maskShapeOk, applyMask, csvGuard, exportDisposition, viewStateProblems, changeLogRead } from "./lib.mjs";
 
 // §7 and §8.3 name these cases (plus filter-invalid-422 and reorder-policy for §8.3 items 2 and 4, table-query-rules for D36, D37, D41, D42 and D48, rate-limited-submit for D26 and D47, reorder-invalid for D52); every backend must pass all of them, so losing one is a failure.
 const REQUIRED_ACCESS_CASES = [
+  "change-log",
   "table-export",
   "table-views",
   "account-enumeration",
@@ -2277,6 +2278,96 @@ function lintExport(where, dir, input, request, actorName, actor, protocol, file
     const want = ["no-header", "bad-format", "not-found", "forbidden", "too-many", "filter-422", "masked", "hidden", "guarded", "formula-text", "page-ignored", "nulls", ...exporters.flatMap((a) => [`csv:${a}`, `xlsx:${a}`, `selection:${a}`]), ...exporters.filter((a) => !(caseActors[a]?.abilities ?? []).includes(input.scope?.bypass)).map((a) => `selection-outside:${a}`)];
     const absent = want.filter((k) => !seen.has(k));
     if (absent.length > 0) fail(where, `access/table-export pins every export rule across its actors; missing ${JSON.stringify(absent)} (D245)`);
+  }
+}
+
+/**
+ * D249: every step of a `changeLog` case is a `GET` of the list URL (the plain-JSON data call, or the
+ * Inertia page with `X-Inertia`) or of an entry page `{url}/{id}`, recomputed from the seed with the
+ * access of that step (`becomes`): a bare `403` without the change log ability, a bare `404` for an entry
+ * the actor may not see and for an unknown id alike, the `422` of a select filter value outside the
+ * actor's options, otherwise the list rows and `meta`, the page's table schema or the entry's detail
+ * payload of `changeLogRead`. `access/change-log` must pin every rule across its actors.
+ */
+const changeLogSeen = new Map();
+function lintChangeLog(where, dir, input, request, actorName, actor, protocol, files, manifest) {
+  if (manifest.subject !== "changeLog") return;
+  if (!input.changeLog) {
+    fail(where, "a changeLog case declares changeLog in input.json (D249)");
+    return;
+  }
+  const seen = changeLogSeen.get(manifest.id) ?? new Set();
+  const answers = new Map(protocol.steps.map((s) => [s.id, s]));
+  const db = new DatabaseSync(":memory:");
+  db.exec(readText(join(dir, "seed.sql")));
+  const base = input.changeLog.url;
+  const unknown404 = [];
+  for (const step of request.steps) {
+    const answer = answers.get(step.id);
+    if (!answer) continue;
+    const label = `step ${step.id}: ${actorName}`;
+    const path = pathOf(step.url);
+    if (step.method !== "GET" || (path !== base && !path.startsWith(`${base}/`))) {
+      fail(where, `${label}: a changeLog case models GET of ${base} and ${base}/{id} only (D249)`);
+      continue;
+    }
+    const modifiers = ["as", "restart", "at", "jarFrom", "tamper", "queryFrom", "anonymous", "csrf"].filter((k) => step[k] !== undefined);
+    if (modifiers.length > 0) fail(where, `${label}: the change log oracle models one login session of the running actor, so a step carries no ${modifiers.join(", ")} (D249)`);
+    const page = headerOf(step, "X-Inertia") === "true";
+    if (path === base && !page && step.headers !== undefined && headerOf(step, "X-Xitekit") !== "1") fail(where, `${label}: the list data call is the plain-JSON GET with X-Xitekit (D24, D249)`);
+    if (step.becomes) seen.add("becomes");
+    const who = runAccess.get(step.id) ?? actor;
+    const want = changeLogRead(db, input, who, path, [...new URLSearchParams(step.url.split("?")[1] ?? "")], EN, page && path === base);
+    if (want.unmodelled) {
+      fail(where, `${label}: the change log oracle models page, sort at, and the type, event, origin and subject filters, not ${want.unmodelled} (D249)`);
+      continue;
+    }
+    if (answer.status !== want.status) {
+      fail(where, `${label} gets ${answer.status}, the change log rules give ${want.status} (D249 item 7)`);
+      continue;
+    }
+    if (answerHeader(answer, "Cache-Control") !== "no-store") fail(where, `${label}: every change log answer, a refusal included, carries Cache-Control: no-store (D249 item 7)`);
+    if (want.status === 200) {
+      const body = answer.bodyFile ? files.get(answer.bodyFile) : answer.body;
+      const expected = want.rows ?? want.schema ?? want.detail;
+      const schema = want.rows ? "table-data.schema.json" : want.schema ? "table.schema.json" : "detail.schema.json";
+      if (answer.schema !== schema) fail(where, `${label}: the answer is ${schema} (D249 items 8, 9)`);
+      if (canonical(body) !== canonical(expected)) fail(where, `${label}: the answer is ${JSON.stringify(body)}, expected ${JSON.stringify(expected)} (D249 items 7 to 10)`);
+      if (want.rows) {
+        seen.add(want.rows.meta.page > 1 ? "page-2" : "list");
+        if (Object.keys(want.rows.meta.filters).length > 0) seen.add(want.rows.rows.length === 0 ? "filter-empty" : "filter");
+      }
+      if (want.detail) {
+        const items = want.detail.blocks[1].items;
+        if (items.some((i) => i.masked)) seen.add("masked");
+        if (items.some((i) => i.masked) && items.every((i) => i.label === i.name)) seen.add("unregistered");
+        if (want.detail.blocks[0].items.some((i) => i.name === "causer" && i.value.v === null && i.value.text === EN["ui.changes.causer.someone"])) seen.add("someone");
+        if (want.detail.blocks[1].event === "deleted") seen.add(items.length > 0 && items.every((i) => i.masked && i.label === i.name) ? "deleted-unregistered" : "deleted");
+        if (items.some((i) => i.masked && i.label !== i.name)) seen.add("masked-declared");
+      }
+    } else if (want.status === 422) {
+      seen.add("filter-422");
+      if (canonical(answer.body) !== canonical(want.body) || answer.schema !== "validation-error.schema.json") fail(where, `${label}: the 422 is ${JSON.stringify(answer.body)}, expected ${JSON.stringify(want.body)} with validation-error.schema.json (D41, D249 item 8)`);
+    } else {
+      seen.add(String(want.status));
+      if (answer.bodyFile !== undefined || (answer.body !== undefined && canonical(Object.keys(answer.body ?? {})) !== canonical(["message"]))) fail(where, `${label}: a ${want.status} carries no body beyond {message}, the same for a hidden and an unknown entry (D249 item 7.7)`);
+      if (want.status === 404 && /\/[1-9][0-9]*$/.test(path)) {
+        const id = path.slice(base.length + 1);
+        const exists = db.prepare(`SELECT 1 AS one FROM "${input.changeLog.table}" WHERE "id" = ?`).get(id);
+        seen.add(exists ? "404-hidden" : "404-unknown");
+        unknown404.push([step.id, answer]);
+      }
+    }
+  }
+  db.close();
+  // D249 item 7.7: a hidden entry and an unknown id are twins, byte for byte.
+  const twin = (a) => canonical({ status: a.status, body: a.body ?? null, bodyFile: a.bodyFile ?? null, headers: a.headers ?? null });
+  for (const [id, a] of unknown404.slice(1)) if (twin(a) !== twin(unknown404[0][1])) fail(where, `step ${id}: ${actorName}'s 404 differs from step ${unknown404[0][0]}'s; every hidden or unknown entry answers the same (D249 item 7.7)`);
+  changeLogSeen.set(manifest.id, seen);
+  if (manifest.id === "access/change-log" && actorName === manifest.actors[manifest.actors.length - 1]) {
+    const want = ["list", "page-2", "filter", "filter-empty", "filter-422", "masked", "masked-declared", "unregistered", "someone", "deleted", "deleted-unregistered", "403", "404-hidden", "404-unknown", "becomes"];
+    const absent = want.filter((k) => !seen.has(k));
+    if (absent.length > 0) fail(where, `access/change-log pins every change log rule across its actors; missing ${JSON.stringify(absent)} (D249)`);
   }
 }
 
@@ -8115,6 +8206,8 @@ const BECOMES_CASES = {
     const path = pathOf(step.url);
     return path.startsWith(`${input.table?.endpoint}/views`) || (step.method === "GET" && [input.table?.url, input.table?.endpoint].includes(path));
   },
+  // D249: the list data call and entry pages, read with the access of the moment.
+  "access/change-log": (step, input) => step.method === "GET" && input.changeLog !== undefined && (pathOf(step.url) === input.changeLog.url || pathOf(step.url).startsWith(`${input.changeLog.url}/`)),
   // D175: the activity calls of the page, known and unknown blocks, re-checked after the change.
   "access/detail-activity": (step, input) => {
     const act = input.detail?.activity;
@@ -8323,6 +8416,7 @@ for (const file of listFiles(fixturesDir, (name) => name === "case.json")) {
     lintEnumCells(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, actor, actors[actor] ?? {}, schema, rowsFiles, manifest);
     lintExport(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintViews(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
+    lintChangeLog(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     if (manifest.subject === "detail") lintDetailBlocks(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSignedMedia(`${where}/expected.${actor}.protocol.json`, dir, load(join(dir, "input.json")) ?? {}, request, actor, actors[actor] ?? {}, protocol, files, manifest);
     lintSecretNoStore(`${where}/expected.${actor}.protocol.json`, actor, protocol, files);
