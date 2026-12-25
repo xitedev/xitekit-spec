@@ -2300,6 +2300,9 @@ function lintChangeLog(where, dir, input, request, actorName, actor, protocol, f
   const answers = new Map(protocol.steps.map((s) => [s.id, s]));
   const db = new DatabaseSync(":memory:");
   db.exec(readText(join(dir, "seed.sql")));
+  // D250: the oracle models the three model events only; own events and notes wait for the DSL.
+  const ownEvents = db.prepare(`SELECT id, event FROM ${input.changeLog.table} WHERE event IS NULL OR event NOT IN ('created', 'updated', 'deleted')`).all();
+  if (ownEvents.length > 0) fail(where, `the changeLog seed holds entries with an own event (${ownEvents.map((r) => r.id).join(", ")}), which the oracle does not model yet (D250)`);
   const base = input.changeLog.url;
   const unknown404 = [];
   for (const step of request.steps) {

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-25
+
+Minor: the change log reads an application's own events, notes, named logs and an entry reach (D250, XIT-582). The storage schema `change-log.schema.json` accepts more rows, one dictionary key; no wire schema and no required case changes.
+
+- **D250:** `event` and `description` may be an application's own event (`$defs/ownEvent`: lower-case, digits and `_`, at most 64 characters, never a model event), written only by the backend's `record` helper with D249's write rules; its `attribute_changes` holds only non-empty sides, and `{}` without `secretChanged` is a note. `check:schema` now checks that `description` equals `event`. Own events show their declared title (else the stored name) and are options of the `event` filter; one with changes or a changed secret is hidden like an update and its entry page sends a `changes` block with `event` `updated` (both `old` and `new`, `null` for a side not stored); a note shows to everyone who reaches the record, with no `changes` block. The registry may name the logs it reads (with two or more, a `log` filter after `type`) and narrow every surface by columns of the activity table itself; both run in the query and fail closed. Fixtures `fixtures/change-log/valid/{own-event,own-event-one-side,own-event-secret-only,note}.json` and invalid ones. `check:cases` refuses a `changeLog` case seed with an own event until the DSL models them. Dictionary key `ui.changes.filter.log`.
+
+### Behaviour to adopt
+
+- Backends: read own events and notes by D250 items 2 to 5 (xitekit-rs before 1.8.2 showed them as `updated`), offer named logs and an entry reach on request (in the query, failing closed), write own events only through `record` and refuse event and log names outside `ownEvent` (xitekit-rs 1.8.2 does not refuse them yet).
+- Renderers: the dictionary key `ui.changes.filter.log`.
+
 ## [1.9.0] - 2026-12-20
 
 Minor: a change log of records with a built-in page (D249). A new storage schema `change-log.schema.json`, a new detail block `changes`, dictionary keys `ui.changes.*`, a vector kind `changeLogSecret`, a DSL subject `changeLog` and a required case `access/change-log` (`since: "1.9.0"`).
