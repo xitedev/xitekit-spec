@@ -103,6 +103,8 @@ function semanticProblems(ref, value) {
 }
 
 function payloadProblems(ref, value) {
+  // D249 item 2, D250 item 1: spatie writes the event name into both columns.
+  if (ref === "change-log") return value?.description === value?.event ? [] : [`description ${JSON.stringify(value?.description)} is not the event ${JSON.stringify(value?.event)}`];
   if (ref === "dashboard") return dashboardProblems(value);
   if (ref === "detail") return detailProblems(value);
   if (ref === "dashboard#/$defs/stat") return statMoneyProblems("stat", value);
