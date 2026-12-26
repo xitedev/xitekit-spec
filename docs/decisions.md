@@ -4092,6 +4092,16 @@ Owner 2026-12-25 (XIT-581): a downstream application writes its own events into 
 
 **Why.** Applications already store their own events in the same table (spatie allows any event), and a shared table needs a tenant column; without rules every backend would show them differently. Writing the xitekit-rs behaviour down keeps the PHP and Rust backends reading each other's rows.
 
+### D251. Every command has an icon (XIT-589)
+
+Owner 2026-12-26: a command's icon is mandatory, because on a phone one or two commands are icon buttons and more fold into one menu (xitekit-vue XIT-587, XIT-588). Minor, additive: no schema changes shape and no payload becomes invalid.
+
+1. **Backends.** Scope: every `command.schema.json` object (table toolbars, rows and bulk actions, detail pages, dashboard and widget tables); not menu, palette, topbar or toast items. The application-facing builder refuses such a command without `icon`: a compile-time requirement or an error when the page is built, never a silently sent command. Rebuilding a command from a spec payload or a case `input.json` (conformance) does not refuse, since existing fixtures and cases hold commands without icons. xitekit-rs (XIT-590) and xitekit-php (XIT-591) do this.
+2. **Wire.** `icon` stays optional in `command.schema.json`, so a payload of an older backend and every existing fixture stay valid.
+3. **Renderers.** A command without `icon` gets a stand-in where the icon is the whole button (inline row buttons; on a phone, page and toolbar buttons): xitekit-vue uses `i-lucide-arrow-right` for links and `i-lucide-zap` otherwise.
+
+**Behaviour to adopt.** Backends: item 1. Renderers: item 3.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
