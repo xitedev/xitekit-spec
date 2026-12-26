@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - **D251 (XIT-589):** every command has an icon. Backend builders refuse a command without `icon`; the member stays optional on the wire (no payload becomes invalid) and a renderer shows a stand-in where the icon is the whole button. Releases as a minor.
-- **D252 (XIT-592):** `xk.datetime.locale`, the locale that formats dates and times apart from the interface language, and `dateStyle: "numeric"` (`26.12.2026` in `uk`). Additive; servers send them only to renderers that know them. Fixtures `shared-props/defs/datetimeSettings/valid/{uk-numeric,en-gb-numeric}.json` and two invalid ones.
+- **D252 (XIT-592):** `xk.datetime.locale`, the locale that formats dates and times apart from the interface language, and `dateStyle: "numeric"` (`26.12.2026` in `uk`). Additive; older renderers ignore `locale` and read `numeric` as `medium` (D115). Fixtures `shared-props/defs/datetimeSettings/valid/{uk-numeric,en-gb-numeric}.json`, `invalid/{locale-underscore,date-style-unknown}.json`, `shared-props/valid/app-datetime-locale.json`.
 
 ### Behaviour to adopt
 
