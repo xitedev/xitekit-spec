@@ -34,6 +34,7 @@
       "$ref": "common.schema.json#/$defs/plainText"
     },
     "icon": {
+      "description": "Every command has an icon (D251): backend builders refuse a command without one. The member stays optional on the wire, so older payloads are valid; a renderer shows a stand-in for a command that has none (on a phone the icon is the whole button).",
       "$ref": "common.schema.json#/$defs/icon"
     },
     "description": {

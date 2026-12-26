@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **D251 (XIT-589):** every command has an icon. Backend builders refuse a command without `icon`; the member stays optional on the wire (no payload becomes invalid) and a renderer shows a stand-in where the icon is the whole button.
+
 ## [1.10.0] - 2026-12-25
 
 Minor: the change log reads an application's own events, notes, named logs and an entry reach (D250, XIT-582). The storage schema `change-log.schema.json` accepts more rows, one dictionary key; no wire schema and no required case changes.

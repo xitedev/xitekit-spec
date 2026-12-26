@@ -4169,3 +4169,14 @@ New in 0.6.0-alpha.27:
 New in 0.7.0-alpha.35:
 
 33. ~~Notifications channel outside the run namespace~~ (D137, XIT-296). Resolved by the D137 amendment in 0.8.0-alpha.0 (owner, 2026-12-08): the wire pattern of `settings.channel` excludes `private-xk.run.…`.
+
+### D251. Every command has an icon (XIT-589)
+
+Owner 2026-12-26: a command's icon is mandatory, because on a phone one or two commands are icon buttons and more fold into one menu (xitekit-vue XIT-587, XIT-588). Additive: no schema changes shape and no payload becomes invalid.
+
+1. **Backends.** A builder refuses a command (`link`, `modal`, `action`; global, row, bulk and record commands) without `icon`: a compile-time requirement or an error when the page is built, never a silently sent command. xitekit-rs (XIT-590) and xitekit-php (XIT-591) do this.
+2. **Wire.** `icon` stays optional in `command.schema.json`, so a payload of an older backend and every existing fixture stay valid.
+3. **Renderers.** A command without `icon` gets a stand-in where the icon is the whole button (a row's inline buttons, phone page and toolbar buttons): xitekit-vue uses `i-lucide-arrow-right` for links and `i-lucide-zap` otherwise.
+
+**Behaviour to adopt.** Backends: item 1. Renderers: item 3.
+

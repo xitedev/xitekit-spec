@@ -948,7 +948,7 @@ export type Command = {
   scope: "global" | "row" | "bulk";
   kind: "link" | "modal" | "action";
   title: PlainText;
-  icon?: Icon;
+  icon?: Icon2;
   description?: InlineText;
   color?: Color;
   class?: CssClass;
@@ -971,6 +971,10 @@ export type Command = {
    */
   realtime?: boolean;
 };
+/**
+ * Icon token resolved by the renderer, e.g. `heroicon-o-pencil` or `i-heroicons-tag`.
+ */
+export type Icon2 = string;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
