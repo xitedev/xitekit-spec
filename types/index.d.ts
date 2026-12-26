@@ -25300,7 +25300,8 @@ export interface PaletteSettings {
 export interface DatetimeSettings {
   timeZone?: string;
   hourCycle?: "h23" | "h12";
-  dateStyle?: "short" | "medium" | "long";
+  dateStyle?: "short" | "medium" | "long" | "numeric";
+  locale?: Locale;
 }
 /**
  * D244: `xk.session`, sent only on `app` layout pages of a signed-in actor whose session the server ends after `idleSeconds` without activity (D161). The renderer warns `warnSeconds` (default 120) before the end and offers to stay signed in through `POST /_xk/session`; without `xk.session` it never warns nor calls the endpoint.
@@ -25598,7 +25599,7 @@ export interface PaletteResponse {
       ];
 }
 /**
- * D88: display settings for dates and times; instants stay UTC on the wire. `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`) for every instant the renderer shows and for `datetime` inputs (absent: the browser's zone). `hourCycle`: `h23` (24-hour) or `h12` for times formatted without a pattern (absent: the locale's default). `dateStyle`: `short`, `medium` (default) or `long` for dates formatted without a pattern. A CLDR pattern always wins over `hourCycle` and `dateStyle`. Calendar dates and wall times are never converted. The application stores and validates the choice (app default, per-actor override).
+ * D88: display settings for dates and times; instants stay UTC on the wire. `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`) for every instant the renderer shows and for `datetime` inputs (absent: the browser's zone). `hourCycle`: `h23` (24-hour) or `h12` for times formatted without a pattern (absent: the locale's default). `dateStyle`: `short`, `medium` (default), `long` or `numeric` (D252: two-digit day and month, four-digit year, in the formatting locale's order and separator) for dates formatted without a pattern. `locale` (D252): the locale whose conventions format dates and times (order, separators, month names, the default hour cycle); absent: `xk.locale`. A CLDR pattern always wins over `hourCycle` and `dateStyle`. Calendar dates and wall times are never converted. The application stores and validates the choice (app default, per-actor override).
  *
  * This interface was referenced by `SharedProps`'s JSON-Schema
  * via the `definition` "datetimeSettings".
@@ -25606,7 +25607,8 @@ export interface PaletteResponse {
 export interface DatetimeSettings1 {
   timeZone?: string;
   hourCycle?: "h23" | "h12";
-  dateStyle?: "short" | "medium" | "long";
+  dateStyle?: "short" | "medium" | "long" | "numeric";
+  locale?: Locale;
 }
 /**
  * D244: the answer of `GET /_xk/session` (never extends the session) and `POST /_xk/session` (keep-alive, extends it): whole seconds until the caller's own session ends if nothing extends it.

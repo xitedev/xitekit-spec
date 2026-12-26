@@ -4102,6 +4102,18 @@ Owner 2026-12-26: a command's icon is mandatory, because on a phone one or two c
 
 **Behaviour to adopt.** Backends: item 1. Renderers: item 3.
 
+### D252. A formatting locale and numeric dates (XIT-592)
+
+Owner 2026-12-26: dates show in US style ("Dec 26, 2026, 3:04 PM") in an English interface; the application must be able to set the date format, for example Ukrainian `26.12.2026, 15:04`, whatever language the interface uses. Minor, additive: `datetimeSettings` gains a member and an enum value, no payload becomes invalid.
+
+1. **Wire.** `xk.datetime.locale` (`common.schema.json#/$defs/locale`, `uk`, `en-GB`): the locale whose conventions format dates and times (order of day, month and year, separators, month names, the default hour cycle). Absent: `xk.locale`, as before. `xk.datetime.dateStyle` gains `numeric`: digits only, a two-digit day and month and a four-digit year, in the formatting locale's order and separator (`uk` 26.12.2026, `en-GB` 26/12/2026, `en-US` 12/26/2026); with a time, the time follows as with the other styles.
+2. **Renderer.** Everything D88 item 2 formats uses `locale` instead of the interface locale, including date and time inputs and pickers (their displayed value and the order of their segments). Numbers, money and texts keep `xk.locale`. With `medium` or `long`, month names come from `locale`, so an application that pairs one interface language with another formatting locale SHOULD send `numeric`. A pattern still wins (D88 item 2). A renderer that cannot use `locale` (an engine without its data) falls back to `xk.locale`.
+3. **Server.** As D88 item 5: an app default, overridden per actor, sent on every full visit and kept on partial reloads. Text the server formats itself (toasts, notifications, exports) SHOULD use the same locale and style. Servers send `locale` and `numeric` only to renderers that know them (`datetimeSettings` is closed).
+
+**Security.** The locale is the actor's own setting, validated against `common.schema.json#/$defs/locale` before storage and shown only in the actor's own props; it is never taken from a request parameter. It changes only how values look, never which values are sent.
+
+**Behaviour to adopt.** Renderers: item 2. Backends: a builder for `locale` and the `numeric` style. Fixtures: `shared-props/defs/datetimeSettings/valid/{uk-numeric,en-gb-numeric}.json`, `shared-props/defs/datetimeSettings/invalid/{locale-underscore,date-style-unknown}.json`.
+
 ## Still open
 
 Two numberings are used here. `Q15`, `Q16`, `Q18`, `Q20` and `Q21` are questions of the 0.1.0-alpha.1 pull request (the `Q` list at the top of this file). The plain numbers below are cited as "open question N". They are different questions: Q21 (the native review of the translations) is not open question 21 (stat value types), and Q20 (`include=`) is not open question 20 (a detail page kind).
