@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
-- **D251 (XIT-589):** every command has an icon. Backend builders refuse a command without `icon`; the member stays optional on the wire (no payload becomes invalid) and a renderer shows a stand-in where the icon is the whole button.
+- **D251 (XIT-589):** every command has an icon. Backend builders refuse a command without `icon`; the member stays optional on the wire (no payload becomes invalid) and a renderer shows a stand-in where the icon is the whole button. Releases as a minor.
+
+### Behaviour to adopt
+
+- Backends: the application-facing builder refuses a command without `icon` (not when rebuilding a command from a spec payload or case input).
+- Renderers: a stand-in icon for a command without one where the icon is the whole button.
 
 ## [1.10.0] - 2026-12-25
 

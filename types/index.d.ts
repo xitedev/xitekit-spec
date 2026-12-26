@@ -941,14 +941,14 @@ export type CaseAggregate =
  */
 export type WidgetUrl = Endpoint;
 /**
- * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; `check:schema` checks it on tables, detail pages and dashboards, D68, D100). D87: an `action` without a form (row, global, bulk with absent or empty `fields`) is confirmed by default; only `confirm: false` runs it in one click.
+ * Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; `check:schema` checks it on tables, detail pages and dashboards, D68, D100). D87: an `action` without a form (row, global, bulk with absent or empty `fields`) is confirmed by default; only `confirm: false` runs it in one click. D251: every command has an icon; an application-facing backend builder refuses a command without `icon`, while `icon` stays optional on the wire (older payloads and fixtures stay valid) and a renderer shows a stand-in where the icon is the whole button.
  */
 export type Command = {
   key: string;
   scope: "global" | "row" | "bulk";
   kind: "link" | "modal" | "action";
   title: PlainText;
-  icon?: Icon2;
+  icon?: Icon;
   description?: InlineText;
   color?: Color;
   class?: CssClass;
@@ -971,10 +971,6 @@ export type Command = {
    */
   realtime?: boolean;
 };
-/**
- * Icon token resolved by the renderer, e.g. `heroicon-o-pencil` or `i-heroicons-tag`.
- */
-export type Icon2 = string;
 /**
  * Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\host`, `\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.
  */
