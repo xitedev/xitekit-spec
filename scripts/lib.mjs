@@ -575,7 +575,8 @@ function uploadValueProblems(form) {
  * password input, the phone sign-up shape) never carry both `email` and `phone`; an input named `phone` on
  * an `auth.*` form is a phone field; a phone sign-up asks for no password; a number form carries no
  * one-time-code input; a code page (`auth.otp`, or an `auth.reset` with a one-time-code input) has a
- * one-time-code `code` input and no identifier. D114: no phone input of an `auth.*` or `profile.*` form
+ * one-time-code `code` input and no identifier. D253: `auth.confirm` has exactly one password input,
+ * `password` with `autocomplete: "current-password"`, and no identifier or one-time code. D114: no phone input of an `auth.*` or `profile.*` form
  * sets `nonGeographic`.
  */
 export function authIdentifierProblems(form) {
@@ -602,6 +603,14 @@ export function authIdentifierProblems(form) {
   if (preset === "auth.register" && hasPhone && !hasEmail && password) problems.push("auth.register by phone asks for a password; the code page sets it (D109)");
   if (["auth.login", "auth.register", "auth.forgot"].includes(preset) && oneTime.length > 0) {
     problems.push(`${preset} carries a one-time-code input; codes are entered on the code page (D109)`);
+  }
+  // D253: the confirmation page asks only for the signed-in actor's current password.
+  if (preset === "auth.confirm") {
+    const passwords = fields.filter((field) => field?.type === "text" && field.inputType === "password");
+    if (passwords.length !== 1 || passwords[0].name !== "password" || passwords[0].autocomplete !== "current-password" || passwords[0].confirmation === true) {
+      problems.push("auth.confirm has exactly one password input, named password, with autocomplete current-password and no confirmation (D253)");
+    }
+    if (hasEmail || hasPhone || oneTime.length > 0) problems.push("auth.confirm carries no account identifier and no one-time code; the actor is signed in (D253)");
   }
   const codePage = preset === "auth.otp" || (preset === "auth.reset" && oneTime.length > 0);
   if (codePage) {

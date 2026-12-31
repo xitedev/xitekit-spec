@@ -361,6 +361,7 @@ Auth and profile pages are `kind: "form"` with a `preset` (Q1). When such a form
 | `auth.verify` | `auth.verify.title` | `auth.verify.submit` | `post` |
 | `auth.otp` | `auth.otp.title` | `auth.otp.submit` | `post` |
 | `auth.twofactor` | `auth.twofactor.title` | `auth.twofactor.submit` | `post` |
+| `auth.confirm` | `auth.confirm.title` | `auth.confirm.submit` | `post` |
 | `profile.edit` | `auth.profile.title` | `auth.profile.save` | `post` |
 | `profile.password` | `auth.profile.password` | `auth.profile.update_password` | `post` |
 | `profile.twofactor` | `auth.profile.twofactor` | none: one button per `twoFactor.actions` entry (`auth.profile.twofactor.enable`, `.disable`, `.regenerate`), plain-JSON calls (D76) | `post` |
