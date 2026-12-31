@@ -575,8 +575,9 @@ function uploadValueProblems(form) {
  * password input, the phone sign-up shape) never carry both `email` and `phone`; an input named `phone` on
  * an `auth.*` form is a phone field; a phone sign-up asks for no password; a number form carries no
  * one-time-code input; a code page (`auth.otp`, or an `auth.reset` with a one-time-code input) has a
- * one-time-code `code` input and no identifier. D253: `auth.confirm` has exactly one password input,
- * `password` with `autocomplete: "current-password"`, and no identifier or one-time code. D114: no phone input of an `auth.*` or `profile.*` form
+ * one-time-code `code` input and no identifier. D253: `auth.confirm` posts to its endpoint and has exactly one
+ * required, shown password input `password` with `autocomplete: "current-password"`, and no identifier or one-time
+ * code at any depth. D114: no phone input of an `auth.*` or `profile.*` form
  * sets `nonGeographic`.
  */
 export function authIdentifierProblems(form) {
@@ -606,11 +607,15 @@ export function authIdentifierProblems(form) {
   }
   // D253: the confirmation page asks only for the signed-in actor's current password.
   if (preset === "auth.confirm") {
-    const passwords = fields.filter((field) => field?.type === "text" && field.inputType === "password");
-    if (passwords.length !== 1 || passwords[0].name !== "password" || passwords[0].autocomplete !== "current-password" || passwords[0].confirmation === true) {
-      problems.push("auth.confirm has exactly one password input, named password, with autocomplete current-password and no confirmation (D253)");
+    const every = allFields(fields);
+    const passwords = every.filter((field) => field?.type === "text" && field.inputType === "password");
+    const only = passwords.length === 1 ? passwords[0] : undefined;
+    if (!only || only.name !== "password" || only.autocomplete !== "current-password" || only.confirmation === true || only.required !== true || only.readonly === true || only.visible === false) {
+      problems.push("auth.confirm has exactly one password input, named password, required, with autocomplete current-password, no confirmation, not readonly or hidden (D253)");
     }
-    if (hasEmail || hasPhone || oneTime.length > 0) problems.push("auth.confirm carries no account identifier and no one-time code; the actor is signed in (D253)");
+    const identifier = every.some((field) => field?.type === "phone" || (field?.type === "text" && field.inputType === "email") || ["username", "email", "tel"].includes(field?.autocomplete) || ["email", "phone"].includes(field?.name));
+    if (identifier || every.some((field) => field?.autocomplete === "one-time-code")) problems.push("auth.confirm carries no account identifier and no one-time code; the actor is signed in (D253)");
+    if (form.endpoint !== "/_xk/auth/confirm-password") problems.push("auth.confirm posts to /_xk/auth/confirm-password (D253)");
   }
   const codePage = preset === "auth.otp" || (preset === "auth.reset" && oneTime.length > 0);
   if (codePage) {

@@ -3455,12 +3455,16 @@ mustFail("D114: non-geographic profile phones accepted", "schema", ["scripts/lib
 }, "expected invalid, but passed: auth/invalid/profile-edit-phone-non-geographic.json");
 mustFail("D253: an auth.confirm page that asks for a new password accepted", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
-  writeFileSync(at("scripts/lib.mjs"), text.replace('passwords[0].autocomplete !== "current-password"', "false"));
+  writeFileSync(at("scripts/lib.mjs"), text.replace('only.autocomplete !== "current-password"', "false"));
 }, "expected invalid, but passed: auth/invalid/confirm-new-password.json");
 mustFail("D253: an auth.confirm page with an account identifier accepted", "schema", ["scripts/lib.mjs"], () => {
   const text = readFileSync(at("scripts/lib.mjs"), "utf8");
-  writeFileSync(at("scripts/lib.mjs"), text.replace("if (hasEmail || hasPhone || oneTime.length > 0) problems.push(\"auth.confirm", "if (false) problems.push(\"auth.confirm"));
+  writeFileSync(at("scripts/lib.mjs"), text.replace("if (identifier || every.some", "if (false && every.some"));
 }, "expected invalid, but passed: auth/invalid/confirm-with-email.json");
+mustFail("D253: an auth.confirm page posting elsewhere accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace('if (form.endpoint !== "/_xk/auth/confirm-password")', "if (false)"));
+}, "expected invalid, but passed: auth/invalid/confirm-other-endpoint.json");
 mustFail("D253: passwordConfirmation false accepted", "schema", ["schema/shared-props.schema.json"], () => editJson("schema/shared-props.schema.json", (schema) => {
   schema.properties.passwordConfirmation = { type: "boolean" };
 }), "expected invalid, but passed: shared-props/invalid/password-confirmation-false.json");

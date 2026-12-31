@@ -4,11 +4,11 @@
 
 Minor: password confirmation before a protected call (D253, XIT-596). Additive: an optional shared key, a preset and an endpoint; older renderers treat `423` as a failed call.
 
-- **D253:** a plain-JSON call may answer `423` before the action runs; with `xk.passwordConfirmation` the renderer asks for the password in its own dialog, confirms it at `POST /_xk/auth/confirm-password` (`204`, `422`, `429`) and sends the call again once. The confirmation page of an Inertia visit is the preset `auth.confirm`. Dictionary keys `auth.confirm.title`, `auth.confirm.body`, `auth.confirm.submit`.
+- **D253:** a plain-JSON call may answer `423` before the action runs; with `xk.passwordConfirmation` the renderer asks for the password in its own dialog, confirms it at `POST /_xk/auth/confirm-password` (`204`, `422`, `429`) and sends the call again once. The confirmation page of an Inertia visit is the preset `auth.confirm`. A `423` prompts only with `X-Xitekit-Confirm: password`; an Inertia visit gets `303` to the page, never `423`; one failed-password counter per actor; the confirmation dies with the login session. Dictionary keys `auth.confirm.title`, `auth.confirm.body`, `auth.confirm.submit`, `auth.confirm.failed`.
 
 ### Behaviour to adopt
 
-- Backends that confirm passwords: `423` before the action, the rate-limited endpoint, the `auth.confirm` page, `xk.passwordConfirmation` for renderers on this release.
+- Backends that confirm passwords: `423` with `X-Xitekit-Confirm: password` before the action, the endpoint with the shared throttle, the binding to the login session, the `auth.confirm` page with a `303` for Inertia visits, `xk.passwordConfirmation` for renderers on this release.
 - Renderers: the dialog and one retry (D253 item 5), the `auth.confirm` page texts.
 
 ## [1.11.0] - 2026-12-27
