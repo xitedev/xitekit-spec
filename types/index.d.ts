@@ -25229,7 +25229,7 @@ export interface SharedProps {
   datetime?: DatetimeSettings;
   session?: SessionSettings;
   /**
-   * D253: sent as `true` on `app` layout pages of a signed-in actor who can confirm the password (`POST /_xk/auth/confirm-password`). When a call the user made answers `423`, the renderer asks for the password in its own dialog, confirms it and sends the call again once; without the key a `423` is an ordinary refusal.
+   * D253: sent as `true` on `app` layout pages of a signed-in actor who can confirm the password (`POST /_xk/auth/confirm-password`), never in an impersonated session. When a call the user started answers `423` with `X-Xitekit-Confirm: password`, the renderer asks for the password in its own dialog, confirms it and sends the call again once; a `423` without that header, or any `423` without this key, is an ordinary refusal.
    */
   passwordConfirmation?: true;
 }
