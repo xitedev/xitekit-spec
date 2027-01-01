@@ -5,11 +5,15 @@
 Minor: active sign-ins in the profile (D254, XIT-599). Additive: a preset with its state key and one answer shape; sent only to renderers pinned on this release.
 
 - **D254:** new preset `profile.sessions`: where the actor is signed in now (browser, system, kind of device, address, times; closed `sessions` state without a session id or a user agent string), plain-JSON calls that end one sign-in or every other one, both re-authenticated, answered by `auth.schema.json#/$defs/sessionsResponse`. An ended sign-in is refused at its next request and never comes back. D253 item 5 is amended: the failed-password counter belongs to the actor and the sign-in, with a ceiling per actor; counting per actor alone still conforms. Dictionary keys `auth.profile.sessions*`.
+- **D255 (XIT-602):** a remembered browser behind the field `remember`: one token per browser, stored as a hash, replaced at every return with reuse detection, a hard end, shown in the list of D254 (`rememberedUntil`, `auth.profile.sessions.remembered`) and ended there. Off by default. D254 items 2, 5 and 6, D161 item 2 and D244 are amended for it. Additive.
+- **D256 (XIT-605):** confirmation of a new browser: preset `auth.browser`, a mailed one-time code for an actor without two-factor, `POST /_xk/auth/browser/resend` answered by `auth.schema.json#/$defs/browserResponse`; dictionary keys `auth.browser.*`. Off by default. Amends D76 items 5 and 10 and D215 item 4. Additive.
 
 ### Behaviour to adopt
 
+- Backends that offer remember-me: the remembered browser of D255 in place of the framework's token.
+- Backends that offer it: the confirmation of a new browser (D256).
 - Backends: a registry of sign-ins (D254 items 4 and 5), the page and its calls, the password counter of item 6.
-- Renderers: the page with its dialog (D254 item 7).
+- Renderers: the page with its dialog (D254 item 7) and the line of a remembered browser (D255 item 7); the page `auth.browser` with its resend button (D256).
 
 ## [1.12.0] - 2026-12-31
 

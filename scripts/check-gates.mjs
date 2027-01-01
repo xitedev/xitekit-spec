@@ -2532,7 +2532,7 @@ mustFail("D165: a detail page outside the scope answered", "cases", [`${DB}expec
 mustFail("D165: a block over a formatted column", "cases", [`${DB}input.json`], () => editJson(`${DB}input.json`, (input) => {
   input.table.columns.find((c) => c.name === "status").format = "id";
 }), "is a text column of table");
-mustFail("D165: the detail blocks case without a record lacking media", "cases", [`${DB}request.json`, `${DB}expected.admin.protocol.json`, `${DB}expected.manager.protocol.json`, `${DB}expected.readonly.protocol.json`], () => {
+mustFail("D165: the detail blocks case without a record lacking media", "cases", [`${DB}request.json`, `${DB}expected.admin.protocol.json`, `${DB}expected.manager.protocol.json`, `${DB}expected.readonly.protocol.json`, ...["admin", "manager", "readonly"].map((actor) => `${DB}expected.${actor}.five.schema.json`)], () => {
   for (const file of ["request.json", "expected.admin.protocol.json", "expected.manager.protocol.json", "expected.readonly.protocol.json"]) editJson(`${DB}${file}`, (doc) => {
     doc.steps = doc.steps.filter((s) => s.id !== "page-five");
   });
@@ -6015,6 +6015,36 @@ mustFail("D254: the id check dropped", "schema", ["scripts/lib.mjs"], () => edit
 mustFail("D254: more beside a short list accepted", "schema", ["scripts/lib.mjs"], () => editText("scripts/lib.mjs", (text) => text.replace("if (sessions.more !== undefined && items.length < 50)", "if (false)")), "auth/invalid/profile-sessions-more-below-limit.json");
 mustFail("D254: the re-authentication check dropped", "schema", ["scripts/lib.mjs"], () => editText("scripts/lib.mjs", (text) => text.replace('if (code !== (sessions.reauth === "code") || password !== (sessions.reauth === "password"))', "if (false)")), "auth/invalid/profile-sessions-reauth-without-field.json");
 mustFail("D254: the code echo rule dropped", "schema", ["scripts/lib.mjs"], () => editText("scripts/lib.mjs", (text) => text.replace('"profile.mcp", "profile.sessions"]);', '"profile.mcp"]);')), "auth/invalid/profile-sessions-code-value.json");
+mustFail("D255: a remembered flag instead of its end", "schema", ["schema/form.schema.json"], () => editJson("schema/form.schema.json", (schema) => { schema.$defs.signIn.properties.rememberedUntil = {}; }), "auth/invalid/profile-sessions-remembered-flag.json");
+mustFail("D256: an auth.browser page posting elsewhere accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("if (form.endpoint !== \"/_xk/auth/browser\")", "if (false)"));
+}, "expected invalid, but passed: auth/invalid/browser-other-endpoint.json");
+mustFail("D256: an auth.browser page with an account identifier accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("fields.length !== code.length + trust.length", "false"));
+}, "expected invalid, but passed: auth/invalid/browser-with-email.json");
+mustFail("D256: an auth.browser page without a code accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("code.length === 1 ? code[0] : undefined", 'code[0] ?? { type: "text", autocomplete: "one-time-code", required: true }'));
+}, "expected invalid, but passed: auth/invalid/browser-without-code.json");
+mustFail("D256: a code input too short for the operator's pass accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace(" || only.maxLength < 16", ""));
+}, "expected invalid, but passed: auth/invalid/browser-short-code.json");
+mustFail("D256: a code input without one-time-code accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace("only.type !== \"text\" || only.autocomplete !== \"one-time-code\"", "only.type !== \"text\""));
+}, "expected invalid, but passed: auth/invalid/browser-without-autocomplete.json");
+mustFail("D256: a masked code input accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace(" || ![\"text\", undefined].includes(only.inputType)", ""));
+}, "expected invalid, but passed: auth/invalid/browser-password-code.json");
+mustFail("D256: a text field for trust accepted", "schema", ["scripts/lib.mjs"], () => {
+  const text = readFileSync(at("scripts/lib.mjs"), "utf8");
+  writeFileSync(at("scripts/lib.mjs"), text.replace(" || trust.some((field) => field.type !== \"boolean\")", ""));
+}, "expected invalid, but passed: auth/invalid/browser-trust-text.json");
+mustFail("D256: a resend answer that tells a limit", "schema", ["schema/auth.schema.json"], () => editJson("schema/auth.schema.json", (schema) => { schema.$defs.browserResponse.properties.status = {}; }), "auth/defs/browserResponse/invalid/limited.json");
 mustFail("D254: an answer that counts sign-ins", "schema", ["fixtures/auth/defs/sessionsResponse/valid/ended.json"], () => editJson("fixtures/auth/defs/sessionsResponse/valid/ended.json", (answer) => { answer.count = 2; }), "ended.json");
 mustFail("D212: a section named like a declared widget", "cases", [`${DS}input.json`, `${DS}expected.readonly.schema.json`], () => { editJson(`${DS}input.json`, (input) => { input.detail.widgets = readJson("fixtures/access/detail-widget-reorder/input.json").detail.widgets.map((w) => ({ ...w, id: "leak" })); }); editJson(`${DS}expected.readonly.schema.json`, (page) => { page.sections.push({ id: "leak", items: [{ label: "Cost", name: "cost_amount", value: { v: "12.50" } }] }); }); }, "the detail sections for readonly are");
 mustFail("D212: undeclared widgets on a sections page", "cases", [`${DS}expected.readonly.schema.json`], () => editJson(`${DS}expected.readonly.schema.json`, (page) => { page.widgets = [{ id: "secret", title: "Secret", type: "stat", value: "12.50" }]; }), "carries no widgets");
@@ -6050,7 +6080,7 @@ mustFail("D216: the case without a served range past the end", "cases", [`${MA}r
 mustFail("D216: the case without a range past the end refused for the scope", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === "range-past-other-team").url = "/media/1"; }), "range-past-404-scope");
 mustFail("D216: the case without a range past the end of an unknown id", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === "range-past-unknown").url = "/media/1"; }), "range-past-404-unknown");
 mustFail("D216: the case without a range past the end refused for see", "cases", [`${MA}request.json`], () => editJson(`${MA}request.json`, (request) => { request.steps.find((st) => st.id === "range-past-png").url = "/media/999"; }), "range-past-404-see");
-mustFail("D216: statusIn without 416 in the protocol schema", "schema", [`${MA}expected.manager.protocol.json`], () => editText("schema/case-protocol.schema.json", (text) => text.replace("              400,\n              416,", "              400,")), "expected.manager.protocol.json");
+mustFail("D216: statusIn without 416 in the protocol schema", "schema", [`${MA}expected.manager.protocol.json`, "schema/case-protocol.schema.json"], () => editText("schema/case-protocol.schema.json", (text) => text.replace("              400,\n              416,", "              400,")), "expected.manager.protocol.json");
 mustFail("D218: a served tail pinned as unsatisfiable", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-tail-png", (st) => { st.statusIn = [200, 416]; }), "statusIn [200,206] and file png with range 60-1000");
 mustFail("D218: a served reversed range pinned as a part", "cases", [`${MA}expected.manager.protocol.json`], () => maRange("manager", "range-reversed-png", (st) => { st.statusIn = [200, 206]; }), "for a range past the end (D216) or reversed (D218)");
 mustFail("D218: a served tail without its headers", "cases", [`${MA}expected.admin.protocol.json`], () => maRange("admin", "range-tail-png", (st) => { delete st.headers["X-Content-Type-Options"]; }), "Content-Range: bytes 60-69/70 (D218");

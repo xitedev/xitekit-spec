@@ -379,4 +379,5 @@ for (const [schemaId, counts] of coverage) {
 }
 
 console.log(`checked ${files.length} fixture files against ${ids.size} schemas in ${rel(root, fixturesDir)}/`);
-process.exit(failed === 0 ? 0 : 1);
+// Not `process.exit`: on a busy machine it cuts off the output that is still in the pipe.
+process.exitCode = failed === 0 ? 0 : 1;

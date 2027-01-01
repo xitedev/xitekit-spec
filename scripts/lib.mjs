@@ -455,13 +455,13 @@ const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor", "prof
 
 /**
  * D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input.
- * D109: on every other `auth.*` and `profile.*` form, every `one-time-code` input, and `code` on `auth.otp`.
+ * D109: on every other `auth.*` and `profile.*` form, every `one-time-code` input, and `code` on `auth.otp` and `auth.browser` (D256).
  */
 export function oneTimeFieldNames(form) {
   const preset = typeof form?.preset === "string" ? form.preset : "";
   const twoFactor = TWO_FACTOR_PRESETS.has(preset);
   if (!twoFactor && !preset.startsWith("auth.") && !preset.startsWith("profile.")) return [];
-  const names = new Set(twoFactor ? ["code", "recovery_code"] : preset === "auth.otp" ? ["code"] : []);
+  const names = new Set(twoFactor ? ["code", "recovery_code"] : ["auth.otp", "auth.browser"].includes(preset) ? ["code"] : []);
   for (const field of Array.isArray(form.fields) ? form.fields : []) {
     if (field?.autocomplete === "one-time-code" && typeof field.name === "string") names.add(field.name);
   }
@@ -616,6 +616,17 @@ export function authIdentifierProblems(form) {
     const identifier = every.some((field) => field?.type === "phone" || (field?.type === "text" && field.inputType === "email") || ["username", "email", "tel"].includes(field?.autocomplete) || ["email", "phone"].includes(field?.name));
     if (identifier || every.some((field) => field?.autocomplete === "one-time-code")) problems.push("auth.confirm carries no account identifier and no one-time code; the actor is signed in (D253)");
     if (form.endpoint !== "/_xk/auth/confirm-password") problems.push("auth.confirm posts to /_xk/auth/confirm-password (D253)");
+  }
+  // D256: the page asks for the mailed code, maybe for trust, and for nothing else.
+  if (preset === "auth.browser") {
+    const code = fields.filter((field) => field?.name === "code");
+    const only = code.length === 1 ? code[0] : undefined;
+    if (!only || only.type !== "text" || only.autocomplete !== "one-time-code" || only.required !== true || only.readonly === true || only.visible === false || !["text", undefined].includes(only.inputType) || only.maxLength < 16) {
+      problems.push("auth.browser has exactly one code input, required and shown, with inputType text, autocomplete one-time-code and a maxLength, if any, of at least 16 (D256)");
+    }
+    const trust = fields.filter((field) => field?.name === "remember_device");
+    if (trust.length > 1 || trust.some((field) => field.type !== "boolean") || fields.length !== code.length + trust.length) problems.push("auth.browser carries only code and the checkbox remember_device (D256)");
+    if (form.endpoint !== "/_xk/auth/browser") problems.push("auth.browser posts to /_xk/auth/browser (D256)");
   }
   const codePage = preset === "auth.otp" || (preset === "auth.reset" && oneTime.length > 0);
   if (codePage) {
