@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-Minor: active sign-ins in the profile (D254, XIT-599). Additive: a preset with its state key and one answer shape; sent only to renderers pinned on this release.
+## [1.13.0] - 2027-01-01
+
+Minor: active sign-ins in the profile (D254, XIT-599), remembered browsers (D255, XIT-602) and confirmation of a new browser (D256, XIT-605). Additive: two presets with their state key and answer shapes; sent only to renderers pinned on this release.
 
 - **D254:** new preset `profile.sessions`: where the actor is signed in now (browser, system, kind of device, address, times; closed `sessions` state without a session id or a user agent string), plain-JSON calls that end one sign-in or every other one, both re-authenticated, answered by `auth.schema.json#/$defs/sessionsResponse`. An ended sign-in is refused at its next request and never comes back. D253 item 5 is amended: the failed-password counter belongs to the actor and the sign-in, with a ceiling per actor; counting per actor alone still conforms. Dictionary keys `auth.profile.sessions*`.
 - **D255 (XIT-602):** a remembered browser behind the field `remember`: one token per browser, stored as a hash, replaced at every return with reuse detection, a hard end, shown in the list of D254 (`rememberedUntil`, `auth.profile.sessions.remembered`) and ended there. Off by default. D254 items 2, 5 and 6, D161 item 2 and D244 are amended for it. Additive.
