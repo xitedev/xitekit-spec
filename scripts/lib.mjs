@@ -450,8 +450,8 @@ export function passwordFieldNames(fields) {
   return names;
 }
 
-// D215: `profile.social` re-authenticates with the same two-factor codes; so do `auth.consent` (D241) and `profile.mcp` (D242).
-const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor", "profile.social", "auth.consent", "profile.mcp"]);
+// D215: `profile.social` re-authenticates with the same two-factor codes; so do `auth.consent` (D241), `profile.mcp` (D242) and `profile.sessions` (D254).
+const TWO_FACTOR_PRESETS = new Set(["auth.twofactor", "profile.twofactor", "profile.social", "auth.consent", "profile.mcp", "profile.sessions"]);
 
 /**
  * D76: the one-time inputs of a two-factor preset form: `code`, `recovery_code` and every `one-time-code` input.
@@ -583,7 +583,7 @@ function uploadValueProblems(form) {
 export function authIdentifierProblems(form) {
   const preset = form?.preset;
   if (typeof preset !== "string") return [];
-  const providerProblems = [...providerIdProblems(form), ...mcpStateProblems(form)];
+  const providerProblems = [...providerIdProblems(form), ...mcpStateProblems(form), ...sessionsStateProblems(form)];
   if (providerProblems.length > 0) return providerProblems;
   const fields = Array.isArray(form.fields) ? form.fields : [];
   // D114: a phone account needs a number with a region.
@@ -851,6 +851,31 @@ export function mcpStateProblems(form) {
     if (mcp.reauth === "code" && !fields.some((f) => f?.name === "code")) problems.push("profile.mcp re-authenticates with code but has no code field (D242)");
     if (mcp.reauth === "password" && !fields.some((f) => f?.type === "text" && f.inputType === "password" && f.autocomplete === "current-password")) problems.push("profile.mcp re-authenticates with the password but has no current-password input (D242)");
   }
+  return problems;
+}
+
+/**
+ * D254: exactly one sign-in is the current one, it comes first and offers nothing, every other offers `end`; ids are
+ * unique; `more` only beside a full list; the re-authentication field matches `sessions.reauth`.
+ */
+export function sessionsStateProblems(form) {
+  const problems = [];
+  const sessions = form?.sessions;
+  if (!sessions || typeof sessions !== "object") return problems;
+  const items = Array.isArray(sessions.items) ? sessions.items : [];
+  if (items.filter((item) => item?.current === true).length !== 1 || items[0]?.current !== true) problems.push("sessions.items has exactly one current sign-in, the first (D254)");
+  const ids = items.map((item) => String(item?.id));
+  const again = ids.filter((id, i) => ids.indexOf(id) !== i);
+  if (again.length > 0) problems.push(`sessions.items: id ${JSON.stringify(again[0])} twice; ids are unique (D254)`);
+  for (const item of items) {
+    const offersEnd = Array.isArray(item?.actions) && item.actions.includes("end");
+    if (offersEnd === (item?.current === true)) problems.push(`sessions.items ${item?.id}: every sign-in but the current one offers end (D254)`);
+  }
+  if (sessions.more !== undefined && items.length < 50) problems.push("sessions.more beside a list that is not full (D254)");
+  const fields = allFields(Array.isArray(form.fields) ? form.fields : []);
+  const code = fields.some((f) => f?.name === "code");
+  const password = fields.some((f) => f?.type === "text" && f.inputType === "password" && f.autocomplete === "current-password");
+  if (code !== (sessions.reauth === "code") || password !== (sessions.reauth === "password")) problems.push("profile.sessions carries exactly the re-authentication field sessions.reauth names (D254)");
   return problems;
 }
 
